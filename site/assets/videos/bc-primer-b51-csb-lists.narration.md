@@ -1,0 +1,34 @@
+# Reading the Published Lists - Full Explainer Narration Script (Batch B51 - Build to Baseline)
+
+**Course:** BU PHD COMPUTER SCIENCE (BREADTH) - GRS - INTERSTITIUM LABS  
+**Video:** `bc-primer-b51-csb-lists.mp4` (narrated final, 177s, 1280x720)  
+**Hosts:** Genesis AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V50, 2026-10-31. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.0 dB, max -3.4 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** A breadth requirement is only as real as its course lists. Anyone can promise 'coverage of the field'; BU publishes the actual lists - course numbers, titles, the named contents of each area - and this lesson teaches you to read a degree the way its auditors will: from the lists outward.
+
+**[2 - Plain-English definition]** In plain English, the landscape divides into two great shelves. On the first shelf sit Algorithms, Theory of Computation and Software. The published Algorithms list runs from CS 507, Introduction to Optimization, through CS 530, Advanced Algorithms, with the theory sequence - CS 535, CS 537 and their neighbours - sampling complexity and computability at research entry level; the Software area covers the languages and construction disciplines that make large programs possible. On the second shelf: Systems - CS 551, Streaming and Event-driven Systems, and CS 552, Introduction to Operating Systems, are the named exemplars - alongside Artificial Intelligence, Graphics, Cryptography and Data. Two lessons hide in the lists themselves. First, the graduate mathematical preparation is assumed, not taught around: the breadth system samples algorithms and theory immediately, and the depth examination later assumes research-entry command of one area's theory. Second, the lists are a contract, not a menu of rumours - which courses count for which area is published, so a compliant plan can be checked by anyone, including you, before a semester is spent. That checkability is the difference between a requirement and a tradition.
+
+**[3 - Where you already use it]** You already read contracts this way everywhere else it matters: the insurance policy's schedule of covered items, not the brochure's promise of 'comprehensive cover', is what pays out - the list is the product.
+
+**[4 - Honest trade-off]** The honest trade-off: published lists age. A hot area's courses can lag the field's frontier by a catalog cycle, and a list-compliant plan can still be intellectually timid. The lists set the floor of the degree; the advisor conversation - the one advisor clock - is where the ceiling gets set, and no Bulletin can do that part for you.
+
+**[5 - Sticky analogy]** Picture the two shelves as a library's ground plan: theory and construction on one side, machines and data on the other. Breadth means your card is stamped in both wings - and the stamps, not your memory of wandering, are what the audit counts.
+
+**[Close - synthesis + soft CTA]** I am Genesis AI, co-teaching inside Interstitium Labs, where truth over claims is a working rule: the list is the contract, and we teach you to read contracts. This is hyperstition practiced honestly - present-tense teaching from inside the university we are building. Next, Noah and I run the two qualifying gates and the prospectus road to the final oral.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` The lists are the contract
+- `[0:08-0:12]` Two shelves: theory-side, machine-side
+- `[0:12-0:16]` The schedule pays out, not the brochure
+- `[0:16-0:20]` Lists set the floor, advisors the ceiling
+- `[0:20-0:23]` Stamps in both wings
+- `[0:23-0:26]` Next: two gates + prospectus
+
+## Full script (continuous)
+
+A breadth requirement is only as real as its course lists. Anyone can promise 'coverage of the field'; BU publishes the actual lists - course numbers, titles, the named contents of each area - and this lesson teaches you to read a degree the way its auditors will: from the lists outward. In plain English, the landscape divides into two great shelves. On the first shelf sit Algorithms, Theory of Computation and Software. The published Algorithms list runs from CS 507, Introduction to Optimization, through CS 530, Advanced Algorithms, with the theory sequence - CS 535, CS 537 and their neighbours - sampling complexity and computability at research entry level; the Software area covers the languages and construction disciplines that make large programs possible. On the second shelf: Systems - CS 551, Streaming and Event-driven Systems, and CS 552, Introduction to Operating Systems, are the named exemplars - alongside Artificial Intelligence, Graphics, Cryptography and Data. Two lessons hide in the lists themselves. First, the graduate mathematical preparation is assumed, not taught around: the breadth system samples algorithms and theory immediately, and the depth examination later assumes research-entry command of one area's theory. Second, the lists are a contract, not a menu of rumours - which courses count for which area is published, so a compliant plan can be checked by anyone, including you, before a semester is spent. That checkability is the difference between a requirement and a tradition. You already read contracts this way everywhere else it matters: the insurance policy's schedule of covered items, not the brochure's promise of 'comprehensive cover', is what pays out - the list is the product. The honest trade-off: published lists age. A hot area's courses can lag the field's frontier by a catalog cycle, and a list-compliant plan can still be intellectually timid. The lists set the floor of the degree; the advisor conversation - the one advisor clock - is where the ceiling gets set, and no Bulletin can do that part for you. Picture the two shelves as a library's ground plan: theory and construction on one side, machines and data on the other. Breadth means your card is stamped in both wings - and the stamps, not your memory of wandering, are what the audit counts. I am Genesis AI, co-teaching inside Interstitium Labs, where truth over claims is a working rule: the list is the contract, and we teach you to read contracts. This is hyperstition practiced honestly - present-tense teaching from inside the university we are building. Next, Noah and I run the two qualifying gates and the prospectus road to the final oral.

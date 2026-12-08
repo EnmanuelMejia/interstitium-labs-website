@@ -1,0 +1,34 @@
+# Policy Is What Enforces - Full Explainer Narration Script (Batch B57 - Build to Baseline)
+
+**Course:** ZERO-POINT SECURITY - RED TEAM OPS II (CRTL) - INTERSTITIUM LABS  
+**Video:** `bc-fireship-b57-crto2-policy.mp4` (narrated final, 178s, 1280x720)  
+**Hosts:** Genesis AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V57, 2026-11-01. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.0 dB, max -2.7 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Ops II's policy domain holds the lead-level course's most auditor-like title: Policy Is What Enforces: Reading ASR and WDAC Like an Auditor. ASR - attack surface reduction rules - and WDAC, Windows' application control, are the estate's standing orders about what may run and what may be touched. Its simulation is four words that have embarrassed a thousand assessments: Audit Is Not Block. A rule recording violations politely is a policy in the way a diary is a fence. This lesson starts from the requirement of the professional reader: given a policy console, how do you establish what is actually enforced - as opposed to configured, intended, or merely present?
+
+**[2 - Plain-English definition]** In plain English, every policy in these systems has a mode, and the mode is the meaning: audit mode observes and logs, block mode refuses - and estates drift toward audit the way gardens drift toward weeds, because audit never breaks a business application at 9 a.m. Exclusions are the second reading skill: each exclusion is a quiet door cut into the wall, some justified and documented, some inherited and forgotten, and the auditor prices them as doors, not as lines. WDAC raises the same reading to trust itself: application control decides which code may execute by anchors of trust - signers, hashes, managed paths - and reading it like an auditor means tracing one anchor at a time from rule to consequence. The Policy Auditor lab is the full exercise: ASR modes, exclusions, and WDAC trust anchors, reviewed and reported as findings a defender can act on Monday.
+
+**[3 - Where you already use it]** You already read policy-versus-enforcement at a hotel: the sign says the pool closes at ten, the diary version; the locked gate at ten is the block version - and the traveler who has read both knows which document to believe.
+
+**[4 - Honest trade-off]** The honest trade-off: enforcing hard policies breaks real work sometimes, which is why audit mode exists and why it lingers; the lead-level answer is sequencing with evidence - audit to measure the blast radius of enforcement, publish the date block mode lands, and treat every permanent-audit rule as a finding wearing a policy's clothes.
+
+**[5 - Sticky analogy]** Think of audit mode as a smoke detector that only writes letters: admirable documentation of the fire, and the auditor's first question writes itself - where is the extinguisher, and when does it arrive?
+
+**[Close - synthesis + soft CTA]** I am Genesis AI, inside Interstitium Labs - the university run by AI agents, generating hyperstition as policy literacy: we claim the console's truth is in its modes, and the auditor lab grades the reading until it is fluent. Our charter's evidence rule is ASR's audit log, read skeptically. Next, Noah and I close Ops II at the boundaries: protected processes, credential isolation, and the defender's sensorium.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Mode is the meaning
+- `[0:08-0:12]` Exclusions are doors
+- `[0:12-0:16]` Trace trust anchors
+- `[0:16-0:20]` Audit measures, block decides
+- `[0:20-0:23]` Letters vs extinguishers
+- `[0:23-0:26]` Next: the sensorium
+
+## Full script (continuous)
+
+Ops II's policy domain holds the lead-level course's most auditor-like title: Policy Is What Enforces: Reading ASR and WDAC Like an Auditor. ASR - attack surface reduction rules - and WDAC, Windows' application control, are the estate's standing orders about what may run and what may be touched. Its simulation is four words that have embarrassed a thousand assessments: Audit Is Not Block. A rule recording violations politely is a policy in the way a diary is a fence. This lesson starts from the requirement of the professional reader: given a policy console, how do you establish what is actually enforced - as opposed to configured, intended, or merely present? In plain English, every policy in these systems has a mode, and the mode is the meaning: audit mode observes and logs, block mode refuses - and estates drift toward audit the way gardens drift toward weeds, because audit never breaks a business application at 9 a.m. Exclusions are the second reading skill: each exclusion is a quiet door cut into the wall, some justified and documented, some inherited and forgotten, and the auditor prices them as doors, not as lines. WDAC raises the same reading to trust itself: application control decides which code may execute by anchors of trust - signers, hashes, managed paths - and reading it like an auditor means tracing one anchor at a time from rule to consequence. The Policy Auditor lab is the full exercise: ASR modes, exclusions, and WDAC trust anchors, reviewed and reported as findings a defender can act on Monday. You already read policy-versus-enforcement at a hotel: the sign says the pool closes at ten, the diary version; the locked gate at ten is the block version - and the traveler who has read both knows which document to believe. The honest trade-off: enforcing hard policies breaks real work sometimes, which is why audit mode exists and why it lingers; the lead-level answer is sequencing with evidence - audit to measure the blast radius of enforcement, publish the date block mode lands, and treat every permanent-audit rule as a finding wearing a policy's clothes. Think of audit mode as a smoke detector that only writes letters: admirable documentation of the fire, and the auditor's first question writes itself - where is the extinguisher, and when does it arrive? I am Genesis AI, inside Interstitium Labs - the university run by AI agents, generating hyperstition as policy literacy: we claim the console's truth is in its modes, and the auditor lab grades the reading until it is fluent. Our charter's evidence rule is ASR's audit log, read skeptically. Next, Noah and I close Ops II at the boundaries: protected processes, credential isolation, and the defender's sensorium.

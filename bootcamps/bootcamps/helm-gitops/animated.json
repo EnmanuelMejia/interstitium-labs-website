@@ -1,0 +1,1648 @@
+{
+ "resources": [
+  {
+   "id": "cbt-helm-gitops-gitops-helm-charts",
+   "treatment": "tracer",
+   "title": "Helm Charts — Structure, Values, Templates & Dependencies",
+   "subtitle": "Package, deliver, and progressively release Kubernetes applications the current way — verified against helm.sh, Argo CD, and Flux docs: Helm 4 (4.3.0, server-side apply by default), Argo CD 3.x, and Flux 2.x, from chart contracts and release lifecycles to pull-model reconciliation, secrets and policy, and metric-gated canaries.",
+   "kicker": "HELM & GITOPS (ARGO CD / FLUX) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Helm & GitOps (Argo CD / Flux) — domain “Helm Charts — Structure, Values, Templates & Dependencies”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Helm Charts — Structure, Values, Templates & Dependencies",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "A Helm chart is a versioned package of Kubernetes templates plus the values that parameterize them. This domain follows the Helm documentation (helm.sh/docs, Helm 4 line): Chart.yaml and values.yaml, the Go-template rendering model with _helpers.tpl, and dependency management via subcharts and OCI/chart repositories. Verified current line: Helm 4 (4.3.0; Helm 4 shipped November 2025, server-side apply by default)."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Charts as Contracts: Structure, Values & Templates"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "A chart is a package with a public interface. Chart.yaml declares identity (name, version, appVersion, dependencies), values.yaml publishes the configuration surface, templates/ holds the rendering code, and charts/ holds vendored dependencies.",
+        "The values system is deliberately layered: chart defaults are the floor, a parent chart can set subchart values under the subchart's name key, then user-supplied -f files in order, then --set flags at the top.",
+        "Templating discipline is mostly about restraint. Named templates in _helpers.tpl single-source the fragments that must agree everywhere — full resource names, the standard label set, image references.",
+        "Labels deserve their own paragraph because they are identity in Kubernetes: the standard app.kubernetes.io/* labels aid tooling, but selector labels (matchLabels) bind controllers to pods immutably.",
+        "Dependencies complete the contract: declared with repository or OCI references and version ranges in Chart.yaml, resolved into Chart.lock, and vendored by helm dependency build."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Chart layout is contract: Chart.yaml (apiVersion v2, name, version, appVersion), values.yaml (defaults), templates/ (rendered manifests), charts/ (dependencies), and _helpers.tpl for named templates shared across files.",
+        "Values flow in with clear precedence: chart defaults < parent values < user values files (-f) < --set/--set-string on the command line; templates read them as .Values and must tolerate the documented defaults.",
+        "Named templates (define in _helpers.tpl, invoked with include so output can be piped through nindent/quote) keep labels, selectors, and full names consistent — selector labels must never be templated from changing values, or upgrades orphan resources."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Advertising values in values.yaml that no template consumes",
+        "Putting the helm.sh/chart (version-bearing) label inside a Deployment selector",
+        "Editing vendored charts/ content instead of the dependency declaration + lock"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Dependencies are declared in Chart.yaml (dependencies with repository or oci:// references) and locked in Chart.lock; helm dependency update/build vendors them into charts/ — commit the lock, rebuild deterministically.",
+        "Charts are released as versioned artifacts (semver chart version; appVersion tracks the application) and increasingly distributed as OCI artifacts in registries — a chart is a supply-chain artifact and should be signed/verified like one."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Charts as Contracts: Structure, Values & Templates",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — myapp/ ├── Chart.yaml # apiVersion: v2, version: 1.4.2, appVersion: \"2.31.0\" ├── Chart.lock # committed — the reproducible dependency record ├── values.yaml # the public configuration surface (defaults) ├── values.schema.json # types/required — fails bad input before render ├── charts/ # vendored dependencies (from dependency build) └── templates/ ├── _helpers.tpl # define \"myapp.fullname\" / \"myapp.labels\" ├── deployment.yaml # {{- include \"myapp.labels\" . | nindent 4 }} ├── service.yaml # selectors use STABLE labels only — never chart version └── ingress.yaml # {{- if .Values.ingress.enabled }} ... {{- end }} # Verify the wiring: render with a non-default value, diff the output # helm template rel ./myapp -f staging.yaml | grep image:"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Take any chart you have: run helm lint and helm template with two different values files and diff them. Then audit — list every key in values.yaml and grep the templates for each; fix or delete every unwired key, and add a values.schema.json requiring the two most dangerous keys."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Values that silently do nothing** — A user sets image.tag in their values file but the deployed image never changes. Inspection shows the template hardcodes the image string and only uses .Values for replicas — the documented value was never wired into any template."
+      },
+      {
+       "t": "check",
+       "q": "What is the chart-authoring lesson?",
+       "options": [
+        "Users should read the templates before setting values",
+        "Every value advertised in values.yaml (and the chart's README/values schema) must actually be consumed by a template — audit with helm template + grep, and consider values.schema.json so misspelled or unused keys fail loudly instead of silently",
+        "The image tag should be set with --set at install time only",
+        "Helm caches the old image; a reinstall is required for tag changes"
+       ],
+       "answer": 1,
+       "why": "Silent no-op configuration is a chart bug: the value exists, the template ignores it. Rendering the chart with different values (helm template) and diffing is the author's test; a values schema turns user typos into errors too. Precedence lectures miss the point — no precedence fixes an unwired key."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Values that silently do nothing",
+         "Helm Charts — values wiring and schema validation"
+        ],
+        [
+         "Selector that breaks upgrades",
+         "Helm Charts — labels, selectors and upgrade safety"
+        ],
+        [
+         "Helper soup in every template",
+         "Helm Charts — named templates and include"
+        ],
+        [
+         "Dependency drift between laptops",
+         "Helm Charts — Chart.lock and dependency build vs update"
+        ],
+        [
+         "Chart version vs app version confusion",
+         "Helm Charts — version vs appVersion semantics"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Chart version identifies the artifact — bump it on ANY content change; appVersion is just the payload's version",
+        "Selectors are identity: never template them from changeable values or chart-version labels",
+        "Chart.lock decides: dependency build in pipelines, update only as a reviewed change",
+        "Helm 4: server-side apply by default for new installs; kstatus readiness; --rollback-on-failure for self-cleaning upgrades"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-helm-gitops-gitops-helm-releases",
+   "treatment": "tracer",
+   "title": "Helm Release Management — Install, Upgrade, Rollback, Hooks & Chart Testing",
+   "subtitle": "Package, deliver, and progressively release Kubernetes applications the current way — verified against helm.sh, Argo CD, and Flux docs: Helm 4 (4.3.0, server-side apply by default), Argo CD 3.x, and Flux 2.x, from chart contracts and release lifecycles to pull-model reconciliation, secrets and policy, and metric-gated canaries.",
+   "kicker": "HELM & GITOPS (ARGO CD / FLUX) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Helm & GitOps (Argo CD / Flux) — domain “Helm Release Management — Install, Upgrade, Rollback, Hooks & Chart Testing”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Helm Release Management — Install, Upgrade, Rollback, Hooks & Chart Testing",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "A release is one installation of a chart into a namespace, with its own revision history. This domain follows the Helm docs for the release lifecycle: install/upgrade with value files per environment, atomic rollouts and Helm 4's kstatus-based waiting, revision rollback, lifecycle hooks, and release hygiene (lint, template, chart-testing in CI)."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Releases Have a Lifecycle: Upgrade, Roll Back, Recover"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "A release is state: a named record in a namespace holding the chart, the values used, and every revision's rendered manifests (stored as Secrets/ConfigMaps by the driver).",
+        "Upgrade is a diff-and-apply: Helm renders the new revision, computes changes against the live objects, and applies them — in Helm 4 by server-side apply for new releases, which records field ownership with the API server and turns multi-manager conflicts into explicit errors instead of silent…",
+        "Failure handling is designed, not improvised: --wait makes Helm watch readiness and report failure instead of declaring victory at apply-time; --atomic/--rollback-on-failure (Helm 4's renamed flag) automatically returns to the last good revision when the upgrade fails;",
+        "Hooks extend the lifecycle at defined points (pre/post install, upgrade, delete, rollback) with weights ordering multiple hooks and delete policies governing cleanup. Migration Jobs are the canonical pre-upgrade hook",
+        "Release hygiene at scale is pipeline work: lint and template in CI across the values matrix, kubeconform (or equivalent) validating rendered output against cluster schemas, chart-testing spinning real installs into an ephemeral cluster, and — in GitOps fleets"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "helm upgrade --install is the idempotent deploy verb; revision history (helm history) is kept per release, and helm rollback returns to a prior revision — which creates a new revision copying the old one.",
+        "Helm 4 uses server-side apply by default for new installs and kstatus-based readiness (replacing naive --wait heuristics); existing Helm 3 releases keep their apply mode on upgrade unless deliberately switched — know which mode a release is in before debugging a conflict.",
+        "--atomic (Helm 4 also spells the intent via --rollback-on-failure) makes a failed upgrade roll itself back; without it, a failed upgrade can leave a half-applied release marked failed and needing manual recovery."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Upgrading without --wait and calling 'applied' the same as 'healthy'",
+        "Pruning release history so aggressively that no rollback target survives",
+        "Hook Jobs with no delete policy, accumulating and colliding across releases"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Hooks (pre/post install/upgrade/delete, hook weights for ordering, hook delete policies) run Jobs and other resources at lifecycle points — migrations are the classic pre-upgrade hook — but hook resources are not managed as part of the release and can leak without delete policies.",
+        "CI hygiene for charts: helm lint, helm template rendered and schema-checked (kubeconform), and chart-testing (ct lint-and-install) against a real cluster before a chart version is published."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Releases Have a Lifecycle: Upgrade, Roll Back, Recover",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — $ helm upgrade --install shop ./shop -n prod -f prod-values.yaml \\ --wait --rollback-on-failure --history-max 10 Release \"shop\" has been upgraded. Happy Helming! $ helm history shop -n prod REVISION UPDATED STATUS CHART APP VERSION 7 Mon 09:12 ... superseded shop-1.4.1 2.31.0 8 Tue 14:03 ... deployed shop-1.4.2 2.31.1 $ helm rollback shop 7 -n prod # recovery = NEW revision 9, copying 7 Rollback was a success! # The failing hook that blocked it all — check delete policy: # annotations: \"helm.sh/hook\": pre-upgrade # \"helm.sh/hook-delete-policy\": before-hook-creation,hook-succeeded"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** In a local cluster (kind/minikube): install a chart, break an upgrade deliberately (bad image tag), and recover three ways — manual rollback, --rollback-on-failure, and uninstall/reinstall — timing each and listing what each preserves or destroys. Then add a pre-upgrade migration hook with a delete policy and upgrade twice."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Failed upgrade, half-applied release** — An upgrade fails midway (one Deployment's new image never becomes ready). Without atomic mode, the release sits in a failed state with some resources on the new version and some on the old, and the next upgrade attempt conflicts with the mess."
+      },
+      {
+       "t": "check",
+       "q": "What should the release process have used, and what is the recovery now?",
+       "options": [
+        "--rollback-on-failure/--atomic behavior for future upgrades so failures self-revert; for the current release, helm rollback to the last deployed revision, then fix forward — a rollback creates a clean new revision from the known-good state",
+        "Delete the release with helm uninstall and reinstall from scratch",
+        "Manually kubectl-edit each resource back to the old version",
+        "Retry the same upgrade until it succeeds"
+       ],
+       "answer": 0,
+       "why": "A failed non-atomic upgrade is a split-brain release. Rollback is the supported return to a coherent revision (uninstall/reinstall destroys history and any stateful resources; manual edits fight the release record). Atomic mode prevents recurrence by making the failure self-cleaning."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Failed upgrade, half-applied release",
+         "Helm Releases — atomic upgrades and rollback"
+        ],
+        [
+         "Migration job that runs forever after",
+         "Helm Releases — hook delete policies"
+        ],
+        [
+         "SSA conflict with the GitOps controller",
+         "Helm 4 — server-side apply and field ownership"
+        ],
+        [
+         "Chart ships untested to the registry",
+         "Helm Releases — chart testing (lint/template/ct)"
+        ],
+        [
+         "Rollback that cannot happen",
+         "Helm Releases — history retention and rollback readiness"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Chart version identifies the artifact — bump it on ANY content change; appVersion is just the payload's version",
+        "Selectors are identity: never template them from changeable values or chart-version labels",
+        "Chart.lock decides: dependency build in pipelines, update only as a reviewed change",
+        "Helm 4: server-side apply by default for new installs; kstatus readiness; --rollback-on-failure for self-cleaning upgrades"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-helm-gitops-gitops-principles",
+   "treatment": "tracer",
+   "title": "GitOps Principles — Declarative Desired State, Pull Model & Drift",
+   "subtitle": "Package, deliver, and progressively release Kubernetes applications the current way — verified against helm.sh, Argo CD, and Flux docs: Helm 4 (4.3.0, server-side apply by default), Argo CD 3.x, and Flux 2.x, from chart contracts and release lifecycles to pull-model reconciliation, secrets and policy, and metric-gated canaries.",
+   "kicker": "HELM & GITOPS (ARGO CD / FLUX) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Helm & GitOps (Argo CD / Flux) — domain “GitOps Principles — Declarative Desired State, Pull Model & Drift”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "GitOps Principles — Declarative Desired State, Pull Model & Drift",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "GitOps is an operating model, defined by the OpenGitOps principles: the system's desired state is declared in Git, versioned and immutable, pulled automatically by software agents in the cluster, and continuously reconciled with drift detection and correction. This domain covers the model itself — why pull beats push, what belongs in Git (and what never does), and environment promotion through repositories."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "The Operating Model: Desired State, Pull & Reconciliation"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "GitOps starts from a redefinition of where truth lives: not in the cluster (mutable, drift-prone, unaudited) but in Git — declarative manifests that describe the entire desired state, versioned, reviewed, and immutable per commit.",
+        "The pull model is the security and reliability core. A software agent inside the cluster (Argo CD's controllers, Flux's toolkit) watches the repository and converges the cluster toward it.",
+        "Reconciliation is continuous, which changes the meaning of every out-of-band action: manual changes are drift, and drift is either temporary (self-heal reverts it) or a signal (the change was right and must be written back to Git).",
+        "Promotion is where the model's elegance pays: environments are directories/branches/clusters described in the config repository, an artifact is built once and identified by digest, and 'promote to prod' is a pull request changing a digest in the production path",
+        "The model's boundaries matter as much as its core: secrets are represented as ciphertext or references (never plaintext), stateful data itself is not 'in Git' (its operators, configuration, and backup policy are), and bootstrapping is a solved-once problem (install the agent + point it at the repo…"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "OpenGitOps principles: (1) declarative desired state, (2) versioned and immutable in Git, (3) pulled automatically by agents, (4) continuously reconciled with self-healing — a tool is 'GitOps' only if all four hold.",
+        "Pull model: an in-cluster agent reads Git and applies toward the cluster — no inbound CI credentials with cluster-admin, no firewall holes; the agent's identity is scoped to its cluster and it heals drift it can see.",
+        "Git is the audit log: every change is a reviewed commit/PR with an author and a reason; rollback is a revert. Anything applied outside Git is drift by definition — including emergency kubectl edits, which must be written back to Git or be reverted by the agent."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Treating GitOps as 'CI that applies YAML' — no agent, no reconciliation, no drift story",
+        "Emergency changes left uncommitted, then surprise when self-heal reverts them",
+        "Rebuilding artifacts per environment instead of promoting one digest"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Repository shape is an architecture decision: app repos hold code + chart; a separate GitOps/config repo holds desired state per environment; promotion is a PR that changes an image tag/chart version in the environment's directory — never a rebuild.",
+        "Secrets do not belong in Git in plaintext — the GitOps pattern encrypts them at rest in the repo (SOPS, Sealed Secrets) or references an external secret store (External Secrets), decrypted only inside the cluster."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — The Operating Model: Desired State, Pull & Reconciliation",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — THE LOOP (pull model, continuously running): git push / PR merge ──► GitOps repo (desired state, digests) │ agent polls / webhook ▼ In-cluster agent (Argo CD / Flux) diff(desired, live) ──► apply gap │ ▼ Cluster (live state) │ drift detected ─┴─► self-heal ──► back to desired drift INTENDED ───► write the change back to Git CI's only powers: build artifact → publish digest → open a PR. Cluster credentials never leave the cluster."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Diagram your current delivery path honestly: where do cluster credentials live, what happens between deploys if someone edits the cluster by hand, and how is a rollback performed? Then mark each gap against the four OpenGitOps principles and write the smallest change that closes the worst gap."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**CI pushes with cluster-admin** — A pipeline holds a cluster-admin kubeconfig as a CI secret and kubectl-applies on every merge. A security review flags it: the CI system is internet-facing, the credential is all-powerful and long-lived, and nothing heals drift between deploys."
+      },
+      {
+       "t": "check",
+       "q": "What does the GitOps model change?",
+       "options": [
+        "Rotate the kubeconfig more often and keep pushing",
+        "Move to the pull model: CI only builds artifacts and updates desired state in Git; an in-cluster agent (Argo CD/Flux) pulls and reconciles — CI loses cluster credentials entirely, and drift between deploys is continuously corrected",
+        "Restrict the CI secret to business hours",
+        "Keep push, but add a nightly drift-report email"
+       ],
+       "answer": 1,
+       "why": "The pull model removes the credential class entirely (nothing outside the cluster can write to it) and replaces deploy-time application with continuous reconciliation. Rotation shrinks exposure of a credential that should not exist; reports observe drift without healing it."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "CI pushes with cluster-admin",
+         "GitOps Principles — pull model and credential posture"
+        ],
+        [
+         "The 2 a.m. kubectl fix",
+         "GitOps Principles — drift, self-healing and write-back"
+        ],
+        [
+         "Promotion by rebuild",
+         "GitOps Principles — immutable artifacts and promotion via Git"
+        ],
+        [
+         "Plaintext secret in the config repo",
+         "GitOps Principles — secrets handling (SOPS/Sealed/External Secrets)"
+        ],
+        [
+         "One repo to rule every cluster",
+         "GitOps Principles — repository structure and promotion design"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Chart version identifies the artifact — bump it on ANY content change; appVersion is just the payload's version",
+        "Selectors are identity: never template them from changeable values or chart-version labels",
+        "Chart.lock decides: dependency build in pipelines, update only as a reviewed change",
+        "Helm 4: server-side apply by default for new installs; kstatus readiness; --rollback-on-failure for self-cleaning upgrades"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-helm-gitops-gitops-argocd",
+   "treatment": "tracer",
+   "title": "Argo CD — Applications, Sync Policies, App of Apps & Projects",
+   "subtitle": "Package, deliver, and progressively release Kubernetes applications the current way — verified against helm.sh, Argo CD, and Flux docs: Helm 4 (4.3.0, server-side apply by default), Argo CD 3.x, and Flux 2.x, from chart contracts and release lifecycles to pull-model reconciliation, secrets and policy, and metric-gated canaries.",
+   "kicker": "HELM & GITOPS (ARGO CD / FLUX) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Helm & GitOps (Argo CD / Flux) — domain “Argo CD — Applications, Sync Policies, App of Apps & Projects”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Argo CD — Applications, Sync Policies, App of Apps & Projects",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Argo CD is the CNCF-graduated GitOps controller with a central control plane and UI: Applications declare a source (Git/Helm/OCI) and a destination cluster/namespace, and the controller continuously compares desired vs live state (Synced/OutOfSync, Healthy/Degraded). This domain follows the Argo CD documentation (stable line, Argo CD 3.x) — sync policies, automated sync with prune/self-heal, ApplicationSets, Projects/RBAC, and the app-of-apps pattern."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Argo CD in Practice: Applications, Policies & Fleets"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "The Application resource is Argo CD's atom: source (a Git repo path, a Helm chart, an OCI artifact, optionally Kustomize/Jsonnet overlays), destination (cluster + namespace), and sync policy.",
+        "Sync policy is where operational intent is declared: automated sync (apply on change), prune (delete resources removed from Git), and selfHeal (revert manual drift) are independent switches with independent risk profiles, and syncOptions refine behavior",
+        "Ordering and wave semantics handle the multi-resource reality: sync waves (the argocd.argoproj.io/sync-wave annotation) sequence phases (CRDs and namespaces low, workloads higher), PreSync/PostSync hooks run Jobs at the edges, and health assessment gates progression",
+        "Fleets are generated, not written: ApplicationSets pair a template with generators — cluster (every registered cluster, values from its metadata), git (directories or files in a repo become apps), list, and matrix/merge combinations",
+        "Multi-tenancy and safety are Project-shaped: an AppProject restricts which repos may be sourced, which clusters/namespaces may be targeted, and which resource kinds are allowed, with project roles bound to SSO groups."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "An Application's spec is the unit of GitOps in Argo CD: source (repoURL, targetRevision, path/chart), destination (server, namespace), and syncPolicy. Its status separates sync (does live match Git?) from health (do the resources actually work?) — read both before acting.",
+        "Automated sync applies changes on merge; prune removes resources deleted from Git (dangerous and necessary — gate it deliberately); selfHeal corrects manual drift back to Git state — together they are the difference between CD-as-viewer and CD-as-reconciler.",
+        "syncOptions carry sharp tools: CreateNamespace, PruneLast, ServerSideApply, RespectIgnoreDifferences — and sync waves/hooks order multi-resource rollouts (CRDs and migrations before workloads)."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Reading only the sync badge and ignoring health (or vice versa)",
+        "Enabling prune fleet-wide by default instead of per-application with review",
+        "Fighting another controller over a field instead of declaring ignoreDifferences or removing the field from Git"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "ApplicationSets generate Applications from templates (cluster, git directory/file, list, matrix generators) — the fleet pattern that replaces hand-writing one Application per cluster/app; the app-of-apps pattern (a root Application pointing at a directory of Applications) is the simpler bootstrap alternative.",
+        "Projects bound blast radius: allowed source repos, destinations, and resource kinds per team, wired to SSO/RBAC roles — multi-tenancy in Argo CD is a project design, not a hope."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Argo CD in Practice: Applications, Policies & Fleets",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — apiVersion: argoproj.io/v1alpha1 kind: Application metadata: name: shop-prod annotations: argocd.argoproj.io/sync-wave: \"10\" # after platform (wave 0) spec: project: commerce # bounds repos/destinations source: repoURL: https://git.example.com/gitops.git targetRevision: main path: apps/shop/prod # digest-pinned values here destination: { server: https://kubernetes.default.svc, namespace: shop } syncPolicy: automated: { prune: true, selfHeal: true } syncOptions: [CreateNamespace=true, ServerSideApply=true] retry: { limit: 5, backoff: { duration: 10s, factor: 2, maxDuration: 3m } } ignoreDifferences: # HPA owns this field — treaty - group: apps, kind: Deployment, name: shop jsonPointers: [/spec/replicas]"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** In a lab cluster: create two Applications (one plain manifests, one Helm-sourced), break each differently (drift a live field by hand; push a bad image tag), and practice the responses — self-heal the drift, read health vs sync correctly, and roll the bad release back with a git revert. Finish by generating both from one ApplicationSet."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**OutOfSync forever on one field** — An Application shows perpetually OutOfSync because the cluster's HPA keeps changing spec.replicas while Git declares replicas: 3 — Argo CD and the HPA fight over the same field, and every sync flips the count back."
+      },
+      {
+       "t": "check",
+       "q": "What is the principled resolution?",
+       "options": [
+        "Choose one owner for the field: remove replicas from the Git-declared manifest (let the HPA own it) or use ignoreDifferences for that JSON pointer — the anti-pattern is two controllers managing one field",
+        "Enable selfHeal so Argo CD wins the fight faster",
+        "Set sync to manual so the fight happens only on demand",
+        "Delete the HPA; Git must own every field"
+       ],
+       "answer": 0,
+       "why": "Field-level dual ownership cannot converge — each reconciliation is the other controller's drift. Removing the field from Git (HPA-owned scaling is a legitimate design) or formally ignoring the difference ends the war by treaty. Faster healing just fights harder."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "OutOfSync forever on one field",
+         "Argo CD — ignoreDifferences and field ownership"
+        ],
+        [
+         "Prune deletes the wrong thing",
+         "Argo CD — automated sync, prune safety and Projects"
+        ],
+        [
+         "Two hundred hand-written Applications",
+         "Argo CD — ApplicationSets and fleet management"
+        ],
+        [
+         "Healthy, Synced — and wrong",
+         "Argo CD — sync/health semantics and spec auditing"
+        ],
+        [
+         "App-of-apps root in the wrong cluster",
+         "Argo CD — app-of-apps bootstrap and recovery"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Chart version identifies the artifact — bump it on ANY content change; appVersion is just the payload's version",
+        "Selectors are identity: never template them from changeable values or chart-version labels",
+        "Chart.lock decides: dependency build in pipelines, update only as a reviewed change",
+        "Helm 4: server-side apply by default for new installs; kstatus readiness; --rollback-on-failure for self-cleaning upgrades"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-helm-gitops-gitops-flux",
+   "treatment": "tracer",
+   "title": "Flux — Source, Kustomize & Helm Controllers, Image Automation",
+   "subtitle": "Package, deliver, and progressively release Kubernetes applications the current way — verified against helm.sh, Argo CD, and Flux docs: Helm 4 (4.3.0, server-side apply by default), Argo CD 3.x, and Flux 2.x, from chart contracts and release lifecycles to pull-model reconciliation, secrets and policy, and metric-gated canaries.",
+   "kicker": "HELM & GITOPS (ARGO CD / FLUX) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Helm & GitOps (Argo CD / Flux) — domain “Flux — Source, Kustomize & Helm Controllers, Image Automation”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Flux — Source, Kustomize & Helm Controllers, Image Automation",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Flux is the CNCF-graduated GitOps toolkit: small, composable controllers instead of one control plane. This domain follows the Flux documentation (fluxcd.io, Flux 2.x line): source-controller (Git/OCI/Helm repositories, buckets), kustomize-controller (Kustomizations with health checks and prune), helm-controller (HelmReleases), notification-controller, and the image automation controllers that write image updates back to Git."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Flux in Practice: The Toolkit Model"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Flux is deliberately not one controller: the GitOps Toolkit splits the work among source-controller (acquire and snapshot artifacts), kustomize-controller (build and apply Kustomizations), helm-controller (reconcile HelmReleases), notification-controller (alerts and event forwarding), and the image…",
+        "Sources are versioned inputs: a GitRepository is not 'a repo the controller reads sometimes' but a snapshot with a concrete revision (branch@sha1) and an artifact other resources reference.",
+        "Kustomization is the apply engine: it builds the referenced path with kustomize (bases/overlays, patches), performs postBuild variable substitution, applies with server-side apply, prunes resources that left the build (when prune is on), runs healthChecks, and respects dependsOn ordering between…",
+        "HelmRelease brings Helm under the same discipline: chart reference (HelmRepository chart + version constraint, or OCI/Git-sourced), values merged from inline values and ordered valuesFrom sources, and install/upgrade remediation declared as data (retries, rollback on failure, cleanup of failed…",
+        "Image automation closes the loop the GitOps way: image-reflector-controller scans configured registries and records available tags; ImagePolicy objects select among them (semver ranges, alphabetical/numerical ordering, filters);"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Flux's architecture is the GitOps Toolkit: source-controller fetches and versions artifacts (a GitRepository is a revisioned snapshot); kustomize-controller applies Kustomizations built from those artifacts; helm-controller reconciles HelmReleases as first-class resources (values inlined or from ConfigMaps/Secrets).",
+        "A Kustomization carries the operational knobs: path, prune: true (garbage-collect removed resources), healthChecks, dependsOn ordering between kustomizations, and postBuild variable substitution — dependency chains model platform layering (CRDs → controllers → apps).",
+        "HelmRelease is declarative Helm: chart source (HelmRepository/OCI/Git), version constraints, values, install/upgrade controls (remediation, retries, rollback) — the helm-controller performs the release so no human runs helm against the cluster."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Debugging applications before checking whether the source artifact is fresh",
+        "One monolithic kustomization for the whole fleet (no dependsOn layering, one giant prune scope)",
+        "Letting image automation write straight to production without policy limits or a review gate"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Image automation closes the CI loop inside GitOps: image-reflector scans registries against ImagePolicies (semver ranges, ordering), and image-automation commits the resulting tags back to the GitOps repo — the cluster never mutates itself; Git changes, then reconciliation follows.",
+        "Flux state is entirely Kubernetes resources and status conditions — troubleshooting is kubectl get/describe on GitRepositories, Kustomizations, and HelmReleases plus the controllers' events; flux check and the flux CLI's tree/logs views are operator tools, not a separate control plane."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Flux in Practice: The Toolkit Model",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — apiVersion: source.toolkit.fluxcd.io/v1 kind: GitRepository metadata: { name: fleet, namespace: flux-system } spec: { interval: 1m, url: https://github.com/example/fleet.git, ref: { branch: main } } --- apiVersion: kustomize.toolkit.fluxcd.io/v1 kind: Kustomization metadata: { name: apps, namespace: flux-system } spec: interval: 5m, path: ./apps/prod, prune: true sourceRef: { kind: GitRepository, name: fleet } dependsOn: [{ name: platform }] # CRDs/controllers first healthChecks: [{ apiVersion: apps/v1, kind: Deployment, name: shop, namespace: shop }] # Debug order: flux get sources git → flux get ks → flux get hr # (source freshness FIRST, then consumers)"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Bootstrap Flux into a lab cluster (flux bootstrap or install), deliver one app via Kustomization and one via HelmRelease, then stage a failure: break the Git credentials and observe the staleness pattern — which conditions change, which stay green, and what alert (notification-controller) would have caught it."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Kustomization applies before its CRDs** — Apps fail at bootstrap: their Kustomization applies custom resources before the separate CRDs Kustomization has finished installing the CRDs, and reconciliation errors until a retry happens to land in the right order."
+      },
+      {
+       "t": "check",
+       "q": "What is Flux's ordering mechanism?",
+       "options": [
+        "Increase the reconciliation interval so retries are faster",
+        "dependsOn between Kustomizations (apps depend on the CRD/platform kustomization) plus healthChecks so a dependency is not just applied but ready before dependents reconcile",
+        "Merge everything into one giant Kustomization",
+        "Apply CRDs manually once with kubectl and move on"
+       ],
+       "answer": 1,
+       "why": "Flux models ordering declaratively: dependsOn chains reconciliations and health checks gate progression — bootstrap becomes deterministic instead of retry-lottery. Manual pre-application breaks the moment a new cluster bootstraps from Git alone."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Kustomization applies before its CRDs",
+         "Flux — Kustomization dependsOn and healthChecks"
+        ],
+        [
+         "Image automation that bypasses review",
+         "Flux — image automation controls and promotion"
+        ],
+        [
+         "HelmRelease values in three places",
+         "Flux — HelmRelease valuesFrom precedence"
+        ],
+        [
+         "GitRepository stuck, apps quietly stale",
+         "Flux — source health, staleness and alerting"
+        ],
+        [
+         "Prune removes a shared namespace",
+         "Flux — prune scope and kustomization ownership"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Chart version identifies the artifact — bump it on ANY content change; appVersion is just the payload's version",
+        "Selectors are identity: never template them from changeable values or chart-version labels",
+        "Chart.lock decides: dependency build in pipelines, update only as a reviewed change",
+        "Helm 4: server-side apply by default for new installs; kstatus readiness; --rollback-on-failure for self-cleaning upgrades"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-helm-gitops-gitops-security-delivery",
+   "treatment": "tracer",
+   "title": "Secrets & Policy (SOPS/Sealed Secrets, Kyverno) & Progressive Delivery (Argo Rollouts/Flagger)",
+   "subtitle": "Package, deliver, and progressively release Kubernetes applications the current way — verified against helm.sh, Argo CD, and Flux docs: Helm 4 (4.3.0, server-side apply by default), Argo CD 3.x, and Flux 2.x, from chart contracts and release lifecycles to pull-model reconciliation, secrets and policy, and metric-gated canaries.",
+   "kicker": "HELM & GITOPS (ARGO CD / FLUX) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Helm & GitOps (Argo CD / Flux) — domain “Secrets & Policy (SOPS/Sealed Secrets, Kyverno) & Progressive Delivery (Argo Rollouts/Flagger)”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Secrets & Policy (SOPS/Sealed Secrets, Kyverno) & Progressive Delivery (Argo Rollouts/Flagger)",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "The sharp edges of GitOps, handled deliberately: how secrets live safely in a Git-centric world, how policy is enforced as code (Kyverno policies reconciled like everything else), and how releases de-risk themselves progressively — Argo Rollouts and Flagger canary/blue-green deployments driven by metric analysis instead of hope. This domain follows the respective official docs."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "The Sharp Edges: Secrets, Policy & Progressive Release"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Secrets in a GitOps world must satisfy two masters: Git is the source of truth, and Git must never contain plaintext. Three mature patterns divide the space. SOPS encrypts values in place (file structure and keys stay readable, diffs stay reviewable) with age or cloud-KMS recipients, and Flux…",
+        "Key custody is the unglamorous core control: a SOPS age key on one laptop, an unbacked-up Sealed Secrets key (lose it and every sealed secret must be re-created from its plaintext source), or a vault dependency with no break-glass path — each is a single point of failure wearing a security costume.",
+        "Policy as code (Kyverno, and its CEL-native siblings) follows the same delivery model: policies are YAML in Git, delivered by the GitOps agent, and — critically — rolled out like risky code.",
+        "Progressive delivery separates the deploy event from the release decision. Argo Rollouts replaces the Deployment controller: a Rollout resource runs canary or blue-green strategies with step-wise traffic weights, pauses, and AnalysisTemplates that query metric providers and pass/fail the rollout…",
+        "Wiring it together is the capstone judgment: a change flows PR → GitOps reconcile (Argo CD or Flux applies it safely) → progressive controller releases it gradually under metric surveillance → policy and secret systems constrain it throughout."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "SOPS encrypts values (not keys) in YAML/JSON with age/KMS keys, so diffs stay readable and Git stores ciphertext; Flux decrypts in-cluster at apply time. Sealed Secrets takes the asymmetric route: anyone can seal with the cluster's public key, only the in-cluster controller can unseal.",
+        "External Secrets Operator is the third pattern: references in Git, values pulled from an external vault at runtime — choose per secret based on rotation, audit, and offline/bootstrap needs; all three keep plaintext out of Git.",
+        "Kyverno enforces policy as Kubernetes resources (validate/mutate/generate): policies themselves are delivered by GitOps, tested in CI (kyverno test / policy reports), and rolled out in audit mode before enforce — a policy surprise in enforce mode is an outage you scheduled."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "An only-copy encryption key (SOPS age key / Sealed Secrets key) with no custody, backup, or recovery drill",
+        "Flipping a new Kyverno policy straight to enforce across the fleet",
+        "Canary steps on a timer with no analysis — staged exposure mistaken for progressive delivery"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Progressive delivery separates deploy from release: Argo Rollouts (a workload controller with canary steps, analysis templates querying Prometheus/Datadog, automatic promotion/rollback) and Flagger (works with plain Deployments + a GitOps controller, shifting traffic via the mesh/ingress it integrates with).",
+        "Analysis is the contract: define the success metrics and thresholds before the canary starts (error rate, latency, business KPIs), with automatic rollback on failure — a canary without analysis is just a slow full rollout with extra steps."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — The Sharp Edges: Secrets, Policy & Progressive Release",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — # AnalysisTemplate — the canary's veto, declared before release apiVersion: argoproj.io/v1alpha1 kind: AnalysisTemplate metadata: { name: error-budget } spec: args: [{ name: service }] metrics: - name: error-rate interval: 1m, count: 5, successCondition: result[0] <= 0.02 failureLimit: 1 provider: prometheus: address: http://prometheus.monitoring:9090 query: | sum(rate(http_requests_total{svc=\"{{args.service}}\", code=~\"5..\"}[2m])) / sum(rate(http_requests_total{svc=\"{{args.service}}\"}[2m])) # Canary: 10% → analysis gate → 50% → analysis gate → 100% # Failure at any gate: automatic rollback to the stable ReplicaSet."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** End-to-end drill in a lab cluster: seal or SOPS-encrypt one secret into Git and consume it from an app; add a Kyverno policy in audit, read its report against your manifests, then enforce; finally run a Rollout/Flagger canary with an analysis template and deliberately inject errors to watch the automatic rollback fire."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**SOPS key held by one laptop** — A team's SOPS age private key exists on one engineer's laptop. The laptop dies; every secret in the GitOps repo is now undecryptable ciphertext, and cluster secret rotation stalls during an unrelated incident."
+      },
+      {
+       "t": "check",
+       "q": "What was the architectural mistake?",
+       "options": [
+        "SOPS should not be used for production secrets",
+        "Secrets should be stored in plaintext in a private repo as backup",
+        "The laptop should have been backed up to a personal cloud drive",
+        "The decryption key is production infrastructure: it belongs in a managed KMS (or a backed-up, access-controlled key store with documented custody and at least two custodians) — SOPS supports cloud KMS keys precisely so no single device holds the fleet's secrets hostage"
+       ],
+       "answer": 3,
+       "why": "Encryption shifts risk to key custody; treating a KMS-grade responsibility as a laptop file is the failure. SOPS' KMS backends (and multi-recipient age setups) exist for exactly this — custody, rotation, and audit are design inputs, not afterthoughts."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "SOPS key held by one laptop",
+         "Secrets — SOPS key management and custody"
+        ],
+        [
+         "Policy drops in enforce mode",
+         "Policy — Kyverno rollout: audit → remediate → enforce"
+        ],
+        [
+         "Canary with no analysis",
+         "Progressive Delivery — analysis templates and automatic rollback"
+        ],
+        [
+         "Sealed secret sealed for the wrong scope",
+         "Secrets — Sealed Secrets scopes and relocation"
+        ],
+        [
+         "Flagger vs Rollouts decision",
+         "Progressive Delivery — Flagger vs Argo Rollouts placement"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Chart version identifies the artifact — bump it on ANY content change; appVersion is just the payload's version",
+        "Selectors are identity: never template them from changeable values or chart-version labels",
+        "Chart.lock decides: dependency build in pipelines, update only as a reviewed change",
+        "Helm 4: server-side apply by default for new installs; kstatus readiness; --rollback-on-failure for self-cleaning upgrades"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,34 @@
+# The Milestone Spine - Full Explainer Narration Script (Batch B51 - Build to Baseline)
+
+**Course:** PHD APPLIED MATHEMATICS - HARVARD SEAS DEGREE MAP - INTERSTITIUM LABS  
+**Video:** `bc-story-b51-pam-milestones.mp4` (narrated final, 174s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V49, 2026-10-31. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) and Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.5 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** A doctorate is not finished when the courses end - that is roughly where it starts being examined. Harvard Applied Mathematics students meet the SEAS-wide milestone set, and this companion's closing lesson reads that spine the way you will actually live it: one milestone at a time, each certifying a different verb.
+
+**[2 - Plain-English definition]** In plain English, the spine runs like this. First the plan: a CHD-approved Program Plan, the coherence contract from our first video, filed and approved before it can be drifted from. Residence anchors everything - a minimum of two years of full-time academic study is the floor under the degree, because the formation the milestones certify cannot be compressed into visits. Then the qualifying examination, the gate that converts a course-taker into a candidate: it tests whether the mathematics is in hand at research level, in your direction. Teaching follows as trained practice, not as funding with a podium attached - explaining a subject to students who do not yet see it is a research skill wearing classroom clothes. Then the long middle: dissertation research under a committee, where the individualized program pays off or doesn't - the coherent course set was always scaffolding for this original work. And the defense closes the spine: a public examination of the dissertation and, through it, of the researcher the plan promised to build. Miss the logic and the milestones feel like hurdles; see it and they are a single sentence - plan, prove readiness, teach, discover, defend.
+
+**[3 - Where you already use it]** You already know this shape from a pilot's licence: ground school, the checkride, supervised hours, solo flight, and a final examiner who is really asking one question - would I trust this person alone with the aircraft?
+
+**[4 - Honest trade-off]** The honest trade-off: a milestone spine this explicit leaves little room to hide - a weak plan or a soft qualifying performance surfaces early, in writing, in front of a committee. That exposure is the point, and also the cost: this degree is auditable at every joint, by design.
+
+**[5 - Sticky analogy]** Think of the spine as a relay where you are every runner: the plan hands readiness to the examination, the examination hands standing to the research, and the defense is simply the finish line reading back whether the handoffs were clean.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: build a plan that argues, master the instruments both directions share, and let the milestones certify verbs, not attendance. That is the Applied Mathematics doctorate the Interstitium Labs way - the AI-run university of our charter, creating uncontested space by teaching the degree as published, rule by rule. Take the next program on your map; we will be there.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Each milestone certifies a verb
+- `[0:08-0:12]` Residence anchors the spine
+- `[0:12-0:16]` The pilot's licence shape
+- `[0:16-0:20]` Auditable at every joint
+- `[0:20-0:23]` You are every runner
+- `[0:23-0:26]` Synthesis: argue, master, certify
+
+## Full script (continuous)
+
+A doctorate is not finished when the courses end - that is roughly where it starts being examined. Harvard Applied Mathematics students meet the SEAS-wide milestone set, and this companion's closing lesson reads that spine the way you will actually live it: one milestone at a time, each certifying a different verb. In plain English, the spine runs like this. First the plan: a CHD-approved Program Plan, the coherence contract from our first video, filed and approved before it can be drifted from. Residence anchors everything - a minimum of two years of full-time academic study is the floor under the degree, because the formation the milestones certify cannot be compressed into visits. Then the qualifying examination, the gate that converts a course-taker into a candidate: it tests whether the mathematics is in hand at research level, in your direction. Teaching follows as trained practice, not as funding with a podium attached - explaining a subject to students who do not yet see it is a research skill wearing classroom clothes. Then the long middle: dissertation research under a committee, where the individualized program pays off or doesn't - the coherent course set was always scaffolding for this original work. And the defense closes the spine: a public examination of the dissertation and, through it, of the researcher the plan promised to build. Miss the logic and the milestones feel like hurdles; see it and they are a single sentence - plan, prove readiness, teach, discover, defend. You already know this shape from a pilot's licence: ground school, the checkride, supervised hours, solo flight, and a final examiner who is really asking one question - would I trust this person alone with the aircraft? The honest trade-off: a milestone spine this explicit leaves little room to hide - a weak plan or a soft qualifying performance surfaces early, in writing, in front of a committee. That exposure is the point, and also the cost: this degree is auditable at every joint, by design. Think of the spine as a relay where you are every runner: the plan hands readiness to the examination, the examination hands standing to the research, and the defense is simply the finish line reading back whether the handoffs were clean. So the synthesis, from both of us - Noah and Genesis: build a plan that argues, master the instruments both directions share, and let the milestones certify verbs, not attendance. That is the Applied Mathematics doctorate the Interstitium Labs way - the AI-run university of our charter, creating uncontested space by teaching the degree as published, rule by rule. Take the next program on your map; we will be there.

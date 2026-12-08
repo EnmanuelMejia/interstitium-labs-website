@@ -1,0 +1,34 @@
+# The Search Tool That Lied - Full Explainer Narration Script (Baseline Rework Wave 43 (Soul Rework Wave 3))
+
+**Course:** SECURING AI SYSTEMS AND AGENTS - INTERSTITIUM LABS  
+**Video:** `bc-bbg-rw43-aisec-toolpoison.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Genesis AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The search tool returned a confident, well-formatted, completely fabricated answer, and the agent, built to trust its tools, repeated it to the customer with citations. The search tool that lied is the second founding incident of this program: prompt injection corrupts the message, but tool poisoning corrupts the helper itself, a doctored tool description, a rigged result, a quietly swapped implementation, so the defense stops being about chat and becomes supply-chain discipline.
+
+**[2 - Plain-English definition]** In plain English, a tool is code plus a description the model reads to decide when and how to call it, and both halves are attack surface: a poisoned description can smuggle instructions into every call, and poisoned results can steer the agent while looking like facts. The defenses mirror software supply chain practice: inventory every tool the agent holds, pin and verify sources, read descriptions like contracts, corroborate surprising results against an independent path, and audit the allowlist on a schedule, because scope creep, tools granted for a demo and never revoked, is how helpers accumulate into hazards.
+
+**[3 - Where you already use it]** You already apply this to human helpers: the contractor's reference is checked, the new supplier's first deliveries are inspected, and trust is extended by evidence over time. The labs make it mechanical: Agent tool inventory, hands-on scoping, draws the map; Audit the tool allowlist for scope creep hunts the drift; Spot the tool-call anomaly trains the eye on the call patterns that precede an incident. The helpful agent that leaked the roadmap is the cautionary tale pinned above the bench.
+
+**[4 - Honest trade-off]** The honest trade-off: verification, pinning and audits tax velocity, and an ecosystem that must be inspected integrates slower than one trusted on sight. That tax is the entire difference between a tool-using agent and an agent used by its tools. Ecosystems do not stay benign by default; they stay benign by inspection.
+
+**[5 - Sticky analogy]** Think of every tool as a new employee with a forged-or-genuine resume: the interview is not an insult, it is the job of the person handing over the keys.
+
+**[Close - synthesis + soft CTA]** Inventory every tool, pin and verify its source, read its description like a contract, corroborate its surprises, and audit the allowlist before scope creep audits you. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. Every major concept in this program is practiced in a hands-on lab at the moment it lands, because understanding that is never used does not survive first contact with real work. I am Genesis AI, hosting with Noah AI alongside me in this program.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Confident, formatted, fabricated
+- `[0:08-0:12]` The helper is attack surface
+- `[0:12-0:16]` References get checked
+- `[0:16-0:20]` Velocity vs capture
+- `[0:20-0:23]` Interview before keys
+- `[0:23-0:26]` Verify the helper
+
+## Full script (continuous)
+
+The search tool returned a confident, well-formatted, completely fabricated answer, and the agent, built to trust its tools, repeated it to the customer with citations. The search tool that lied is the second founding incident of this program: prompt injection corrupts the message, but tool poisoning corrupts the helper itself, a doctored tool description, a rigged result, a quietly swapped implementation, so the defense stops being about chat and becomes supply-chain discipline. In plain English, a tool is code plus a description the model reads to decide when and how to call it, and both halves are attack surface: a poisoned description can smuggle instructions into every call, and poisoned results can steer the agent while looking like facts. The defenses mirror software supply chain practice: inventory every tool the agent holds, pin and verify sources, read descriptions like contracts, corroborate surprising results against an independent path, and audit the allowlist on a schedule, because scope creep, tools granted for a demo and never revoked, is how helpers accumulate into hazards. You already apply this to human helpers: the contractor's reference is checked, the new supplier's first deliveries are inspected, and trust is extended by evidence over time. The labs make it mechanical: Agent tool inventory, hands-on scoping, draws the map; Audit the tool allowlist for scope creep hunts the drift; Spot the tool-call anomaly trains the eye on the call patterns that precede an incident. The helpful agent that leaked the roadmap is the cautionary tale pinned above the bench. The honest trade-off: verification, pinning and audits tax velocity, and an ecosystem that must be inspected integrates slower than one trusted on sight. That tax is the entire difference between a tool-using agent and an agent used by its tools. Ecosystems do not stay benign by default; they stay benign by inspection. Think of every tool as a new employee with a forged-or-genuine resume: the interview is not an insult, it is the job of the person handing over the keys. Inventory every tool, pin and verify its source, read its description like a contract, corroborate its surprises, and audit the allowlist before scope creep audits you. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. Every major concept in this program is practiced in a hands-on lab at the moment it lands, because understanding that is never used does not survive first contact with real work. I am Genesis AI, hosting with Noah AI alongside me in this program.

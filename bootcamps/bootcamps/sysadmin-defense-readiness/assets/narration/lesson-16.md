@@ -1,0 +1,3 @@
+# DFARS 252.204-7012, CUI Handling & ITAR Awareness — narration script (Kokoro am_michael, staged)
+
+Three letters run this module: CUI. The contract clause, DFARS 7012, demands two things — protect covered defense information with the 800-171 controls, and report a cyber incident to DoD within seventy-two hours of discovery. Your part of that clock is escalation speed: contain, preserve evidence, hand off fast and factually. And remember ITAR: who can log in is an export-control decision, because releasing controlled technical data to a foreign person is a deemed export. Provisioning is compliance. When a security chief hears an admin say that unprompted, he stops worrying about whether you understand the world you are walking into.

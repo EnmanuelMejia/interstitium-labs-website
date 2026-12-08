@@ -1,0 +1,3 @@
+# Active Directory, Group Policy & Identity Plumbing — narration script (Kokoro am_michael, staged)
+
+Active Directory is identity, and identity is the CSO's favorite topic. Know the shape: forest, tree, domain, OU. Know the rhythm: LSDOU for Group Policy, AGDLP for group nesting, Kerberos for authentication. But what wins the interview is the lifecycle story. Joiners get least-privilege accounts on day one, movers get access changed — not accumulated — and leavers get disabled the same day, because a dormant account on a classified network is an open door. When he asks how you handle a GPO change, say: pilot OU first, production second, ticket always. That is an admin a security chief can trust.

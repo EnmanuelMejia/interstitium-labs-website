@@ -1,0 +1,3 @@
+# Linux Administration (RHEL Family & Ubuntu) — narration script (Kokoro am_michael, staged)
+
+Linux frightens people who learned on wizards, and it rewards people who think in files and permissions. Three ideas carry you. First, permissions are arithmetic — four, two, one — owner, group, other. Second, systemd runs the machine: systemctl tells you state, journalctl tells you the story. Third, on a defense system, SELinux stays enforcing; you fix labels and booleans, you never switch the control off to silence an error. And when you harden SSH — keys only, no root login — you test the new session before you close the old one. That sentence alone has saved more admins than any command.

@@ -1,0 +1,1072 @@
+{
+ "resources": [
+  {
+   "id": "cbt-dva-c03-dvac03-development",
+   "treatment": "tracer",
+   "title": "Development with AWS Services",
+   "subtitle": "A developer-first path through DVA-C03: build with AWS services, secure them properly, deploy with a working rollback, and prove you can find the slow layer when production misbehaves.",
+   "kicker": "AWS DEVELOPER ASSOCIATE (DVA-C03) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from AWS Developer Associate (DVA-C03) — domain “Development with AWS Services”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "4",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Development with AWS Services",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "This domain, weighted at 32%, is the largest on the exam: writing code that uses AWS services correctly — Lambda, API Gateway, DynamoDB, S3, SQS, SNS, EventBridge, and Step Functions — with the right patterns for messaging, storage, and event-driven design. It rewards developers who know each service's guarantees and limits, not just its API calls."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Building with AWS Services — Guarantees Before APIs"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Every AWS service makes a small set of promises, and exam questions are built around them. SQS standard queues promise at-least-once, best-effort-order delivery; FIFO queues promise ordering and deduplication within a five-minute window at lower throughput. SNS promises fan-out, not storage.",
+        "Lambda's execution model shapes code more than its syntax does. Functions are stateless between invocations, run for at most fifteen minutes, scale by adding concurrent execution environments, and can be throttled at account or function concurrency limits.",
+        "DynamoDB rewards key design and punishes its absence. The partition key decides where data lives and how capacity is shared; a low-cardinality or skewed key concentrates traffic into a hot partition that throttles while the table looks underused.",
+        "Event-driven design replaces chains of direct calls with published facts. A producer writes an order event once; SNS, EventBridge, or an SQS queue delivers it to whoever cares, each consumer retrying and scaling on its own schedule.",
+        "S3 is object storage with strong consistency for reads after writes, eleven-nines durability design, and a rich set of access patterns: presigned URLs for delegated access, event notifications to trigger processing, versioning and Object Lock for protection, and storage classes plus lifecycle rules…"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Standard SQS queues deliver at least once and unordered; build idempotent consumers keyed on a business ID instead of assuming exactly-once delivery.",
+        "DynamoDB capacity and throttling are governed per partition key — a single hot key can throttle while the table still shows spare capacity.",
+        "Lambda has a hard 15-minute maximum execution time and a 10 GB memory ceiling; long-running work belongs on containers or instances."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Assuming SQS standard queues deliver exactly once — they deliver at least once, so consumers must be idempotent.",
+        "Choosing a partition key for convenience (like a date or a status) instead of for even distribution of real traffic.",
+        "Trying to tune Lambda past its platform limits — memory does not extend the 15-minute timeout."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Building with AWS Services — Guarantees Before APIs",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — Access-pattern-first DynamoDB design ------------------------------------ Access patterns (list BEFORE keys): 1. Get one order by order ID 2. List orders for a customer, newest first 3. Get one product's details (read 5000x/min, changes rarely) Design: PK = ORDER# -> pattern 1 (GetItem) GSI1PK = CUSTOMER# , GSI1SK = date -> pattern 2 (Query) Product reads -> DAX/ElastiCache cache in front -> pattern 3 Rule: every hot pattern maps to GetItem/Query on a designed key. A Scan in the answer = the design missed a pattern."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** In a free-tier account, create a standard SQS queue and a Lambda consumer that writes message IDs to DynamoDB with a conditional write. Send the same message three times deliberately, then verify only one record exists. (~25 minutes)"
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The checkout queue that backs up at noon** — A retail API publishes order events to a standard SQS queue. At lunch the consumer Lambda polls in batches, a few messages are processed twice, and finance complains that duplicate charges are a real risk. Throughput, not ordering, is the priority."
+      },
+      {
+       "t": "check",
+       "q": "What change best protects the downstream payment step without redesigning for strict ordering?",
+       "options": [
+        "Move everything to a FIFO queue and enable deduplication — strict ordering solves the duplicate problem outright",
+        "Keep the standard queue and make the consumer idempotent, keyed on the order ID — standard queues are at-least-once, so duplicates must be handled in code",
+        "Increase the Lambda batch size to 10,000 so messages are processed before duplicates can appear",
+        "Shorten the visibility timeout to zero so any duplicate is deleted immediately"
+       ],
+       "answer": 1,
+       "why": "Standard SQS queues deliver at least once, so a well-built consumer assumes duplicates and uses an idempotency key such as the order ID stored conditionally in DynamoDB. FIFO would cap throughput and impose ordering the business does not need, while batch size and visibility tricks do not remove the delivery guarantee."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The checkout queue that backs up at noon",
+         "Domain 1.1 — Develop code for applications hosted on AWS: messaging and idempotency"
+        ],
+        [
+         "Hot partition on a product table",
+         "Domain 1.2 — Develop code for AWS applications: DynamoDB key design"
+        ],
+        [
+         "Long task, short timeout",
+         "Domain 1.1 — Develop code for applications hosted on AWS: choosing the right compute"
+        ],
+        [
+         "Presigned, not public",
+         "Domain 1.3 — Use data stores in application development: S3 presigned URLs"
+        ],
+        [
+         "Fan-out without a polling army",
+         "Domain 1.1 — Develop code for applications hosted on AWS: event-driven design"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "SQS standard = at-least-once + best-effort order; FIFO = ordered + deduplicated, lower throughput.",
+        "Consumers must be idempotent: conditional write on a business key beats hoping for exactly-once.",
+        "DynamoDB throttling is per partition key — hot keys throttle under a table with spare capacity.",
+        "Lambda ceilings: 15 minutes max, 10 GB memory max; longer work → Fargate/ECS/EC2."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-dva-c03-dvac03-security",
+   "treatment": "tracer",
+   "title": "Security",
+   "subtitle": "A developer-first path through DVA-C03: build with AWS services, secure them properly, deploy with a working rollback, and prove you can find the slow layer when production misbehaves.",
+   "kicker": "AWS DEVELOPER ASSOCIATE (DVA-C03) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from AWS Developer Associate (DVA-C03) — domain “Security”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "4",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Security",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Security carries 26% of the exam and tests whether a developer can build authentication, authorization, and encryption into an application rather than bolting them on. Expect IAM least privilege, Cognito and API authorizers, Secrets Manager, and KMS to appear as design decisions with a clearly best answer."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Identity, Secrets, and Encryption as Code-Level Decisions"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Authentication and authorization answer different questions and fail in different ways. Authentication establishes identity — a user pool issues signed tokens after sign-in, and an API Gateway authorizer validates them on each request.",
+        "Cognito's two halves are routinely confused. User pools are the identity provider: sign-up, sign-in, and JWTs for your own application's users. Identity pools (federated identities) exchange an external login for temporary AWS credentials that grant direct, IAM-scoped access to AWS resources.",
+        "IAM least privilege is a concrete authoring discipline, not a slogan. A Lambda execution role should list the specific actions (for example dynamodb:GetItem, PutItem) against the specific table ARN the code uses, plus the basic logs permissions Lambda needs.",
+        "Secrets have a lifecycle — creation, distribution, rotation, revocation — and plaintext configuration only handles the first step. Secrets Manager stores the value, scopes retrieval by IAM, logs access, and rotates supported database credentials automatically while applications fetch the current…",
+        "Encryption questions are really key-management questions. SSE-S3 encrypts with Amazon-managed keys and no visibility. SSE-KMS with a customer managed key adds a key policy you control, CloudTrail records of every use, optional automatic rotation, and the ability to disable the key to cut off…"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Authentication proves who a caller is; authorization decides what that caller may do — both must be enforced, including per-object ownership checks in the backend.",
+        "An API key identifies a client for throttling and usage plans; it is not user authentication — use a Cognito or Lambda authorizer for identity.",
+        "Secrets belong in Secrets Manager with IAM-scoped retrieval and automatic rotation, never in plaintext environment variables, code, or tickets."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Treating an API key as user authentication — keys identify clients for throttling and plans, not people.",
+        "Reaching for a user pool when the scenario needs AWS credentials (identity pool), or the reverse.",
+        "Encrypting with KMS but granting kms:* to everyone, which quietly returns key control to anyone."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Identity, Secrets, and Encryption as Code-Level Decisions",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — Least-privilege execution role (sketch) -------------------------------------- Allow: dynamodb:GetItem, dynamodb:PutItem Resource: arn:aws:dynamodb:us-east-1: :table/Orders logs:CreateLogStream, logs:PutLogEvents Resource: arn:aws:logs:us-east-1: :log-group:/aws/lambda/orders:* Deny / Not granted: dynamodb:* on * <- the 'easier' version, and the audit finding secretsmanager:* <- code needs GetSecretValue on ONE secret ARN Check: could compromised code delete the table? Export it? Reach S3? If yes to any, the role is broader than the code."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Take any Lambda function you have written, print its execution role policy, and rewrite it to named actions on named ARNs only. Deploy to a test function and confirm the code still works end to end. (~20 minutes)"
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Secrets in the environment** — A Lambda function's database password sits in a plaintext environment variable. It has been copied into screenshots and a ticket. The team needs rotation without redeploying code."
+      },
+      {
+       "t": "check",
+       "q": "What is the best replacement?",
+       "options": [
+        "Encrypt the environment variable with a KMS key and keep copying the value into tickets when needed",
+        "Move the credential to AWS Secrets Manager, reference it at runtime through the function's IAM role, and enable automatic rotation — code fetches the current secret, nothing secret lives in configuration",
+        "Store the password in a private S3 text file and read it on every invocation",
+        "Hard-code the password in the deployment package but only in production"
+       ],
+       "answer": 1,
+       "why": "Secrets Manager exists for exactly this lifecycle: central storage, IAM-scoped retrieval, and automatic rotation for supported databases, with the function fetching the current value rather than holding a copy. KMS-encrypted environment variables still leave a static, copied secret, and files or code merely relocate the exposure."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Secrets in the environment",
+         "Domain 2.1 — Implement authentication and/or authorization: secrets management"
+        ],
+        [
+         "Who can call this API?",
+         "Domain 2.2 — Implement authorization: API Gateway authorizers and Amazon Cognito"
+        ],
+        [
+         "Least privilege for one function",
+         "Domain 2.1 — Implement authentication and/or authorization: IAM least privilege"
+        ],
+        [
+         "Encryption choice for stored files",
+         "Domain 2.3 — Implement encryption using AWS services: KMS and S3 encryption"
+        ],
+        [
+         "Signed in, wrong customer",
+         "Domain 2.2 — Implement authorization: object-level checks"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "SQS standard = at-least-once + best-effort order; FIFO = ordered + deduplicated, lower throughput.",
+        "Consumers must be idempotent: conditional write on a business key beats hoping for exactly-once.",
+        "DynamoDB throttling is per partition key — hot keys throttle under a table with spare capacity.",
+        "Lambda ceilings: 15 minutes max, 10 GB memory max; longer work → Fargate/ECS/EC2."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-dva-c03-dvac03-testing-deployment",
+   "treatment": "tracer",
+   "title": "Deployment",
+   "subtitle": "A developer-first path through DVA-C03: build with AWS services, secure them properly, deploy with a working rollback, and prove you can find the slow layer when production misbehaves.",
+   "kicker": "AWS DEVELOPER ASSOCIATE (DVA-C03) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from AWS Developer Associate (DVA-C03) — domain “Deployment”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "4",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Deployment",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Deployment accounts for 24% of the exam and covers getting code to production safely: SAM and CloudFormation, CodePipeline/CodeBuild/CodeDeploy, Lambda aliases and gradual traffic shifting, Elastic Beanstalk, and externalized configuration. The recurring theme is promotion of one tested artifact through environments with a working rollback path."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Shipping Safely — Pipelines, Aliases, and Rollback That Works"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "A deployment pipeline is a chain of custody for an artifact. Source is versioned, the build produces one immutable artifact, tests gate its promotion, and the same artifact — not a rebuild — advances through staging to production.",
+        "Lambda versions and aliases turn deployment into traffic management. Each publish creates an immutable version; an alias is a movable pointer that can split traffic by weight between two versions.",
+        "Infrastructure as code follows the same promotion rule as application code. One SAM or CloudFormation template, parameterized for environment differences, is reviewed in change sets before application and checked for drift afterward. Parameters vary values; they should not vary structure.",
+        "Configuration is a separate artifact with a separate cadence. Feature flags, limits, and endpoints change far more often than code, and AppConfig exists to deploy those changes with validation, gradual rollout, and automatic rollback of its own.",
+        "Rollback is a property you design before you need it. It requires the previous artifact to still exist (immutable versions), traffic to be shiftable back (aliases, blue/green), and the data layer to tolerate both versions (backward-compatible, expand-then-contract schema changes)."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Weighted Lambda aliases with CodeDeploy shift traffic gradually (canary or linear) and roll back automatically on CloudWatch alarms, bounding blast radius.",
+        "One parameterized SAM/CloudFormation template promoted through environments beats per-environment copies that drift apart.",
+        "A CI gate only gates if failure propagates: a failing test must fail the CodeBuild build and stop the pipeline."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Shifting 100% of traffic to an unproven version — the staging environment is not production traffic.",
+        "Letting failing tests pass the build (exit code swallowed), which converts the pipeline's main gate into decoration.",
+        "Running a destructive database migration at application startup, destroying the old version's ability to run."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Shipping Safely — Pipelines, Aliases, and Rollback That Works",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — Canary deployment for a Lambda alias (SAM sketch) ------------------------------------------------- AutoPublishAlias: prod DeploymentPreference: Type: Canary10Percent10Minutes Alarms: [ ErrorRateAlarm, LatencyP99Alarm ] Hooks: PreTraffic -> validation function Timeline: t+0 prod alias: 90% old / 10% new t+10m alarms green -> 100% new any alarm breaches -> CodeDeploy shifts back to 100% old Rollback cost when designed this way: one alarm, zero humans."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Deploy a trivial Lambda with SAM using a canary DeploymentPreference and an alarm on errors. Publish a deliberately erroring version and watch CodeDeploy roll it back automatically. (~30 minutes)"
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Gradual beats instant** — A team deploys a new Lambda version for a payment API by shifting the production alias to 100 percent at once. A defect that staging missed takes down all payment traffic until a manual rollback finishes."
+      },
+      {
+       "t": "check",
+       "q": "What deployment change most reduces this risk?",
+       "options": [
+        "Deploy during lunch when traffic is naturally lower",
+        "Use a weighted alias with CodeDeploy to shift traffic gradually, for example ten percent first, with CloudWatch alarms that trigger automatic rollback — a bad version hurts a slice, not everyone",
+        "Publish more versions per day so each one is smaller, but keep shifting all at once",
+        "Keep the old version's code in a comment so rollback is a copy-paste away"
+       ],
+       "answer": 1,
+       "why": "Gradual traffic shifting with alarm-driven rollback bounds the blast radius of a bad release and makes recovery automatic rather than manual. Timing tricks and smaller-but-instant releases still expose one hundred percent of traffic the moment the defect ships."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Gradual beats instant",
+         "Domain 3.1 — Deploy written code: Lambda aliases and gradual deployment"
+        ],
+        [
+         "One template, three environments",
+         "Domain 3.2 — Deploy application components: infrastructure as code and parameterization"
+        ],
+        [
+         "Config change without a redeploy",
+         "Domain 3.1 — Deploy written code: externalized configuration"
+        ],
+        [
+         "Pipeline stage that proves nothing",
+         "Domain 3.3 — Deploy applications using CI/CD: CodePipeline and CodeBuild gates"
+        ],
+        [
+         "Blue, green, and a database",
+         "Domain 3.2 — Deploy application components: safe schema evolution"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "SQS standard = at-least-once + best-effort order; FIFO = ordered + deduplicated, lower throughput.",
+        "Consumers must be idempotent: conditional write on a business key beats hoping for exactly-once.",
+        "DynamoDB throttling is per partition key — hot keys throttle under a table with spare capacity.",
+        "Lambda ceilings: 15 minutes max, 10 GB memory max; longer work → Fargate/ECS/EC2."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-dva-c03-dvac03-troubleshooting",
+   "treatment": "tracer",
+   "title": "Troubleshooting and Optimization",
+   "subtitle": "A developer-first path through DVA-C03: build with AWS services, secure them properly, deploy with a working rollback, and prove you can find the slow layer when production misbehaves.",
+   "kicker": "AWS DEVELOPER ASSOCIATE (DVA-C03) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from AWS Developer Associate (DVA-C03) — domain “Troubleshooting and Optimization”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "4",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Troubleshooting and Optimization",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Troubleshooting and Optimization, at 18%, tests how a developer finds and fixes real problems: X-Ray tracing, structured CloudWatch logging, caching with DAX or ElastiCache, Lambda memory and concurrency tuning, and recognizing which layer — gateway, function, or data store — is actually throttling. Diagnosis before prescription is the skill being measured."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Finding the Slow, the Throttled, and the Silent"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Troubleshooting on AWS is layer identification. A user-visible error can originate at API Gateway (throttling, integration timeouts), Lambda (errors, timeouts, concurrency limits), or the data layer (DynamoDB throttling, hot partitions), and each layer publishes different metrics.",
+        "Metrics, logs, and traces answer different questions. CloudWatch metrics say how much and how often; logs say what the code believed was happening; X-Ray traces say where time went across services, with subsegments for each downstream call.",
+        "Lambda performance is mostly memory, concurrency, and initialization. Memory also controls CPU share, so raising memory can shorten duration and sometimes lower cost despite the higher per-millisecond price — measure both.",
+        "Caching is an optimization with a correctness price, so it is chosen from the workload's profile: read-heavy, write-light, and tolerant of brief staleness. DAX gives microsecond reads for DynamoDB with minimal code change; ElastiCache serves broader caching and data-structure needs.",
+        "Limits and quotas are part of the architecture, not paperwork. API Gateway throttles, Lambda concurrency, and DynamoDB capacity all fail closed under load, usually during the traffic spike you least want to debug."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Metrics show that something is slow; X-Ray traces with subsegments show which downstream call consumed the time.",
+        "Provisioned concurrency is the managed fix for cold-start latency on spiky, latency-sensitive Lambda workloads; warmer pings are fragile workarounds.",
+        "Cache hot, rarely-changing reads (DAX, ElastiCache) when seconds of staleness are acceptable — it cuts both latency and read cost."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Treating averages as health — cold starts and tail latency live at p95/p99, not at the mean.",
+        "Adding retries without backoff or a cap, converting a slow dependency into a self-inflicted denial of service.",
+        "Caching first and asking about staleness later; the consistency requirement decides whether a cache is allowed at all."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Finding the Slow, the Throttled, and the Silent",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — Localizing an 8-second request ------------------------------- CloudWatch: Lambda Duration p99 = 8.1s, Errors = 0 API Gateway: IntegrationLatency ~= Duration (so not gateway overhead) X-Ray trace for one slow request: Lambda segment 8.05s |- DynamoDB GetItem 0.04s |- HTTPS third-party 7.90s <-- the time lives here |- S3 PutObject 0.09s Action: timeout + retry-with-backoff + circuit breaker on the third-party call, cache its response where the business allows. No Lambda setting would have fixed this."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Enable X-Ray on a small API you own (or build a two-function sample), add subsegments around its DynamoDB and HTTP calls, generate twenty requests, and identify the slowest segment from the service map. (~25 minutes)"
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Slow function, vague logs** — A Lambda-backed API intermittently takes eight seconds. CloudWatch metrics show duration spikes but not which downstream call — DynamoDB, a third-party API, or S3 — is responsible."
+      },
+      {
+       "t": "check",
+       "q": "What should the developer add first?",
+       "options": [
+        "Raise the function timeout so slow requests eventually finish and stop being noticed",
+        "Enable AWS X-Ray tracing with subsegments around each downstream call — traces show where time inside the request is actually spent",
+        "Add a second Lambda function that retries slow requests and returns whichever finishes first",
+        "Move the API to a larger instance type the team controls"
+       ],
+       "answer": 1,
+       "why": "Metrics tell you a request was slow; distributed tracing tells you which segment consumed the time, which is the information needed to fix it. Raising timeouts hides the symptom, retries can double downstream load, and Lambda has no instance type for the developer to enlarge."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Slow function, vague logs",
+         "Domain 4.1 — Troubleshoot application code: distributed tracing with X-Ray"
+        ],
+        [
+         "Cold starts on a latency promise",
+         "Domain 4.2 — Optimize applications: Lambda cold starts"
+        ],
+        [
+         "Reading the same product page a million times",
+         "Domain 4.2 — Optimize applications: caching strategies"
+        ],
+        [
+         "The log that knew",
+         "Domain 4.1 — Troubleshoot application code: logging and correlation"
+        ],
+        [
+         "Throttled at the worst moment",
+         "Domain 4.2 — Optimize applications: throttling and limits"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "SQS standard = at-least-once + best-effort order; FIFO = ordered + deduplicated, lower throughput.",
+        "Consumers must be idempotent: conditional write on a business key beats hoping for exactly-once.",
+        "DynamoDB throttling is per partition key — hot keys throttle under a table with spare capacity.",
+        "Lambda ceilings: 15 minutes max, 10 GB memory max; longer work → Fargate/ECS/EC2."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  }
+ ]
+}

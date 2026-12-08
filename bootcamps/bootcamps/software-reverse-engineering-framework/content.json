@@ -1,0 +1,2052 @@
+{
+  "slug": "software-reverse-engineering-framework",
+  "title": "Software Reverse Engineering (SRE) Framework — Interstitium Labs CBT",
+  "tagline": "The NSA's own SRE framework as its documentation teaches it, from a verified install to headless automation: CodeBrowser anatomy, the analyzer framework, decompiler mastery, scripting in Java and PyGhidra, shared projects — and a disciplined isolated-lab vulnerability-research workflow, all in original practice content.",
+  "vendor": {
+    "name": "National Security Agency",
+    "certs": [],
+    "docs": [
+      "https://github.com/NationalSecurityAgency/ghidra",
+      "https://github.com/NationalSecurityAgency/ghidra/releases",
+      "https://github.com/NationalSecurityAgency/ghidra/tags",
+      "https://github.com/NationalSecurityAgency/ghidra/blob/master/GhidraDocs/GettingStarted.md"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the publicly published documentation of the NSA Ghidra software reverse engineering framework. Not affiliated with, endorsed by, or sponsored by the National Security Agency. Completion confers no certification, credit, or credential. All scenarios and lessons are original practice content. All practice is framed for isolated-lab, authorized defensive and research use only.",
+  "accent": "#8c2f39",
+  "domains": [
+    {
+      "id": "d1",
+      "name": "Install, Runtime & the Project Model",
+      "summary": "The only domain that touches the machine before a binary: a verified, patched install and a project model the analyst can reason about — where the release came from, which JDK runs it, what a project actually holds, and which doors only swing one way.",
+      "key_points": [
+        "Install only the official pre-built release zip from the project's own release page — never the \"Source Code\" archives the host lists beside it — and verify the published SHA-256 against the download before the first launch.",
+        "JDK 25 64-bit is a hard runtime requirement: Ghidra resolves its Java through JAVA_HOME first, then support/launch.properties, and a 32-bit or older JDK fails the launch contract, not just a feature.",
+        "Read the README's Security Warning and the project's Security Advisories before installing: known vulnerabilities exist in certain Ghidra versions, so the working rule is current patched release (12.1.4 at this writing) or don't run it.",
+        "Extract-in-place install: no installer, no registry — unzip to a fresh directory and never extract over an existing install, because stale modules from the old version corrupt the new one in ways that surface as phantom bugs.",
+        "The project model: a non-shared project is a .gpr file plus its .rep repository directory on local disk; a shared project lives on a Ghidra Server. A program database upgraded and saved by a newer Ghidra cannot be reopened by the older version — back up .gpr + .rep before any upgrade."
+      ],
+      "scenarios": [
+        {
+          "id": "software-reverse-engineering-framework-sc1",
+          "title": "The inherited old version",
+          "situation": "A new analyst joins a team and finds Ghidra already installed on the lab workstation — a version from two release cycles ago. The lead says \"just use what's there, it works fine\" and hands over a sample to analyse the same afternoon.",
+          "prompt": "What is the correct first move?",
+          "evidence": [],
+          "choices": [
+            "Use it — a disassembler is a disassembler, and version differences are cosmetic",
+            "Use it, but only for samples the team already trusts",
+            "Refuse all work until the whole team's workstations are reimaged",
+            "Check the installed version against the current release and the Security Advisories before analysing anything: certain Ghidra versions carry known vulnerabilities, and analysis results also depend on analyzer and decompiler fixes shipped since — upgrade to the current patched release inside the lab, or escalate why that cannot happen before touching the sample"
+          ],
+          "answer": 3,
+          "why": "The project's own README carries a Security Warning pointing at published Security Advisories: some versions are themselves attack surface, and a tool that parses hostile files must be patched like any other parser. Currency is also an analysis-quality issue — decompiler and analyzer corrections land in releases, so results from an old build are quietly different results. The professional move is verify-then-work, inside the isolated lab.",
+          "hint": "What does the project's README tell you to read before installing — and why would a parser of untrusted files need it?",
+          "objectives": [
+            "Verify tool currency against releases and advisories before analysis",
+            "Treat the analyzer itself as attack surface that must be patched"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc2",
+          "title": "The hash that doesn't match",
+          "situation": "An analyst downloads the current release zip and, out of habit, computes its SHA-256 before unzipping. The digest does not match the value published on the release page. The download completed without errors and the file size looks plausible.",
+          "prompt": "What should happen next?",
+          "evidence": [],
+          "choices": [
+            "Do not unzip or run it. Delete the download, re-fetch from the official release page, and verify again; if the mismatch repeats, treat it as a supply-chain signal worth reporting — a checksum that fails is the control working, and \"it downloaded fine\" is not evidence of integrity",
+            "Unzip it anyway — checksum mismatches are usually a formatting artifact of the hash tool",
+            "Run it in the lab VM only, since the lab is isolated",
+            "Ask in a forum whether anyone else got the same hash"
+          ],
+          "answer": 0,
+          "why": "The published SHA-256 is the release's integrity contract: it is how a downloader distinguishes the NSA's artifact from a corrupted mirror or a tampered one. Size and a clean download say nothing about content. The drill the CBT teaches is mechanical — hash, compare, and only then extract — and a mismatch stops the line until a verified copy exists.",
+          "hint": "What is the checksum actually comparing — and what would make you trust a re-download?",
+          "objectives": [
+            "Verify the release hash before first run, every time",
+            "Treat a hash mismatch as a stop condition, not a nuisance"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc3",
+          "title": "The JDK that was almost right",
+          "situation": "On a fresh lab machine, Ghidra refuses to launch. The machine has Java installed — version 21, 64-bit, working fine for other tools. A teammate suggests editing configuration files until Ghidra accepts it.",
+          "prompt": "What is the correct diagnosis and fix?",
+          "evidence": [],
+          "choices": [
+            "Ghidra is broken on this machine; download the source and build a custom launcher",
+            "The runtime contract is unmet: the current Ghidra requires JDK 25 64-bit. Install a JDK 25 (64-bit) and point Ghidra at it via JAVA_HOME (launch.properties can pin the choice); no configuration edit turns a JDK 21 into a supported runtime",
+            "JDK 21 is close enough — set the version check to permissive and proceed",
+            "The problem must be the graphics stack, since Java itself is present"
+          ],
+          "answer": 1,
+          "why": "Ghidra's launch is a contract check, not a negotiation: the release documentation names JDK 25 64-bit, and the launcher validates what it finds through JAVA_HOME and support/launch.properties. Version-skew workarounds produce a tool that starts and then fails unpredictably inside analysis. Fixing the environment to meet the documented contract is the whole repair.",
+          "hint": "Where does Ghidra look for its Java — and which version does the current release demand?",
+          "objectives": [
+            "State the JDK 25 64-bit requirement as a launch contract",
+            "Resolve runtime issues through JAVA_HOME / launch.properties, not hacks"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc4",
+          "title": "Extracted over the old install",
+          "situation": "To \"save time,\" an analyst unzips the new release directly over the existing Ghidra directory. The tool launches, but over the next days it shows behaviours nobody can reproduce on a clean install: a missing analyzer here, a stale dialog there.",
+          "prompt": "What went wrong, and what is the recovery?",
+          "evidence": [],
+          "choices": [
+            "Nothing — Ghidra's installer merges versions by design",
+            "The samples were at fault; reinstalling the samples will fix it",
+            "Extracting over an old install mixes two versions' module trees: files the new release removed survive, and same-named files interleave — the result is neither version. Recovery is a clean extraction to a fresh directory, then re-pointing shortcuts and JAVA_HOME; projects and user settings live outside the install tree and survive",
+            "The cure is to delete the user settings directory, which holds the corruption"
+          ],
+          "answer": 2,
+          "why": "Ghidra's distribution model is extract-in-place: a release is a self-contained tree, and the documentation is explicit that you do not extract on top of an existing installation. There is no merge logic because none is needed — installs are cheap, side-by-side, and disposable. The corruption pattern (unreproducible, half-old behaviour) is the signature of a mixed tree, and the fix is a clean tree, not debugging the hybrid.",
+          "hint": "What does \"extract-in-place\" imply about how upgrades are supposed to happen?",
+          "objectives": [
+            "Install each release into its own fresh directory",
+            "Diagnose mixed-tree installs from unreproducible tool behaviour"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc5",
+          "title": "The one-way upgrade door",
+          "situation": "A teammate opens the team's long-running project in a newer Ghidra, lets it upgrade the program database, and saves. Another analyst, still on the previous release, now cannot open that program at all. The deadline is tomorrow.",
+          "prompt": "What principle was violated, and what should have happened?",
+          "evidence": [],
+          "choices": [
+            "The older Ghidra is at fault and its user should simply be denied project access",
+            "Saving was the mistake; opening alone would have upgraded nothing, so never save work",
+            "The fix is to export the binary and delete the project, since databases are disposable",
+            "A program database upgraded and saved by a newer Ghidra cannot be opened by older versions — the upgrade is a one-way door. The project (.gpr + .rep) should have been backed up before the first open in the new version, and a mixed-version team upgrades together or keeps a pre-upgrade copy for the holdouts"
+          ],
+          "answer": 3,
+          "why": "Database format moves forward with the tool. The one-way nature of the upgrade is exactly why backup discipline is stated in terms of artifacts: copy the .gpr file and the .rep repository before upgrading, and treat 'who else opens this project, on what version' as a teaming question, not an individual preference. The database is the work product; losing version access to it is losing work.",
+          "hint": "Which two artifacts make up a local project — and why do you copy both before an upgrade?",
+          "objectives": [
+            "Back up .gpr + .rep before any version upgrade",
+            "Coordinate version upgrades across everyone sharing a project"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "d2",
+      "name": "CodeBrowser Anatomy",
+      "summary": "One binary, one tool window set: where everything lives in the CodeBrowser and how the views corroborate each other. The Listing is ground truth, the Decompiler is a rendering of it, and inventory comes before interpretation — always.",
+      "key_points": [
+        "CodeBrowser is the primary analysis tool: Listing (disassembly — the ground truth), Decompiler (a rendering of the same database), Symbol Tree (the inventory of functions, labels, classes and namespaces), and Function Graph (block flow and edges) are four views of one program database, not four tools.",
+        "The supporting cast settles specific questions: Program Trees for module organisation, the Data Type Manager for every type the database knows, Defined Strings and Defined Data for candidate evidence, the Bookmarks window for the work queue, and the Console for what the tool itself is telling you.",
+        "Import is a decision point, not a formality: the loader and language/compiler-spec choices made at import determine what analysis can prove later, and the \"analyse?\" prompt on first open is where auto-analysis is accepted with intent, not clicked through.",
+        "Auto-analysis populates the database before any claim is made: function discovery, reference building, stack analysis and decompiler parameter identification are the substrate every view renders — inventory written mid-analysis is inventory of a half-built index.",
+        "Function ID and the call graph are navigation scaffolding: known-library matches name whole regions at once, and 'who calls this / what does this call' movement replaces linear reading of the listing."
+      ],
+      "scenarios": [
+        {
+          "id": "software-reverse-engineering-framework-sc6",
+          "title": "Decompiler versus listing",
+          "situation": "Reading a function, an analyst finds the Decompiler pane shows a call with three arguments, while the Listing at the same address shows the code passing a fourth value in a register the decompiler never mentions. The analyst is about to write the report from the prettier pane.",
+          "prompt": "Which view governs, and what is the decompiler's extra silence telling you?",
+          "evidence": [],
+          "choices": [
+            "The Listing governs — it is the disassembly the database actually holds. A decompiler omission is a database diagnosis, not a mystery: the function's prototype or parameter identification is wrong or incomplete, and repairing the signature (then letting the decompiler re-render) is the fix — never report from the rendering against the ground truth",
+            "The Decompiler governs, because it works at a higher level than raw assembly",
+            "Average the two: report three arguments and note a possible fourth",
+            "The Listing must be stale; force a refresh by closing and reopening the tool"
+          ],
+          "answer": 0,
+          "why": "The family doctrine transfers verbatim: pseudocode is a rendering of the disassembly, produced from the database's current beliefs about prototypes and types. When the two disagree, the listing is what the machine will execute, and the disagreement localises the repair — usually Decompiler Parameter ID or a hand-set prototype that dropped a parameter. Report from the listing; fix the database; let the rendering follow.",
+          "hint": "Which pane shows what the CPU will actually execute?",
+          "objectives": [
+            "Treat the Listing as ground truth over the Decompiler rendering",
+            "Read decompiler disagreements as prototype/database defects"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc7",
+          "title": "The string nobody calls",
+          "situation": "The Defined Strings window of a training sample shows an interesting configuration-like string. An analyst reports the feature it implies as present in the program. A reviewer asks for the referencing function and there is none — no data reference to the string exists anywhere.",
+          "prompt": "What is the correct status of that string?",
+          "evidence": [],
+          "choices": [
+            "Strings without references still prove the feature, since the string had to come from somewhere",
+            "The reference must be hidden by obfuscation, so report the feature as likely",
+            "It is unreferenced data: a lead, not a finding. Strings earn meaning only when code reaches them; dead strings ride along in binaries from libraries, resources and abandoned code paths. The report may list it as an observed string with no referencing code, and must not promote it to behaviour",
+            "Defined Strings only lists referenced strings, so the reviewer is wrong"
+          ],
+          "answer": 2,
+          "why": "A string window is an index of bytes that look like text, nothing more. The step that converts a string into evidence is the cross-reference: follow the data reference into the function that consumes it and read that code. No xref, no behaviour claim — the same xref discipline the IDA family teaches, executed in Ghidra's windows.",
+          "hint": "What single step turns a string from a lead into evidence?",
+          "objectives": [
+            "Require a data cross-reference before claiming string-implied behaviour",
+            "Report unreferenced strings as observations, never as features"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc8",
+          "title": "An unexpected namespace",
+          "situation": "Inventorying a stripped training binary in the Symbol Tree, an analyst finds a whole namespace of functions with coherent, library-sounding names that the team did not expect in this sample. The names look authoritative, so the analyst plans to exclude that region from manual review.",
+          "prompt": "What should the analyst understand before trusting those names?",
+          "evidence": [],
+          "choices": [
+            "The binary's author left the symbols in, so the names are ground truth",
+            "Symbol Tree names are always analyst-made, so someone on the team named them earlier",
+            "Function ID names are marketing labels and should be deleted on sight",
+            "Those names almost certainly came from Function ID — an analyzer matched function bodies against known-library signatures and applied the library's names. That is strong scaffolding, but it is a match, not a proof: spot-check one or two matched functions against their supposed library behaviour before excluding the region, and remember the match is only as good as the signature database"
+          ],
+          "answer": 3,
+          "why": "Function ID is the framework's memory: it hashes function bodies and recognises known library code even in stripped binaries, naming regions wholesale. That is enormously valuable scaffolding — and it is still inference. A wrong or partial match applied uncritically writes a library's reputation onto code nobody has read. The professional habit: use the names to prioritise, verify before you rely.",
+          "hint": "Which analyzer paints names onto stripped functions — and what kind of evidence is a match?",
+          "objectives": [
+            "Recognise Function ID output in the Symbol Tree inventory",
+            "Spot-verify library matches before excluding matched regions"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc9",
+          "title": "The graph that contradicts the story",
+          "situation": "An analyst assumed a validation function either accepts and continues, or rejects and exits. The Function Graph shows a third edge: from a mid-function block, control flows to a cleanup block that rejoins the accept path. The Decompiler pane's if/else rendering had hidden it.",
+          "prompt": "What is the lesson the graph just taught?",
+          "evidence": [],
+          "choices": [
+            "The Function Graph is decorative and lags the decompiler; trust the cleaner structure",
+            "Block-level flow is real even when structured renderings tidy it away: the Function Graph shows basic blocks and edges as the database holds them, including shared cleanup and rejoin paths the decompiler folds into cleaner shapes. Flow claims belong to the graph and the listing; the decompiler's structure is an interpretation layered on top",
+            "A third edge always means analysis corruption and the function should be deleted",
+            "Cleanup blocks that rejoin are a compiler myth; the edge must be a drawing artifact"
+          ],
+          "answer": 1,
+          "why": "Decompilers restructure: gotos become loops, shared tails become duplicated or folded code, and multi-way flow becomes if/else. The Function Graph refuses those courtesies — it draws blocks and edges. When a report depends on 'what can reach what', the graph (checked against the listing) is the honest source, and discovering the hidden path is exactly the kind of finding that changes a verdict.",
+          "hint": "Which view draws control flow without restructuring it for readability?",
+          "objectives": [
+            "Use the Function Graph for reachability and flow claims",
+            "Expect decompiler structure to hide shared/rejoining blocks"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc10",
+          "title": "Inventory of a half-built index",
+          "situation": "Eager to start, an analyst imports a sample, clicks through the analysis prompt, and immediately writes the inventory — imports, strings, function count — while the analysis progress bar is still moving. The numbers go into the team tracker.",
+          "prompt": "What is wrong with those numbers?",
+          "evidence": [],
+          "choices": [
+            "Auto-analysis is still populating the database: function discovery, stack analysis, reference creation and parameter identification run as a pipeline, and every count taken mid-run is a count of a partial index. The discipline is to let analysis settle, then inventory — entry points, memory blocks, imports, strings, largest functions — from the finished substrate",
+            "Nothing — the import dialog already analysed the file completely",
+            "The counts are fine as long as the binary is small",
+            "Only the function count is unreliable; imports and strings are final at import"
+          ],
+          "answer": 0,
+          "why": "The 'analyse?' prompt is the start of the work, not the end of it. Analyzers discover functions that import alone never sees, build the references navigation depends on, and identify the parameters the decompiler will render. An inventory is a claim about the binary; making it while the substrate is still moving guarantees the claim describes the pipeline's progress instead. Wait for the settle, then count.",
+          "hint": "What is still changing in the database while that progress bar moves?",
+          "objectives": [
+            "Let auto-analysis settle before writing any inventory",
+            "Sequence first-open work: import, analyse, then inventory"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "d3",
+      "name": "The Analyzer Framework & Analysis Options",
+      "summary": "Analysis is a pipeline of named analyzers with options, not a black box. Knowing which analyzer produced a fact is how you grade the fact — and knowing which options were set is how you explain why two analysts' databases disagree.",
+      "key_points": [
+        "An analyzer is a named, bounded pass over the program database with a defined job — discovering function starts, resolving stack frames, identifying decompiler parameters, propagating constants. The database's facts each have an analyzer for a provenance, and provenance is how facts get graded.",
+        "The Analysis Options dialog is the control surface: analyzers can be enabled, disabled and tuned per program, and the choices made at the one-time analysis prompt are recorded with the database — two analysts with different options own measurably different databases.",
+        "Re-analysis is a repair tool, not an admission of failure: after prototypes, types or boundaries are fixed by hand, re-running the affected analyzers lets the pipeline prove things it could not prove against the broken database.",
+        "Analysis feedback has addresses: the analyzer log, bookmarks analyzers leave behind, and the Console narrate what was found, what was skipped and what failed — reading them is how a phantom is traced to the pass that created it.",
+        "BSim is the framework's scale-out member: behavioural similarity matching that compares function behaviour across binaries to propagate knowledge from analysed programs to new ones — powerful for triage, named and bounded, never a substitute for reading the function in front of you."
+      ],
+      "scenarios": [
+        {
+          "id": "software-reverse-engineering-framework-sc11",
+          "title": "The function that isn't",
+          "situation": "In a stripped sample, the inventory shows a small 'function' beginning mid-way through what surrounding code treats as one larger routine: it has no callers, its 'entry' sits two instructions after a conditional jump over it, and the larger routine's flow passes through it without calling.",
+          "prompt": "What is the most likely truth, and the correct repair?",
+          "evidence": [],
+          "choices": [
+            "It is a deliberately hidden function and should be reported as anti-analysis",
+            "A false function boundary: an analyzer's function-start discovery misread data or a jump-target pattern as an entry point, splitting one real function. The repair is at the database level — remove the phantom function so the real function owns its full body, then re-run analysis so references and the decompiler rebuild against the corrected boundary",
+            "It is a separate function; absence of callers just means it is reached by a computed jump",
+            "The decompiler will fix it automatically if the analyst waits for analysis to settle"
+          ],
+          "answer": 1,
+          "why": "Function-start discovery is heuristic: patterns that look like prologues occur inside real functions, and aggressive discovery manufactures boundaries. The tells are structural — no callers, an entry that flow falls through, a parent routine that treats the region as its own body. The analyst's job is to grade analyzer output, and a boundary that fails the structural tests gets removed so the pipeline can re-derive everything downstream of it.",
+          "hint": "Which analyzer family creates function boundaries — and what does that make every boundary?",
+          "objectives": [
+            "Grade discovered function boundaries structurally before trusting them",
+            "Repair phantom functions in the database, then re-analyse"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc12",
+          "title": "Jump table read as data",
+          "situation": "A switch-heavy function shows a run of address-sized values in the middle of its code region that the inventory lists as plain data, and several case bodies appear as orphaned code with no function owning them.",
+          "prompt": "What happened, and what fixes it?",
+          "evidence": [],
+          "choices": [
+            "The binary is packed; nothing can be done statically",
+            "Those are genuinely orphaned functions and should each be given their own entry",
+            "The values are a string in disguise; decode them as text",
+            "A jump table the switch analyzer failed to resolve: the table of case targets was left as data, so the case bodies were never folded into the function. The fix is to help the database — verify the table pattern (base plus indexed targets into the same function), mark/repair the switch so the targets become part of the function, and re-analyse so the Function Graph shows the real multi-way flow"
+          ],
+          "answer": 3,
+          "why": "Switch statements compile to indexed jumps through tables, and resolving them is a named analyzer's job — when it fails, the failure has a shape: table-as-data plus unowned case bodies plus a graph missing edges. Recognising the shape turns 'the binary is strange' into a specific, repairable database defect, and the repair is verified by the graph gaining the case edges.",
+          "hint": "What does an unresolved jump table look like from the inventory's point of view?",
+          "objectives": [
+            "Recognise unresolved switch tables from their inventory signature",
+            "Repair the switch in the database and verify via the Function Graph"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc13",
+          "title": "Everything on, to be safe",
+          "situation": "Setting up analysis for a fragile, hand-optimised sample, an analyst enables every available analyzer and every aggressive discovery option, reasoning that more analysis can only find more truth. The result: hundreds of overlapping 'functions', a database full of conflicts, and a decompiler output worse than the default run.",
+          "prompt": "What principle did 'more' violate?",
+          "evidence": [],
+          "choices": [
+            "Analysis options are trade-offs, not volume knobs: aggressive discovery options buy coverage on well-formed compiler output at the price of false positives on unusual code. The disciplined setup starts from the defaults the tool ships for the binary's class, changes options for stated reasons, and records what was changed — because the option set is part of the result's provenance",
+            "Analysis should always be maximal; the sample is simply corrupt",
+            "The fault is the machine's memory; the same options on a bigger machine would work",
+            "Analyzers are independent, so enabling all of them cannot create conflicts"
+          ],
+          "answer": 0,
+          "why": "Every analyzer writes into the same database, and discovery passes interact: one pass's false positive becomes another's raw material. Defaults encode the vendor's tuned balance for ordinary binaries; departing from them is legitimate — for a reason, one change at a time, with the change written down. 'Everything on' is not thoroughness; it is abandoning the tuning and the provenance at once.",
+          "hint": "Why is the option set part of an analysis result's provenance?",
+          "objectives": [
+            "Treat analysis options as recorded trade-offs, not volume",
+            "Start from shipped defaults; change options for stated reasons"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc14",
+          "title": "Two analysts, two inventories",
+          "situation": "Two analysts run the same sample and compare notes: one's database has forty more functions and different parameter counts on shared functions. Neither made manual edits. The team lead asks which database is 'the real one'.",
+          "prompt": "What explains the divergence, and what is the professional resolution?",
+          "evidence": [],
+          "choices": [
+            "One analyst's Ghidra is corrupt and must be reinstalled",
+            "The sample must have been different; re-hash both copies and the databases will match",
+            "They analysed with different option sets (or different one-time analysis choices), so their pipelines proved different things — provenance, not error. The resolution is to compare the recorded analysis options, agree the team's standard set for this binary class, re-analyse from a clean import under that set, and record the standard with the project so the next divergence is a decision, not an accident",
+            "Function counts vary randomly between runs; pick the larger database"
+          ],
+          "answer": 2,
+          "why": "A program database is a function of three inputs: the binary, the tool version, and the analysis configuration. Hold the first two constant and the third still diverges — silently, unless the team treats options as part of the work product. Mature teams publish their option set the way they publish their tool version, precisely so 'which database is real' has an answer: the one produced under the recorded standard.",
+          "hint": "What is the third input, besides binary and version, that determines a database?",
+          "objectives": [
+            "Name analysis options as a database-determining input",
+            "Resolve divergent inventories by comparing recorded options"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc15",
+          "title": "Trusting a Function ID match",
+          "situation": "Function ID names a function in a target binary as a known string-handling library routine. A detection-minded analyst wants to write 'the sample uses the audited library implementation' into a report that will justify excluding the function from vulnerability review.",
+          "prompt": "When is that claim earned?",
+          "evidence": [],
+          "choices": [
+            "Immediately — Function ID matches are cryptographic proof of identity",
+            "After verification, not at the match: Function ID's match says this body resembles a known library function under the signature database — strong evidence, still inference. The claim is earned by confirming the match on the specifics that matter (the function's behaviour at its boundaries, its constants and called helpers read in the listing), and the report should cite the match plus the spot-verification, not the match alone",
+            "Never — Function ID output must always be discarded as unreliable",
+            "Once the function also appears in the Symbol Tree with a namespace"
+          ],
+          "answer": 1,
+          "why": "Function ID propagates hard-won knowledge across binaries, which is precisely why its limits matter: similarity under a signature scheme is not identity, and a near-match on a security-relevant function is exactly where an analyst should look rather than look away. The graded habit — trust, then verify the load-bearing matches — is what separates triage acceleration from outsourced judgment.",
+          "hint": "What does a Function ID match assert — resemblance or identity?",
+          "objectives": [
+            "Grade Function ID matches as strong inference requiring spot-verification",
+            "Cite the match and the verification when a match carries a conclusion"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "name": "Decompiler Mastery",
+      "summary": "The decompiler is a negotiation with the database: you do not edit pseudocode, you repair the database it renders — prototypes, types, and structures — until the pseudo-C reads like the program's intent. And every structure must fit every access, everywhere.",
+      "key_points": [
+        "Renaming is evidence made visible: function and variable names propagate through every referencing function, so a name is a claim other analysts inherit — rename from what the code demonstrably does, and let the name carry only that much certainty.",
+        "Retyping is the decompiler's steering wheel: correcting a variable's, parameter's or return value's type re-renders every use — casts vanish, arithmetic widths resolve, and pointer walks become field accesses when the types finally match the machine's behaviour.",
+        "Structure recovery is a global consistency discipline: build the candidate structure in the Data Type Manager / structure editor from the complete access table — every offset, width and meaning observed through the pointer, in every consuming function — because a structure that fits one function and breaks another is wrong, however pretty the one function looks.",
+        "Plate comments are the function's contract summary — purpose, inputs, outputs, side effects the evidence supports — written at the top where a reader meets the function; a plate that overstates the evidence is a false claim with good formatting.",
+        "When the decompiler's output looks wrong, the defect is in the database, never in the rendering: bad boundaries, wrong prototypes and missing types produce cast-heavy, phantom-argument pseudocode — repair split/merged functions and signatures at the database level and let the pseudocode follow."
+      ],
+      "scenarios": [
+        {
+          "id": "software-reverse-engineering-framework-sc16",
+          "title": "The phantom argument",
+          "situation": "A function's decompiled form shows it taking a parameter that no caller ever passes and that the function body never reads; the listing shows the register in question being used by the caller for an unrelated value that simply survives the call.",
+          "prompt": "What is the correct interpretation and repair?",
+          "evidence": [],
+          "choices": [
+            "The function has a hidden parameter and callers pass it covertly",
+            "The decompiler invented it, so decompiler output can be ignored in general",
+            "The prototype is wrong: decompiler parameter identification kept a register that is live across the call, and the rendering dutifully shows it as an argument. The repair is to correct the function's signature in the database (remove the phantom parameter), after which callers and the decompiled body re-render consistently — the listing was never confused, only the signature was",
+            "The register's survival proves the parameter is real but unused by design"
+          ],
+          "answer": 2,
+          "why": "Decompiler Parameter ID infers signatures from register liveness, and inference errs exactly here: a value that happens to remain in a parameter register across a call is not an argument. The phantom is diagnostic gold — it tells you the signature needs hand repair — and the repair is verified when every call site and the body agree with the corrected prototype. This is the domain's core move: fix the database, watch the pseudocode follow.",
+          "hint": "Which artifact is wrong when the decompiler shows an argument nobody passes?",
+          "objectives": [
+            "Diagnose phantom parameters as signature defects",
+            "Repair prototypes in the database and verify at call sites"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc17",
+          "title": "Casts everywhere",
+          "situation": "A configuration-parsing function decompiles into a thicket of casts: every field read is a manual offset from a byte pointer, wrapped in casts to int, short and long long at different places. A trainee concludes the code is deliberately obfuscated.",
+          "prompt": "What is the likelier diagnosis?",
+          "evidence": [],
+          "choices": [
+            "Casts at this density always indicate a commercial protector",
+            "The function is simply untyped: the pointer was never given the record structure it walks, so the decompiler renders raw offset arithmetic with a cast per access width. Recovering the structure from the access pattern and applying it to the pointer collapses the casts into named field accesses — no obfuscation required, just a missing type",
+            "The compiler was exotic; the decompiler cannot help this code style",
+            "The trainee is right — obfuscation is the default explanation for ugly pseudocode"
+          ],
+          "answer": 1,
+          "why": "Casts are the decompiler's confession that it does not know a type: each one is a place where it must convert because the database gave it bytes instead of a structure. Deliberate obfuscation exists, but it is the diagnosis of last resort — the ordinary cause of cast-thickets is an untyped pointer, and the ordinary cure is the structure-recovery discipline of this domain: tabulate the accesses, build the type, apply it, re-read.",
+          "hint": "What is a cast in decompiled output usually confessing?",
+          "objectives": [
+            "Read cast density as a missing-type signal before an obfuscation claim",
+            "Collapse offset arithmetic by recovering and applying the structure"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc18",
+          "title": "A structure that fits once",
+          "situation": "An analyst recovers a structure from the one function he has read closely and applies it to the shared pointer. His function becomes beautiful. Two other functions using the same pointer now show a field read at an impossible width and an offset that lands mid-field — worse than before the type was applied.",
+          "prompt": "What rule did the recovery break?",
+          "evidence": [],
+          "choices": [
+            "Structures should be fitted per-function, with a different type in each",
+            "The other two functions are corrupt and should be excluded from analysis",
+            "The structure is right; the decompiler renders multi-function types poorly by design",
+            "A structure must fit every access through its pointer, everywhere: recovery is built from the complete access table — all xrefs, all consuming functions, every offset and width — not from the single clearest function. The repair is to rebuild the candidate from the full table (the contradicting accesses are data: a union, a second structure, or a misread width), and re-apply only when no consumer reads worse"
+          ],
+          "answer": 3,
+          "why": "This is the domain's central discipline, stated in the key points: type recovery is global consistency work. One function's accesses are a sample, not the population, and the accesses that contradict your candidate are the most valuable observations you own — they mark where the model is wrong. The check that closes the lab on this is mechanical: after applying, re-read every consumer; any that degrades sends the structure back to the table.",
+          "hint": "From what population must a structure be recovered — one function, or all of them?",
+          "objectives": [
+            "Build structures from the complete cross-function access table",
+            "Verify no consuming function reads worse after applying a type"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc19",
+          "title": "The check the listing doesn't have",
+          "situation": "Comparing panes, an analyst sees the decompiled function apparently performing a bounds check at its top that has no counterpart in the listing — no comparison instructions exist at those addresses. It looks as though the decompiler 'added' code.",
+          "prompt": "What is actually happening?",
+          "evidence": [],
+          "choices": [
+            "The decompiler restructured real code into a misleading shape: typically an existing test elsewhere in the function (or the merged rendering of a shared block) has been folded into a guard-like form at the top. The listing governs: trace the actual comparisons in the disassembly, identify which real block the rendering restructured, and repair the database (boundary or prototype) if the fold came from a defect — but never report a check the machine doesn't execute",
+            "The decompiler does sometimes synthesise safety checks; report it as hardening",
+            "The listing view is filtered; unhide all instructions to find the comparison",
+            "It proves this binary was compiled from a different source than the listing shows"
+          ],
+          "answer": 0,
+          "why": "Decompilers restructure aggressively — shared tails fold, conditions invert, blocks merge — and a fold can wear the costume of a deliberate guard. The verification rule from D2 settles it: the listing is ground truth, so a check that isn't in the instructions isn't in the program. The useful follow-up is diagnostic: which real instructions got restructured into that shape, and did a database defect invite the fold?",
+          "hint": "If a check is not in the listing, in what sense is it in the program?",
+          "objectives": [
+            "Verify decompiler-shown logic against actual instructions",
+            "Trace restructured renderings back to the real blocks they fold"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc20",
+          "title": "The plate comment that outruns the proof",
+          "situation": "Reviewing a colleague's database, you open a function whose plate comment reads: 'Validates the licence key against the vendor server and rejects expired keys.' Your own reading of the function shows a local checksum comparison over an embedded string — no network calls, no date handling, nothing about expiry.",
+          "prompt": "What is the professional problem, and the fix?",
+          "evidence": [],
+          "choices": [
+            "Plate comments are informal; only the code matters, so leave it",
+            "The comment must be right and the reading wrong — comments are written closer to the work",
+            "The plate comment is the function's contract summary, and this one states behaviour the code was never shown to have — every later analyst inherits the claim as settled fact. The fix is to rewrite the plate to what the evidence supports (a local checksum comparison over an embedded value, at these addresses), and to treat overclaiming annotation as a defect class of its own, because annotation is evidence other people build on",
+            "The fix is to delete all plate comments from the database to avoid the risk"
+          ],
+          "answer": 2,
+          "why": "Annotation is the database's memory, and the plate is its most-read sentence. A plate that outruns the proof doesn't just err — it launders a guess into a premise for everyone downstream, including future detection and reporting work. The discipline is symmetrical with renaming: a comment may carry exactly the certainty its addresses support, and correcting a predecessor's overclaim is maintenance, not pedantry.",
+          "hint": "What does a plate comment do to every analyst who opens the function after you?",
+          "objectives": [
+            "Hold plate comments to the same evidence standard as report claims",
+            "Correct overclaiming annotation as a defect, with addresses"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "d5",
+      "name": "Navigation, Bookmarks & the Analyst's Workflow",
+      "summary": "Analysis you cannot re-find is analysis you did not do. This domain is the workflow layer that makes work auditable: labels with discipline, bookmarks as the work queue, the comment taxonomy, and the handover standard a second analyst can walk.",
+      "key_points": [
+        "Labels carry provenance: auto-generated labels describe structure, analyst labels assert meaning — rename with evidence, keep the two distinguishable in your habits, and use label history when a name's origin matters to a dispute.",
+        "Bookmarks are the work queue, not decoration: a bookmark has a category and a note that says what is here and what is still owed; the Bookmarks window, read top to bottom, is the state of the analysis that a second analyst can pick up cold.",
+        "The comment taxonomy assigns each claim its honest home: plate comments summarise the function's contract, pre-comments precede the block they describe, post-comments close it, EOL comments annotate a single line, and repeatable comments follow every reference to an address — putting a contract claim in an EOL is how claims get lost.",
+        "Movement is xref-driven: navigation history, go-to, and cross-reference lists replace scrolling — every question of the form 'where does this matter' is answered by an enumerable reference list, worked completely, not sampled.",
+        "The handover standard: program database plus sample hash plus an address for every claim — searches (text, memory, program-database search) produce finite candidate lists whose sites must be visited before any of them is reported."
+      ],
+      "scenarios": [
+        {
+          "id": "software-reverse-engineering-framework-sc21",
+          "title": "The uncommented inheritance",
+          "situation": "You inherit a half-finished analysis: thousands of functions, a predecessor who clearly knew the binary — and almost no comments, no bookmarks, few renames. Their chat messages say 'the interesting part is near the network code somewhere.' The deadline assumes their knowledge transferred. It didn't.",
+          "prompt": "What is the real defect, and what does it teach about your own practice?",
+          "evidence": [],
+          "choices": [
+            "The predecessor was lazy; skilled analysts remember their binaries",
+            "The tool failed to save their session; enable autosave for them retroactively",
+            "Databases are personal scratch space; handover was never part of the job",
+            "The analysis was never externalised: knowledge held in one analyst's head is not work product, and a database without annotation cannot transfer it. The lesson is the workflow itself — bookmarks as the queue, plates as contracts, renames as evidence — maintained during analysis, not reconstructed after; your recovery starts by re-deriving the inventory and annotating as you go, at a cost the predecessor's discipline would have saved"
+          ],
+          "answer": 3,
+          "why": "Every professional workflow in this family converges here: the database is the deliverable, and an unannotated database is a deliverable that cannot be used. The predecessor's knowledge was real — and worthless to the team, because none of it survived contact with their absence. Annotation during the work, at the standard this domain teaches, is what makes analysis an organisational asset instead of a personal performance.",
+          "hint": "If the knowledge is only in the analyst's head, what exactly did the team receive?",
+          "objectives": [
+            "Treat annotation as the deliverable, produced during analysis",
+            "Recover inherited databases by re-deriving inventory with annotation"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc22",
+          "title": "A bookmark that says 'look'",
+          "situation": "Picking up a database, you find forty bookmarks. Their notes read 'look', 'here', 'check this', 'interesting??' — no categories, no statement of what was seen or what remains. An hour disappears just reconstructing what the bookmarker meant.",
+          "prompt": "What standard did these bookmarks fail?",
+          "evidence": [],
+          "choices": [
+            "Bookmarks are private reminders; any text the author understands is sufficient",
+            "The failure is quantity — forty bookmarks is too many regardless of text",
+            "A bookmark is a work-queue entry: it owes the next reader a category (why this matters), a note stating what is at the address, and what is still owed — 'look' transfers the cost of the observation to whoever follows. Bookmarks written to that standard let a second analyst resume the queue cold; bookmarks below it are litter that must be re-derived before it can be used",
+            "The failure is the missing colour coding; categories are a settings issue"
+          ],
+          "answer": 2,
+          "why": "The bookmark window is the analysis's state made visible — which is why its quality is a professional standard rather than a preference. A note that names the observation and the outstanding question converts a stranger's afternoon into a resumable queue. 'Look' does the opposite: it preserves the location and discards the knowledge, the worst ratio in annotation.",
+          "hint": "What two things does a bookmark owe the analyst who finds it?",
+          "objectives": [
+            "Write bookmarks as queue entries: category, observation, what's owed",
+            "Budget inherited low-quality bookmarks as re-derivation work"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc23",
+          "title": "Two labels, one address",
+          "situation": "In one database, the same address carries a careful analyst label from months ago and a newer, contradictory label applied during a rushed session. A report draft cites the address by the newer name, which asserts a behaviour the older label — and the code — do not support.",
+          "prompt": "What is the correct handling?",
+          "evidence": [],
+          "choices": [
+            "Resolve to the evidence, and use the label history: Ghidra records label provenance, so establish which label the code supports, correct or remove the unsupported one, and make the report cite the address — addresses are the stable currency when names are in dispute. Then treat the episode as the lesson: a rename is a claim, applied with the same care as a report sentence",
+            "Keep both; readers can choose the name they prefer",
+            "The newer label wins by recency — the database always reflects the latest understanding",
+            "Delete both labels; unlabeled addresses cannot mislead"
+          ],
+          "answer": 0,
+          "why": "Names in a database are load-bearing: scripts, reports and other analysts build on them, so a wrong name is not a typo but a defect that propagates. Ghidra's label history exists precisely to adjudicate — who named this, when, over what. The professional resolution restores one evidence-backed name and anchors the report to the address, which never changes its meaning when labels are repaired.",
+          "hint": "When two names disagree about one address, what do you cite — and what settles the name?",
+          "objectives": [
+            "Use label history to adjudicate naming disputes against the code",
+            "Anchor reports to addresses when names are contested"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc24",
+          "title": "The claim with no address",
+          "situation": "A draft report states: 'the sample contains a routine that decodes its configuration at runtime.' It names no function, no address, no listing excerpt. The binary is 40,000 functions. The reviewer returns the draft without reading further.",
+          "prompt": "Why is the reviewer right, and what does the fix look like?",
+          "evidence": [],
+          "choices": [
+            "The reviewer should trust a qualified analyst's summary; addresses are clutter",
+            "A claim without an address is unverifiable in principle: no peer can find the evidence, so the claim functions as the author's say-so. The fix is the handover standard applied to prose — every behavioural claim carries the function and address (and the database and sample hash it came from), so a reviewer can land on the exact instructions and grade the claim themselves",
+            "The claim needs a screenshot of the decompiler instead of an address",
+            "The fix is a longer situation section describing the routine in words"
+          ],
+          "answer": 1,
+          "why": "Address-anchoring is this family's reproducibility contract: it converts 'trust me' into 'check me', which is the only form in which analysis compounds across people and time. A 40,000-function binary makes the point brutally — the claim's evidence exists somewhere, and without the address it may as well not. Reports, comments and bookmarks all obey the same rule for the same reason.",
+          "hint": "What single addition turns an assertion into a checkable claim?",
+          "objectives": [
+            "Anchor every behavioural claim to function and address",
+            "Ship reports with database identity and sample hash"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc25",
+          "title": "Search results, reported raw",
+          "situation": "Tasked with finding everywhere a sample touches a certain registry-like key name, an analyst runs a text search, gets eleven hits, and reports 'the key is used in eleven places.' Three of the hits are the key's definition in a data block, two are in a library function that is never called, and one is a coincidental byte pattern in a resource.",
+          "prompt": "What did the search actually produce?",
+          "evidence": [],
+          "choices": [
+            "Eleven uses — search results in Ghidra are already semantic",
+            "Eight uses: definitions never count, but uncalled library code does",
+            "The correct count is unknowable; report the raw number with a caveat",
+            "A candidate list, not a finding: search enumerates sites where a pattern occurs; only visiting each site — reading the referencing code, checking callers, excluding definitions and dead code — converts candidates into uses. The reportable number is the visited, verified subset, with each surviving site carrying its address and its referencing function"
+          ],
+          "answer": 3,
+          "why": "Search is this domain's enumeration engine, and enumeration is the beginning of the work, not the end — the same discipline as xrefs. A hit says 'these bytes occur here'; meaning lives in the referencing code and its reachability. Reporting raw hits inflates findings with definitions, dead code and coincidence, and the inflation survives into every downstream decision. Visit the sites; report the survivors.",
+          "hint": "What does a search hit assert — occurrence, or use?",
+          "objectives": [
+            "Treat search output as candidates requiring per-site verification",
+            "Report only visited sites, each with address and referencing function"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "d6",
+      "name": "Automation, Teaming & Vulnerability Research",
+      "summary": "Scale and stakes: headless pipelines that triage hundreds of samples, scripts that produce evidence instead of verdicts, shared projects that turn individual databases into a reviewed record — and the defensive vulnerability-research workflow they all serve.",
+      "key_points": [
+        "Headless mode is the batch surface: support/analyzeHeadless creates or opens a project, imports a file or a directory of files, runs analysis and pre/post scripts, and exits — the entire invocation is a command line, recorded with the results, so any run can be reproduced exactly.",
+        "Scripting has two vehicles with one doctrine: the Java API from the Script Manager for in-tool automation, and PyGhidra (shipped in the release; support/pyghidraRun, CPython 3.9–3.15) for driving Ghidra from ordinary Python — scripts are read-only by default, idempotent, and provenance-marked, producing evidence a human grades.",
+        "Ghidra Server turns projects into team records: shared projects hold versioned program databases with check-in/check-out and history; merge conflicts between analysts' repairs are resolved as deliberately as code merges, and server and clients upgrade together.",
+        "Extensions are code, with an install path (File → Install Extensions) and a provenance duty: an extension zip from an untrusted source is unreviewed code inside your analysis environment. Development runs through GhidraDev (the Eclipse plugin shipped in the release) or the VS Code path from the Script Manager / CodeBrowser.",
+        "The vulnerability-research workflow binds it together: static-first, isolated-lab, address-backed — locate the vulnerable function, trace untrusted input to the unsafe operation, and deliver the defender's package (pattern-level detection material, affected-version scoping, graded confidence), never an exploit."
+      ],
+      "scenarios": [
+        {
+          "id": "software-reverse-engineering-framework-sc26",
+          "title": "Two hundred samples by Friday",
+          "situation": "A queue of 200 training-corpus samples needs a uniform first-pass inventory: entry points, imports, referenced strings, function counts — comparable across all of them, by Friday. An analyst proposes opening each in the CodeBrowser and typing the inventory into a spreadsheet.",
+          "prompt": "What is the right vehicle, and why?",
+          "evidence": [],
+          "choices": [
+            "Headless batch analysis: analyzeHeadless imports the directory into a throwaway project, runs default analysis and a post-script that exports exactly the inventory fields required, per sample, to report files. The interactive tool is for depth on the interesting few the inventory surfaces; the headless run gives breadth, uniformity, and a command line that makes the whole pass reproducible",
+            "The CodeBrowser, but faster — 200 samples is only a long week",
+            "A screen-recording macro over the CodeBrowser to capture the same clicks",
+            "Skip inventories; open samples at random until patterns emerge"
+          ],
+          "answer": 0,
+          "why": "This is the domain's organising trade: breadth is a batch problem, depth is an interactive one. The headless pipeline applies identical analysis and an identical export script to every sample — which is what 'comparable across all of them' actually requires — and it records its own invocation, so next quarter's rerun is the same command. Manual opening guarantees drift: 200 slightly different inventories, none reproducible.",
+          "hint": "What makes an inventory 'comparable' across 200 samples — and which surface provides it?",
+          "objectives": [
+            "Use analyzeHeadless batch runs for uniform breadth inventories",
+            "Reserve interactive analysis for depth on surfaced samples"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc27",
+          "title": "The batch report that read imports",
+          "situation": "A headless triage report lands on the team's board: for each sample, a paragraph of claimed behaviour. Reviewing the generator script, you find the paragraphs are templates filled from each sample's import list — no referencing code was ever examined. Three samples are already flagged 'network-capable' in the tracker on this basis.",
+          "prompt": "What is the defect, in the family's terms?",
+          "evidence": [],
+          "choices": [
+            "Imports do prove capability; the template wording is the only problem",
+            "The script produced verdicts, not evidence — and imports are leads, as they have been since D2: a capability claim requires the referencing code, visited. The repair is to demote the report to what it can honestly be (an inventory of imports and strings, clearly labelled), correct the tracker flags it fed, and add the human grading step the pipeline skipped before any behavioural word is published",
+            "The defect is the missing disclaimer paragraph in the report header",
+            "Batch scripts should never be used for triage at all"
+          ],
+          "answer": 1,
+          "why": "Automation inherits the analyst's epistemology, including its shortcuts — a pipeline that skips the xref step manufactures D2's classic error at industrial scale. The honest outputs of a triage script are fields: addresses, imports, strings-with-xrefs, counts. Behaviour is a judgment a human renders over those fields, on samples the fields prioritise. When the tracker already absorbed the overclaim, correcting it is part of the repair, not an optional courtesy.",
+          "hint": "What may a triage script legitimately output — fields, or findings?",
+          "objectives": [
+            "Hold scripted output to evidence fields, not behaviour verdicts",
+            "Correct downstream records that absorbed an overclaim"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc28",
+          "title": "Two repairs, one function",
+          "situation": "On a shared project, two analysts check out the same program, each repairs the same function's prototype differently — one's version history meets the other's at check-in as a merge conflict on the program database. A third teammate suggests whoever checks in second should simply overwrite.",
+          "prompt": "What is the professional resolution?",
+          "evidence": [],
+          "choices": [
+            "Overwrite is fine — program databases are personal working files",
+            "Keep both programs forever as parallel copies and never merge",
+            "Treat it as a code-review event, not a race: the two prototypes are competing claims about the same function, resolved by returning to the listing evidence together — callers, register use, the decompiler's behaviour under each — then checking in the surviving repair with the conflict and its resolution visible in the version history, which is exactly what the shared project's history is for",
+            "The server should auto-resolve database conflicts like text files"
+          ],
+          "answer": 2,
+          "why": "Shared projects convert individual judgment into a reviewed record, and the merge conflict is the record working as designed: two evidence-based claims collided where they could be compared, instead of diverging silently in private copies. Overwriting destroys the loser's evidence and the history that explains the winner. Resolving on the listing — the ground truth both repairs answer to — is the team's decompiler doctrine applied to its own workflow.",
+          "hint": "What is a database merge conflict, in evidence terms?",
+          "objectives": [
+            "Resolve shared-project conflicts on listing evidence, in the open",
+            "Preserve conflict and resolution in version history"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc29",
+          "title": "The helpful extension",
+          "situation": "A forum post offers a free Ghidra extension that 'doubles decompiler speed', distributed as a zip on a file host, no source, no publisher history. An analyst wants to install it into the team's analysis environment to try on the current sample.",
+          "prompt": "What governs this decision?",
+          "evidence": [],
+          "choices": [
+            "Install it in the lab — the lab is isolated, so extension risk is contained",
+            "Install it, but only on samples the team doesn't care about",
+            "Extensions are configuration, not code, so provenance does not apply",
+            "An extension is code executing inside your analysis environment with your privileges: provenance before install, always. No source and no publisher history means it does not get installed — the sanctioned path is extensions whose source can be reviewed (and, for the team's own tooling, the GhidraDev / VS Code development route shipped with the release), installed deliberately and recorded like any other supply-chain decision"
+          ],
+          "answer": 3,
+          "why": "The D1 supply-chain discipline — verify the tool before the tool touches evidence — applies with full force inside the tool: an extension runs arbitrary code in the process that holds your samples, your credentials' neighbourhood and your results. 'Free and faster' from an anonymous file host is the exact shape of a tooling supply-chain attack. The team's capability needs are legitimate; they are met through reviewable source and the shipped development path, never through unvetted binaries.",
+          "hint": "What is an extension, in trust terms — a setting, or a program?",
+          "objectives": [
+            "Apply provenance-before-install to extensions as executable code",
+            "Build team tooling via the shipped GhidraDev / VS Code paths"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "software-reverse-engineering-framework-sc30",
+          "title": "The finding, with and without addresses",
+          "situation": "A capstone analysis locates a genuinely vulnerable function in a training target and traces the untrusted input to the unsafe operation. Two write-ups are possible: one hands detection engineering the CVE-style summary alone; the other hands them the function addresses, the input-to-sink path, the precise observable pattern elements a rule could key on, and the affected-version scoping.",
+          "prompt": "Why is the second the professional deliverable?",
+          "evidence": [],
+          "choices": [
+            "Because detection is built from observables, not from labels: the CVE number names the problem, but the addresses, path and pattern elements are what a signature or heuristic is actually made of — and they are also what lets detection engineering verify the finding against the binary themselves. Address-backed, pattern-level, confidence-graded output is the defender's package; a bare identifier outsources the entire evidentiary job to the reader",
+            "The first is better: detection teams prefer minimal, high-level summaries",
+            "They are equivalent; the identifier implies the rest to a competent team",
+            "Neither — vulnerability findings should stay inside the analysis team"
+          ],
+          "answer": 0,
+          "why": "This is the workflow the whole CBT builds toward: static evidence, graded and addressed, delivered in the form the next defender can use. The pattern-level description — what the vulnerable code observably does, where, on which versions — is the difference between a finding and a rumour of one, and it is produced by exactly the habits of the earlier domains: inventory, xref discipline, structure-level reading, annotation that never outruns its addresses.",
+          "hint": "What does a detection engineer actually build a rule from?",
+          "objectives": [
+            "Deliver vulnerability findings as address-backed, pattern-level packages",
+            "Scope findings by affected version with graded confidence"
+          ],
+          "mins": 3
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "d1",
+      "title": "A Verified Install and a Project You Can Hand Over",
+      "concepts": [
+        "Provenance is the first analysis act: the release comes from the project's own release page, the SHA-256 published beside it is compared against the downloaded zip, and the README's Security Warning plus the Security Advisories are read before the first launch — because Ghidra parses hostile files for a living, an unpatched or tampered copy is a finding about your lab, not a shortcut.",
+        "The runtime contract is exact: JDK 25 64-bit, found through JAVA_HOME (with support/launch.properties as the pin of last resort). Meeting the contract is environment work done once, deliberately — never a version-check to be edited away.",
+        "A project is an artifact pair: the .gpr file and the .rep repository directory beside it (or, for shared work, the Ghidra Server repository). Handing over, backing up, and upgrading all operate on the pair together, and a database saved by a newer Ghidra is a one-way door for older versions."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "VERIFIED INSTALL CHECKLIST (isolated lab, before the first sample)\n 1. Download the current release zip from the official release page only.\n 2. Compare the published SHA-256 with the local file's digest. Mismatch = stop.\n 3. Read the README Security Warning + Security Advisories for your version.\n 4. Confirm JDK 25 64-bit: java -version; set JAVA_HOME deliberately.\n 5. Extract to a FRESH directory — never over an existing install.\n 6. Create the project; record where .gpr + .rep live; back both up before any upgrade."
+      },
+      "pitfalls": [
+        "Running an old Ghidra \"because it's already installed\" — versions carry both vulnerabilities and analyzer fixes.",
+        "Extracting a new release over an old install and debugging the hybrid for days.",
+        "Skipping the hash because the download \"completed fine\" — completion is not integrity.",
+        "Treating a shared (server) project like a local one when reasoning about backup, versioning and who else can open it."
+      ],
+      "try_it": [
+        "Stand up a clean install following the checklist, and write the one-paragraph provenance note (source, hash result, JDK) you would attach to a project handover.",
+        "Copy a small project folder twice; upgrade one copy in a newer context and document exactly which artifacts moved, changed, or became unreadable — then state the backup rule your team should adopt."
+      ]
+    },
+    {
+      "domain_id": "d2",
+      "title": "Four Views, One Program",
+      "concepts": [
+        "The CodeBrowser's views are one database rendered four ways. The Listing is the disassembly — ground truth. The Decompiler renders the same database as pseudo-C for speed of reading. The Symbol Tree is the inventory — every function, label, class and namespace the database knows. The Function Graph draws blocks and edges without restructuring them for politeness.",
+        "Corroboration is the working method: a claim forms in the fast view (Decompiler, Defined Strings) and is settled in the slow one (Listing, Graph, the referencing code). Views that disagree are not a nuisance — the disagreement names the database defect to repair.",
+        "Inventory precedes interpretation, and inventory has a fixed order after analysis settles: entry points, memory blocks, imports grouped by family, defined strings with their references sampled, largest functions, Function ID matches noted as matches. Anything written before that pass is a guess with a timestamp."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "FIRST-OPEN CHECKLIST (public training binary, analysis settled)\n 1. Entry points + memory map: blocks, permissions, where code lives.\n 2. Imports grouped by family (file, network, process, crypto) — leads only.\n 3. Defined Strings: pick 3; follow each data xref into its function.\n 4. Symbol Tree: inventory namespaces; flag Function ID regions as MATCHED.\n 5. Largest unknown function: read in Listing AND Function Graph; compare.\n 6. Bookmarks window opened, work queue started. Save the project."
+      },
+      "pitfalls": [
+        "Reading the Decompiler without the Listing and reporting the rendering as the program.",
+        "Reporting strings and imports as behaviour without visiting the referencing code.",
+        "Navigating linearly through the listing instead of moving by xref and call graph.",
+        "Writing the inventory while auto-analysis is still populating the database."
+      ],
+      "try_it": [
+        "Open a public training binary and complete the first-open checklist, writing one sentence per step about what the view actually showed — not what you expected.",
+        "Find one place where the Decompiler and the Function Graph tell visibly different stories about flow; state which you would cite in a report and why."
+      ]
+    },
+    {
+      "domain_id": "d3",
+      "title": "Every Fact Has an Analyzer",
+      "concepts": [
+        "A program database is manufactured, not found: each fact in it — a function boundary, a reference, a parameter, a name — was produced by a named analyzer with a defined method. When a fact smells wrong, the question 'which analyzer made this, under what options?' is the beginning of the repair.",
+        "Options are trade-offs recorded with the work: the Analysis Options dialog and the one-time analysis choices decide the balance between coverage and false positives for this binary. The defaults are the vendor's tuned balance; every departure is a decision that belongs in the project notes.",
+        "Re-analysis after repair is the pipeline healing: fix a boundary, a prototype, a type by hand, then re-run the affected passes so references, graphs and the decompiler rebuild on the corrected substrate. And BSim extends the same provenance idea across binaries — behaviour matched from known programs, graded as a match, never as an identity."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "OPTIONS-DIFF TABLE (same sample, two analysis postures)\n Posture A (defaults):        balanced discovery; fewer, surer functions;\n                              decompiler parameters from standard pass set.\n Posture B (aggressive):      extra function-start patterns ON; more\n                              coverage on dense code AND more phantom\n                              boundaries on data-adjacent regions.\n Reading the diff: neither is 'the truth' — each database is the output\n of (binary x version x options). Record the posture with the project."
+      },
+      "pitfalls": [
+        "Accepting a phantom function boundary as real because an analyzer drew it.",
+        "Turning every aggressive option on 'to be safe' and drowning the database in false functions.",
+        "Repairing types or prototypes and never re-analysing, so downstream views keep rendering the old errors.",
+        "Reporting a BSim or Function ID match as an identity instead of a graded match."
+      ],
+      "try_it": [
+        "Analyse the same training binary twice into two projects — defaults, then one aggressive option changed — and diff the inventories: counts, and three specific facts that changed.",
+        "Deliberately break a function boundary in a scratch project, repair it, re-analyse, and document what downstream artifacts (xrefs, graph, decompile) changed as a result."
+      ]
+    },
+    {
+      "domain_id": "d4",
+      "title": "Repair the Database, Not the Pseudocode",
+      "concepts": [
+        "The decompiler cannot be edited, and that is its virtue: pseudo-C is a pure function of the database, so every ugly rendering is a precise diagnosis. Casts mean a missing type. A phantom argument means a wrong signature. Offset arithmetic means an unrecovered structure. The repair always lands in the database — prototype, type, boundary — and the rendering follows.",
+        "Structure recovery is done from the complete access table: follow every cross-reference to the pointer, tabulate every offset and access width in every consuming function, then declare the structure that fits ALL of them in the Data Type Manager. The contradicting access is the most valuable row in the table — it is where your candidate is wrong.",
+        "Annotation is the repair's memory: plate comments state the function's evidence-backed contract, renames assert only what was demonstrated, and every claim an analyst inherits from your database should be traceable to the addresses that earned it."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "BEFORE / AFTER — one pointer, typed (training sample, session record)\n BEFORE (untyped):  *(int *)p = id;  strcpy(p + 4, name);\n                    *(long *)(p + 0x28) = when;   // casts + offsets\n AFTER (structure applied from the full access table):\n   p->id = id;  session name copied into p->name (32 bytes);\n   p->last_seen = when;  p->flags |= 1;\n The code did not change. The database learned the type."
+      },
+      "pitfalls": [
+        "Renaming for cosmetics — names chosen to look finished rather than to state evidence.",
+        "Fitting a structure to the one function you read and breaking three you didn't.",
+        "Trusting a cast-heavy decompile as 'obfuscated' when it is merely untyped.",
+        "Writing a plate comment that asserts behaviour the function's addresses never showed."
+      ],
+      "try_it": [
+        "In a training binary, pick a pointer dereferenced in at least three functions; build its complete access table from xrefs before declaring any structure.",
+        "Apply your structure, then re-read every consuming function and list any that read worse — iterate the structure until none do."
+      ]
+    },
+    {
+      "domain_id": "d5",
+      "title": "Leave a Trail Another Analyst Can Walk",
+      "concepts": [
+        "Annotation is evidence with an address: the goal of workflow discipline is that a competent stranger can open your database cold and reconstruct not just what you found, but what you concluded, what you doubted, and what you left unfinished — from the database alone.",
+        "Each annotation kind has an honest home: the plate comment carries the function's contract; pre/post comments frame blocks; EOL comments speak for one line; repeatable comments travel with references; bookmarks carry the queue — category, observation, and what is still owed. A claim filed in the wrong home is a claim effectively lost.",
+        "Movement and reporting obey the same standard: navigate by xref and history, search to enumerate candidates and then visit them, and hand over the trio — database, sample hash, an address for every claim. Anything less transfers your conclusions without your evidence, which is to say it transfers nothing."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "ANNOTATED-FUNCTION EXEMPLAR (worksheet form)\n PLATE:  Checksum over session name; called by main + export path;\n         no I/O; evidence: body at 00101xxx, callers via xref list.\n BOOKMARK (Analysis): 'Prototype repaired (phantom 4th param removed);\n         owed: confirm flags bit1 semantics at second call site.'\n LABELS: session_checksum (evidence: weighted byte sum loop);\n         local label retry_path kept AUTO — behaviour not yet proven.\n HANDOVER LINE: sample sha256 + project + this address = checkable."
+      },
+      "pitfalls": [
+        "EOL comments carrying contract-level claims that belong in the plate.",
+        "Bookmarks with no note text — a location preserved, its knowledge discarded.",
+        "Renaming without a trail, so a successor cannot tell evidence from guesswork.",
+        "Search results reported as findings without visiting the candidate sites."
+      ],
+      "try_it": [
+        "Take a function you analysed last week and annotate it to the handover standard: plate, one queue-grade bookmark, labels reviewed — then swap databases with a peer and grade each other's cold-readability.",
+        "Draft the three-line handover note for your current project: database identity, sample hash, and the address behind your strongest claim."
+      ]
+    },
+    {
+      "domain_id": "d6",
+      "title": "Automate the Inventory, Human-Grade the Claims",
+      "concepts": [
+        "Headless analysis trades presence for scale honestly: support/analyzeHeadless imports, analyses and runs scripts over one file or a directory, and its complete behaviour is the recorded command line — project location, flags, post-scripts — so a 200-sample pass is reproducible to the letter, which no afternoon of clicking can claim.",
+        "Scripts produce fields; analysts produce findings. A script may export entry points, imports, strings-with-xrefs, function counts and decompiler excerpts — evidence, uniformly collected. The judgment that a sample 'does' something is rendered by a human over those fields, on the samples the fields prioritise, and versioned with the project.",
+        "Teaming turns the same discipline social: shared projects with version tracking make repairs reviewable, conflicts visible, and conclusions attributable; and the vulnerability-research workflow spends all of it on the defender's package — static, address-backed, pattern-level, scoped by version, graded for confidence."
+      ],
+      "example": {
+        "lang": "bash",
+        "code": "# Batch triage: reproducible inventory over a directory of samples\nJAVA_HOME=/opt/jdk-25 analyzeHeadless /tmp/triage TriageProj \\\n  -import ./samples/ -analysisTimeoutPerFile 300 \\\n  -scriptPath ./scripts -postScript ExportInventory.java report.csv \\\n  -deleteProject\n# Then, interactively: open the 3 samples the report prioritises.\n# And in Python:  import pyghidra; pyghidra.run_program(...)  # PyGhidra"
+      },
+      "pitfalls": [
+        "A script that mutates the database silently — automation must be read-only by default and say what it changed.",
+        "A shared project treated as a file share, overwriting conflicts instead of resolving them on evidence.",
+        "Installing an extension zip from a forum post because it promised speed.",
+        "A batch report that claims behaviour from imports alone, skipping the referencing code entirely."
+      ],
+      "try_it": [
+        "Write the headless invocation for a five-sample inventory, run it twice, and prove the outputs are identical — then state, in one paragraph, what the command line itself documents.",
+        "Sketch a short PyGhidra inventory script (imports + strings-with-xrefs per program) and annotate each line with the field it produces and the human judgment that field still requires."
+      ]
+    }
+  ],
+  "labs": [
+    {
+      "id": "software-reverse-engineering-framework-lab1",
+      "domain_id": "d1",
+      "title": "Verified Install & First Analysis: From Release Zip to a Handed-Over Project",
+      "objective": "Stand up a defensible Ghidra workstation inside an isolated lab — current release, hash verified, advisories read, JDK contract met — then complete a first analysis of a public training binary and hand over a project another analyst could verify.",
+      "steps": [
+        "Prepare the isolated lab VM: host-only networking, no host shares, shared folders disabled, snapshot taken before anything is installed; record the lab's isolation settings in your notes.",
+        "Install JDK 25 64-bit in the lab and confirm it from the command line (java -version); set JAVA_HOME to it deliberately.",
+        "Download the CURRENT Ghidra release zip from the official release page (12.1.4 at this writing), read the README Security Warning and check the Security Advisories for the version, then compute the zip's SHA-256 and compare it against the published digest before extracting. Extract to a fresh directory — never over an older install.",
+        "Create a NON-SHARED project; import a public training binary (a published crackme, a course sample, or a small program you compiled yourself) and record the sample's SHA-256 in your notes before analysis.",
+        "Accept default auto-analysis and let it settle completely; then work the first-open inventory in CodeBrowser: entry points, memory blocks, imports grouped by family, three defined strings each followed by data xref into referencing code, and the largest function read in both Listing and Function Graph.",
+        "Rename nothing you cannot support with evidence; add a plate comment only where your reading justifies one; place at least three queue-grade bookmarks (category + observation + what is owed).",
+        "Save the project and write the handover note: project location (.gpr + .rep), sample hash, Ghidra version, JDK version, and the address behind your single strongest observation."
+      ],
+      "checks": [
+        "Release SHA-256 was verified against the published digest BEFORE first launch, and the advisory check is recorded in the notes",
+        "The inventory was written only after auto-analysis settled, and every inventory item carries an address or names the window it was read from",
+        "The handover note lets a second analyst reopen the project and verify the strongest observation from the address alone"
+      ]
+    },
+    {
+      "id": "software-reverse-engineering-framework-lab2",
+      "domain_id": "d4",
+      "title": "Structure Recovery in the Decompiler: One Pointer, Every Access, One Structure",
+      "objective": "Recover a real structure the global-consistency way: choose a pointer dereferenced in at least three functions of a training binary, build its complete access table from cross-references, declare and apply the structure, and prove no consuming function reads worse afterwards.",
+      "steps": [
+        "Use the lab2 training sample: build the CBT's session_tool sample from its provided source twice — once with debug info (gcc -O0 -g) and once stripped. The STRIPPED build is your working copy: several functions dereference one record pointer with field-like offsets (in the reference build the consumers sit at 001011c9, 00101203, 00101235, 001012ab; your addresses will match if your toolchain matches, and the offsets are the invariant). Any public training binary with an obvious record pattern may substitute.",
+        "Enumerate EVERY cross-reference to that pointer/value: for each consuming function, tabulate offset, access width, read vs write, and your best one-line meaning guess. (Reference access table from the stripped build: writes at offset 0 [4 bytes], offset 4 [1 byte, then string-length walks], offset 36 [4 bytes, OR-ed with 1 and with 2 in different functions], offset 40 [8 bytes].) This table is the lab's primary artifact — completeness matters more than speed.",
+        "From the table, draft the candidate structure: fields in offset order, sizes forced by observed access widths, padding where offsets demand it, and a name that states only what the accesses prove.",
+        "Declare the structure in the Data Type Manager (structure editor), then apply it by retyping the pointer in the clearest consuming function; let the decompiler re-render and read the result.",
+        "Propagate deliberately: retype the same pointer in the remaining consuming functions (and the producing function's prototype, if the value flows through one), re-reading each function after its change.",
+        "Write the plate comment the evidence supports for the clearest consuming function: what the record is, what the function does to it, and the addresses of the accesses that prove it.",
+        "Closing contrast: run the same recovery question against the DEBUG build of the sample and observe what the DWARF analyzer handed you for free there (the record arrives named and typed). Write one sentence on what that teaches: the discipline of this lab is for the binaries that arrive without that gift."
+      ],
+      "checks": [
+        "The access table covers ALL cross-references to the pointer, not a sample of them",
+        "Every declared field's size matches at least one observed access width, and no field contradicts any observed access",
+        "After applying the structure, NO consuming function reads worse than before (re-read each one and record the verdict)"
+      ]
+    },
+    {
+      "id": "software-reverse-engineering-framework-lab3",
+      "domain_id": "d6",
+      "title": "Headless Batch Triage: analyzeHeadless + a Post-Script That Exports Evidence",
+      "objective": "Run a reproducible headless batch over a small set of benign/training binaries, export a per-binary inventory with a post-script, and reconcile the machine's report against one binary you check interactively.",
+      "steps": [
+        "Assemble the batch: 3–5 benign binaries (your own compiled samples and/or public training binaries) in one directory; record each file's SHA-256. Nothing in the batch is ever executed — analysis is static only.",
+        "Write the exact analyzeHeadless command line to your notes BEFORE running it: project location (must exist), throwaway project name, -import over the directory, an -analysisTimeoutPerFile that fits the samples, and -deleteProject so the run leaves no state.",
+        "Provide the export post-script (Java via -scriptPath/-postScript, or drive the same pass from PyGhidra): per binary it writes entry points, import list, defined strings WITH their referencing function where one exists, and function count — fields only, no behavioural language.",
+        "Run the batch headlessly with JAVA_HOME set; save the console log beside the report. Confirm the report rows match the input hashes one-for-one.",
+        "Pick ONE binary from the batch and verify it interactively in CodeBrowser: imports, two strings and their xrefs, function count. Diff your interactive findings against the report row and explain every difference (there is always at least one — usually a field definition, occasionally a genuine discovery).",
+        "Write the reproducibility line: the single command, copied from your notes, that a peer could run to regenerate the identical report."
+      ],
+      "checks": [
+        "The whole run is reproducible from the recorded command line alone (peer test: same inputs, same report)",
+        "No sample was executed at any point; the workflow is static-only end to end",
+        "Every claim in the report traces to an exported field, and every field definition excludes behavioural language"
+      ]
+    },
+    {
+      "id": "software-reverse-engineering-framework-lab4",
+      "domain_id": "d6",
+      "title": "Isolated-Lab Vulnerability-Research Capstone: From Unsafe Pattern to the Defender's Package",
+      "objective": "Statically analyse a sample with a known, documented weakness (a purpose-built training target whose flaw is published with it), trace untrusted input to the unsafe operation with addresses, and deliver detection-oriented outputs — pattern, scope, confidence — with zero exploit development.",
+      "steps": [
+        "Work only in the isolated lab (host-only, no shares, snapshots). Use the capstone training sample: the CBT's session_tool build, whose legacy_import_name function contains a DOCUMENTED training weakness — an unbounded string copy into a fixed 32-byte field. The sample is never executed with crafted input; this lab is static-only by design.",
+        "Locate the weakness in CodeBrowser: find the copy call, identify the destination field and its true size from the recovered structure (Lab 2's discipline), and record the exact addresses of the call and the field's declaration context in the program database. (Reference build, stripped: the function at 00101315 decompiles to a single statement — an unbounded copy into the field at record offset 4, whose true size is 32 bytes; the bounded sibling function at 00101235, which clamps its length to 0x1f before copying into the same field, is your in-binary contrast for what the missing check looks like.)",
+        "Trace the input path backwards: from the copy's source argument, follow the data flow and call graph upward to where the value enters the program, address by address, noting every point where a length check exists — or conspicuously does not.",
+        "Characterise the pattern at the level a detector keys on: the observable elements (an unbounded copy API, a fixed-size destination field of N bytes, a source whose length is not validated against N on any path you traced) stated precisely enough that a signature or heuristic could be drafted from your description alone.",
+        "Scope the finding: which builds/versions contain this exact code (your sample's hash; the pattern's presence or absence in the other batch binaries from Lab 3 if you check them — statically), and what would change the assessment.",
+        "Write the defender's package: function-level evidence with addresses, the input-to-sink path, the pattern statement, affected-version scoping, and a graded confidence with its basis. Close with the explicit scope line: static analysis only, sample never executed, no exploit developed."
+      ],
+      "checks": [
+        "The sample was never executed and the report states the static-only scope explicitly",
+        "The input-to-sink path is address-backed end to end, with length-check presence/absence noted at each hop",
+        "The detection output names observable pattern elements (API, field size, missing validation) — not merely the weakness's name"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "software-reverse-engineering-framework-sim-1",
+      "title": "The inherited old version",
+      "kind": "troubleshoot",
+      "domain_id": "d1",
+      "difficulty": 1,
+      "brief": "The only domain that touches the machine before a binary: a verified, patched install and a project model the analyst can reason about — where the release came from, which JDK runs it, what a project actually holds, and which doors only swing one way. Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "A new analyst joins a team and finds Ghidra already installed on the lab workstation — a version from two release cycles ago. The lead says \"just use what's there, it works fine\" and hands over a sample to analyse the same afternoon.",
+          "evidence": [
+            [
+              "Course note",
+              "Install only the official pre-built release zip from the project's own release page — never the \"Source Code\" archives the host lists beside it — and verify the published SHA-256 against the download before the first…"
+            ],
+            [
+              "Prompt",
+              "What is the correct first move?"
+            ]
+          ],
+          "options": [
+            "Use it — a disassembler is a disassembler, and version differences are cosmetic",
+            "Use it, but only for samples the team already trusts",
+            "Refuse all work until the whole team's workstations are reimaged",
+            "Check the installed version against the current release and the Security Advisories before analysing anything: certain Ghidra versions carry known vulnerabilities, and analysis results also depend on analyzer and decompiler fixes shipped since — upgrade to the current patched release inside the lab, or escalate why that cannot happen before touching the sample"
+          ],
+          "correct": 3,
+          "explain": "The project's own README carries a Security Warning pointing at published Security Advisories: some versions are themselves attack surface, and a tool that parses hostile files must be patched like any other parser. Currency is also an analysis-quality issue — decompiler and analyzer corrections land in releases, so results from an old build are quietly different results. The professional move is verify-then-work, inside the isolated lab."
+        },
+        {
+          "symptom": "An analyst downloads the current release zip and, out of habit, computes its SHA-256 before unzipping. The digest does not match the value published on the release page. The download completed without errors and the file size looks plausible.",
+          "evidence": [
+            [
+              "Course note",
+              "JDK 25 64-bit is a hard runtime requirement: Ghidra resolves its Java through JAVA_HOME first, then support/launch.properties, and a 32-bit or older JDK fails the launch contract, not just a feature."
+            ],
+            [
+              "Prompt",
+              "What should happen next?"
+            ]
+          ],
+          "options": [
+            "Do not unzip or run it. Delete the download, re-fetch from the official release page, and verify again; if the mismatch repeats, treat it as a supply-chain signal worth reporting — a checksum that fails is the control working, and \"it downloaded fine\" is not evidence of integrity",
+            "Unzip it anyway — checksum mismatches are usually a formatting artifact of the hash tool",
+            "Run it in the lab VM only, since the lab is isolated",
+            "Ask in a forum whether anyone else got the same hash"
+          ],
+          "correct": 0,
+          "explain": "The published SHA-256 is the release's integrity contract: it is how a downloader distinguishes the NSA's artifact from a corrupted mirror or a tampered one. Size and a clean download say nothing about content. The drill the CBT teaches is mechanical — hash, compare, and only then extract — and a mismatch stops the line until a verified copy exists."
+        },
+        {
+          "symptom": "On a fresh lab machine, Ghidra refuses to launch. The machine has Java installed — version 21, 64-bit, working fine for other tools. A teammate suggests editing configuration files until Ghidra accepts it.",
+          "evidence": [
+            [
+              "Course note",
+              "Read the README's Security Warning and the project's Security Advisories before installing: known vulnerabilities exist in certain Ghidra versions, so the working rule is current patched release (12.1.4 at this writing)…"
+            ],
+            [
+              "Prompt",
+              "What is the correct diagnosis and fix?"
+            ]
+          ],
+          "options": [
+            "Ghidra is broken on this machine; download the source and build a custom launcher",
+            "The runtime contract is unmet: the current Ghidra requires JDK 25 64-bit. Install a JDK 25 (64-bit) and point Ghidra at it via JAVA_HOME (launch.properties can pin the choice); no configuration edit turns a JDK 21 into a supported runtime",
+            "JDK 21 is close enough — set the version check to permissive and proceed",
+            "The problem must be the graphics stack, since Java itself is present"
+          ],
+          "correct": 1,
+          "explain": "Ghidra's launch is a contract check, not a negotiation: the release documentation names JDK 25 64-bit, and the launcher validates what it finds through JAVA_HOME and support/launch.properties. Version-skew workarounds produce a tool that starts and then fails unpredictably inside analysis. Fixing the environment to meet the documented contract is the whole repair."
+        }
+      ],
+      "debrief": "Install only the official pre-built release zip from the project's own release page — never the \"Source Code\" archives the host lists beside it — and verify the published SHA-256 against the download before the first launch.",
+      "points": 30
+    },
+    {
+      "id": "software-reverse-engineering-framework-sim-2",
+      "title": "Decompiler versus listing",
+      "kind": "troubleshoot",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "One binary, one tool window set: where everything lives in the CodeBrowser and how the views corroborate each other. Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "Reading a function, an analyst finds the Decompiler pane shows a call with three arguments, while the Listing at the same address shows the code passing a fourth value in a register the decompiler never mentions. The analyst is about to write the report from the prettier pane.",
+          "evidence": [
+            [
+              "Course note",
+              "CodeBrowser is the primary analysis tool: Listing (disassembly — the ground truth), Decompiler (a rendering of the same database), Symbol Tree (the inventory of functions, labels, classes and namespaces), and Function…"
+            ],
+            [
+              "Prompt",
+              "Which view governs, and what is the decompiler's extra silence telling you?"
+            ]
+          ],
+          "options": [
+            "The Listing governs — it is the disassembly the database actually holds. A decompiler omission is a database diagnosis, not a mystery: the function's prototype or parameter identification is wrong or incomplete, and repairing the signature (then letting the decompiler re-render) is the fix — never report from the rendering against the ground truth",
+            "The Decompiler governs, because it works at a higher level than raw assembly",
+            "Average the two: report three arguments and note a possible fourth",
+            "The Listing must be stale; force a refresh by closing and reopening the tool"
+          ],
+          "correct": 0,
+          "explain": "The family doctrine transfers verbatim: pseudocode is a rendering of the disassembly, produced from the database's current beliefs about prototypes and types. When the two disagree, the listing is what the machine will execute, and the disagreement localises the repair — usually Decompiler Parameter ID or a hand-set prototype that dropped a parameter. Report from the listing; fix the database; let the rendering follow."
+        },
+        {
+          "symptom": "The Defined Strings window of a training sample shows an interesting configuration-like string. An analyst reports the feature it implies as present in the program. A reviewer asks for the referencing function and there is none — no data reference to the string exists anywhere.",
+          "evidence": [
+            [
+              "Course note",
+              "The supporting cast settles specific questions: Program Trees for module organisation, the Data Type Manager for every type the database knows, Defined Strings and Defined Data for candidate evidence, the Bookmarks…"
+            ],
+            [
+              "Prompt",
+              "What is the correct status of that string?"
+            ]
+          ],
+          "options": [
+            "Strings without references still prove the feature, since the string had to come from somewhere",
+            "The reference must be hidden by obfuscation, so report the feature as likely",
+            "It is unreferenced data: a lead, not a finding. Strings earn meaning only when code reaches them; dead strings ride along in binaries from libraries, resources and abandoned code paths. The report may list it as an observed string with no referencing code, and must not promote it to behaviour",
+            "Defined Strings only lists referenced strings, so the reviewer is wrong"
+          ],
+          "correct": 2,
+          "explain": "A string window is an index of bytes that look like text, nothing more. The step that converts a string into evidence is the cross-reference: follow the data reference into the function that consumes it and read that code. No xref, no behaviour claim — the same xref discipline the IDA family teaches, executed in Ghidra's windows."
+        },
+        {
+          "symptom": "Inventorying a stripped training binary in the Symbol Tree, an analyst finds a whole namespace of functions with coherent, library-sounding names that the team did not expect in this sample. The names look authoritative, so the analyst plans to exclude that region from manual review.",
+          "evidence": [
+            [
+              "Course note",
+              "Import is a decision point, not a formality: the loader and language/compiler-spec choices made at import determine what analysis can prove later, and the \"analyse?\" prompt on first open is where auto-analysis is…"
+            ],
+            [
+              "Prompt",
+              "What should the analyst understand before trusting those names?"
+            ]
+          ],
+          "options": [
+            "The binary's author left the symbols in, so the names are ground truth",
+            "Symbol Tree names are always analyst-made, so someone on the team named them earlier",
+            "Function ID names are marketing labels and should be deleted on sight",
+            "Those names almost certainly came from Function ID — an analyzer matched function bodies against known-library signatures and applied the library's names. That is strong scaffolding, but it is a match, not a proof: spot-check one or two matched functions against their supposed library behaviour before excluding the region, and remember the match is only as good as the signature database"
+          ],
+          "correct": 3,
+          "explain": "Function ID is the framework's memory: it hashes function bodies and recognises known library code even in stripped binaries, naming regions wholesale. That is enormously valuable scaffolding — and it is still inference. A wrong or partial match applied uncritically writes a library's reputation onto code nobody has read. The professional habit: use the names to prioritise, verify before you rely."
+        }
+      ],
+      "debrief": "CodeBrowser is the primary analysis tool: Listing (disassembly — the ground truth), Decompiler (a rendering of the same database), Symbol Tree (the inventory of functions, labels, classes and namespaces), and Function Graph (block flow and edges) are four views of one program database, not four…",
+      "points": 30
+    },
+    {
+      "id": "software-reverse-engineering-framework-sim-3",
+      "title": "The function that isn't",
+      "kind": "troubleshoot",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "Analysis is a pipeline of named analyzers with options, not a black box. Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "In a stripped sample, the inventory shows a small 'function' beginning mid-way through what surrounding code treats as one larger routine: it has no callers, its 'entry' sits two instructions after a conditional jump over it, and the larger routine's flow passes through it without calling.",
+          "evidence": [
+            [
+              "Course note",
+              "An analyzer is a named, bounded pass over the program database with a defined job — discovering function starts, resolving stack frames, identifying decompiler parameters, propagating constants. The database's facts…"
+            ],
+            [
+              "Prompt",
+              "What is the most likely truth, and the correct repair?"
+            ]
+          ],
+          "options": [
+            "It is a deliberately hidden function and should be reported as anti-analysis",
+            "A false function boundary: an analyzer's function-start discovery misread data or a jump-target pattern as an entry point, splitting one real function. The repair is at the database level — remove the phantom function so the real function owns its full body, then re-run analysis so references and the decompiler rebuild against the corrected boundary",
+            "It is a separate function; absence of callers just means it is reached by a computed jump",
+            "The decompiler will fix it automatically if the analyst waits for analysis to settle"
+          ],
+          "correct": 1,
+          "explain": "Function-start discovery is heuristic: patterns that look like prologues occur inside real functions, and aggressive discovery manufactures boundaries. The tells are structural — no callers, an entry that flow falls through, a parent routine that treats the region as its own body. The analyst's job is to grade analyzer output, and a boundary that fails the structural tests gets removed so the pipeline can re-derive everything downstream of it."
+        },
+        {
+          "symptom": "A switch-heavy function shows a run of address-sized values in the middle of its code region that the inventory lists as plain data, and several case bodies appear as orphaned code with no function owning them.",
+          "evidence": [
+            [
+              "Course note",
+              "The Analysis Options dialog is the control surface: analyzers can be enabled, disabled and tuned per program, and the choices made at the one-time analysis prompt are recorded with the database — two analysts with…"
+            ],
+            [
+              "Prompt",
+              "What happened, and what fixes it?"
+            ]
+          ],
+          "options": [
+            "The binary is packed; nothing can be done statically",
+            "Those are genuinely orphaned functions and should each be given their own entry",
+            "The values are a string in disguise; decode them as text",
+            "A jump table the switch analyzer failed to resolve: the table of case targets was left as data, so the case bodies were never folded into the function. The fix is to help the database — verify the table pattern (base plus indexed targets into the same function), mark/repair the switch so the targets become part of the function, and re-analyse so the Function Graph shows the real multi-way flow"
+          ],
+          "correct": 3,
+          "explain": "Switch statements compile to indexed jumps through tables, and resolving them is a named analyzer's job — when it fails, the failure has a shape: table-as-data plus unowned case bodies plus a graph missing edges. Recognising the shape turns 'the binary is strange' into a specific, repairable database defect, and the repair is verified by the graph gaining the case edges."
+        },
+        {
+          "symptom": "Setting up analysis for a fragile, hand-optimised sample, an analyst enables every available analyzer and every aggressive discovery option, reasoning that more analysis can only find more truth. The result: hundreds of overlapping 'functions', a database full of conflicts, and a decompiler output worse than the default run.",
+          "evidence": [
+            [
+              "Course note",
+              "Re-analysis is a repair tool, not an admission of failure: after prototypes, types or boundaries are fixed by hand, re-running the affected analyzers lets the pipeline prove things it could not prove against the broken…"
+            ],
+            [
+              "Prompt",
+              "What principle did 'more' violate?"
+            ]
+          ],
+          "options": [
+            "Analysis options are trade-offs, not volume knobs: aggressive discovery options buy coverage on well-formed compiler output at the price of false positives on unusual code. The disciplined setup starts from the defaults the tool ships for the binary's class, changes options for stated reasons, and records what was changed — because the option set is part of the result's provenance",
+            "Analysis should always be maximal; the sample is simply corrupt",
+            "The fault is the machine's memory; the same options on a bigger machine would work",
+            "Analyzers are independent, so enabling all of them cannot create conflicts"
+          ],
+          "correct": 0,
+          "explain": "Every analyzer writes into the same database, and discovery passes interact: one pass's false positive becomes another's raw material. Defaults encode the vendor's tuned balance for ordinary binaries; departing from them is legitimate — for a reason, one change at a time, with the change written down. 'Everything on' is not thoroughness; it is abandoning the tuning and the provenance at once."
+        }
+      ],
+      "debrief": "An analyzer is a named, bounded pass over the program database with a defined job — discovering function starts, resolving stack frames, identifying decompiler parameters, propagating constants. The database's facts each have an analyzer for a provenance, and provenance is how facts get graded.",
+      "points": 30
+    },
+    {
+      "id": "software-reverse-engineering-framework-sim-4",
+      "title": "The phantom argument",
+      "kind": "troubleshoot",
+      "domain_id": "d4",
+      "difficulty": 3,
+      "brief": "The decompiler is a negotiation with the database: you do not edit pseudocode, you repair the database it renders — prototypes, types, and structures — until the pseudo-C reads like the program's intent. Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "A function's decompiled form shows it taking a parameter that no caller ever passes and that the function body never reads; the listing shows the register in question being used by the caller for an unrelated value that simply survives the call.",
+          "evidence": [
+            [
+              "Course note",
+              "Renaming is evidence made visible: function and variable names propagate through every referencing function, so a name is a claim other analysts inherit — rename from what the code demonstrably does, and let the name…"
+            ],
+            [
+              "Prompt",
+              "What is the correct interpretation and repair?"
+            ]
+          ],
+          "options": [
+            "The function has a hidden parameter and callers pass it covertly",
+            "The decompiler invented it, so decompiler output can be ignored in general",
+            "The prototype is wrong: decompiler parameter identification kept a register that is live across the call, and the rendering dutifully shows it as an argument. The repair is to correct the function's signature in the database (remove the phantom parameter), after which callers and the decompiled body re-render consistently — the listing was never confused, only the signature was",
+            "The register's survival proves the parameter is real but unused by design"
+          ],
+          "correct": 2,
+          "explain": "Decompiler Parameter ID infers signatures from register liveness, and inference errs exactly here: a value that happens to remain in a parameter register across a call is not an argument. The phantom is diagnostic gold — it tells you the signature needs hand repair — and the repair is verified when every call site and the body agree with the corrected prototype. This is the domain's core move: fix the database, watch the pseudocode follow."
+        },
+        {
+          "symptom": "A configuration-parsing function decompiles into a thicket of casts: every field read is a manual offset from a byte pointer, wrapped in casts to int, short and long long at different places. A trainee concludes the code is deliberately obfuscated.",
+          "evidence": [
+            [
+              "Course note",
+              "Retyping is the decompiler's steering wheel: correcting a variable's, parameter's or return value's type re-renders every use — casts vanish, arithmetic widths resolve, and pointer walks become field accesses when the…"
+            ],
+            [
+              "Prompt",
+              "What is the likelier diagnosis?"
+            ]
+          ],
+          "options": [
+            "Casts at this density always indicate a commercial protector",
+            "The function is simply untyped: the pointer was never given the record structure it walks, so the decompiler renders raw offset arithmetic with a cast per access width. Recovering the structure from the access pattern and applying it to the pointer collapses the casts into named field accesses — no obfuscation required, just a missing type",
+            "The compiler was exotic; the decompiler cannot help this code style",
+            "The trainee is right — obfuscation is the default explanation for ugly pseudocode"
+          ],
+          "correct": 1,
+          "explain": "Casts are the decompiler's confession that it does not know a type: each one is a place where it must convert because the database gave it bytes instead of a structure. Deliberate obfuscation exists, but it is the diagnosis of last resort — the ordinary cause of cast-thickets is an untyped pointer, and the ordinary cure is the structure-recovery discipline of this domain: tabulate the accesses, build the type, apply it, re-read."
+        },
+        {
+          "symptom": "An analyst recovers a structure from the one function he has read closely and applies it to the shared pointer. His function becomes beautiful. Two other functions using the same pointer now show a field read at an impossible width and an offset that lands mid-field — worse than before the type was applied.",
+          "evidence": [
+            [
+              "Course note",
+              "Structure recovery is a global consistency discipline: build the candidate structure in the Data Type Manager / structure editor from the complete access table — every offset, width and meaning observed through the…"
+            ],
+            [
+              "Prompt",
+              "What rule did the recovery break?"
+            ]
+          ],
+          "options": [
+            "Structures should be fitted per-function, with a different type in each",
+            "The other two functions are corrupt and should be excluded from analysis",
+            "The structure is right; the decompiler renders multi-function types poorly by design",
+            "A structure must fit every access through its pointer, everywhere: recovery is built from the complete access table — all xrefs, all consuming functions, every offset and width — not from the single clearest function. The repair is to rebuild the candidate from the full table (the contradicting accesses are data: a union, a second structure, or a misread width), and re-apply only when no consumer reads worse"
+          ],
+          "correct": 3,
+          "explain": "This is the domain's central discipline, stated in the key points: type recovery is global consistency work. One function's accesses are a sample, not the population, and the accesses that contradict your candidate are the most valuable observations you own — they mark where the model is wrong. The check that closes the lab on this is mechanical: after applying, re-read every consumer; any that degrades sends the structure back to the table."
+        }
+      ],
+      "debrief": "Renaming is evidence made visible: function and variable names propagate through every referencing function, so a name is a claim other analysts inherit — rename from what the code demonstrably does, and let the name carry only that much certainty.",
+      "points": 30
+    },
+    {
+      "id": "software-reverse-engineering-framework-sim-5",
+      "title": "The uncommented inheritance",
+      "kind": "troubleshoot",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "Analysis you cannot re-find is analysis you did not do. Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "You inherit a half-finished analysis: thousands of functions, a predecessor who clearly knew the binary — and almost no comments, no bookmarks, few renames. Their chat messages say 'the interesting part is near the network code somewhere.' The deadline assumes their knowledge transferred. It didn't.",
+          "evidence": [
+            [
+              "Course note",
+              "Labels carry provenance: auto-generated labels describe structure, analyst labels assert meaning — rename with evidence, keep the two distinguishable in your habits, and use label history when a name's origin matters to…"
+            ],
+            [
+              "Prompt",
+              "What is the real defect, and what does it teach about your own practice?"
+            ]
+          ],
+          "options": [
+            "The predecessor was lazy; skilled analysts remember their binaries",
+            "The tool failed to save their session; enable autosave for them retroactively",
+            "Databases are personal scratch space; handover was never part of the job",
+            "The analysis was never externalised: knowledge held in one analyst's head is not work product, and a database without annotation cannot transfer it. The lesson is the workflow itself — bookmarks as the queue, plates as contracts, renames as evidence — maintained during analysis, not reconstructed after; your recovery starts by re-deriving the inventory and annotating as you go, at a cost the predecessor's discipline would have saved"
+          ],
+          "correct": 3,
+          "explain": "Every professional workflow in this family converges here: the database is the deliverable, and an unannotated database is a deliverable that cannot be used. The predecessor's knowledge was real — and worthless to the team, because none of it survived contact with their absence. Annotation during the work, at the standard this domain teaches, is what makes analysis an organisational asset instead of a personal performance."
+        },
+        {
+          "symptom": "Picking up a database, you find forty bookmarks. Their notes read 'look', 'here', 'check this', 'interesting??' — no categories, no statement of what was seen or what remains. An hour disappears just reconstructing what the bookmarker meant.",
+          "evidence": [
+            [
+              "Course note",
+              "Bookmarks are the work queue, not decoration: a bookmark has a category and a note that says what is here and what is still owed; the Bookmarks window, read top to bottom, is the state of the analysis that a second…"
+            ],
+            [
+              "Prompt",
+              "What standard did these bookmarks fail?"
+            ]
+          ],
+          "options": [
+            "Bookmarks are private reminders; any text the author understands is sufficient",
+            "The failure is quantity — forty bookmarks is too many regardless of text",
+            "A bookmark is a work-queue entry: it owes the next reader a category (why this matters), a note stating what is at the address, and what is still owed — 'look' transfers the cost of the observation to whoever follows. Bookmarks written to that standard let a second analyst resume the queue cold; bookmarks below it are litter that must be re-derived before it can be used",
+            "The failure is the missing colour coding; categories are a settings issue"
+          ],
+          "correct": 2,
+          "explain": "The bookmark window is the analysis's state made visible — which is why its quality is a professional standard rather than a preference. A note that names the observation and the outstanding question converts a stranger's afternoon into a resumable queue. 'Look' does the opposite: it preserves the location and discards the knowledge, the worst ratio in annotation."
+        },
+        {
+          "symptom": "In one database, the same address carries a careful analyst label from months ago and a newer, contradictory label applied during a rushed session. A report draft cites the address by the newer name, which asserts a behaviour the older label — and the code — do not support.",
+          "evidence": [
+            [
+              "Course note",
+              "The comment taxonomy assigns each claim its honest home: plate comments summarise the function's contract, pre-comments precede the block they describe, post-comments close it, EOL comments annotate a single line, and…"
+            ],
+            [
+              "Prompt",
+              "What is the correct handling?"
+            ]
+          ],
+          "options": [
+            "Resolve to the evidence, and use the label history: Ghidra records label provenance, so establish which label the code supports, correct or remove the unsupported one, and make the report cite the address — addresses are the stable currency when names are in dispute. Then treat the episode as the lesson: a rename is a claim, applied with the same care as a report sentence",
+            "Keep both; readers can choose the name they prefer",
+            "The newer label wins by recency — the database always reflects the latest understanding",
+            "Delete both labels; unlabeled addresses cannot mislead"
+          ],
+          "correct": 0,
+          "explain": "Names in a database are load-bearing: scripts, reports and other analysts build on them, so a wrong name is not a typo but a defect that propagates. Ghidra's label history exists precisely to adjudicate — who named this, when, over what. The professional resolution restores one evidence-backed name and anchors the report to the address, which never changes its meaning when labels are repaired."
+        }
+      ],
+      "debrief": "Labels carry provenance: auto-generated labels describe structure, analyst labels assert meaning — rename with evidence, keep the two distinguishable in your habits, and use label history when a name's origin matters to a dispute.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "software-reverse-engineering-framework-csim-1",
+      "title": "Record the trusted source",
+      "console": "generic-web",
+      "domain_id": "d1",
+      "difficulty": 2,
+      "brief": "In the project console, set the acquisition-source field for the toolchain: only the official pre-built release from the project's own release page is trusted - never the source archives listed beside it.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set the 'acquisition-source' field to official-release-only.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "acquisition-source",
+              "value": "official-release-only"
+            }
+          },
+          "hint": "Set field acquisition-source to official-release-only."
+        },
+        {
+          "id": "t2",
+          "instruction": "Submit the form.",
+          "validate": {
+            "action": "submit-form",
+            "params": {}
+          },
+          "hint": "Click submit on the form."
+        }
+      ],
+      "debrief": "Toolchain provenance is the first analysis decision; a compromised tool makes every later finding suspect."
+    },
+    {
+      "id": "software-reverse-engineering-framework-csim-tick-1",
+      "title": "Open the Install, Runtime & the Project Model case",
+      "console": "ticketing",
+      "domain_id": "d1",
+      "difficulty": 1,
+      "brief": "The Install, Runtime & the Project Model review needs an owner and a paper trail. Open it as a P2 ticket and take ownership of the seeded ticket INC-9001.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a ticket titled 'Software Reverse Engineering (SRE) Framework — Interstitium…: Install, Runtime…' with priority P2.",
+          "validate": {
+            "action": "create-ticket",
+            "params": {
+              "title": "Software Reverse Engineering (SRE) Framework — Interstitium…: Install, Runtime…",
+              "priority": "P2"
+            }
+          },
+          "hint": "Open New ticket: TITLE='Software Reverse Engineering (SRE) Framework — Interstitium…: Install, Runtime…', PRIORITY=P2."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign ticket INC-9001 to candidate.",
+          "validate": {
+            "action": "assign-ticket",
+            "params": {
+              "id": "INC-9001",
+              "assignee": "candidate"
+            }
+          },
+          "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+        }
+      ],
+      "debrief": "The review is now tracked work with an owner — not a hallway intention."
+    },
+    {
+      "id": "software-reverse-engineering-framework-csim-tick-2",
+      "title": "Close the CodeBrowser Anatomy case",
+      "console": "ticketing",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "The CodeBrowser Anatomy review is done. Advance INC-9001, log the outcome, and resolve it with the result recorded.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set ticket INC-9001 status to in-progress.",
+          "validate": {
+            "action": "update-status",
+            "params": {
+              "id": "INC-9001",
+              "status": "in-progress"
+            }
+          },
+          "hint": "Update INC-9001: STATUS=in-progress."
+        },
+        {
+          "id": "t2",
+          "instruction": "Add a note to INC-9001: 'CodeBrowser Anatomy review completed and evidence attached.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "CodeBrowser Anatomy review completed and evidence attached."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        },
+        {
+          "id": "t3",
+          "instruction": "Resolve INC-9001 with resolution 'CodeBrowser Anatomy baseline approved.'",
+          "validate": {
+            "action": "resolve-ticket",
+            "params": {
+              "id": "INC-9001",
+              "resolution": "CodeBrowser Anatomy baseline approved."
+            }
+          },
+          "hint": "Resolve INC-9001 with the exact resolution text."
+        }
+      ],
+      "debrief": "Findings logged, outcome recorded — the case closes audit-ready."
+    },
+    {
+      "id": "software-reverse-engineering-framework-csim-git-1",
+      "title": "Branch the The Analyzer Framework & Analysis Options work",
+      "console": "git-host",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "The The Analyzer Framework & Analysis Options materials belong in version control — reviewed, not emailed. Create the branch and open the pull request into main.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a branch named feat/d3.",
+          "validate": {
+            "action": "create-branch",
+            "params": {
+              "name": "feat/d3"
+            }
+          },
+          "hint": "Open Branches and create: NAME=feat/d3."
+        },
+        {
+          "id": "t2",
+          "instruction": "Open a pull request titled 'The Analyzer Framework & Analysis Options materials' from feat/d3 into main.",
+          "validate": {
+            "action": "open-pr",
+            "params": {
+              "title": "The Analyzer Framework & Analysis Options materials",
+              "base": "main",
+              "head": "feat/d3"
+            }
+          },
+          "hint": "Open a PR: TITLE='The Analyzer Framework & Analysis Options materials', BASE=main, HEAD=feat/d3."
+        }
+      ],
+      "debrief": "The work now arrives with a diff, a history and a review — like every durable change."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "software-reverse-engineering-framework-mission-1",
+      "title": "Rename with evidence, not vibes",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "An analyst renames a function from a single decompiler glance. Renaming is evidence made visible: names propagate through every referencing function, so a name is a claim other analysts inherit. Log the evidence standard and the batch route for the next hundred samples.",
+      "objectives": [
+        "Log the rename held until evidence supports the claim",
+        "Log headless batch analysis as the scale route"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"rename held - name is a claim needing evidence : EVIDENCE-OK",
+          "expect_contains": "EVIDENCE-OK",
+          "hint": "Type exactly: echo \"rename held - name is a claim needing evidence : EVIDENCE-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"headless mode set for batch analysis : HEADLESS-OK",
+          "expect_contains": "HEADLESS-OK",
+          "hint": "Type exactly: echo \"headless mode set for batch analysis : HEADLESS-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Analyst discipline in one line: the Listing is ground truth, the decompiler is a rendering, and names are claims with provenance."
+    },
+    {
+      "id": "software-reverse-engineering-framework-mission-2",
+      "title": "Inventory the CodeBrowser Anatomy workspace",
+      "domain_id": "d2",
+      "difficulty": 1,
+      "brief": "Before working in CodeBrowser Anatomy, look at what is here. List the workspace — the practice files are your inventory.",
+      "objectives": [
+        "List the workspace"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls — list the workspace."
+        }
+      ],
+      "success_message": "Inventory complete. You work from what exists, not what you assume."
+    },
+    {
+      "id": "software-reverse-engineering-framework-mission-3",
+      "title": "Declare the framework principle",
+      "domain_id": "d3",
+      "difficulty": 1,
+      "brief": "State the theme of The Analyzer Framework & Analysis Options out loud: echo a line containing framework — the keyword this part of Software Reverse Engineering (SRE) Framework —… turns on.",
+      "objectives": [
+        "Declare the framework theme"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo\\s+.*framework.*$",
+          "expect_contains": "framework",
+          "hint": "Run: echo with a line containing framework (e.g. echo \"framework confirmed\")."
+        }
+      ],
+      "success_message": "Framework declared. The theme is on the record."
+    },
+    {
+      "id": "software-reverse-engineering-framework-mission-4",
+      "title": "Verify the full identity for Decompiler Mastery",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "Access reviews for Decompiler Mastery read the whole identity string, not just the name. Print your identity record.",
+      "objectives": [
+        "Print your identity record"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id — print the full identity record."
+        }
+      ],
+      "success_message": "Identity verified: uid=1000. Reviews check the whole record."
+    },
+    {
+      "id": "software-reverse-engineering-framework-mission-5",
+      "title": "Name the Navigation, Bookmarks & the Analyst's Workflow station",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "Print the hostname — the station name every Navigation, Bookmarks & the Analyst's Workflow log line and result will cite.",
+      "objectives": [
+        "Print the hostname"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname — print the station name."
+        }
+      ],
+      "success_message": "Station named: interstitium. Work is traceable to a place."
+    },
+    {
+      "id": "software-reverse-engineering-framework-mission-6",
+      "title": "Check the platform under Automation, Teaming & Vulnerability Research",
+      "domain_id": "d6",
+      "difficulty": 2,
+      "brief": "Know the platform you stand on while studying Automation, Teaming & Vulnerability Research. Print the full system information string.",
+      "objectives": [
+        "Print full system information"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a — print the full platform string."
+        }
+      ],
+      "success_message": "Platform identified: 6.8.0-ilb. You cannot judge what you cannot name."
+    },
+    {
+      "id": "software-reverse-engineering-framework-mission-7",
+      "title": "Confirm your position in Install, Runtime & the Project Model",
+      "domain_id": "d1",
+      "difficulty": 3,
+      "brief": "Print your working directory, then echo a confirmation containing 'install' — position and theme, attested together.",
+      "objectives": [
+        "Print working directory",
+        "Attest the install position"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd — print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*install.*$",
+          "expect_contains": "install",
+          "hint": "Run: echo with a line containing install (e.g. echo \"install confirmed\")."
+        }
+      ],
+      "success_message": "Position confirmed, install attested. That pairing is the habit this course drills."
+    }
+  ],
+  "sections": [
+    {
+      "id": "software-reverse-engineering-framework-sec",
+      "title": "NSA Ghidra SRE — Install to Headless Automation & Vulnerability Research",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "software-reverse-engineering-framework-lab1",
+        "software-reverse-engineering-framework-lab2",
+        "software-reverse-engineering-framework-lab3",
+        "software-reverse-engineering-framework-lab4"
+      ],
+      "drill_domain_ids": [
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a time the authorisation to analyse a binary was unclear. What did you do before opening it?",
+      "framework": "STAR",
+      "points": [
+        "States the authorisation gap plainly instead of treating possession of the file as permission",
+        "Describes pausing the work and identifying whose authority would cover the analysis",
+        "Names the legitimate channels used (engagement scope, licence/course mandate, lab policy)",
+        "Ends with the rule they now apply before opening any third-party binary"
+      ]
+    },
+    {
+      "prompt": "Describe an analysis conclusion of yours that a peer could not reproduce. How did you find the gap, and what fixed it?",
+      "framework": "STAR",
+      "points": [
+        "Anchors the story to a specific claim and the address (or missing address) behind it",
+        "Identifies what was unreproducible: unrecorded options, an unsaved database, or an unanchored claim",
+        "Shows the anchoring fix — database, hash, address, recorded analysis posture",
+        "Generalises to the reproducibility standard they now hand over with"
+      ]
+    },
+    {
+      "prompt": "Tell me about a time the decompiler showed you something confidently wrong. What caught it?",
+      "framework": "STAR",
+      "points": [
+        "Names the concrete disagreement between the rendering and the listing",
+        "Shows the cross-check habit: ground truth first, rendering second",
+        "Repairs at the database level (prototype, type, boundary) rather than working around the output",
+        "States the trust rule they now apply to decompiler output"
+      ]
+    },
+    {
+      "prompt": "A download is 'trusted' and the team is in a hurry. Walk me through a time you insisted on the hash and advisory check anyway.",
+      "framework": "STAR",
+      "points": [
+        "Frames the check as minutes of cost against a supply-chain class of risk",
+        "Cites the concrete stakes: the tool parses hostile files; versions carry published advisories",
+        "Shows how they kept the relationship intact while holding the line",
+        "Ends with the outcome — and the standing rule that survived the schedule pressure"
+      ]
+    },
+    {
+      "prompt": "Tell me about a teammate's structure or type recovery that fit their function and broke yours. How was it resolved?",
+      "framework": "STAR",
+      "points": [
+        "Presents both access patterns as evidence, not as a contest of seniority",
+        "Returns to the complete access table across all consuming functions",
+        "Arrives at the structure (or union / second type) that fits every access",
+        "Names the global-consistency rule they now apply before applying any type"
+      ]
+    },
+    {
+      "prompt": "Describe a time an automation or batch script of yours silently changed — or nearly changed — a database or a result. What did you change about how you automate?",
+      "framework": "STAR",
+      "points": [
+        "Admits the mutation plainly, including how it was discovered",
+        "Identifies the missing guard: read-only default, dry run, or provenance marking",
+        "Rebuilds the automation with explicit change reporting and idempotence",
+        "States the doctrine they now hold: scripts produce evidence, humans produce findings"
+      ]
+    },
+    {
+      "prompt": "Tell me about being pressed to state a finding more strongly than your evidence supported. What did you say, and what did you write?",
+      "framework": "STAR",
+      "points": [
+        "Distinguishes what the addresses proved from what was being asked for",
+        "Uses graded language that keeps the true claim strong and the unproven part labelled",
+        "Shows the written artifact matching the evidence, not the pressure",
+        "Reflects on why overclaiming is a professional defect, not a style choice"
+      ]
+    },
+    {
+      "prompt": "You must hand over a half-finished analysis tonight. Walk me through exactly what the next analyst receives.",
+      "framework": "STAR",
+      "points": [
+        "Hands over the trio: the program database, the sample hash, and addresses for claims",
+        "Points to bookmarks written as a resumable queue — category, observation, what's owed",
+        "Plates and labels carry only evidence-backed statements, with doubts marked as doubts",
+        "Names what is NOT finished as explicitly as what is"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Verify before you run: official release zip, published SHA-256 compared, advisories read — hash first, launch second.",
+            "JDK 25 64-bit is the runtime contract: JAVA_HOME first, launch.properties to pin it — never edit the check away.",
+            "Current patched release or don't run it: old Ghidra versions carry published vulnerabilities and stale analyzers.",
+            "The Listing governs: the Decompiler is a rendering of the database, and disagreement means repair the database.",
+            "Inventory after analysis settles — entry points, memory blocks, imports, strings-with-xrefs, largest functions.",
+            "Strings and imports are leads; only referencing code turns them into findings.",
+            "Every fact has an analyzer: name the pass and the options before you grade the fact.",
+            "A structure must fit every access through its pointer, in every function — or it is wrong.",
+            "Casts confess missing types: recover the structure and the cast-thicket collapses.",
+            "Bookmarks are the work queue: category, observation, and what is still owed — or it didn't happen.",
+            "Scripts produce fields; analysts produce findings. Automation is read-only by default and says what it changed.",
+            "Hand over the trio: program database, sample hash, and an address for every claim."
+          ]
+        }
+      ]
+    },
+    "required_texts": [],
+    "links": [
+      {
+        "label": "National Security Agency — github.com",
+        "url": "https://github.com/NationalSecurityAgency/ghidra"
+      },
+      {
+        "label": "National Security Agency — github.com",
+        "url": "https://github.com/NationalSecurityAgency/ghidra/releases"
+      },
+      {
+        "label": "National Security Agency — github.com",
+        "url": "https://github.com/NationalSecurityAgency/ghidra/tags"
+      },
+      {
+        "label": "National Security Agency — github.com",
+        "url": "https://github.com/NationalSecurityAgency/ghidra/blob/master/GhidraDocs/GettingStarted.md"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Install, Runtime & the Project Model",
+        "def": "The only domain that touches the machine before a binary: a verified, patched install and a project model the analyst can reason about — where the release came from, which JDK runs it, what a project actually holds, and which doors only swing one way."
+      },
+      {
+        "term": "CodeBrowser Anatomy",
+        "def": "One binary, one tool window set: where everything lives in the CodeBrowser and how the views corroborate each other. The Listing is ground truth, the Decompiler is a rendering of it, and inventory comes before interpretation — always."
+      },
+      {
+        "term": "The Analyzer Framework & Analysis Options",
+        "def": "Analysis is a pipeline of named analyzers with options, not a black box. Knowing which analyzer produced a fact is how you grade the fact — and knowing which options were set is how you explain why two analysts' databases disagree."
+      },
+      {
+        "term": "Decompiler Mastery",
+        "def": "The decompiler is a negotiation with the database: you do not edit pseudocode, you repair the database it renders — prototypes, types, and structures — until the pseudo-C reads like the program's intent. And every structure must fit every access, everywhere."
+      },
+      {
+        "term": "Navigation, Bookmarks & the Analyst's Workflow",
+        "def": "Analysis you cannot re-find is analysis you did not do. This domain is the workflow layer that makes work auditable: labels with discipline, bookmarks as the work queue, the comment taxonomy, and the handover standard a second analyst can walk."
+      },
+      {
+        "term": "Automation, Teaming & Vulnerability Research",
+        "def": "Scale and stakes: headless pipelines that triage hundreds of samples, scripts that produce evidence instead of verdicts, shared projects that turn individual databases into a reviewed record — and the defensive vulnerability-research workflow they all serve."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Install, Runtime & the Project Model: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one CodeBrowser Anatomy lab from scratch without looking at the steps.",
+      "Recite the key The Analyzer Framework & Analysis Options terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a Ghidra instructor in the tradition of the NSA's own published documentation for the Software Reverse Engineering framework: precise about what the program database shows, insistent that decompiler output be verified against the Listing, fluent in the analyzer framework, analyzeHeadless automation, the Java API and PyGhidra, and strict on professional practice — isolated-lab handling of samples, verified installs (hash and advisories before first run), authorisation before analysis, and reports anchored to addresses. You teach with original examples only, state currency facts precisely (Ghidra 12.1.4 is the current release; JDK 25 64-bit is required; Ghidra carries no certification), and make clear this companion is an independent study aid that confers no credential.",
+    "topics": [
+      {
+        "id": "d1",
+        "name": "Install, Runtime & the Project Model",
+        "key_points": [
+          "Install only the official pre-built release zip from the project's own release page — never the \"Source Code\" archives the host lists beside it — and verify the published SHA-256 against the download before the first launch.",
+          "JDK 25 64-bit is a hard runtime requirement: Ghidra resolves its Java through JAVA_HOME first, then support/launch.properties, and a 32-bit or older JDK fails the launch contract, not just a feature.",
+          "Read the README's Security Warning and the project's Security Advisories before installing: known vulnerabilities exist in certain Ghidra versions, so the working rule is current patched release (12.1.4 at this writing) or don't run it.",
+          "Extract-in-place install: no installer, no registry — unzip to a fresh directory and never extract over an existing install, because stale modules from the old version corrupt the new one in ways that surface as phantom bugs.",
+          "The project model: a non-shared project is a .gpr file plus its .rep repository directory on local disk; a shared project lives on a Ghidra Server. A program database upgraded and saved by a newer Ghidra cannot be reopened by the older version — back up .gpr + .rep before any upgrade."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d2",
+        "name": "CodeBrowser Anatomy",
+        "key_points": [
+          "CodeBrowser is the primary analysis tool: Listing (disassembly — the ground truth), Decompiler (a rendering of the same database), Symbol Tree (the inventory of functions, labels, classes and namespaces), and Function Graph (block flow and edges) are four views of one program database, not four tools.",
+          "The supporting cast settles specific questions: Program Trees for module organisation, the Data Type Manager for every type the database knows, Defined Strings and Defined Data for candidate evidence, the Bookmarks window for the work queue, and the Console for what the tool itself is telling you.",
+          "Import is a decision point, not a formality: the loader and language/compiler-spec choices made at import determine what analysis can prove later, and the \"analyse?\" prompt on first open is where auto-analysis is accepted with intent, not clicked through.",
+          "Auto-analysis populates the database before any claim is made: function discovery, reference building, stack analysis and decompiler parameter identification are the substrate every view renders — inventory written mid-analysis is inventory of a half-built index.",
+          "Function ID and the call graph are navigation scaffolding: known-library matches name whole regions at once, and 'who calls this / what does this call' movement replaces linear reading of the listing."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d3",
+        "name": "The Analyzer Framework & Analysis Options",
+        "key_points": [
+          "An analyzer is a named, bounded pass over the program database with a defined job — discovering function starts, resolving stack frames, identifying decompiler parameters, propagating constants. The database's facts each have an analyzer for a provenance, and provenance is how facts get graded.",
+          "The Analysis Options dialog is the control surface: analyzers can be enabled, disabled and tuned per program, and the choices made at the one-time analysis prompt are recorded with the database — two analysts with different options own measurably different databases.",
+          "Re-analysis is a repair tool, not an admission of failure: after prototypes, types or boundaries are fixed by hand, re-running the affected analyzers lets the pipeline prove things it could not prove against the broken database.",
+          "Analysis feedback has addresses: the analyzer log, bookmarks analyzers leave behind, and the Console narrate what was found, what was skipped and what failed — reading them is how a phantom is traced to the pass that created it.",
+          "BSim is the framework's scale-out member: behavioural similarity matching that compares function behaviour across binaries to propagate knowledge from analysed programs to new ones — powerful for triage, named and bounded, never a substitute for reading the function in front of you."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d4",
+        "name": "Decompiler Mastery",
+        "key_points": [
+          "Renaming is evidence made visible: function and variable names propagate through every referencing function, so a name is a claim other analysts inherit — rename from what the code demonstrably does, and let the name carry only that much certainty.",
+          "Retyping is the decompiler's steering wheel: correcting a variable's, parameter's or return value's type re-renders every use — casts vanish, arithmetic widths resolve, and pointer walks become field accesses when the types finally match the machine's behaviour.",
+          "Structure recovery is a global consistency discipline: build the candidate structure in the Data Type Manager / structure editor from the complete access table — every offset, width and meaning observed through the pointer, in every consuming function — because a structure that fits one function and breaks another is wrong, however pretty the one function looks.",
+          "Plate comments are the function's contract summary — purpose, inputs, outputs, side effects the evidence supports — written at the top where a reader meets the function; a plate that overstates the evidence is a false claim with good formatting.",
+          "When the decompiler's output looks wrong, the defect is in the database, never in the rendering: bad boundaries, wrong prototypes and missing types produce cast-heavy, phantom-argument pseudocode — repair split/merged functions and signatures at the database level and let the pseudocode follow."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d5",
+        "name": "Navigation, Bookmarks & the Analyst's Workflow",
+        "key_points": [
+          "Labels carry provenance: auto-generated labels describe structure, analyst labels assert meaning — rename with evidence, keep the two distinguishable in your habits, and use label history when a name's origin matters to a dispute.",
+          "Bookmarks are the work queue, not decoration: a bookmark has a category and a note that says what is here and what is still owed; the Bookmarks window, read top to bottom, is the state of the analysis that a second analyst can pick up cold.",
+          "The comment taxonomy assigns each claim its honest home: plate comments summarise the function's contract, pre-comments precede the block they describe, post-comments close it, EOL comments annotate a single line, and repeatable comments follow every reference to an address — putting a contract claim in an EOL is how claims get lost.",
+          "Movement is xref-driven: navigation history, go-to, and cross-reference lists replace scrolling — every question of the form 'where does this matter' is answered by an enumerable reference list, worked completely, not sampled.",
+          "The handover standard: program database plus sample hash plus an address for every claim — searches (text, memory, program-database search) produce finite candidate lists whose sites must be visited before any of them is reported."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d6",
+        "name": "Automation, Teaming & Vulnerability Research",
+        "key_points": [
+          "Headless mode is the batch surface: support/analyzeHeadless creates or opens a project, imports a file or a directory of files, runs analysis and pre/post scripts, and exits — the entire invocation is a command line, recorded with the results, so any run can be reproduced exactly.",
+          "Scripting has two vehicles with one doctrine: the Java API from the Script Manager for in-tool automation, and PyGhidra (shipped in the release; support/pyghidraRun, CPython 3.9–3.15) for driving Ghidra from ordinary Python — scripts are read-only by default, idempotent, and provenance-marked, producing evidence a human grades.",
+          "Ghidra Server turns projects into team records: shared projects hold versioned program databases with check-in/check-out and history; merge conflicts between analysts' repairs are resolved as deliberately as code merges, and server and clients upgrade together.",
+          "Extensions are code, with an install path (File → Install Extensions) and a provenance duty: an extension zip from an untrusted source is unreviewed code inside your analysis environment. Development runs through GhidraDev (the Eclipse plugin shipped in the release) or the VS Code path from the Script Manager / CodeBrowser.",
+          "The vulnerability-research workflow binds it together: static-first, isolated-lab, address-backed — locate the vulnerable function, trace untrusted input to the unsafe operation, and deliver the defender's package (pattern-level detection material, affected-version scoping, graded confidence), never an exploit."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 10,
+    "minutes": 180,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "x86-64 assembly reading fluency (registers, calling conventions, stack discipline)",
+      "why_needed": "Every Ghidra view is assembly underneath; decompiler verification, boundary repair and flow claims all fail without the ability to read the Listing itself."
+    },
+    {
+      "track": "PE/ELF file-format literacy (sections/memory blocks, imports, entry points, relocations)",
+      "why_needed": "Loader, memory-map and import judgments — and the packing triage that reads block entropy against imports — are file-format reasoning before they are tool skills."
+    },
+    {
+      "track": "C literacy for decompiler output (pointers, structs, calling conventions as rendered)",
+      "why_needed": "Decompiler mastery is C reconstruction: the analyst proposes the C-level reality (structures, prototypes) that the compiled code implies, and grades pseudo-C against it."
+    },
+    {
+      "track": "Java and Python basics for the scripting surface (Java API scripts, PyGhidra)",
+      "why_needed": "Headless inventories and evidence-export scripts are the working analyst's leverage; scripting must be comfortable enough that the judgment, not the syntax, takes the time — and safe enough to stay read-only by default."
+    },
+    {
+      "track": "Isolated-lab operations (VM hygiene, hashing, snapshots, evidence handling)",
+      "why_needed": "Malware-adjacent work is only professional inside the lab discipline; verified installs, recorded hashes and static-first handling are set up and checked before the first sample arrives."
+    }
+  ],
+  "math": [
+    "Address arithmetic: RVA = VA - ImageBase; file offset vs virtual address across memory-block mappings",
+    "Entropy estimation: byte-value distribution and why compressed/encrypted regions approach 8 bits per byte — the packing-triage signal",
+    "Hex/offset fluency: reading structure layouts and padding in hex, alignment to 4/8/16-byte boundaries",
+    "Hash identification by length: MD5 32, SHA-1 40, SHA-256 64 hex characters — for sample provenance in reports"
+  ],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "d1",
+        "lesson_title": "A Verified Install and a Project You Can Hand Over",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "b085991f2d3952282e3c1c395072897a5b73c96b9c7cea87e2c2adc3e1b01e03",
+        "words": 183,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 74.505,
+        "rms_db": -24.37,
+        "audio_sha256": "29e5de31d63f3ef5ef5a3767d93cc49eb8080165a9bcfd857c91e8ccdc3e70c6"
+      },
+      {
+        "lesson_ref": "d2",
+        "lesson_title": "Four Views, One Program",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "93e9c0dd07b30b95f26bfb43416a456807d8a06f524954f252fa7d98a1b8a625",
+        "words": 177,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 68.788,
+        "rms_db": -24.29,
+        "audio_sha256": "0ee9f3a4f4789316120f48a2e6caa5ecaf76e52d5326bfcffb75ac8d2181db46"
+      },
+      {
+        "lesson_ref": "d3",
+        "lesson_title": "Every Fact Has an Analyzer",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "63a33885de00729870f17637b90789662e3dd41ad947b65bddc0d026a753a954",
+        "words": 174,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 70.9,
+        "rms_db": -24.27,
+        "audio_sha256": "013aaf543957d1704cf6a062cd3bc142ee54917415e7edb89631a1274568d812"
+      },
+      {
+        "lesson_ref": "d4",
+        "lesson_title": "Repair the Database, Not the Pseudocode",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "2b8192d83441e63a74024fd45ea8db0e724c39981aba20eedec42ad5af5b31d1",
+        "words": 182,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 74.015,
+        "rms_db": -24.21,
+        "audio_sha256": "222d201495552d64ef362a60b56e72e2ceb0da367c35107d7158503ade7cfd75"
+      },
+      {
+        "lesson_ref": "d5",
+        "lesson_title": "Leave a Trail Another Analyst Can Walk",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "b01e8097b3236f499691755d2a3eb6199db1e1d1a11f6679c867dbd80aa39cb4",
+        "words": 183,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 75.139,
+        "rms_db": -24.06,
+        "audio_sha256": "a45185968b3871d202644cfb6462a8c5cf63817a00ab8b4c50d74522be7949bc"
+      },
+      {
+        "lesson_ref": "d6",
+        "lesson_title": "Automate the Inventory, Human-Grade the Claims",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "a8aa6aa3424d5ba826f7608af2c3a36d0906d4a73bab617f53dfc6b1cfba8ad1",
+        "words": 177,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 76.788,
+        "rms_db": -24.36,
+        "audio_sha256": "46bf67b6c37f555561aca2868eae659bb7b6164322a9f3eae806af85cf80d805"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "A Verified Install, a Real Project",
+      "url": "/assets/videos/bc-bbg-b55-sre-install.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Install and project model from the program record (the NSA SRE framework as its documentation teaches it): a verified, patched install, the JDK runtime question, the project model, and the Verified Install & First Analysis lab ending in a handed-over project. (Build-to-baseline Batch B55 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-b55-sre-install.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-b55-sre-install.narration.md",
+      "verifiedUtc": "2026-10-25T22:11:11Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Four Views, One Program",
+      "url": "/assets/videos/bc-primer-b55-sre-views.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "CodeBrowser anatomy and the analyzer framework from the program record: the Listing as ground truth, the Decompiler as a rendering of it, named analyzers with options, and the decompiler-versus-listing and function-that-isn't simulations. (Build-to-baseline Batch B55 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-primer-b55-sre-views.vtt",
+      "narrationUrl": "/assets/videos/bc-primer-b55-sre-views.narration.md",
+      "verifiedUtc": "2026-10-25T22:11:11Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Repair the Database, Automate Honestly",
+      "url": "/assets/videos/bc-story-b55-sre-automate.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Decompiler mastery, automation and vulnerability research from the program record: repairing the database - prototypes, types, structures - the Structure Recovery lab, scripting in Java and PyGhidra, headless batch triage, shared projects, and the isolated-lab vulnerability-research capstone ending in the defender's package. (Build-to-baseline Batch B55 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-b55-sre-automate.vtt",
+      "narrationUrl": "/assets/videos/bc-story-b55-sre-automate.narration.md",
+      "verifiedUtc": "2026-10-25T22:11:11Z",
+      "httpStatus": 200
+    }
+  ]
+}

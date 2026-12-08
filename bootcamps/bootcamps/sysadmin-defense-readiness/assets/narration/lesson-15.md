@@ -1,0 +1,3 @@
+# NIST 800-171, NIST 800-53 & CMMC 2.0 — narration script (Kokoro am_michael, staged)
+
+NIST 800-171 is the rulebook for protecting CUI on contractor systems: one hundred ten requirements in fourteen families. CMMC 2.0 gives it teeth — Level 2 means those same one hundred ten, assessed and certified. Your daily work lives inside the families already: access control is your group hygiene, audit is your log forwarding, configuration management is your baselines and tickets, system integrity is your patching cadence. Learn to say that out loud. When the security chief hears an administrator translate controls into Tuesday-morning verbs, he hears someone who will make his SPRS score — and his audits — better.

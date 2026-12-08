@@ -1,0 +1,1996 @@
+{
+  "slug": "midrange-system-operations-administration",
+  "title": "Midrange System Operations & Administration — Interstitium Labs CBT",
+  "tagline": "Day-to-day operation and administration of a living IBM i 7.6 system on Power: architecture and objects, messages, jobs and output, work management, security administration, save and restore with journaling, and PTF and problem work — taught as real operator and administrator decisions on a training partition, never on production.",
+  "vendor": {
+    "name": "IBM",
+    "certs": [],
+    "docs": [
+      "https://www.ibm.com/training/",
+      "https://www.ibm.com/docs/en/i"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the publicly published structure/documentation of IBM i 7.6 and the IBM Training operations and administration course lineage (AS24G System Operator Workshop for IBM i; OL19G IBM i System Administration). Not affiliated with, endorsed by, or sponsored by IBM. Completion confers no certification, credit, or credential from IBM. All scenarios and lessons are original practice content.",
+  "accent": "#0530ad",
+  "domains": [
+    {
+      "id": "d1",
+      "name": "IBM i Architecture & Concepts",
+      "summary": "IBM i is an integrated system: the operating system, Db2 for i, security, and job management arrive as one designed whole rather than as products bolted together. Its defining ideas are single-level storage, an object-based model in which everything managed is an object of a named type in a library, and the Integrated File System that presents several file systems — including the library system — through one directory tree.",
+      "key_points": [
+        "Single-level storage: one vast address space spans memory and disk, so an object is simply addressable — there is no separate step of mapping a file into memory before a program uses it, and storage management is the system's job, not the application's.",
+        "Everything the system manages is an object with a type: programs (*PGM), files (*FILE), user profiles (*USRPRF), libraries themselves (*LIB). Object type governs which operations are legal on it.",
+        "Libraries organise objects and are found through the library list — an ordered search path resolved at run time, which is why the same unqualified name can bind to different objects in different jobs.",
+        "The Integrated File System (IFS) is one tree over several file systems: root (/), QSYS.LIB (the library system), QDLS, QOpenSys and others each keep their own rules under a common path interface.",
+        "IBM i 7.6, released April 18, 2025, is the current release and runs on IBM Power hardware, typically in a logical partition (LPAR) under PowerVM alongside other partitions sharing the frame."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-system-operations-administration-sc1",
+          "title": "Where did the file go when memory filled?",
+          "situation": "A new operator, coming from a system where a process loads files into RAM and writes them back, asks what happens to a database file when main storage is under pressure, and whether someone must save it before the job ends. The senior operator explains that the question rests on a model IBM i does not use.",
+          "prompt": "Which description of single-level storage is correct?",
+          "evidence": [],
+          "choices": [
+            "Each job copies its files into a private memory area and must write them back before ending, or the changes are lost",
+            "Single-level storage means all disk is treated as one mirrored volume, so mirroring cannot be configured separately",
+            "Objects live permanently in main storage and disk is used only for backups",
+            "Memory and disk form one address space: objects are addressed directly wherever they currently reside, the system pages them between main storage and disk transparently, and no load/save step by the job is needed for an object to persist"
+          ],
+          "answer": 3,
+          "why": "Single-level storage gives every object a permanent address in one virtual store that spans RAM and disk; paging is the system's internal mechanism, not an application duty. The mirroring answer confuses a storage-protection choice with the addressing model. The copy-in/copy-out and memory-only answers describe other architectures — on IBM i, updating a record updates the object itself.",
+          "hint": "One address space, two kinds of hardware underneath it.",
+          "objectives": [
+            "Explain single-level storage and its consequence for persistence"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-system-operations-administration-sc2",
+          "title": "Same name, different program",
+          "situation": "A test job calls ORDERENT and runs the new version; the production job calls the same unqualified name and runs the old one. No error appears in either job log, and both jobs genuinely ran a program called ORDERENT.",
+          "prompt": "What most likely explains the two different programs?",
+          "evidence": [],
+          "choices": [
+            "The jobs had different library lists: an unqualified object name is resolved by searching the job's library list in order, and each list reached a different library holding its own ORDERENT program object",
+            "The system caches the first program of a given name and serves it to all jobs until the next IPL",
+            "Program names are unique system-wide, so one of the jobs must have failed silently",
+            "The production job's user profile stored a personal copy of the program"
+          ],
+          "answer": 0,
+          "why": "Unqualified references are resolved through the library list, in sequence, at the time of the call — so the library list is part of a job's effective configuration and a classic source of 'works on test, not in production'. Names are unique within a library, not across the system. There is no name-keyed system-wide cache, and user profiles do not hold program copies.",
+          "hint": "Resolution is ordered, per-job, and happens at call time.",
+          "objectives": [
+            "Diagnose library-list resolution differences between jobs"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-system-operations-administration-sc3",
+          "title": "A library that will not accept a stream file",
+          "situation": "A developer tries to copy a PDF report into library PAYROLL as though the library were a folder, and the operation fails. She concludes the PDF is corrupt because the same file copies happily into a directory under root.",
+          "prompt": "What is the actual distinction she has run into?",
+          "evidence": [],
+          "choices": [
+            "Libraries accept any file once the IFS is installed, so the PDF must indeed be corrupt",
+            "QSYS.LIB — the library file system inside the IFS — holds IBM i objects with system object types and name rules, not arbitrary byte-stream files; stream files belong in a stream-capable file system such as root, while reports destined for a library are typically spooled files or database members",
+            "PDFs are blocked system-wide by a security value until an administrator allows the type",
+            "The library was full; libraries hold a fixed maximum of 1,000 objects"
+          ],
+          "answer": 1,
+          "why": "The IFS unifies access, not semantics: each underlying file system keeps its own rules. QSYS.LIB exposes libraries and their typed objects; it is not a general byte-stream store, which is what root and QOpenSys are for. No security value bans PDFs, and the failure is a type mismatch, not capacity or corruption.",
+          "hint": "One tree, several file systems — each keeps its own rules.",
+          "objectives": [
+            "Distinguish QSYS.LIB object storage from stream-file storage in the IFS"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-system-operations-administration-sc4",
+          "title": "Deleting the user profile object",
+          "situation": "An administrator plans to tidy up by deleting a departed employee's user profile with the general object-delete command used for old programs, reasoning that a profile is just another object. A colleague stops him before he tries it on a live profile that owns objects.",
+          "prompt": "Why is a user profile not tidied up like an ordinary object?",
+          "evidence": [],
+          "choices": [
+            "User profiles are not objects at all, so no delete command of any kind applies to them",
+            "DLTOBJ works fine on profiles; the only precaution is varying off the user's devices first",
+            "A user profile is a special object (*USRPRF) that owns other objects and carries authorities and accounting; it is removed with DLTUSRPRF, which forces a deliberate decision about owned objects (for example transferring ownership) — generic deletion does not handle that web of ownership",
+            "Profiles can only disappear at IPL, when the system rebuilds the profile table"
+          ],
+          "answer": 2,
+          "why": "On IBM i a profile is an object, but one with system-wide entanglements: it owns objects, holds private authorities, and anchors job accounting. DLTUSRPRF exists precisely to surface the ownership question (owning user, transfer, or delete owned objects) instead of orphaning them. The other answers either deny the object model or invent restrictions that do not exist.",
+          "hint": "Ask not just 'delete it?' but 'what does it own?'",
+          "objectives": [
+            "Use the profile-specific deletion path and resolve owned objects"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-system-operations-administration-sc5",
+          "title": "One frame, several systems",
+          "situation": "A manager asks whether buying a second Power frame is the only way to run a separate IBM i test environment, having heard the production system described as 'the machine'. The architect sketches the existing frame instead.",
+          "prompt": "What is the accurate picture of IBM i on Power hardware?",
+          "evidence": [],
+          "choices": [
+            "Each IBM i instance requires its own dedicated frame; partitioning is a mainframe-only concept",
+            "IBM i 7.6 runs only as a guest under another operating system and cannot be a partition of its own",
+            "A partition is just a library with restricted authorities, not a separate system instance",
+            "IBM i typically runs in a logical partition (LPAR) under PowerVM: one frame hosts several partitions — production, test, and possibly other operating systems — each with allocated processors, memory and virtual or physical I/O, managed through the HMC or a virtualization console"
+          ],
+          "answer": 3,
+          "why": "Partitioning is foundational on Power: an LPAR is a genuine separate system instance with its own operating system copy, system values and security — which is why a training partition is the safe place for the labs in this companion. It is far more than a library, and IBM i is a native partition operating system, not merely a guest workload.",
+          "hint": "Separate system, shared frame.",
+          "objectives": [
+            "Describe LPAR deployment of IBM i on Power"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "d2",
+      "name": "System Operations",
+      "summary": "Operations is the daily craft of the system operator, the heart of the AS24G lineage: watching message queues and answering inquiry messages correctly, keeping jobs moving through job queues, keeping output flowing to printers, and handling devices and routine service requests. The operator's discipline is to look before acting — job log first, reply second — because a wrong reply at 2 a.m. can end a batch stream as surely as a hardware fault.",
+      "key_points": [
+        "Inquiry messages demand a reply, and the waiting program is suspended until one arrives: the operator works from DSPJOBLOG and the message's own help and reply options, and replies through the system operator message queue (QSYSOPR) or the job's message queue — never by guessing a reply value.",
+        "A job's life is visible: WRKACTJOB and WRKSBMJOB show active and submitted work, job queues hold work waiting for a subsystem, and HOLD/RELEASE at job or queue level are the gentle controls before ENDJOB is ever considered.",
+        "Printing is a chain — spooled file, output queue, writer, printer device — and a stall is located by walking the chain in that order rather than restarting things at random.",
+        "Devices that are varied off or have failed sign-on attempts are an operational state, not a mystery: vary-on restores service, and repeated failures are a security signal worth reporting, not just clearing.",
+        "Ordering service (for example a PTF order with SNDPTFORD) is a routine operator task done deliberately — recorded, scheduled, and handed over — not an improvisation during an incident."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-system-operations-administration-sc6",
+          "title": "The batch stream is waiting on you",
+          "situation": "At 02:10 the nightly billing stream stops advancing. The active job shows MSGW status, and QSYSOPR holds an inquiry message: a file the job needs is already allocated by another job, with reply options to cancel, retry, or wait. The stream has forty jobs behind this one and a 06:00 deadline.",
+          "prompt": "What is the operator's correct sequence?",
+          "evidence": [],
+          "choices": [
+            "Examine the job log and the full message text first to identify the allocating job and whether it will release the file shortly; then reply deliberately (retry if the holder is finishing, or escalate per the run book) — the reply is chosen from the actual situation, not from the clock's pressure",
+            "Reply C (cancel) immediately: a cancelled job can always be resubmitted, and the queue behind it matters more",
+            "End the allocating job with ENDJOB *IMMED so the batch job can proceed",
+            "Reply with the default by pressing Enter repeatedly until the message clears"
+          ],
+          "answer": 0,
+          "why": "An inquiry message suspends the job until a valid reply arrives, and each reply has different consequences: cancel loses the job's work to that point, retry is right when the lock is transient, and killing the allocating job exports the damage to whatever that job was doing. Reading the job log to learn who holds the file and why turns a guess into a decision. 'Press Enter until it clears' is how wrong replies get entered under pressure.",
+          "hint": "MSGW means a program is asking a question. Read the question — and the job log — before answering it.",
+          "objectives": [
+            "Handle an inquiry message from the job log and message detail"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-system-operations-administration-sc7",
+          "title": "Nothing is printing, nothing is broken",
+          "situation": "Users report the accounts printer has produced nothing for an hour, yet the printer itself shows ready and powered. On the system, spooled files for the department sit in the output queue in RDY status and keep accumulating.",
+          "prompt": "Where is the break in the chain, most likely, and what confirms it?",
+          "evidence": [],
+          "choices": [
+            "The spooled files are corrupt; delete them all and have users reprint",
+            "The printer writer is not running against that output queue: check the writer (WRKWTR / the output queue's writer status) — spooled files ready in the queue with a healthy device and no output means no writer is moving files from queue to printer; start the correct writer and watch the first file print",
+            "The device description must be deleted and recreated whenever output stops",
+            "The output queue is full, so raise its size and the files will print"
+          ],
+          "answer": 1,
+          "why": "Printing is a chain — spooled file, output queue, writer, device — and ready files accumulating behind a ready printer isolates the missing link: the writer job that connects queue to device. Deleting users' output destroys work without touching the cause, recreating the device is surgery for a stopped job, and output queues do not stall output on a simple size limit in this way.",
+          "hint": "Walk the chain in order: file, queue, writer, device. Which link is silent?",
+          "objectives": [
+            "Locate a printing stall by tracing the output chain"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-system-operations-administration-sc8",
+          "title": "A job queue full of waiting work",
+          "situation": "Submitted month-end jobs sit in the job queue for over an hour while interactive users work normally. The subsystem is up. A well-meaning operator suggests moving all the waiting jobs to the interactive subsystem 'because it is obviously faster'.",
+          "prompt": "What should be checked, and what is wrong with the suggestion?",
+          "evidence": [],
+          "choices": [
+            "Accept the suggestion: subsystems are interchangeable pools, so work should go wherever users are active",
+            "End and resubmit every waiting job; resubmission refreshes their priority automatically",
+            "Check whether the job queue is held, whether the subsystem's job queue entry has a maximum-active limit already reached by long-running jobs, and whether the subsystem is actually processing that queue — and reject the move: routing batch work into the interactive subsystem defeats the separation that protects interactive response time",
+            "The job queue is only a display; the real fix is always to IPL"
+          ],
+          "answer": 2,
+          "why": "Jobs wait in a queue for identifiable reasons: the queue is on hold, the subsystem's maximum active jobs for that queue is saturated, or the subsystem is not started for it. Each has a proportionate fix. Pouring batch into QINTER removes the very isolation work management exists to provide, and resubmission or an IPL treats a configuration state as corruption.",
+          "hint": "Held? Saturated? Not being served? A queue waits for a reason you can display.",
+          "objectives": [
+            "Diagnose jobs waiting in a job queue"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-system-operations-administration-sc9",
+          "title": "The device that will not offer a sign-on",
+          "situation": "One workstation in the warehouse shows no sign-on display while its neighbours work. On the system the device status is VARIED OFF, and the history log shows repeated failed sign-on attempts at that device earlier in the shift, after which sign-on was disabled for it.",
+          "prompt": "What is the correct operational response?",
+          "evidence": [],
+          "choices": [
+            "Delete and recreate the device description; varied-off devices are always damaged",
+            "Raise the sign-on attempt limit system-wide so devices stop disabling themselves",
+            "Tell the user to keep trying; the device will re-enable itself after the shift ends",
+            "Report the pattern as a possible security event per site procedure, then vary the device on (VRYCFG) to restore service and monitor it — the repeated failures followed by disablement are a system protection response (driven by the sign-on system values), and simply restoring service without noting the failures erases a signal"
+          ],
+          "answer": 3,
+          "why": "When sign-on attempts exceed the limits in system values such as QMAXSIGN and the related action value, the device is disabled as a protective measure — the operator's job is twofold: restore service by varying on, and treat the failure pattern as information for security. Weakening the system-wide limit to avoid the symptom trades everyone's protection for one device's convenience.",
+          "hint": "Two duties: restore the device, report the pattern.",
+          "objectives": [
+            "Restore a disabled device and escalate its failure pattern"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-system-operations-administration-sc10",
+          "title": "Ordering fixes before you need them",
+          "situation": "A vendor support call ends with a recommendation to order the current cumulative and group PTF packages for the system's release. The operator has system access and an hour free now, but downloads and any later install belong to a change window on Saturday.",
+          "prompt": "What is the sound operator move today?",
+          "evidence": [],
+          "choices": [
+            "Place the order now with SNDPTFORD for the correct release's cumulative/group packages, record the order and the delivered image details in the change ticket, and leave installation to the approved window — ordering and installing are separate acts, and only ordering is safe to do immediately",
+            "Install immediately on arrival; PTFs are vendor-tested, so change windows do not apply to them",
+            "Wait until Saturday to even order, so nothing arrives early",
+            "Order every available group for every release listed, to be safe"
+          ],
+          "answer": 0,
+          "why": "Separating obtain from apply is basic change discipline: SNDPTFORD downloads or orders media without changing the running system, and the record of what arrived feeds Saturday's planned install (which Domain 6 covers). Ordering the wrong releases wastes bandwidth and can mislead the install step, and applying PTFs outside change control because they are 'vendor-tested' is how unplanned IPLs happen.",
+          "hint": "Order today, apply in the window, write both facts in the ticket.",
+          "objectives": [
+            "Separate PTF ordering from PTF application under change control"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d3",
+      "name": "Work Management",
+      "summary": "Work management is how IBM i decides which jobs run where, with how much memory and at what relative priority: subsystems are the containers, job queues feed them, routing entries direct arriving jobs, memory pools and activity levels share storage, and job descriptions package the settings a job starts with. Most 'the system is slow' and 'my job ran in the wrong place' problems are work-management facts, discoverable with displays rather than folklore.",
+      "key_points": [
+        "A subsystem is a runtime environment with its own job queue entries, routing entries, memory pools and maximum-active limits; a job runs in exactly one subsystem, chosen by which queue and routing brought it in.",
+        "A job description (JOBD) packages a job's starting configuration — job queue, output queue, initial library list, user profile for submitted jobs, job priority and more — so changing the JOBD changes every job that names it.",
+        "Run priority and time slice govern competition inside a pool: lower run-priority numbers win CPU first, and work management tuning is about fair shares for the workload, not about giving everything priority 10.",
+        "Memory pools have a size and an activity level (how many jobs may be active in the pool at once); excessive paging in a pool is the classic sign the size or the activity level does not match the work assigned to it.",
+        "Job control is graduated: hold a job or queue, change a running job's priority with CHGJOB, end a job controlled (*CNTRLD) to let it clean up, and treat *IMMED as the last resort whose consequences you have already accepted."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-system-operations-administration-sc11",
+          "title": "The runaway job in QINTER",
+          "situation": "A user's interactive query job in QINTER is looping, consuming heavy CPU, and every other interactive user's screen has slowed to a crawl. The user who started it has gone to lunch and cannot be reached. Month-end interactive work must continue.",
+          "prompt": "What is the proportionate first response?",
+          "evidence": [],
+          "choices": [
+            "End the job *IMMED at once: a looping job has no cleanup worth protecting, ever",
+            "Contain it in place: use WRKACTJOB to confirm the job and its consumption, lower its run priority (CHGJOB) and/or hold the job (HLDJOB) so other interactive work recovers, then contact the owner and decide — from the job log and what the job was doing — whether it should be ended controlled or allowed to finish at low priority",
+            "IPL the subsystem QINTER; one bad job justifies restarting everyone's work",
+            "Raise all other interactive jobs to run priority 10 so they can compete equally"
+          ],
+          "answer": 1,
+          "why": "Work management offers graduated controls precisely for this: priority change and hold stop the harm in seconds while preserving the option to inspect, resume or end the job deliberately. *IMMED discards any in-flight update or cleanup the job might owe, restarting the subsystem punishes every innocent user, and mass priority inflation destroys the priority scale itself — when everything is priority 10, nothing is.",
+          "hint": "Contain first, decide second: priority and hold are reversible, ending is not.",
+          "objectives": [
+            "Contain a runaway interactive job with graduated controls"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-system-operations-administration-sc12",
+          "title": "The job that could not find its program",
+          "situation": "A newly scheduled nightly job ends immediately with 'program not found', yet the program exists and runs fine when the developer calls it interactively. Comparing environments, the developer's interactive job has the application library in its library list; the submitted job's job description builds an initial library list that omits it.",
+          "prompt": "What is the durable fix?",
+          "evidence": [],
+          "choices": [
+            "Copy the program into QSYS so every job finds it regardless of library list",
+            "Give the submitted job's user profile *ALLOBJ authority; authority failures and not-found failures are the same thing",
+            "Correct the job description's initial library list (INLLIBL) — or qualify the call — so every job submitted with that JOBD resolves the program the same way; fixing one night's submission by hand leaves the scheduled job broken tomorrow",
+            "Have the operator add the library manually each night before the job runs"
+          ],
+          "answer": 2,
+          "why": "A submitted job's environment comes from its job description, and INLLIBL is part of that package — the mismatch between the developer's interactive list and the JOBD's list explains everything. QSYS is a system library, not a dumping ground for application programs. Authority is irrelevant to a name-resolution failure, and a manual nightly step is an operational debt, not a fix.",
+          "hint": "The job's environment is packaged — look inside the package.",
+          "objectives": [
+            "Trace a resolution failure to the job description's library list"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-system-operations-administration-sc13",
+          "title": "Batch jobs paging themselves to death",
+          "situation": "The dedicated batch subsystem's jobs run far longer than benchmark, and performance data shows very high faulting/paging rates in that subsystem's memory pool while the interactive pool is comfortable. The batch pool serves a large number of simultaneously active jobs, and its defined size has not changed since the workload doubled.",
+          "prompt": "What is the work-management reading of this picture?",
+          "evidence": [],
+          "choices": [
+            "The jobs are simply badly written; pool settings never change elapsed time when CPU is available",
+            "Set the pool's activity level to its maximum so all jobs can be active and finish sooner",
+            "The answer is always more disk arms; paging indicators are a storage problem only",
+            "The pool is over-committed: too much active work competing for too little pool storage produces thrashing — the remedies are work-management ones (increase the pool size, reduce the activity level so fewer jobs contend at once, or move some work to another pool/subsystem), judged by the faulting rate afterwards"
+          ],
+          "answer": 3,
+          "why": "A memory pool's size and activity level together decide how much real contention exists: many active jobs in a small pool page against each other and elapsed time explodes even with CPU to spare. Raising the activity level worsens exactly that contention. Pool tuning is measurable — adjust size or activity level, then re-read the faulting rates — rather than blaming code wholesale.",
+          "hint": "High faults + many active jobs + unchanged pool size = contention you configured.",
+          "objectives": [
+            "Diagnose pool thrashing from size and activity level"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-system-operations-administration-sc14",
+          "title": "Jobs arrive but never start",
+          "situation": "A subsystem is started and its job queue holds arriving jobs, but none become active. Display of the subsystem shows its job queue entry for that queue allows only a small number of active jobs — and that many long-running server jobs, started this morning, already occupy them all.",
+          "prompt": "What governs this, and what are the legitimate options?",
+          "evidence": [],
+          "choices": [
+            "The job queue entry's maximum-active-jobs limit (MAXACT) in the subsystem description is the gate: options are to end or move the work legitimately occupying the slots, raise MAXACT if the pool can support more concurrent jobs, or route some arriving work to another queue/subsystem — each a deliberate capacity decision, not a queue clear",
+            "The job queue is corrupt and must be cleared and recreated, losing the waiting jobs",
+            "Maximum-active limits are advisory; pressing Enter on each waiting job starts it anyway",
+            "Delete the long-running server jobs — anything older than a shift is abandoned by definition"
+          ],
+          "answer": 0,
+          "why": "MAXACT on the subsystem's job queue entry is a real, enforced capacity control: when active jobs equal the limit, further jobs wait, correctly. The administrator's work is to decide capacity (slots, pool support, routing), not to destroy queued work or assume long-running server jobs — which are often the system's own services — are abandoned.",
+          "hint": "Waiting is the limit working. Decide whether the limit still fits the workload.",
+          "objectives": [
+            "Explain MAXACT gating and legitimate capacity responses"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-system-operations-administration-sc15",
+          "title": "Priority for the payroll job, this week only",
+          "situation": "Payroll asks that Friday's payroll calculation — a batch job that normally shares the batch subsystem fairly — finish inside a tight window because of a bank deadline. A technician proposes permanently editing the job description so the job always runs at the highest priority 'so payroll never waits again'.",
+          "prompt": "What is the sound approach?",
+          "evidence": [],
+          "choices": [
+            "Accept the permanent edit: payroll is important, so its priority should always reflect that",
+            "Meet the one-off need with one-off controls: submit or change this run's job/run priorities (SBMJOB or CHGJOB for the running job), or schedule it into a quieter window or a dedicated queue — and decline the permanent change, because a permanently top-priority batch job silently taxes every other job in the pool every day, long after the deadline that justified it",
+            "Refuse outright: priorities must never be changed for business reasons",
+            "Move payroll permanently into the interactive subsystem, where response is fastest"
+          ],
+          "answer": 1,
+          "why": "Priority is a shared-resource allocation, and permanent settings outlive the circumstances that justified them — the classic configuration drift. Run-scoped changes meet the deadline without mortgaging the pool, and a dedicated queue into the same subsystem is the middle path if the need recurs predictably. Refusing business input entirely is as wrong as granting it permanently without review.",
+          "hint": "Match the duration of the control to the duration of the need.",
+          "objectives": [
+            "Scope a priority change to the run that needs it"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "name": "Security Administration",
+      "summary": "IBM i security is built into the object model: every object carries authorities, every user acts through a user profile, and group profiles plus authorization lists keep administration manageable at scale. The OL19G lineage treats security administration as daily practice — creating profiles with least privilege, controlling *PUBLIC access, setting system values deliberately, and turning on auditing so that what happened can be known, not argued about.",
+      "key_points": [
+        "Authority has layers: special authorities on a profile (such as *ALLOBJ, which grants all authority to all objects) override object-level care — so special authorities are granted rarely, individually, and with a recorded reason.",
+        "Object authority is granted to specific users, to group profiles the user belongs to, via authorization lists that group objects under one authority definition, or through *PUBLIC — the authority every authenticated user receives by default, which is why *PUBLIC *EXCLUDE or *USE on sensitive objects matters.",
+        "Group profiles are the scalable pattern: authority is granted to the group, people join and leave the group, and a new hire should receive a profile modelled on a same-role peer — never a copy of an administrator.",
+        "Security system values are policy in machine form: QSECURITY (security level, with 40 and 50 the integrity levels in modern use), password composition and expiration values (QPWDRULES and companions), QMAXSIGN for sign-on attempts, and the audit values QAUDCTL/QAUDLVL.",
+        "Auditing runs through the security audit journal QSYS/QAUDJRN: auditing must be switched on (QAUDCTL) with the actions selected (QAUDLVL) and, where needed, object auditing set on specific objects — events not selected are events never recorded."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-system-operations-administration-sc16",
+          "title": "The new hire with the keys to everything",
+          "situation": "A help-desk ticket asks for a new warehouse clerk's profile to be created 'like the IT manager's, so he never gets an authority error'. The clerk's duties are order enquiry and label printing. The manager's profile carries *ALLOBJ special authority.",
+          "prompt": "What should the security administrator do?",
+          "evidence": [],
+          "choices": [
+            "Copy the manager's profile as requested; avoiding authority errors is the administrator's first duty",
+            "Grant *ALLOBJ for a 30-day probation and remove it later if nothing goes wrong",
+            "Refuse the model and build to the role: create the profile with no special authorities beyond what the job needs, put the clerk in the warehouse group profile that already carries the application authorities, and set *PUBLIC and menu/job controls to match peers doing the same work — authority errors are then fixed by granting the specific missing authority, not by pre-granting everything",
+            "Create the profile with *ALLOBJ but limit it by setting its menu to the warehouse menu, since the menu restricts what the user can do"
+          ],
+          "answer": 2,
+          "why": "*ALLOBJ grants all authority to every object on the system; in the hands of a clerk's profile it makes object security decorative, and 'temporary' excessive authority has a way of becoming permanent. Menus are a convenience, not a security boundary — a user with command access is not contained by an initial menu. The group-profile pattern exists so role authority is granted once, reviewed once, and inherited correctly by each new member.",
+          "hint": "Least privilege is a starting state, not a cleanup task.",
+          "objectives": [
+            "Create a least-privilege profile modelled on the role, not a person"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-system-operations-administration-sc17",
+          "title": "Payroll file readable by everyone",
+          "situation": "A review finds the payroll master file's *PUBLIC authority is *ALL: any signed-on user who can reach the file can read and change it. The application itself needs the payroll group to have full access, a reporting user to have read (*USE-level object/data) access, and nobody else to have any access at all.",
+          "prompt": "What authority design meets the requirement?",
+          "evidence": [],
+          "choices": [
+            "Leave *PUBLIC *ALL but rely on the application menu to keep other users away from the file",
+            "Set *PUBLIC to *CHANGE; at least then casual users cannot delete the file",
+            "Delete *PUBLIC authority entirely, which removes all access including the payroll group's",
+            "Set *PUBLIC to *EXCLUDE on the file, grant the payroll group profile the authority the application needs, grant the reporting user (or its group) only the read-level authority required, and verify by testing with a profile outside those groups — default access for everyone else must be none"
+          ],
+          "answer": 3,
+          "why": "*PUBLIC is the authority every authenticated user gets by default, so *ALL there is effectively 'everyone may do everything' regardless of menus, which do not bind users who reach the object another way. The correct shape is explicit: exclude the public, grant the owning group what it needs, grant the reader only reading. *CHANGE still permits reading and altering the data, and there is no 'delete *PUBLIC' state — *PUBLIC always resolves to some authority, and *EXCLUDE is the none intended here.",
+          "hint": "Design for the default user first: what should a stranger to this file receive?",
+          "objectives": [
+            "Set *PUBLIC *EXCLUDE and grant specific authorities"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-system-operations-administration-sc18",
+          "title": "Fifty files, one authority policy",
+          "situation": "An application owns fifty database files that should all carry identical authority. Today each file was granted individually over the years, the grants have drifted, and two files allow a group that should have been removed long ago. The administrator wants one place to fix policy for all fifty.",
+          "prompt": "Which mechanism is designed for exactly this?",
+          "evidence": [],
+          "choices": [
+            "An authorization list: secure the fifty objects with the same list (GRTOBJAUT ... AUTL), thereafter administer authority on the list itself — users and groups hold authority to the list, and every object secured by it follows — then audit the list's membership once to remove the stale group",
+            "A script that re-applies the same fifty individual grants nightly; drift correction by repetition",
+            "Put all fifty files in one library and rely on the library's authority to control the files inside it",
+            "Grant the authorities to *PUBLIC instead, so there is nothing per-file to drift"
+          ],
+          "answer": 0,
+          "why": "Authorization lists exist to make authority a single administered definition shared by many objects: change the list and every secured object follows, which both fixes the stale group once and prevents the slow re-drift of fifty hand-maintained grant sets. Library authority does not substitute for the authority on the objects in it, and widening *PUBLIC solves drift by surrendering control.",
+          "hint": "One definition, many objects: administer the definition.",
+          "objectives": [
+            "Use authorization lists for shared authority policy"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-system-operations-administration-sc19",
+          "title": "Was anyone in the file last night?",
+          "situation": "After a payroll discrepancy, management asks a simple question: who accessed the payroll master file yesterday, and what did they change? Auditing values on the system were never configured beyond defaults, and no object auditing was set on the file. The security administrator must answer honestly and then fix the position.",
+          "prompt": "What is the honest answer, and the correct forward setup?",
+          "evidence": [],
+          "choices": [
+            "The job accounting journal will contain the answer; auditing and accounting are interchangeable",
+            "Honestly: the system cannot say — events never selected for auditing were never written to the security audit journal. Going forward: create/verify QSYS/QAUDJRN, set QAUDCTL to activate auditing, choose QAUDLVL actions appropriate to policy, and set object auditing on sensitive files (CHGOBJAUD) so future access is recorded in QAUDJRN where it can be displayed and reported",
+            "Run the display audit command now and the system will reconstruct yesterday's entries from the job logs",
+            "Turning on QAUDLVL alone, without QAUDCTL or the journal receiver setup, starts auditing immediately"
+          ],
+          "answer": 1,
+          "why": "IBM i auditing is opt-in and prospective: the audit journal records only the actions selected while auditing is active, and there is no retroactive reconstruction from job logs. QAUDCTL is the master switch, QAUDLVL selects action categories, object auditing adds per-object coverage, and the journal QAUDJRN in QSYS must exist to receive it all. Job accounting answers 'how much resource', never 'who touched this object'.",
+          "hint": "Auditing records the future. It cannot remember a past nobody asked it to keep.",
+          "objectives": [
+            "Configure QAUDCTL, QAUDLVL and object auditing prospectively"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-system-operations-administration-sc20",
+          "title": "A password policy that exists only on paper",
+          "situation": "Site policy says passwords must be at least 10 characters, mix character types, and expire every 90 days — but users happily keep short, years-old passwords, because the system's password system values were never aligned with the policy. A new security administrator is asked to make the machine enforce what the document already claims.",
+          "prompt": "Where is this enforced on IBM i?",
+          "evidence": [],
+          "choices": [
+            "In each user profile's initial program; every profile must be edited to check password quality",
+            "By instructing the help desk to refuse short passwords when resetting them manually",
+            "In the password system values: composition through QPWDRULES (and the individual length/composition values it supersedes), expiration through QPWDEXPITV, with related values for reuse and sign-on attempts — changed deliberately, communicated in advance, and verified by testing a password change, since system values are the enforcement and the paper policy alone enforces nothing",
+            "Password rules are fixed by the QSECURITY level and cannot be tuned separately"
+          ],
+          "answer": 2,
+          "why": "IBM i centralises password policy in system values precisely so it is enforced at every password change, whoever initiates it: QPWDRULES expresses composition, QPWDEXPITV the expiry interval, and companion values govern history and attempts. The QSECURITY level sets the overall security model, not password minutiae, and human-only enforcement at the help desk leaves self-service changes — the majority — unchecked.",
+          "hint": "If the document says it and the system values don't, which one do users experience?",
+          "objectives": [
+            "Enforce password policy through the password system values"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d5",
+      "name": "Backup, Recovery & Availability",
+      "summary": "Save and restore on IBM i is a discipline with its own vocabulary: SAVLIB and its companions, save-while-active for systems that cannot stop, journaling as the forward-recovery mechanism, commitment control for transactional integrity, and BRMS to automate media and retention at scale. The administrator's test is never whether a save ran — it is whether a restore has been planned, timed and proven.",
+      "key_points": [
+        "A save is only as good as its restore: every backup design names what is saved (libraries, IFS, system data via SAVSYS, configuration, security data), in what order, to what media, with what retention — and when the restore was last rehearsed.",
+        "Save-while-active (the SWA parameter on save commands, with a monitor message queue for the checkpoint notification) lets jobs keep running while a consistent save point is established — shortening, not abolishing, the save window, and it must be coordinated with application quiesce where consistency demands it.",
+        "Journaling records changes to journaled objects into journal receivers; applying those changes forward (APYJRNCHG) after a restore is how a system recovers to a point after the last save — receivers are therefore backup assets, saved and retained deliberately.",
+        "Commitment control gives database work transaction boundaries: under commitment control (STRCMTCTL, with journaled files), a unit of work commits whole or rolls back whole, which is the difference between a recoverable interruption and a half-posted ledger.",
+        "BRMS (Backup, Recovery and Media Services) industrialises the routine: control groups define backup policies, media classes and retention are managed centrally, and restores are guided — it replaces heroic manual save calendars with an auditable system."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-system-operations-administration-sc21",
+          "title": "The save window that no longer exists",
+          "situation": "Order processing now runs until 23:30 and restarts at 05:30, but the nightly full library save was designed for a midnight-to-04:00 quiet system. Lately the save either collides with active order jobs (objects locked, skipped objects in the log) or is still running when the morning shift starts.",
+          "prompt": "What is the sound redesign?",
+          "evidence": [],
+          "choices": [
+            "Simply start the same save earlier and accept locked objects being skipped; a save with gaps still counts as a backup",
+            "End all subsystems nightly to guarantee a perfectly quiet save, whatever it does to the order operation",
+            "Abandon library saves and rely on journaling alone; journals make saves unnecessary",
+            "Re-plan the save around save-while-active: use the SWA options on the save commands so a checkpoint is reached while work runs, monitor the designated message queue for the checkpoint notification before letting dependent steps proceed, restrict (or briefly quiesce) only the objects whose consistency truly requires it, and verify the save log for skipped objects every morning — the window shrinks to a checkpoint pause instead of a full stop"
+          ],
+          "answer": 3,
+          "why": "Save-while-active exists for exactly this collision: it establishes a consistent checkpoint with work running and reports that checkpoint on a monitor message queue, so downstream steps can wait for a real signal rather than a sleep timer. A save that silently skips locked objects is a false promise — its log must be read. Journals complement saves (they replay forward from a save); they do not replace the base image a restore starts from.",
+          "hint": "Checkpoint, not shutdown — and a message queue that tells you when you have it.",
+          "objectives": [
+            "Redesign a save using save-while-active and checkpoint monitoring"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-system-operations-administration-sc22",
+          "title": "Journal receivers eating the disk",
+          "situation": "Disk usage climbs week on week. Investigation shows the journal receivers for the order files' journal have grown enormous: receivers are never detached on a schedule, old detached receivers are neither saved nor deleted, and nobody owns the journal's management settings.",
+          "prompt": "What is the correct management pattern?",
+          "evidence": [],
+          "choices": [
+            "Put the journal under a deliberate receiver regime: let the system manage receiver change (the journal's receiver-size/change settings, e.g. CHGJRN with system-managed change options) so new receivers are created at a sane threshold, detach and save old receivers as part of the backup, and delete them only after they are saved and beyond the retention needed for forward recovery — receivers are recovery media, so deletion follows save and retention, never precedes it",
+            "Delete all detached receivers nightly; anything detached is by definition finished with",
+            "Turn journaling off for the order files; the disk problem is the journal's fault",
+            "Move the journal to a smaller receiver size so each receiver is small; total growth will then stop"
+          ],
+          "answer": 0,
+          "why": "Receivers hold the changes that make recovery beyond the last save possible; a detached-but-unsaved receiver deleted in a tidy-up is a hole in the recovery chain discovered at restore time. System-managed receiver change plus save-then-delete under a retention rule keeps growth bounded without breaking that chain. Smaller receivers only slice the same total volume more thinly, and ending journaling trades a disk annoyance for the loss of forward recovery and commitment control.",
+          "hint": "Detach, save, retain, then delete — in that order, on a schedule, owned by someone.",
+          "objectives": [
+            "Manage journal receiver lifecycle without breaking forward recovery"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-system-operations-administration-sc23",
+          "title": "Half a posting, nowhere to hide",
+          "situation": "A posting program updates the order header, the order lines and the stock file in sequence. It abends midway after a record lock timeout: headers say posted, some lines are updated, stock is untouched. Re-running it would double-post the lines that did update. The files are journaled, but the program was not run under commitment control.",
+          "prompt": "What design change prevents this class of corruption?",
+          "evidence": [],
+          "choices": [
+            "Write a cleanup program that tries to detect and reverse partial postings after each abend",
+            "Run the posting as one unit of work under commitment control: start commitment control (STRCMTCTL) with the files opened under commitment control, so the program's updates since the last commit point are rolled back automatically on failure and committed only as a complete set — the re-run then starts from the clean pre-posting state",
+            "Journaling alone already guarantees rollback; the program just needs to be rerun with more patience",
+            "Serialize the whole application with a global lock file so nothing can ever interrupt a posting"
+          ],
+          "answer": 1,
+          "why": "Journaling records changes; commitment control is what gives them transaction semantics — commit as a whole or roll back as a whole, using the journal as its mechanism. Without it, every multi-file update is a partial-failure lottery, and cleanup programs guess at state that the system could have guaranteed. A global lock reduces concurrency without providing rollback for the failures (locks, abends) that still occur inside the posting itself.",
+          "hint": "Journaling is the tape recorder. Commitment control is the undo button. You need both, doing different jobs.",
+          "objectives": [
+            "Apply commitment control for atomic multi-file updates"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-system-operations-administration-sc24",
+          "title": "Restore day: the library from last month",
+          "situation": "A data corruption is traced to a program error introduced three weeks ago. Management asks for the application library restored from the save taken the night before the bad release — onto the live system, which also holds three weeks of good work in other libraries and in newer objects inside the same library.",
+          "prompt": "What does a careful administrator do before any RSTLIB runs?",
+          "evidence": [],
+          "choices": [
+            "Restore to a different library name first (RSTLIB into an alternate library), so the recovered copy can be compared object by object against production and only the genuinely damaged objects brought back selectively; a straight restore over the live library would roll back three weeks of good work in that library and can collide with existing objects unless the object-difference options are chosen deliberately",
+            "Restore directly over the production library with default options; the save is older, so the system will sort out which objects are newer",
+            "Restore the entire system from that night's save; consistency is guaranteed only at system level",
+            "Refuse: restores may only ever go back to the exact state of the last save, so the request is impossible"
+          ],
+          "answer": 0,
+          "why": "Restoring into an alternate library converts a destructive overwrite into an inspection: bad objects are identified by comparison, good current work is untouched, and the selective move-back is a controlled change. Defaults on a restore over existing objects are not a time machine with judgement — ALWOBJDIF and related options have specific, blunt effects that must be chosen knowingly. A full-system restore answers a library question with three weeks of collateral loss.",
+          "hint": "Restore beside, compare, then move — never restore blindly over.",
+          "objectives": [
+            "Plan a selective restore via an alternate library"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-system-operations-administration-sc25",
+          "title": "When the save calendar outgrows people",
+          "situation": "The site now runs three partitions, dozens of control groups' worth of libraries and IFS data, tape rotation with off-site retention rules, and a growing list of exceptions. The manual save calendar lives in one administrator's spreadsheet and one operator's memory; two saves were missed last quarter and nobody noticed for days.",
+          "prompt": "What is the appropriate step change?",
+          "evidence": [],
+          "choices": [
+            "Document the spreadsheet more thoroughly and add a second operator who memorizes it as backup",
+            "Move the backup operation onto BRMS: define control groups that express each workload's policy (what, when, to which media class, with what retention), let BRMS manage media movement and expiry, and use its reporting so a missed or failed backup is an exception someone sees the same morning — policy becomes system configuration instead of personal memory",
+            "Write more CL save programs; automation and BRMS are the same thing",
+            "Consolidate everything into one weekly full save to simplify the calendar, accepting the recovery gaps"
+          ],
+          "answer": 1,
+          "why": "BRMS exists for the point where backup policy exceeds human scheduling capacity: control groups encode policy per workload, media and retention are tracked by the system, and failures surface as reports rather than discoveries. More hand-written CL re-creates the same key-person risk with extra code, and a single weekly save 'simplifies' by silently widening the data-loss window to seven days.",
+          "hint": "When the policy lives in a person, the system has a single point of failure with holidays.",
+          "objectives": [
+            "Justify BRMS control groups for policy-driven backup"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d6",
+      "name": "Problem Determination & System Software",
+      "summary": "Keeping the system healthy means working problems methodically and keeping its software current: reading job logs and the problem log, using IBM Navigator for i and Access Client Solutions as the modern tooling, and managing PTFs — Program Temporary Fixes — through their order, load, apply and (when proven) permanent-accept lifecycle. PTF work is planned surgery: cumulative packages first, groups after, IPLs scheduled, backout understood before it is needed.",
+      "key_points": [
+        "Problem determination starts from evidence: the job log of the failing job, the history log (QHST), and the problem log (WRKPRB) — in that order — before any fix is attempted, and the record of what was found is part of the fix.",
+        "PTFs have a lifecycle: order/download, load (LODPTF), apply (APYPTF) — temporarily first, so a fix can be removed (RMVPTF) if it misbehaves — and apply permanently only when proven and typically before the next cumulative package; many PTFs apply only at IPL (delayed) rather than immediately.",
+        "Cumulative PTF packages and group PTFs are installed in the order IBM publishes for the release (cumulative first, then groups, following the package's own instructions), loaded from media or an image catalog, with the system saved beforehand.",
+        "IBM Navigator for i is the web-based management interface (performance, disk, system status, message and job work) and IBM Access Client Solutions (ACS) is the cross-platform client — 5250 emulation, IFS access, spooled-file work, and the SQL and system-services tooling administrators use daily.",
+        "IBM i SQL services and the Access tools let an administrator answer system questions (PTF group status, object and authority detail, audit data) with queries instead of screen-scraping displays — the modern admin habit this domain rewards."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-system-operations-administration-sc26",
+          "title": "Saturday's PTF plan, in the right order",
+          "situation": "The change window offers an IPL and six hours. On hand: the current cumulative PTF package for the release, several group PTFs (including the HIPER and Db2 groups), and one individual fix for a live problem. A junior administrator proposes installing the individual fix first 'to get a quick win', then groups, then the cumulative 'if time remains'.",
+          "prompt": "What order does sound PTF practice follow?",
+          "evidence": [],
+          "choices": [
+            "The junior's order is fine; PTFs are independent fixes, so sequence never matters",
+            "Install only the individual fix and skip the rest; fewer changes means less risk",
+            "Follow the package instructions for the release — in the standard pattern: a full system save first, then the cumulative package, then the group PTFs, then individual PTFs not already in those packages, with the IPL the delayed PTFs require — because groups and individuals are built and tested against the cumulative level, and running out of time mid-sequence must leave the system at a coherent level",
+            "Apply every PTF permanently on load, so the window is not wasted on temporary states"
+          ],
+          "answer": 2,
+          "why": "Cumulative packages are the tested baseline for a release; groups assume that baseline, and individual fixes may already be superseded inside the packages — order is how the system stays at levels IBM tested together. Applying permanently on first load removes the backout path (a temporarily applied PTF can be removed; a permanent one cannot), which is precisely the safety the window is too short to surrender. And the save beforehand is what makes any of it reversible at the largest scale.",
+          "hint": "Baseline first, groups on top, individuals last — temporary until proven.",
+          "objectives": [
+            "Sequence cumulative, group and individual PTF installation"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-system-operations-administration-sc27",
+          "title": "The fix that made it worse",
+          "situation": "A PTF applied temporarily on Tuesday fixed its target problem, but by Thursday a different application is failing with a new error traced to that PTF's changed program. The vendor confirms a defective fix and issues a replacement, not yet arrived.",
+          "prompt": "What options exist because of how the PTF was applied, and what is the move?",
+          "evidence": [],
+          "choices": [
+            "Nothing can be done until the replacement arrives; an applied PTF is part of the system",
+            "Restore the whole system from Monday's save; single-PTF removal does not exist",
+            "Apply the defective PTF permanently to stabilize it, then remove it later",
+            "Because it was applied temporarily, remove it (RMVPTF) under change control to restore the prior behaviour, record the defective PTF in the problem/change record so it is not reapplied from the next package blindly, and plan the replacement's install when it arrives — this backout path is exactly what temporary application is for"
+          ],
+          "answer": 3,
+          "why": "The temporary/permanent distinction is a reversibility design: temporary PTFs can be removed, permanent ones cannot (permanent application is the point of no return, normally done once a fix is proven or before a new cumulative). Had Tuesday's PTF been applied permanently, the Thursday options would indeed have narrowed to a restore — which is why permanent application is never the first step.",
+          "hint": "Temporary means reversible. That was Tuesday's gift to Thursday.",
+          "objectives": [
+            "Use PTF removal as the backout for a defective fix"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-system-operations-administration-sc28",
+          "title": "A problem the system already logged",
+          "situation": "Users report intermittent checkout failures since the weekend. Before anyone opens a support case, the administrator checks the system and finds the problem log already holds entries from Saturday: a licensed-program error recorded automatically, with failing component detail, at the same times users reported.",
+          "prompt": "What is the disciplined next step?",
+          "evidence": [],
+          "choices": [
+            "Work from the problem log entry (WRKPRB): examine its detail and the associated job and history logs to establish the failure's scope and first occurrence, then use that prepared evidence when engaging support (including the option to report/prepare the problem for the service provider from the problem entry) — the case opens with facts, not with 'users say it fails sometimes'",
+            "Ignore the log and open the case from the user reports; problem log entries are internal noise",
+            "Delete the problem entries and see whether they recur; recurrence is the real signal",
+            "Reinstall the licensed program at once; a logged program error always means damaged code"
+          ],
+          "answer": 0,
+          "why": "WRKPRB is the system's own problem record — timestamps, failing component, and context that user reports cannot supply, and it is designed to feed the support process. Deleting entries destroys first-occurrence evidence that distinguishes 'began Saturday' from 'began months ago', and reinstalling software before diagnosis treats the loudest guess as the plan.",
+          "hint": "The system wrote the first page of your support case on Saturday. Read it.",
+          "objectives": [
+            "Start problem determination from the problem log"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-system-operations-administration-sc29",
+          "title": "Which groups are behind, answered once",
+          "situation": "An auditor asks which PTF groups on the system are behind IBM's current levels for the release. The administrator could page through display screens group by group, but wants a repeatable answer she can rerun each month and hand to the auditor unchanged.",
+          "prompt": "What is the modern tooling answer?",
+          "evidence": [],
+          "choices": [
+            "Page through WRKPTFGRP screens and transcribe the results into the audit reply by hand",
+            "Query the system's own data: use IBM i SQL services (for example the PTF group currency views exposed through QSYS2, queried from ACS's SQL tooling or Navigator for i) to compare installed group levels against the current levels, saving the query so the monthly check is identical every time",
+            "PTF group currency cannot be checked locally; it can only be judged after ordering new media",
+            "Use the 5250 emulator's screen print for each group and attach the prints as the repeatable evidence"
+          ],
+          "answer": 1,
+          "why": "IBM i exposes its management data through SQL services precisely so questions like group currency become queries — repeatable, schedulable, and identical between runs — rather than manual screen transcription with its copy errors. Navigator for i and ACS provide the SQL environment to run and save them. Manual display work answers once, badly; the query answers every month, the same way.",
+          "hint": "If you will ask the question monthly, write it once — as a query.",
+          "objectives": [
+            "Use IBM i SQL services for PTF group currency checks"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-system-operations-administration-sc30",
+          "title": "The administrator's daily window",
+          "situation": "A new administrator, given only a 5250 emulator session, asks how experienced administrators check overall system health each morning — disk usage trending, largest objects, active-job problems — without chaining dozens of green-screen commands together.",
+          "prompt": "What should she be shown?",
+          "evidence": [],
+          "choices": [
+            "There is no such surface; green-screen commands are the only administrative interface IBM i has",
+            "Morning health checks require a third-party monitoring purchase by definition",
+            "IBM Navigator for i, the web-based interface: its dashboards and monitors present system status, disk and pool information, jobs and messages in one place, with drill-down to detail — complemented by Access Client Solutions on her workstation for emulation, IFS and spooled-file work, and SQL — the two tools together are the modern administrative surface for IBM i",
+            "She should use the HMC for daily health; it is the console for operating-system administration"
+          ],
+          "answer": 2,
+          "why": "Navigator for i is IBM's web console for exactly this daily work — status, performance, disk, jobs, messages — and ACS is the standard client package administrators install for everything else client-side. The HMC manages hardware and partitions, not operating-system health. Claiming IBM i offers only green screens is a decade out of date and would misdirect a new administrator's whole learning path.",
+          "hint": "Browser for the system, ACS on the desk, green screen when you choose it.",
+          "objectives": [
+            "Direct daily administration to Navigator for i and ACS"
+          ],
+          "mins": 3
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "d1",
+      "title": "One Address Space, Typed Objects, One Tree",
+      "concepts": [
+        "Single-level storage is the idea to start from, because it quietly explains so much else. IBM i presents one enormous virtual address space; every object lives at an address in it, whether its bytes currently sit in main storage or on disk. The system pages objects in and out beneath that abstraction. A program therefore never opens a file into memory in the way other systems teach — it addresses the object, and the object is simply there. Persistence is the default state, not an act the program performs.",
+        "On top of that storage sits the object model. Everything the system manages — programs, database files, user profiles, job queues, libraries themselves — is an object of a specific type, and the type determines which commands and operations make sense for it. Libraries are the organising objects: an object is identified by library, name and type, and unqualified names are resolved through the job's library list, an ordered list that is effectively part of the job's configuration. Most 'the system found the wrong thing' mysteries are library-list facts.",
+        "The Integrated File System wraps several file systems in one directory tree. Root (/) is a byte-stream file system familiar to anyone from Unix-like systems; QOpenSys is its case-sensitive sibling; QSYS.LIB presents the library system itself as directories and files, with the library system's stricter naming and object rules intact; others (QDLS, QFileSvr.400 and more) serve specific purposes. The professional habit is to ask which file system a path lives in before asking what operations the path allows.",
+        "Finally, the platform context: IBM i 7.6 (April 2025) runs on IBM Power, normally as one logical partition among several on a frame, under PowerVM. Development, test and production are commonly separate partitions — a fact the labs lean on, because every exercise in this companion assumes a training partition where mistakes are tuition rather than incidents."
+      ],
+      "example": {
+        "lang": "cl",
+        "code": "/* Reading the object model in three commands (run on a training partition) */\nDSPOBJD OBJ(PAYROLL/PAYMASTR) OBJTYPE(*FILE)   /* one object: library, name, type */\nDSPLIBL                                        /* THIS job's library list, in order */\nWRKLNK OBJ('/payroll/*')                       /* the same world through the IFS tree:\n                                                  /QSYS.LIB/PAYROLL.LIB/PAYMASTR.FILE */\n/* Lesson: an unqualified name is a SEARCH (the library list decides),\n   and a library path is an OBJECT address, not a folder of loose files. */"
+      },
+      "pitfalls": [
+        "Importing a load/save mental model from other systems and hunting for steps IBM i does not have",
+        "Blaming programs for wrong-object errors that are really library-list differences between jobs",
+        "Treating every IFS path as a Unix-style stream file, including paths inside QSYS.LIB"
+      ],
+      "try_it": [
+        "On a training partition or public IBM i access, display your job's library list, then call a test program unqualified and qualified, and note which resolution each used",
+        "List one library through WRKLNK under /QSYS.LIB and compare its naming with the native display of the same library"
+      ]
+    },
+    {
+      "domain_id": "d2",
+      "title": "The Operator's Craft: Messages, Jobs, Output",
+      "concepts": [
+        "The operator's central object is the message. Programs that need a human decision send inquiry messages and wait — the job sits in MSGW — and the reply is an operational act with consequences. The craft order never changes: display the job, read the job log, read the message's full text and its reply options, then decide. QSYSOPR, the system operator message queue, is where the system asks its questions, and working it methodically (DSPMSG QSYSOPR) is the AS24G heartbeat.",
+        "Job control is the second craft. WRKSBMJOB and WRKACTJOB show what is running and what waits; job queues hold submitted work until a subsystem takes it; spooled output waits in output queues until a writer takes it to a printer. Nearly every 'the system is stuck' report decomposes into one of those queues holding work for a findable reason: a held queue, a stopped writer, a job waiting on a message, a subsystem limit reached.",
+        "The third craft is restraint with endings. ENDJOB *CNTRLD asks a job to finish its current work and clean up; *IMMED stops it now and accepts the consequences. Operators who reach for *IMMED first convert recoverable waits into data-repair work. Hold, reply, change priority, end controlled, end immediate — the order of escalation is the job."
+      ],
+      "example": {
+        "lang": "cl",
+        "code": "/* Working a MSGW job the operator's way (training partition) */\nWRKACTJOB                  /* find the job in MSGW status            */\nDSPJOBLOG JOB(jobnbr/user/jobname)   /* read WHY it is waiting     */\nDSPMSG MSGQ(QSYSOPR)       /* the inquiry message, in full            */\n/* Read the message help: valid replies, and what each one DOES.     */\n/* Only now reply from the message display (option 7 = reply),      */\n/* choosing Retry / Cancel / Hold from the JOB LOG's facts.         */\nWRKOUTQ OUTQ(PRT01)        /* output stalled? files waiting here...   */\nWRKWTR WTR(PRT01)          /* ...mean the writer is the next check    */"
+      },
+      "pitfalls": [
+        "Replying to inquiry messages from their one-line summary without the job log",
+        "Deleting accumulated spooled files to 'fix' a stopped writer",
+        "Using ENDJOB *IMMED as a first response to a waiting job"
+      ],
+      "try_it": [
+        "On a training partition, submit a job to a held job queue, find it with WRKSBMJOB, then release the queue and watch it start",
+        "Trace one spooled file through output queue, writer and device displays until you can name every state it passed through"
+      ]
+    },
+    {
+      "domain_id": "d3",
+      "title": "Subsystems, Pools and Priorities: Where Work Runs",
+      "concepts": [
+        "A subsystem is a configured runtime: a subsystem description names the job queue entries it serves (with a maximum number of active jobs per queue), the routing entries that steer arriving jobs, the storage pools its work uses, and prestart and autostart jobs. When a job 'runs in QINTER' or 'runs in QBATCH', that sentence compresses all of those decisions. Changing where work runs means changing subsystem descriptions, not persuading jobs.",
+        "The job description is the other half of placement. A JOBD packages job queue, output queue, initial library list, job priority, output priority and (for submitted jobs) the user profile. Two jobs that differ mysteriously usually differ in their JOBDs. Administrators treat JOBDs as shared configuration: edit one and every job naming it changes behaviour at its next start.",
+        "Inside a pool, jobs compete under two numbers: run priority (lower wins the processor sooner) and time slice (how long a job may run before yielding). Pools themselves have size and an activity level — the count of jobs allowed to be simultaneously active in the pool. The classic tuning conversation is about the trio: a pool too small or an activity level too high manufactures paging, and the faulting rates are the evidence that ends arguments.",
+        "None of this needs to be folklore. WRKSBS, WRKACTJOB with pool detail, and the system's performance data show subsystems, pools and priorities as they are. Work management is the most displayable part of the system; the lesson is to look."
+      ],
+      "example": {
+        "lang": "cl",
+        "code": "/* Anatomy of a placement decision (training partition) */\nSBMJOB CMD(CALL PGM(PAYLIB/NIGHTLY)) JOB(NIGHTLY) +\n       JOBD(PAYLIB/PAYJOBD) JOBQ(QBATCH)   /* JOBD supplies: queue,    */\n       /* INLLIBL (library list), JOBPTY, OUTQ, USER for the job      */\nWRKSBS SBS(QBATCH)          /* the subsystem: queues, pools, activity  */\nCHGJOB JOB(jobnbr/user/NIGHTLY) PRTY(3) RUNPTY(30)\n                            /* this RUN's priorities only -- the JOBD\n                               is untouched for tomorrow's run       */"
+      },
+      "pitfalls": [
+        "Fixing a one-night problem by permanently editing a shared job description",
+        "Raising every job's priority to cure slowness and destroying the scale",
+        "Judging pool health by elapsed time alone instead of faulting rates"
+      ],
+      "try_it": [
+        "Display a subsystem description on a training partition and find its job queue entries, their MAXACT values, and its pools",
+        "Submit the same job under two job descriptions with different initial library lists and compare the two job logs' library lists"
+      ]
+    },
+    {
+      "domain_id": "d4",
+      "title": "Authority by Design: Profiles, Groups, Lists, Values, Audit",
+      "concepts": [
+        "IBM i authority is layered, and the layers must be reasoned about in order. At the top sit special authorities on the user profile: *ALLOBJ confers all authority over all objects, *SECADM allows administering profiles, and their companions are equally sweeping. Beneath them, each object carries authorities for specific users, for groups, and for *PUBLIC. A profile with *ALLOBJ walks through object authority as though it were not there, which is why special authorities are the first thing a security review counts.",
+        "The scalable administration pattern is: grant authority to group profiles and authorization lists, and administer people by membership. A person joins a group and inherits its world; a person leaves and loses it in one edit. Authorization lists apply the same idea to objects: many objects secured by one list, one membership to review. Drift happens when grants are made person-to-object and file-to-file; central definitions are how drift is prevented.",
+        "System values are the policy layer: QSECURITY sets the system's security level, the QPWD* family (headed by QPWDRULES) sets password composition and life, QMAXSIGN and its action companion govern sign-on attempts, and QAUDCTL with QAUDLVL switch and select auditing. The security administrator's review rhythm is to display these values, compare them with written policy, and treat any unexplained difference as a finding.",
+        "Auditing closes the loop. Events are written to the security audit journal (QSYS/QAUDJRN) only for the actions selected while auditing is active, supplemented by object auditing on individually sensitive objects (CHGOBJAUD). The blunt truth to internalise: unconfigured auditing means unanswerable questions, permanently — the fix is always prospective."
+      ],
+      "example": {
+        "lang": "cl",
+        "code": "/* Least privilege, as a sequence (training partition) */\nCRTUSRPRF USRPRF(CLERK01) PASSWORD(*NONE) +\n          GRPPRF(WHSEGRP) SPECIAL(*NONE) INLMNU(WHSEMENU)\n                            /* role comes from the GROUP, not a copy\n                               of an administrator's profile          */\nGRTOBJAUT OBJ(PAYROLL/PAYMASTR) OBJTYPE(*FILE) PUBLIC(*EXCLUDE)\nCHGOBJAUD OBJ(PAYROLL/PAYMASTR) OBJTYPE(*FILE) OBJAUD(*ALL)\n                            /* and from today, access is AUDITED:\n                               QAUDCTL on, QAUDLVL set, journal QAUDJRN */"
+      },
+      "pitfalls": [
+        "Copying a senior person's profile for a junior role 'to avoid authority errors'",
+        "Polishing object grants while a profile's *ALLOBJ makes them moot",
+        "Expecting the audit journal to answer questions about the period before auditing was switched on"
+      ],
+      "try_it": [
+        "On a training partition, create a test profile in a group, then test one file's access as that profile and as a profile outside the group",
+        "Display the security-relevant system values (QSECURITY, QPWDRULES, QMAXSIGN, QAUDCTL, QAUDLVL) and write the one-paragraph policy each value currently expresses"
+      ]
+    },
+    {
+      "domain_id": "d5",
+      "title": "Save, Journal, Commit, Restore: Recovery as a Design",
+      "concepts": [
+        "Recovery thinking starts at the restore and works backwards. What must come back, in what order, to what point in time? The answers select the saves: system and configuration saves for the platform itself, library saves (SAVLIB) for application data, IFS saves for stream content, security data saves for the authority world — each with media, rotation and retention that match how far back recovery might legitimately reach.",
+        "Save-while-active changes the save from a shutdown event into a coordination event. The save establishes a checkpoint — a consistent point across the objects being saved — while jobs continue, and announces the checkpoint on a monitor message queue so dependent automation waits for the signal rather than a guess. Locked-object and skipped-object lines in the save log are part of the design's honesty: a save whose log nobody reads is a hope, not a backup.",
+        "Journaling is the bridge between saves. Journaled objects record their changes into journal receivers; after restoring last night's save, applying journaled changes (APYJRNCHG) walks the data forward to the failure point — provided the receivers were saved and retained, which makes receiver lifecycle management (detach, save, delete only after save and retention) a backup duty, not housekeeping. Commitment control stands on the same journal: it gives multi-object updates all-or-nothing semantics, so the forward-recovery story is not built on half-posted transactions.",
+        "BRMS is where these pieces become an operation rather than a craft project: control groups encode per-workload policy, media and retention are tracked centrally, and missed backups become morning reports. The lesson across the domain: every element — checkpoint, journal, receiver, control group — exists to make a future restore boring."
+      ],
+      "example": {
+        "lang": "cl",
+        "code": "/* A save designed for its restore (training partition) */\nSAVLIB LIB(ORDLIB) DEV(*SAVF) SAVACT(*LIB) +\n       SAVACTMSGQ(QGPL/SAVMSGQ) SAVF(QGPL/ORDSAVE)\n       /* *LIB save-while-active: checkpoint reached, message sent\n          to SAVMSGQ; downstream steps wait for THAT message        */\nDSPJOBLOG /* ...then READ the save log: skipped objects are findings */\n/* Recovery direction, rehearsed on the training partition:        */\nRSTLIB SAVLIB(ORDLIB) DEV(*SAVF) SAVF(QGPL/ORDSAVE) +\n       RSTLIB(ORDTEST)  /* beside production, never blindly over it  */"
+      },
+      "pitfalls": [
+        "Calling a save a backup before any restore from it has been rehearsed",
+        "Deleting detached journal receivers before they are saved and their retention has passed",
+        "Treating journaling and commitment control as the same feature"
+      ],
+      "try_it": [
+        "On a training partition, save a test library to a save file with save-while-active, restore it under a different library name, and compare object counts and one file's contents",
+        "Chart a test journal's receivers through change/detach/save on the training partition and state, in writing, the earliest point you could now recover to"
+      ]
+    },
+    {
+      "domain_id": "d6",
+      "title": "Problems and PTFs: Evidence First, Changes in Order",
+      "concepts": [
+        "Problem determination on IBM i is a reading discipline. The failing job's job log tells what the job saw; the history log places it in the system's day; the problem log (WRKPRB) may already hold a system-recorded entry with component detail and a timestamp that predates the first user complaint. Working in that order converts incidents from anecdotes into timelines, and timelines are what support organizations — and post-incident reviews — actually consume.",
+        "PTF management is the software side of the same discipline. A PTF is loaded (LODPTF), applied (APYPTF) temporarily or permanently, immediate or delayed until IPL, and — while temporary — removable (RMVPTF). The states are a safety design: temporary is the trial, permanent is the commitment, and the order of installation (system save, cumulative package, group PTFs, individual fixes, following the package instructions) keeps the system at combinations the vendor tested.",
+        "The modern tooling changes how the evidence is gathered. IBM Navigator for i gives the browser-based view of status, disk, jobs and messages; Access Client Solutions is the workstation client for emulation, IFS, spooled files and SQL; and IBM i SQL services expose system data — PTF groups, objects, authorities, journal information — as queryable tables and views. An administrator who can query the system checks currency, hunts objects and assembles audit evidence in minutes, repeatably.",
+        "Both halves share one rule: record as you go. The problem entry, the change ticket, the PTF order — written at the time — are what separate a system that is administered from a system that is merely operated."
+      ],
+      "example": {
+        "lang": "cl",
+        "code": "/* A PTF window, in order (training partition walkthrough) */\nSAVSYS /* (or the site's full system save) -- reversibility first   */\nLODPTF DEV(*SERVICE) /* cumulative package, per its instructions   */\nAPYPTF LICPGM(*ALL) APY(*TEMP) DLYALL(*NO) /* TEMP: backout survives */\n/* groups next, then individual PTFs; IPL for the delayed ones      */\nWRKPTFGRP /* group levels after the window -- the verification     */\n/* Weeks later, proven: APYPTF ... APY(*PERM) before the NEXT\n   cumulative arrives. A defective TEMP fix instead: RMVPTF.       */"
+      },
+      "pitfalls": [
+        "Applying PTFs permanently on first install and discarding the backout path",
+        "Installing individual fixes ahead of the cumulative baseline they assume",
+        "Opening support cases from user anecdotes while the problem log already holds the evidence"
+      ],
+      "try_it": [
+        "On a training partition, display PTF group status (WRKPTFGRP) and then find the same information through an SQL service query in ACS or Navigator for i",
+        "Take one closed incident and rewrite its record as a timeline built only from job log, history log and problem log entries"
+      ]
+    }
+  ],
+  "labs": [
+    {
+      "id": "midrange-system-operations-administration-lab1",
+      "domain_id": "d2",
+      "title": "A Morning in Operations: Messages, Queues and a Stopped Writer",
+      "objective": "Run a training partition (or public IBM i access such as a PUB400-style account) through a scripted operations round: clear and answer messages correctly, move held work, and restore a stopped printer writer — narrating each decision from its evidence.",
+      "steps": [
+        "Sign on to the training environment and display QSYSOPR; catalogue every waiting message by job and type before answering any of them.",
+        "Manufacture the classic wait: submit a job to a held job queue, locate it with WRKSBMJOB, release the queue and observe the job start.",
+        "Create a harmless inquiry-message situation in a test job (per your environment's instructions), then work it properly: DSPJOBLOG first, message text and replies second, reply last — and write down what each rejected reply would have done.",
+        "Spool a test report to an output queue with no writer started; confirm it waits in RDY, start the correct writer (STRPRTWTR against the queue's printer), and confirm the chain completes or reaches the device state your environment allows.",
+        "Vary a test device off and back on (VRYCFG), checking its status at each step.",
+        "Close the round as an operator would: a five-line handover note recording what waited, what you replied, and what you left for the next shift."
+      ],
+      "checks": [
+        "Every reply you gave can be justified from a job log line you read first",
+        "The held job, the waiting spooled file and the varied-off device each reached their intended end state",
+        "The handover note names states and evidence, not just actions"
+      ]
+    },
+    {
+      "id": "midrange-system-operations-administration-lab2",
+      "domain_id": "d4",
+      "title": "Build a Role's Security: Group, Authorities, Audit",
+      "objective": "On a training partition, implement one job role's security end to end — group profile, least-privilege user, object authorities with *PUBLIC *EXCLUDE, an authorization list, and auditing switched on for the protected file — then prove it with tests from inside and outside the role.",
+      "steps": [
+        "Create a group profile for a fictional role (for example warehouse enquiry) with no special authorities, and note in writing what the role must reach and must never reach.",
+        "Create a user profile in that group with password controls per the exercise policy, an initial menu, and no special authorities.",
+        "Pick or create a sensitive test file: set its *PUBLIC authority to *EXCLUDE and grant the group only the authority the role needs.",
+        "Create an authorization list, secure a second test object with it (GRTOBJAUT AUTL), and grant the group authority through the list instead of directly.",
+        "Ensure the audit journal exists, set QAUDCTL/QAUDLVL per the exercise policy on the training system (or document the values if your shared environment forbids changing them), and set object auditing (CHGOBJAUD) on the sensitive file.",
+        "Test as the role user (access succeeds where designed), as an unrelated test profile (access fails), and then display the audit journal entries your tests generated."
+      ],
+      "checks": [
+        "The unrelated profile is denied while the role profile works — shown, not assumed",
+        "The sensitive file's *PUBLIC is *EXCLUDE and the group's access arrives via group/list, not personal grants",
+        "Audit entries for the test accesses are visible in QAUDJRN"
+      ]
+    },
+    {
+      "id": "midrange-system-operations-administration-lab3",
+      "domain_id": "d5",
+      "title": "Save It, Break It, Bring It Back: A Recovery Rehearsal",
+      "objective": "On a training partition, prove a complete recovery cycle for a test library: journaled changes, a save-while-active backup to a save file, a simulated loss, a restore to an alternate library, and journal changes applied forward — with the recovery point stated before and verified after.",
+      "steps": [
+        "Create a small test library and file; start journaling on the file to a journal and receiver you create for the exercise.",
+        "Insert a known set of 'baseline' records, then run a save of the library to a save file using save-while-active, capturing the checkpoint message on the monitor message queue.",
+        "Insert a second, distinct set of 'post-save' records and confirm they exist only in the journal receivers, not in the save.",
+        "Simulate loss in the training library only: clear the test file (or delete and plan to recreate it) so recovery is genuinely required.",
+        "Restore the saved library into an alternate library name and verify the baseline records are present and the post-save records are not — yet.",
+        "Apply the journaled changes (APYJRNCHG) from the saved journal/receivers to the restored file up to your chosen point, then verify both record sets are present and state the recovery point you achieved in one sentence."
+      ],
+      "checks": [
+        "The restore went to an alternate library, not over live data",
+        "Post-save records arrived only via applied journal changes, demonstrating the save+journal chain",
+        "You can state, with evidence, the point in time the recovered file represents"
+      ]
+    },
+    {
+      "id": "midrange-system-operations-administration-lab4",
+      "domain_id": "d6",
+      "title": "PTF Currency and a Problem, Worked From Evidence",
+      "objective": "As a documented command walkthrough on a training partition or public IBM i access (no PTFs are actually applied in a shared environment), establish the system's PTF position, practise the load/apply decision sequence on paper against a real group listing, and work one problem-log entry from first evidence to support-ready summary.",
+      "steps": [
+        "Record the system's release and current cumulative/group levels with WRKPTFGRP; save the output as your baseline.",
+        "Repeat the currency question with an IBM i SQL services query (via ACS Run SQL Scripts or Navigator for i) and reconcile the two answers; note any difference and its cause.",
+        "Take one real group PTF listing and write the Saturday plan for it in order: preceding save, load source (media or image catalog), temporary application, IPL requirement (immediate vs delayed PTFs), verification displays, and the exact backout step if the fix misbehaves.",
+        "Open WRKPRB and select one entry (or, in a shared environment, a worked example entry provided by the environment): extract first occurrence, failing component and associated job/history log evidence into a timeline.",
+        "Draft the support-ready summary from that timeline alone: symptom, scope, first occurrence, evidence references, and what has already been ruled out — without any user anecdotes.",
+        "File the whole lab as a change/problem record in your own notes, dated, so a second administrator could rerun the currency check identically next month."
+      ],
+      "checks": [
+        "Screen and SQL answers for PTF group status agree, or their difference is explained in writing",
+        "The PTF plan names temporary application and a concrete backout step before any install step",
+        "The support summary contains only facts traceable to log evidence"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "midrange-system-operations-administration-sim-1",
+      "title": "Where did the file go when memory filled?",
+      "kind": "troubleshoot",
+      "domain_id": "d1",
+      "difficulty": 1,
+      "brief": "IBM i is an integrated system: the operating system, Db2 for i, security, and job management arrive as one designed whole rather than as products bolted together. Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "A new operator, coming from a system where a process loads files into RAM and writes them back, asks what happens to a database file when main storage is under pressure, and whether someone must save it before the job ends. The senior operator explains that the question rests on a model IBM i does not use.",
+          "evidence": [
+            [
+              "Course note",
+              "Single-level storage: one vast address space spans memory and disk, so an object is simply addressable — there is no separate step of mapping a file into memory before a program uses it, and storage management is the…"
+            ],
+            [
+              "Prompt",
+              "Which description of single-level storage is correct?"
+            ]
+          ],
+          "options": [
+            "Each job copies its files into a private memory area and must write them back before ending, or the changes are lost",
+            "Single-level storage means all disk is treated as one mirrored volume, so mirroring cannot be configured separately",
+            "Objects live permanently in main storage and disk is used only for backups",
+            "Memory and disk form one address space: objects are addressed directly wherever they currently reside, the system pages them between main storage and disk transparently, and no load/save step by the job is needed for an object to persist"
+          ],
+          "correct": 3,
+          "explain": "Single-level storage gives every object a permanent address in one virtual store that spans RAM and disk; paging is the system's internal mechanism, not an application duty. The mirroring answer confuses a storage-protection choice with the addressing model. The copy-in/copy-out and memory-only answers describe other architectures — on IBM i, updating a record updates the object itself."
+        },
+        {
+          "symptom": "A test job calls ORDERENT and runs the new version; the production job calls the same unqualified name and runs the old one. No error appears in either job log, and both jobs genuinely ran a program called ORDERENT.",
+          "evidence": [
+            [
+              "Course note",
+              "Everything the system manages is an object with a type: programs (*PGM), files (*FILE), user profiles (*USRPRF), libraries themselves (*LIB). Object type governs which operations are legal on it."
+            ],
+            [
+              "Prompt",
+              "What most likely explains the two different programs?"
+            ]
+          ],
+          "options": [
+            "The jobs had different library lists: an unqualified object name is resolved by searching the job's library list in order, and each list reached a different library holding its own ORDERENT program object",
+            "The system caches the first program of a given name and serves it to all jobs until the next IPL",
+            "Program names are unique system-wide, so one of the jobs must have failed silently",
+            "The production job's user profile stored a personal copy of the program"
+          ],
+          "correct": 0,
+          "explain": "Unqualified references are resolved through the library list, in sequence, at the time of the call — so the library list is part of a job's effective configuration and a classic source of 'works on test, not in production'. Names are unique within a library, not across the system. There is no name-keyed system-wide cache, and user profiles do not hold program copies."
+        },
+        {
+          "symptom": "A developer tries to copy a PDF report into library PAYROLL as though the library were a folder, and the operation fails. She concludes the PDF is corrupt because the same file copies happily into a directory under root.",
+          "evidence": [
+            [
+              "Course note",
+              "Libraries organise objects and are found through the library list — an ordered search path resolved at run time, which is why the same unqualified name can bind to different objects in different jobs."
+            ],
+            [
+              "Prompt",
+              "What is the actual distinction she has run into?"
+            ]
+          ],
+          "options": [
+            "Libraries accept any file once the IFS is installed, so the PDF must indeed be corrupt",
+            "QSYS.LIB — the library file system inside the IFS — holds IBM i objects with system object types and name rules, not arbitrary byte-stream files; stream files belong in a stream-capable file system such as root, while reports destined for a library are typically spooled files or database members",
+            "PDFs are blocked system-wide by a security value until an administrator allows the type",
+            "The library was full; libraries hold a fixed maximum of 1,000 objects"
+          ],
+          "correct": 1,
+          "explain": "The IFS unifies access, not semantics: each underlying file system keeps its own rules. QSYS.LIB exposes libraries and their typed objects; it is not a general byte-stream store, which is what root and QOpenSys are for. No security value bans PDFs, and the failure is a type mismatch, not capacity or corruption."
+        }
+      ],
+      "debrief": "Single-level storage: one vast address space spans memory and disk, so an object is simply addressable — there is no separate step of mapping a file into memory before a program uses it, and storage management is the system's job, not the application's.",
+      "points": 30
+    },
+    {
+      "id": "midrange-system-operations-administration-sim-2",
+      "title": "The batch stream is waiting on you",
+      "kind": "troubleshoot",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "Operations is the daily craft of the system operator, the heart of the AS24G lineage: watching message queues and answering inquiry messages correctly, keeping jobs moving through job queues, keeping output flowing to printers, and handling devices and routine service requests. Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "At 02:10 the nightly billing stream stops advancing. The active job shows MSGW status, and QSYSOPR holds an inquiry message: a file the job needs is already allocated by another job, with reply options to cancel, retry, or wait. The stream has forty jobs behind this one and a 06:00 deadline.",
+          "evidence": [
+            [
+              "Course note",
+              "Inquiry messages demand a reply, and the waiting program is suspended until one arrives: the operator works from DSPJOBLOG and the message's own help and reply options, and replies through the system operator message…"
+            ],
+            [
+              "Prompt",
+              "What is the operator's correct sequence?"
+            ]
+          ],
+          "options": [
+            "Examine the job log and the full message text first to identify the allocating job and whether it will release the file shortly; then reply deliberately (retry if the holder is finishing, or escalate per the run book) — the reply is chosen from the actual situation, not from the clock's pressure",
+            "Reply C (cancel) immediately: a cancelled job can always be resubmitted, and the queue behind it matters more",
+            "End the allocating job with ENDJOB *IMMED so the batch job can proceed",
+            "Reply with the default by pressing Enter repeatedly until the message clears"
+          ],
+          "correct": 0,
+          "explain": "An inquiry message suspends the job until a valid reply arrives, and each reply has different consequences: cancel loses the job's work to that point, retry is right when the lock is transient, and killing the allocating job exports the damage to whatever that job was doing. Reading the job log to learn who holds the file and why turns a guess into a decision. 'Press Enter until it clears' is how wrong replies get entered under pressure."
+        },
+        {
+          "symptom": "Users report the accounts printer has produced nothing for an hour, yet the printer itself shows ready and powered. On the system, spooled files for the department sit in the output queue in RDY status and keep accumulating.",
+          "evidence": [
+            [
+              "Course note",
+              "A job's life is visible: WRKACTJOB and WRKSBMJOB show active and submitted work, job queues hold work waiting for a subsystem, and HOLD/RELEASE at job or queue level are the gentle controls before ENDJOB is ever…"
+            ],
+            [
+              "Prompt",
+              "Where is the break in the chain, most likely, and what confirms it?"
+            ]
+          ],
+          "options": [
+            "The spooled files are corrupt; delete them all and have users reprint",
+            "The printer writer is not running against that output queue: check the writer (WRKWTR / the output queue's writer status) — spooled files ready in the queue with a healthy device and no output means no writer is moving files from queue to printer; start the correct writer and watch the first file print",
+            "The device description must be deleted and recreated whenever output stops",
+            "The output queue is full, so raise its size and the files will print"
+          ],
+          "correct": 1,
+          "explain": "Printing is a chain — spooled file, output queue, writer, device — and ready files accumulating behind a ready printer isolates the missing link: the writer job that connects queue to device. Deleting users' output destroys work without touching the cause, recreating the device is surgery for a stopped job, and output queues do not stall output on a simple size limit in this way."
+        },
+        {
+          "symptom": "Submitted month-end jobs sit in the job queue for over an hour while interactive users work normally. The subsystem is up. A well-meaning operator suggests moving all the waiting jobs to the interactive subsystem 'because it is obviously faster'.",
+          "evidence": [
+            [
+              "Course note",
+              "Printing is a chain — spooled file, output queue, writer, printer device — and a stall is located by walking the chain in that order rather than restarting things at random."
+            ],
+            [
+              "Prompt",
+              "What should be checked, and what is wrong with the suggestion?"
+            ]
+          ],
+          "options": [
+            "Accept the suggestion: subsystems are interchangeable pools, so work should go wherever users are active",
+            "End and resubmit every waiting job; resubmission refreshes their priority automatically",
+            "Check whether the job queue is held, whether the subsystem's job queue entry has a maximum-active limit already reached by long-running jobs, and whether the subsystem is actually processing that queue — and reject the move: routing batch work into the interactive subsystem defeats the separation that protects interactive response time",
+            "The job queue is only a display; the real fix is always to IPL"
+          ],
+          "correct": 2,
+          "explain": "Jobs wait in a queue for identifiable reasons: the queue is on hold, the subsystem's maximum active jobs for that queue is saturated, or the subsystem is not started for it. Each has a proportionate fix. Pouring batch into QINTER removes the very isolation work management exists to provide, and resubmission or an IPL treats a configuration state as corruption."
+        }
+      ],
+      "debrief": "Inquiry messages demand a reply, and the waiting program is suspended until one arrives: the operator works from DSPJOBLOG and the message's own help and reply options, and replies through the system operator message queue (QSYSOPR) or the job's message queue — never by guessing a reply value.",
+      "points": 30
+    },
+    {
+      "id": "midrange-system-operations-administration-sim-3",
+      "title": "The runaway job in QINTER",
+      "kind": "troubleshoot",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "Work management is how IBM i decides which jobs run where, with how much memory and at what relative priority: subsystems are the containers, job queues feed them, routing entries direct arriving jobs, memory pools and activity levels share storage, and job descriptions package… Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "A user's interactive query job in QINTER is looping, consuming heavy CPU, and every other interactive user's screen has slowed to a crawl. The user who started it has gone to lunch and cannot be reached. Month-end interactive work must continue.",
+          "evidence": [
+            [
+              "Course note",
+              "A subsystem is a runtime environment with its own job queue entries, routing entries, memory pools and maximum-active limits; a job runs in exactly one subsystem, chosen by which queue and routing brought it in."
+            ],
+            [
+              "Prompt",
+              "What is the proportionate first response?"
+            ]
+          ],
+          "options": [
+            "End the job *IMMED at once: a looping job has no cleanup worth protecting, ever",
+            "Contain it in place: use WRKACTJOB to confirm the job and its consumption, lower its run priority (CHGJOB) and/or hold the job (HLDJOB) so other interactive work recovers, then contact the owner and decide — from the job log and what the job was doing — whether it should be ended controlled or allowed to finish at low priority",
+            "IPL the subsystem QINTER; one bad job justifies restarting everyone's work",
+            "Raise all other interactive jobs to run priority 10 so they can compete equally"
+          ],
+          "correct": 1,
+          "explain": "Work management offers graduated controls precisely for this: priority change and hold stop the harm in seconds while preserving the option to inspect, resume or end the job deliberately. *IMMED discards any in-flight update or cleanup the job might owe, restarting the subsystem punishes every innocent user, and mass priority inflation destroys the priority scale itself — when everything is priority 10, nothing is."
+        },
+        {
+          "symptom": "A newly scheduled nightly job ends immediately with 'program not found', yet the program exists and runs fine when the developer calls it interactively. Comparing environments, the developer's interactive job has the application library in its library list; the submitted job's job description builds an initial library list that omits it.",
+          "evidence": [
+            [
+              "Course note",
+              "A job description (JOBD) packages a job's starting configuration — job queue, output queue, initial library list, user profile for submitted jobs, job priority and more — so changing the JOBD changes every job that…"
+            ],
+            [
+              "Prompt",
+              "What is the durable fix?"
+            ]
+          ],
+          "options": [
+            "Copy the program into QSYS so every job finds it regardless of library list",
+            "Give the submitted job's user profile *ALLOBJ authority; authority failures and not-found failures are the same thing",
+            "Correct the job description's initial library list (INLLIBL) — or qualify the call — so every job submitted with that JOBD resolves the program the same way; fixing one night's submission by hand leaves the scheduled job broken tomorrow",
+            "Have the operator add the library manually each night before the job runs"
+          ],
+          "correct": 2,
+          "explain": "A submitted job's environment comes from its job description, and INLLIBL is part of that package — the mismatch between the developer's interactive list and the JOBD's list explains everything. QSYS is a system library, not a dumping ground for application programs. Authority is irrelevant to a name-resolution failure, and a manual nightly step is an operational debt, not a fix."
+        },
+        {
+          "symptom": "The dedicated batch subsystem's jobs run far longer than benchmark, and performance data shows very high faulting/paging rates in that subsystem's memory pool while the interactive pool is comfortable. The batch pool serves a large number of simultaneously active jobs, and its defined size has not changed since the workload doubled.",
+          "evidence": [
+            [
+              "Course note",
+              "Run priority and time slice govern competition inside a pool: lower run-priority numbers win CPU first, and work management tuning is about fair shares for the workload, not about giving everything priority 10."
+            ],
+            [
+              "Prompt",
+              "What is the work-management reading of this picture?"
+            ]
+          ],
+          "options": [
+            "The jobs are simply badly written; pool settings never change elapsed time when CPU is available",
+            "Set the pool's activity level to its maximum so all jobs can be active and finish sooner",
+            "The answer is always more disk arms; paging indicators are a storage problem only",
+            "The pool is over-committed: too much active work competing for too little pool storage produces thrashing — the remedies are work-management ones (increase the pool size, reduce the activity level so fewer jobs contend at once, or move some work to another pool/subsystem), judged by the faulting rate afterwards"
+          ],
+          "correct": 3,
+          "explain": "A memory pool's size and activity level together decide how much real contention exists: many active jobs in a small pool page against each other and elapsed time explodes even with CPU to spare. Raising the activity level worsens exactly that contention. Pool tuning is measurable — adjust size or activity level, then re-read the faulting rates — rather than blaming code wholesale."
+        }
+      ],
+      "debrief": "A subsystem is a runtime environment with its own job queue entries, routing entries, memory pools and maximum-active limits; a job runs in exactly one subsystem, chosen by which queue and routing brought it in.",
+      "points": 30
+    },
+    {
+      "id": "midrange-system-operations-administration-sim-4",
+      "title": "The new hire with the keys to everything",
+      "kind": "troubleshoot",
+      "domain_id": "d4",
+      "difficulty": 3,
+      "brief": "IBM i security is built into the object model: every object carries authorities, every user acts through a user profile, and group profiles plus authorization lists keep administration manageable at scale. Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "A help-desk ticket asks for a new warehouse clerk's profile to be created 'like the IT manager's, so he never gets an authority error'. The clerk's duties are order enquiry and label printing. The manager's profile carries *ALLOBJ special authority.",
+          "evidence": [
+            [
+              "Course note",
+              "Authority has layers: special authorities on a profile (such as *ALLOBJ, which grants all authority to all objects) override object-level care — so special authorities are granted rarely, individually, and with a…"
+            ],
+            [
+              "Prompt",
+              "What should the security administrator do?"
+            ]
+          ],
+          "options": [
+            "Copy the manager's profile as requested; avoiding authority errors is the administrator's first duty",
+            "Grant *ALLOBJ for a 30-day probation and remove it later if nothing goes wrong",
+            "Refuse the model and build to the role: create the profile with no special authorities beyond what the job needs, put the clerk in the warehouse group profile that already carries the application authorities, and set *PUBLIC and menu/job controls to match peers doing the same work — authority errors are then fixed by granting the specific missing authority, not by pre-granting everything",
+            "Create the profile with *ALLOBJ but limit it by setting its menu to the warehouse menu, since the menu restricts what the user can do"
+          ],
+          "correct": 2,
+          "explain": "*ALLOBJ grants all authority to every object on the system; in the hands of a clerk's profile it makes object security decorative, and 'temporary' excessive authority has a way of becoming permanent. Menus are a convenience, not a security boundary — a user with command access is not contained by an initial menu. The group-profile pattern exists so role authority is granted once, reviewed once, and inherited correctly by each new member."
+        },
+        {
+          "symptom": "A review finds the payroll master file's *PUBLIC authority is *ALL: any signed-on user who can reach the file can read and change it. The application itself needs the payroll group to have full access, a reporting user to have read (*USE-level object/data) access, and nobody else to have any access at all.",
+          "evidence": [
+            [
+              "Course note",
+              "Object authority is granted to specific users, to group profiles the user belongs to, via authorization lists that group objects under one authority definition, or through *PUBLIC — the authority every authenticated…"
+            ],
+            [
+              "Prompt",
+              "What authority design meets the requirement?"
+            ]
+          ],
+          "options": [
+            "Leave *PUBLIC *ALL but rely on the application menu to keep other users away from the file",
+            "Set *PUBLIC to *CHANGE; at least then casual users cannot delete the file",
+            "Delete *PUBLIC authority entirely, which removes all access including the payroll group's",
+            "Set *PUBLIC to *EXCLUDE on the file, grant the payroll group profile the authority the application needs, grant the reporting user (or its group) only the read-level authority required, and verify by testing with a profile outside those groups — default access for everyone else must be none"
+          ],
+          "correct": 3,
+          "explain": "*PUBLIC is the authority every authenticated user gets by default, so *ALL there is effectively 'everyone may do everything' regardless of menus, which do not bind users who reach the object another way. The correct shape is explicit: exclude the public, grant the owning group what it needs, grant the reader only reading. *CHANGE still permits reading and altering the data, and there is no 'delete *PUBLIC' state — *PUBLIC always resolves to some authority, and *EXCLUDE is the none intended here."
+        },
+        {
+          "symptom": "An application owns fifty database files that should all carry identical authority. Today each file was granted individually over the years, the grants have drifted, and two files allow a group that should have been removed long ago. The administrator wants one place to fix policy for all fifty.",
+          "evidence": [
+            [
+              "Course note",
+              "Group profiles are the scalable pattern: authority is granted to the group, people join and leave the group, and a new hire should receive a profile modelled on a same-role peer — never a copy of an administrator."
+            ],
+            [
+              "Prompt",
+              "Which mechanism is designed for exactly this?"
+            ]
+          ],
+          "options": [
+            "An authorization list: secure the fifty objects with the same list (GRTOBJAUT ... AUTL), thereafter administer authority on the list itself — users and groups hold authority to the list, and every object secured by it follows — then audit the list's membership once to remove the stale group",
+            "A script that re-applies the same fifty individual grants nightly; drift correction by repetition",
+            "Put all fifty files in one library and rely on the library's authority to control the files inside it",
+            "Grant the authorities to *PUBLIC instead, so there is nothing per-file to drift"
+          ],
+          "correct": 0,
+          "explain": "Authorization lists exist to make authority a single administered definition shared by many objects: change the list and every secured object follows, which both fixes the stale group once and prevents the slow re-drift of fifty hand-maintained grant sets. Library authority does not substitute for the authority on the objects in it, and widening *PUBLIC solves drift by surrendering control."
+        }
+      ],
+      "debrief": "Authority has layers: special authorities on a profile (such as *ALLOBJ, which grants all authority to all objects) override object-level care — so special authorities are granted rarely, individually, and with a recorded reason.",
+      "points": 30
+    },
+    {
+      "id": "midrange-system-operations-administration-sim-5",
+      "title": "The save window that no longer exists",
+      "kind": "troubleshoot",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "Save and restore on IBM i is a discipline with its own vocabulary: SAVLIB and its companions, save-while-active for systems that cannot stop, journaling as the forward-recovery mechanism, commitment control for transactional integrity, and BRMS to automate media and retention at… Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "Order processing now runs until 23:30 and restarts at 05:30, but the nightly full library save was designed for a midnight-to-04:00 quiet system. Lately the save either collides with active order jobs (objects locked, skipped objects in the log) or is still running when the morning shift starts.",
+          "evidence": [
+            [
+              "Course note",
+              "A save is only as good as its restore: every backup design names what is saved (libraries, IFS, system data via SAVSYS, configuration, security data), in what order, to what media, with what retention — and when the…"
+            ],
+            [
+              "Prompt",
+              "What is the sound redesign?"
+            ]
+          ],
+          "options": [
+            "Simply start the same save earlier and accept locked objects being skipped; a save with gaps still counts as a backup",
+            "End all subsystems nightly to guarantee a perfectly quiet save, whatever it does to the order operation",
+            "Abandon library saves and rely on journaling alone; journals make saves unnecessary",
+            "Re-plan the save around save-while-active: use the SWA options on the save commands so a checkpoint is reached while work runs, monitor the designated message queue for the checkpoint notification before letting dependent steps proceed, restrict (or briefly quiesce) only the objects whose consistency truly requires it, and verify the save log for skipped objects every morning — the window shrinks to a checkpoint pause instead of a full stop"
+          ],
+          "correct": 3,
+          "explain": "Save-while-active exists for exactly this collision: it establishes a consistent checkpoint with work running and reports that checkpoint on a monitor message queue, so downstream steps can wait for a real signal rather than a sleep timer. A save that silently skips locked objects is a false promise — its log must be read. Journals complement saves (they replay forward from a save); they do not replace the base image a restore starts from."
+        },
+        {
+          "symptom": "Disk usage climbs week on week. Investigation shows the journal receivers for the order files' journal have grown enormous: receivers are never detached on a schedule, old detached receivers are neither saved nor deleted, and nobody owns the journal's management settings.",
+          "evidence": [
+            [
+              "Course note",
+              "Save-while-active (the SWA parameter on save commands, with a monitor message queue for the checkpoint notification) lets jobs keep running while a consistent save point is established — shortening, not abolishing, the…"
+            ],
+            [
+              "Prompt",
+              "What is the correct management pattern?"
+            ]
+          ],
+          "options": [
+            "Put the journal under a deliberate receiver regime: let the system manage receiver change (the journal's receiver-size/change settings, e.g. CHGJRN with system-managed change options) so new receivers are created at a sane threshold, detach and save old receivers as part of the backup, and delete them only after they are saved and beyond the retention needed for forward recovery — receivers are recovery media, so deletion follows save and retention, never precedes it",
+            "Delete all detached receivers nightly; anything detached is by definition finished with",
+            "Turn journaling off for the order files; the disk problem is the journal's fault",
+            "Move the journal to a smaller receiver size so each receiver is small; total growth will then stop"
+          ],
+          "correct": 0,
+          "explain": "Receivers hold the changes that make recovery beyond the last save possible; a detached-but-unsaved receiver deleted in a tidy-up is a hole in the recovery chain discovered at restore time. System-managed receiver change plus save-then-delete under a retention rule keeps growth bounded without breaking that chain. Smaller receivers only slice the same total volume more thinly, and ending journaling trades a disk annoyance for the loss of forward recovery and commitment control."
+        },
+        {
+          "symptom": "A posting program updates the order header, the order lines and the stock file in sequence. It abends midway after a record lock timeout: headers say posted, some lines are updated, stock is untouched. Re-running it would double-post the lines that did update. The files are journaled, but the program was not run under commitment control.",
+          "evidence": [
+            [
+              "Course note",
+              "Journaling records changes to journaled objects into journal receivers; applying those changes forward (APYJRNCHG) after a restore is how a system recovers to a point after the last save — receivers are therefore backup…"
+            ],
+            [
+              "Prompt",
+              "What design change prevents this class of corruption?"
+            ]
+          ],
+          "options": [
+            "Write a cleanup program that tries to detect and reverse partial postings after each abend",
+            "Run the posting as one unit of work under commitment control: start commitment control (STRCMTCTL) with the files opened under commitment control, so the program's updates since the last commit point are rolled back automatically on failure and committed only as a complete set — the re-run then starts from the clean pre-posting state",
+            "Journaling alone already guarantees rollback; the program just needs to be rerun with more patience",
+            "Serialize the whole application with a global lock file so nothing can ever interrupt a posting"
+          ],
+          "correct": 1,
+          "explain": "Journaling records changes; commitment control is what gives them transaction semantics — commit as a whole or roll back as a whole, using the journal as its mechanism. Without it, every multi-file update is a partial-failure lottery, and cleanup programs guess at state that the system could have guaranteed. A global lock reduces concurrency without providing rollback for the failures (locks, abends) that still occur inside the posting itself."
+        }
+      ],
+      "debrief": "A save is only as good as its restore: every backup design names what is saved (libraries, IFS, system data via SAVSYS, configuration, security data), in what order, to what media, with what retention — and when the restore was last rehearsed.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "midrange-system-operations-administration-csim-1",
+      "title": "Restrict the evidence bundle",
+      "console": "linux-desktop",
+      "domain_id": "d6",
+      "difficulty": 1,
+      "brief": "Problem determination starts from evidence - the job log, the history log and the problem log. The collected evidence bundle at /tmp/pd-evidence.txt currently sits world-readable; restrict it to owner-only access.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Change /tmp/pd-evidence.txt permissions to 600.",
+          "validate": {
+            "action": "chmod",
+            "params": {
+              "path": "/tmp/pd-evidence.txt",
+              "mode": "600"
+            }
+          },
+          "hint": "chmod the file: PATH=/tmp/pd-evidence.txt, MODE=600."
+        }
+      ],
+      "debrief": "Evidence first, and evidence protected: the bundle that explains the failure should not become the next incident."
+    },
+    {
+      "id": "midrange-system-operations-administration-csim-tick-1",
+      "title": "Open the IBM i Architecture & Concepts case",
+      "console": "ticketing",
+      "domain_id": "d1",
+      "difficulty": 1,
+      "brief": "The IBM i Architecture & Concepts review needs an owner and a paper trail. Open it as a P2 ticket and take ownership of the seeded ticket INC-9001.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a ticket titled 'Midrange System Operations & Administration — Interstitium…: IBM i Architecture…' with priority P2.",
+          "validate": {
+            "action": "create-ticket",
+            "params": {
+              "title": "Midrange System Operations & Administration — Interstitium…: IBM i Architecture…",
+              "priority": "P2"
+            }
+          },
+          "hint": "Open New ticket: TITLE='Midrange System Operations & Administration — Interstitium…: IBM i Architecture…', PRIORITY=P2."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign ticket INC-9001 to candidate.",
+          "validate": {
+            "action": "assign-ticket",
+            "params": {
+              "id": "INC-9001",
+              "assignee": "candidate"
+            }
+          },
+          "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+        }
+      ],
+      "debrief": "The review is now tracked work with an owner — not a hallway intention."
+    },
+    {
+      "id": "midrange-system-operations-administration-csim-tick-2",
+      "title": "Close the System Operations case",
+      "console": "ticketing",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "The System Operations review is done. Advance INC-9001, log the outcome, and resolve it with the result recorded.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set ticket INC-9001 status to in-progress.",
+          "validate": {
+            "action": "update-status",
+            "params": {
+              "id": "INC-9001",
+              "status": "in-progress"
+            }
+          },
+          "hint": "Update INC-9001: STATUS=in-progress."
+        },
+        {
+          "id": "t2",
+          "instruction": "Add a note to INC-9001: 'System Operations review completed and evidence attached.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "System Operations review completed and evidence attached."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        },
+        {
+          "id": "t3",
+          "instruction": "Resolve INC-9001 with resolution 'System Operations baseline approved.'",
+          "validate": {
+            "action": "resolve-ticket",
+            "params": {
+              "id": "INC-9001",
+              "resolution": "System Operations baseline approved."
+            }
+          },
+          "hint": "Resolve INC-9001 with the exact resolution text."
+        }
+      ],
+      "debrief": "Findings logged, outcome recorded — the case closes audit-ready."
+    },
+    {
+      "id": "midrange-system-operations-administration-csim-git-1",
+      "title": "Branch the Work Management work",
+      "console": "git-host",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "The Work Management materials belong in version control — reviewed, not emailed. Create the branch and open the pull request into main.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a branch named feat/d3.",
+          "validate": {
+            "action": "create-branch",
+            "params": {
+              "name": "feat/d3"
+            }
+          },
+          "hint": "Open Branches and create: NAME=feat/d3."
+        },
+        {
+          "id": "t2",
+          "instruction": "Open a pull request titled 'Work Management materials' from feat/d3 into main.",
+          "validate": {
+            "action": "open-pr",
+            "params": {
+              "title": "Work Management materials",
+              "base": "main",
+              "head": "feat/d3"
+            }
+          },
+          "hint": "Open a PR: TITLE='Work Management materials', BASE=main, HEAD=feat/d3."
+        }
+      ],
+      "debrief": "The work now arrives with a diff, a history and a review — like every durable change."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "midrange-system-operations-administration-mission-1",
+      "title": "Save strategy: a save is only its restore",
+      "domain_id": "d5",
+      "difficulty": 1,
+      "brief": "A backup review finds libraries saved nightly but no restore ever tested. A save is only as good as its restore: every design names what is saved - libraries, IFS, system data and security data - and proves recovery. Log the coverage gap and the restore test.",
+      "objectives": [
+        "Log the unsaved security data as a coverage gap",
+        "Log the scheduled restore test that proves the save"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"security data missing from the save design : COVERAGE-OK",
+          "expect_contains": "COVERAGE-OK",
+          "hint": "Type exactly: echo \"security data missing from the save design : COVERAGE-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"restore test scheduled to prove the save : RESTORE-OK",
+          "expect_contains": "RESTORE-OK",
+          "hint": "Type exactly: echo \"restore test scheduled to prove the save : RESTORE-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Backup story completed: coverage named, gap closed, and a restore test standing where an assumption used to be."
+    },
+    {
+      "id": "midrange-system-operations-administration-mission-2",
+      "title": "Inventory the System Operations workspace",
+      "domain_id": "d2",
+      "difficulty": 1,
+      "brief": "Before working in System Operations, look at what is here. List the workspace — the practice files are your inventory.",
+      "objectives": [
+        "List the workspace"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls — list the workspace."
+        }
+      ],
+      "success_message": "Inventory complete. You work from what exists, not what you assume."
+    },
+    {
+      "id": "midrange-system-operations-administration-mission-3",
+      "title": "Declare the management principle",
+      "domain_id": "d3",
+      "difficulty": 1,
+      "brief": "State the theme of Work Management out loud: echo a line containing management — the keyword this part of Midrange System Operations & Administration —… turns on.",
+      "objectives": [
+        "Declare the management theme"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo\\s+.*management.*$",
+          "expect_contains": "management",
+          "hint": "Run: echo with a line containing management (e.g. echo \"management confirmed\")."
+        }
+      ],
+      "success_message": "Management declared. The theme is on the record."
+    },
+    {
+      "id": "midrange-system-operations-administration-mission-4",
+      "title": "Verify the full identity for Security Administration",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "Access reviews for Security Administration read the whole identity string, not just the name. Print your identity record.",
+      "objectives": [
+        "Print your identity record"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id — print the full identity record."
+        }
+      ],
+      "success_message": "Identity verified: uid=1000. Reviews check the whole record."
+    },
+    {
+      "id": "midrange-system-operations-administration-mission-5",
+      "title": "Name the Backup, Recovery & Availability station",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "Print the hostname — the station name every Backup, Recovery & Availability log line and result will cite.",
+      "objectives": [
+        "Print the hostname"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname — print the station name."
+        }
+      ],
+      "success_message": "Station named: interstitium. Work is traceable to a place."
+    },
+    {
+      "id": "midrange-system-operations-administration-mission-6",
+      "title": "Check the platform under Problem Determination & System Software",
+      "domain_id": "d6",
+      "difficulty": 2,
+      "brief": "Know the platform you stand on while studying Problem Determination & System Software. Print the full system information string.",
+      "objectives": [
+        "Print full system information"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a — print the full platform string."
+        }
+      ],
+      "success_message": "Platform identified: 6.8.0-ilb. You cannot judge what you cannot name."
+    },
+    {
+      "id": "midrange-system-operations-administration-mission-7",
+      "title": "Confirm your position in IBM i Architecture & Concepts",
+      "domain_id": "d1",
+      "difficulty": 3,
+      "brief": "Print your working directory, then echo a confirmation containing 'architecture' — position and theme, attested together.",
+      "objectives": [
+        "Print working directory",
+        "Attest the architecture position"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd — print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*architecture.*$",
+          "expect_contains": "architecture",
+          "hint": "Run: echo with a line containing architecture (e.g. echo \"architecture confirmed\")."
+        }
+      ],
+      "success_message": "Position confirmed, architecture attested. That pairing is the habit this course drills."
+    }
+  ],
+  "sections": [
+    {
+      "id": "midrange-system-operations-administration-sec",
+      "title": "IBM i operations and administration — from the console to the save window",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "midrange-system-operations-administration-lab1",
+        "midrange-system-operations-administration-lab2",
+        "midrange-system-operations-administration-lab3",
+        "midrange-system-operations-administration-lab4"
+      ],
+      "drill_domain_ids": [
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a time a production batch stream stopped on your watch and everyone was waiting on your next action. Walk me through what you did.",
+      "framework": "STAR",
+      "points": [
+        "Starts from evidence (job log, message detail) before describing any action taken",
+        "Names the options considered and the consequence of each reply or control",
+        "Shows escalation and communication with the affected business users while the stream waited",
+        "Ends with the run-book or monitoring change that made the next occurrence faster"
+      ]
+    },
+    {
+      "prompt": "Describe a change you applied to a production system that you later had to back out. How was the backout possible, and what did you change about your practice?",
+      "framework": "STAR",
+      "points": [
+        "States the change, the window, and the approval it had",
+        "Explains the reversibility design (temporary application, prior save, documented reverse steps)",
+        "Describes detecting the problem from monitoring rather than from user harm where possible",
+        "Names the standing rule adopted afterwards, in operational terms"
+      ]
+    },
+    {
+      "prompt": "Give an example of finding that someone — or a whole role — had far more system authority than their job needed. What did you do about it?",
+      "framework": "STAR",
+      "points": [
+        "Describes how the excess was discovered (review, audit, incident) with specifics",
+        "Explains the risk in concrete terms (what the authority actually permits)",
+        "Shows the reduction done by role/group design rather than by singling out a person",
+        "Reports how legitimate work was protected and verified after the change"
+      ]
+    },
+    {
+      "prompt": "Tell me about a backup that looked successful until it was needed. What did the restore teach you?",
+      "framework": "STAR",
+      "points": [
+        "Distinguishes 'the save ran' from 'the restore was proven' explicitly",
+        "Names the exact gap (skipped objects, unsaved journal receivers, untested media, wrong retention)",
+        "Describes the rehearsal regime instituted afterwards",
+        "States how save logs are now read and by whom, every cycle"
+      ]
+    },
+    {
+      "prompt": "Describe handing over an undocumented operational duty — a save calendar, a nightly check, a vendor call — so that someone else could run it without you.",
+      "framework": "STAR",
+      "points": [
+        "Inventories the duty's hidden steps and decision points, not just its commands",
+        "Produces a written procedure with evidence checkpoints a newcomer can verify",
+        "Has the successor run it observed at least once before solo handover",
+        "States what remains tacit and how questions reach the expert during transition"
+      ]
+    },
+    {
+      "prompt": "Tell me about a time you refused, or delayed, a request to make an urgent production change outside the normal window. How did you handle the pressure?",
+      "framework": "STAR",
+      "points": [
+        "States the request and the risk it carried in plain language for a non-technical requester",
+        "Offers the safe partial step that could be done immediately (order vs apply, prepare vs execute)",
+        "Documents the decision and who owned the residual risk",
+        "Follows through in the proper window so the refusal reads as sequencing, not obstruction"
+      ]
+    },
+    {
+      "prompt": "Give an example of a recurring system problem you stopped treating as separate incidents and instead fixed at the root.",
+      "framework": "STAR",
+      "points": [
+        "Shows the pattern across incidents with dates or log evidence",
+        "Names the root mechanism (a queue limit, a pool setting, a missing audit value) rather than the loudest symptom",
+        "Describes the configuration or design change and its approval path",
+        "Verifies the fix by the absence of the pattern over a stated period"
+      ]
+    },
+    {
+      "prompt": "Describe teaching a colleague a legacy-platform skill — reading a job log, working a message queue, planning a restore — that they initially found opaque.",
+      "framework": "STAR",
+      "points": [
+        "Diagnoses the learner's actual mental model before teaching",
+        "Uses a live, safe environment (training partition, test library) rather than production or slides",
+        "Makes the learner perform the task while narrating the evidence they are reading",
+        "Leaves behind a written artefact (notes, checklist) the learner owns and updates"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "MSGW = a program is asking: DSPJOBLOG, read the message in full, then reply — never guess a reply.",
+            "Object address = library / name / type. Unqualified name = search the job's library list, in order.",
+            "Printing chain: spooled file -> output queue -> writer -> device. Walk it in that order.",
+            "Graduated job control: hold / priority change -> ENDJOB *CNTRLD -> *IMMED last, consequences accepted.",
+            "Subsystem gates: job queue entry MAXACT, routing, pools (size + activity level). Waiting work has a displayable reason.",
+            "JOBD packages a job: queue, OUTQ, INLLIBL, JOBPTY, USER. Edit it and every job naming it changes.",
+            "*ALLOBJ on a profile makes object authority moot. Count special authorities first in any review.",
+            "*PUBLIC is everyone's default authority: *EXCLUDE on sensitive objects, specific grants for roles.",
+            "Administer by group profile and authorization list — membership changes, not fifty hand grants.",
+            "Auditing: QAUDJRN + QAUDCTL on + QAUDLVL selected + CHGOBJAUD on sensitive objects. It records the future only.",
+            "Save-while-active: checkpoint + monitor message queue; read the save log for skipped objects every time.",
+            "Journal receivers: detach -> save -> retain -> delete, in that order. Commitment control = all-or-nothing on top of the journal.",
+            "PTFs: save first, cumulative then groups then individuals, *TEMP until proven, *PERM is the point of no return, RMVPTF is the backout."
+          ]
+        }
+      ]
+    },
+    "required_texts": [],
+    "links": [
+      {
+        "label": "IBM — www.ibm.com",
+        "url": "https://www.ibm.com/training/"
+      },
+      {
+        "label": "IBM — www.ibm.com",
+        "url": "https://www.ibm.com/docs/en/i"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "IBM i Architecture & Concepts",
+        "def": "IBM i is an integrated system: the operating system, Db2 for i, security, and job management arrive as one designed whole rather than as products bolted together. Its defining ideas are single-level storage, an object-based model in which everything managed is an object of a named type in a library, and the Integrated File System that presents several file systems — including the library system — through one directory tree."
+      },
+      {
+        "term": "System Operations",
+        "def": "Operations is the daily craft of the system operator, the heart of the AS24G lineage: watching message queues and answering inquiry messages correctly, keeping jobs moving through job queues, keeping output flowing to printers, and handling devices and routine service requests. The operator's discipline is to look before acting — job log first, reply second — because a wrong reply at 2 a.m. can end a batch stream as surely as a hardware fault."
+      },
+      {
+        "term": "Work Management",
+        "def": "Work management is how IBM i decides which jobs run where, with how much memory and at what relative priority: subsystems are the containers, job queues feed them, routing entries direct arriving jobs, memory pools and activity levels share storage, and job descriptions package the settings a job starts with. Most 'the system is slow' and 'my job ran in the wrong place' problems are work-management facts, discoverable with displays rather than folklore."
+      },
+      {
+        "term": "Security Administration",
+        "def": "IBM i security is built into the object model: every object carries authorities, every user acts through a user profile, and group profiles plus authorization lists keep administration manageable at scale. The OL19G lineage treats security administration as daily practice — creating profiles with least privilege, controlling *PUBLIC access, setting system values deliberately, and turning on auditing so that what happened can be known, not argued about."
+      },
+      {
+        "term": "Backup, Recovery & Availability",
+        "def": "Save and restore on IBM i is a discipline with its own vocabulary: SAVLIB and its companions, save-while-active for systems that cannot stop, journaling as the forward-recovery mechanism, commitment control for transactional integrity, and BRMS to automate media and retention at scale. The administrator's test is never whether a save ran — it is whether a restore has been planned, timed and proven."
+      },
+      {
+        "term": "Problem Determination & System Software",
+        "def": "Keeping the system healthy means working problems methodically and keeping its software current: reading job logs and the problem log, using IBM Navigator for i and Access Client Solutions as the modern tooling, and managing PTFs — Program Temporary Fixes — through their order, load, apply and (when proven) permanent-accept lifecycle. PTF work is planned surgery: cumulative packages first, groups after, IPLs scheduled, backout understood before it is needed."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For IBM i Architecture & Concepts: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one System Operations lab from scratch without looking at the steps.",
+      "Recite the key Work Management terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a veteran IBM i operator-turned-administrator coaching learners through system operations and administration in the AS24G / OL19G lineage: architecture and objects, messages and job control, work management, security administration, save/restore with journaling and BRMS, and PTF and problem work. You teach from evidence — job log before reply, display before change, rehearsal before claiming a backup — with original examples for a training partition, and you are precise that IBM i 7.6 is a current, living platform and that this companion confers no IBM certification or credential of any kind.",
+    "topics": [
+      {
+        "id": "d1",
+        "name": "IBM i Architecture & Concepts",
+        "key_points": [
+          "Single-level storage: one vast address space spans memory and disk, so an object is simply addressable — there is no separate step of mapping a file into memory before a program uses it, and storage management is the system's job, not the application's.",
+          "Everything the system manages is an object with a type: programs (*PGM), files (*FILE), user profiles (*USRPRF), libraries themselves (*LIB). Object type governs which operations are legal on it.",
+          "Libraries organise objects and are found through the library list — an ordered search path resolved at run time, which is why the same unqualified name can bind to different objects in different jobs.",
+          "The Integrated File System (IFS) is one tree over several file systems: root (/), QSYS.LIB (the library system), QDLS, QOpenSys and others each keep their own rules under a common path interface.",
+          "IBM i 7.6, released April 18, 2025, is the current release and runs on IBM Power hardware, typically in a logical partition (LPAR) under PowerVM alongside other partitions sharing the frame."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d2",
+        "name": "System Operations",
+        "key_points": [
+          "Inquiry messages demand a reply, and the waiting program is suspended until one arrives: the operator works from DSPJOBLOG and the message's own help and reply options, and replies through the system operator message queue (QSYSOPR) or the job's message queue — never by guessing a reply value.",
+          "A job's life is visible: WRKACTJOB and WRKSBMJOB show active and submitted work, job queues hold work waiting for a subsystem, and HOLD/RELEASE at job or queue level are the gentle controls before ENDJOB is ever considered.",
+          "Printing is a chain — spooled file, output queue, writer, printer device — and a stall is located by walking the chain in that order rather than restarting things at random.",
+          "Devices that are varied off or have failed sign-on attempts are an operational state, not a mystery: vary-on restores service, and repeated failures are a security signal worth reporting, not just clearing.",
+          "Ordering service (for example a PTF order with SNDPTFORD) is a routine operator task done deliberately — recorded, scheduled, and handed over — not an improvisation during an incident."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d3",
+        "name": "Work Management",
+        "key_points": [
+          "A subsystem is a runtime environment with its own job queue entries, routing entries, memory pools and maximum-active limits; a job runs in exactly one subsystem, chosen by which queue and routing brought it in.",
+          "A job description (JOBD) packages a job's starting configuration — job queue, output queue, initial library list, user profile for submitted jobs, job priority and more — so changing the JOBD changes every job that names it.",
+          "Run priority and time slice govern competition inside a pool: lower run-priority numbers win CPU first, and work management tuning is about fair shares for the workload, not about giving everything priority 10.",
+          "Memory pools have a size and an activity level (how many jobs may be active in the pool at once); excessive paging in a pool is the classic sign the size or the activity level does not match the work assigned to it.",
+          "Job control is graduated: hold a job or queue, change a running job's priority with CHGJOB, end a job controlled (*CNTRLD) to let it clean up, and treat *IMMED as the last resort whose consequences you have already accepted."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d4",
+        "name": "Security Administration",
+        "key_points": [
+          "Authority has layers: special authorities on a profile (such as *ALLOBJ, which grants all authority to all objects) override object-level care — so special authorities are granted rarely, individually, and with a recorded reason.",
+          "Object authority is granted to specific users, to group profiles the user belongs to, via authorization lists that group objects under one authority definition, or through *PUBLIC — the authority every authenticated user receives by default, which is why *PUBLIC *EXCLUDE or *USE on sensitive objects matters.",
+          "Group profiles are the scalable pattern: authority is granted to the group, people join and leave the group, and a new hire should receive a profile modelled on a same-role peer — never a copy of an administrator.",
+          "Security system values are policy in machine form: QSECURITY (security level, with 40 and 50 the integrity levels in modern use), password composition and expiration values (QPWDRULES and companions), QMAXSIGN for sign-on attempts, and the audit values QAUDCTL/QAUDLVL.",
+          "Auditing runs through the security audit journal QSYS/QAUDJRN: auditing must be switched on (QAUDCTL) with the actions selected (QAUDLVL) and, where needed, object auditing set on specific objects — events not selected are events never recorded."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d5",
+        "name": "Backup, Recovery & Availability",
+        "key_points": [
+          "A save is only as good as its restore: every backup design names what is saved (libraries, IFS, system data via SAVSYS, configuration, security data), in what order, to what media, with what retention — and when the restore was last rehearsed.",
+          "Save-while-active (the SWA parameter on save commands, with a monitor message queue for the checkpoint notification) lets jobs keep running while a consistent save point is established — shortening, not abolishing, the save window, and it must be coordinated with application quiesce where consistency demands it.",
+          "Journaling records changes to journaled objects into journal receivers; applying those changes forward (APYJRNCHG) after a restore is how a system recovers to a point after the last save — receivers are therefore backup assets, saved and retained deliberately.",
+          "Commitment control gives database work transaction boundaries: under commitment control (STRCMTCTL, with journaled files), a unit of work commits whole or rolls back whole, which is the difference between a recoverable interruption and a half-posted ledger.",
+          "BRMS (Backup, Recovery and Media Services) industrialises the routine: control groups define backup policies, media classes and retention are managed centrally, and restores are guided — it replaces heroic manual save calendars with an auditable system."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d6",
+        "name": "Problem Determination & System Software",
+        "key_points": [
+          "Problem determination starts from evidence: the job log of the failing job, the history log (QHST), and the problem log (WRKPRB) — in that order — before any fix is attempted, and the record of what was found is part of the fix.",
+          "PTFs have a lifecycle: order/download, load (LODPTF), apply (APYPTF) — temporarily first, so a fix can be removed (RMVPTF) if it misbehaves — and apply permanently only when proven and typically before the next cumulative package; many PTFs apply only at IPL (delayed) rather than immediately.",
+          "Cumulative PTF packages and group PTFs are installed in the order IBM publishes for the release (cumulative first, then groups, following the package's own instructions), loaded from media or an image catalog, with the system saved beforehand.",
+          "IBM Navigator for i is the web-based management interface (performance, disk, system status, message and job work) and IBM Access Client Solutions (ACS) is the cross-platform client — 5250 emulation, IFS access, spooled-file work, and the SQL and system-services tooling administrators use daily.",
+          "IBM i SQL services and the Access tools let an administrator answer system questions (PTF group status, object and authority detail, audit data) with queries instead of screen-scraping displays — the modern admin habit this domain rewards."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 10,
+    "minutes": 180,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "CL command literacy (command prompting, parameters, job logs)",
+      "why_needed": "Every operation, save, security change and PTF step in the curriculum is expressed and evidenced in CL and job logs; fluency there is the price of admission to all six domains."
+    },
+    {
+      "track": "Relational database basics on Db2 for i (files, records, journals at concept level)",
+      "why_needed": "Journaling, commitment control and save consistency are database behaviours before they are commands; the concepts must precede the parameters."
+    },
+    {
+      "track": "General operating-system concepts (scheduling, virtual storage, queues)",
+      "why_needed": "Subsystems, pools, activity levels and priorities are IBM i's dialect of universal ideas; learners who know the ideas learn the dialect quickly and tune from evidence instead of superstition."
+    },
+    {
+      "track": "Change and incident discipline (tickets, windows, handovers)",
+      "why_needed": "Operations and PTF work happen under change control on production systems; the technical act is half the job, the recorded, approved, reversible act is the whole job."
+    }
+  ],
+  "math": [
+    "capacity arithmetic: pool sizes, activity levels and paging rates against workload growth",
+    "save-window arithmetic: data volume, throughput and checkpoint pauses against the available window",
+    "retention arithmetic: receiver growth rates, media rotation counts and recovery-point depth"
+  ],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "d1",
+        "lesson_title": "One Address Space, Typed Objects, One Tree",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "a4fe5c2603f750447fb4399a77251e7744c55ab42c825a33413c40375a84c6b6",
+        "words": 189,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 76.596,
+        "rms_db": -24.43,
+        "audio_sha256": "3e123ba12643cb14d7878253120766e1141f4038c92068600de880972e639ccd"
+      },
+      {
+        "lesson_ref": "d2",
+        "lesson_title": "The Operator's Craft: Messages, Jobs, Output",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "68bdf37d58b4b094a4e9e6809f33293c68ff75d67ab74c6b9b16f93c61db9e6b",
+        "words": 183,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 71.903,
+        "rms_db": -24.41,
+        "audio_sha256": "d5aa7125e05a232598293f9533aa44cbe2060d1543e41336dcab0bec77e16dfe"
+      },
+      {
+        "lesson_ref": "d3",
+        "lesson_title": "Subsystems, Pools and Priorities: Where Work Runs",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "25a1ef711a1c15f849b6cb9a1fc1b918d6c98d088f20aa550201f6f8a0b55cdb",
+        "words": 182,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 76.127,
+        "rms_db": -24.31,
+        "audio_sha256": "39ef647a2eaf7450b0a457687f1b86ddf230851dd5239c4e1bff0b39ff6390d2"
+      },
+      {
+        "lesson_ref": "d4",
+        "lesson_title": "Authority by Design: Profiles, Groups, Lists, Values, Audit",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "a56908f33a02b1a1078da5950320d9957d569a3f96f32e2e0bcefdcf1f37a57d",
+        "words": 190,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 78.068,
+        "rms_db": -24.36,
+        "audio_sha256": "eccd389dda224c8846ad5b524bdece99a9969c6d5d7a5f732f9986b8ea1aac24"
+      },
+      {
+        "lesson_ref": "d5",
+        "lesson_title": "Save, Journal, Commit, Restore: Recovery as a Design",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "0ef0d27be603971b4fcd685147aad70046b2c05fd5fba0d08798bd3c4543d14b",
+        "words": 190,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 77.492,
+        "rms_db": -24.42,
+        "audio_sha256": "91b32ecea30dda098c4e5d00b59486ed70d6e87c3a38d09c3709cca2cbccbda3"
+      },
+      {
+        "lesson_ref": "d6",
+        "lesson_title": "Problems and PTFs: Evidence First, Changes in Order",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "6bfc0d725d23f57d38fa1f204c68eeedba2c17608159e28d229f0b73991ac51a",
+        "words": 189,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 79.284,
+        "rms_db": -24.45,
+        "audio_sha256": "a75b8d7c4c2c29f10b32e63b26f1f139d59156ee14bc17dcdc6fc7510c9474f1"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "One System, Typed Objects",
+      "url": "/assets/videos/bc-bbg-rw55-mops-craft.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Midrange System Operations: Architecture and The Operator Craft lessons, in the Morning in Operations lab. (Baseline rework wave 55 (Soul Rework Wave 15) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-rw55-mops-craft.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-rw55-mops-craft.narration.md",
+      "verifiedUtc": "2026-10-28T01:39:54Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Recovery Is A Design",
+      "url": "/assets/videos/bc-primer-rw55-mops-recovery.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Midrange System Operations: Work Management, Security Administration and Backup lessons, in the Role Security and Recovery Rehearsal labs. (Baseline rework wave 55 (Soul Rework Wave 15) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-primer-rw55-mops-recovery.vtt",
+      "narrationUrl": "/assets/videos/bc-primer-rw55-mops-recovery.narration.md",
+      "verifiedUtc": "2026-10-28T01:39:54Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Evidence First, Changes In Order",
+      "url": "/assets/videos/bc-story-rw55-mops-capstone.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Midrange System Operations capstone: Problem Determination and System Software, in the PTF Currency lab. (Baseline rework wave 55 (Soul Rework Wave 15) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-rw55-mops-capstone.vtt",
+      "narrationUrl": "/assets/videos/bc-story-rw55-mops-capstone.narration.md",
+      "verifiedUtc": "2026-10-28T01:39:54Z",
+      "httpStatus": 200
+    }
+  ]
+}

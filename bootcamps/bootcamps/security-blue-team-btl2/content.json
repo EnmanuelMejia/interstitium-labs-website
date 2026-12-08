@@ -1,0 +1,2110 @@
+{
+  "slug": "security-blue-team-btl2",
+  "title": "Blue Team Level 2 (BTL2) — Advanced Security Operations",
+  "tagline": "Advanced defensive operations at the level Centri (formerly Security Blue Team) examines in Blue Team Level 2: static and dynamic malware analysis for defenders, hypothesis-driven threat hunting, advanced SIEM and detection engineering, vulnerability management, and the multi-day practical intrusion investigation with a professional written report. Original exposition throughout; malware work is analysis-only, in isolated environments, on public sample data.",
+  "vendor": {
+    "name": "Centri (formerly Security Blue Team)",
+    "certs": [],
+    "docs": [
+      "https://www.centri.org/certifications/blue-team-level-2",
+      "https://support.centri.org/hc/en-gb/articles/27011790069276-Security-Blue-Team-is-now-Centri",
+      "https://securityblue.team/blog/posts/jit-happens-creating-a-malware-analysis-lab-for-smartloader"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the publicly published structure/documentation of Blue Team Level 2 (BTL2). Not affiliated with, endorsed by, or sponsored by Centri or Security Blue Team. Completion confers no certification, credit, or credential. All scenarios and lessons are original practice content. Malware-related practice occurs only in isolated lab environments, on public sample data, for defensive analysis.",
+  "accent": "#1d4ed8",
+  "domains": [
+    {
+      "id": "d1",
+      "name": "Malware Analysis: Static Analysis & the Isolated Lab",
+      "summary": "The first half of the official Malware Analysis domain, split along its published subtopics: setting up an isolated analysis lab, then static analysis of portable executables, PDF documents, and Office files — hashes, strings, imports, structure, and detection rules — without executing the sample. The judgment taught is triage discipline: what static evidence can and cannot establish, and when a sample must move to dynamic analysis or be escalated.",
+      "key_points": [
+        "Static analysis answers what a file is and what it appears capable of; it never proves what the file actually did on a host.",
+        "Isolation comes before curiosity: an analysis VM is host-only or fully disconnected, snapshotted, and treated as contaminated after any sample touches it.",
+        "A hash identifies one exact file. A changed byte changes the hash, so a clean hash lookup never clears a sample.",
+        "Imports, strings, and section structure are capability clues that must agree with each other before they support a conclusion.",
+        "YARA rules are detections, not verdicts: a rule that fires on everything fires on nothing useful."
+      ],
+      "scenarios": [
+        {
+          "id": "security-blue-team-btl2-sc1",
+          "title": "The helpful shortcut into the lab",
+          "situation": "A junior analyst builds a malware analysis VM, enables a shared folder to the host and bridged networking 'to pull tools quickly', and plans to detonate a sample from a phishing incident. You review the setup before any sample is opened.",
+          "prompt": "What is the correct disposition of this lab?",
+          "evidence": [],
+          "choices": [
+            "Proceed, provided the host antivirus is up to date, because the sample is only one file",
+            "Proceed if the shared folder is mounted read-only, since malware cannot write through a read-only mount",
+            "Proceed, because a snapshot taken after detonation can always roll the host back",
+            "Do not use it for samples yet: remove the shared folder and bridged networking, put the VM on a host-only or fully isolated network with simulated services if needed, snapshot the clean state, and treat the VM as disposable and contaminated once a sample runs"
+          ],
+          "answer": 3,
+          "why": "Analysis labs exist because samples actively try to escape, spread, and reach command-and-control. Shared folders and bridged networks give a sample paths to the analyst's real environment, and host antivirus is not containment. The professional pattern is an isolated or host-only network, optional simulated services, a clean snapshot taken before exposure, and a disposable VM that is reverted or rebuilt after use.",
+          "hint": "What could the sample reach from this VM, and what would you have to trust to stop it?",
+          "objectives": [
+            "Isolated analysis environment design",
+            "Snapshot and contamination discipline"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "security-blue-team-btl2-sc2",
+          "title": "The hash that came back clean",
+          "situation": "A suspicious executable arrived attached to a targeted email. Its SHA-256 has no detections on a public reputation service, and a colleague proposes closing the ticket as a false alarm from the mail gateway.",
+          "prompt": "What does the clean hash lookup actually establish?",
+          "evidence": [],
+          "choices": [
+            "Almost nothing about safety: the hash identifies that exact byte sequence, so a repacked or trivially modified sample is a new, unknown file — the sample still needs static triage (type, imports, strings, structure) and, if suspicion holds, isolated dynamic analysis before any closure",
+            "The file is benign; multi-engine reputation is the authoritative verdict on a sample",
+            "The file is malicious, because only malware avoids reputation databases",
+            "The lookup is useless and should be skipped in favour of running the file to see what happens"
+          ],
+          "answer": 0,
+          "why": "Hash reputation is a fast known-bad check, not a known-good proof. Attackers recompile, repack, and mutate samples precisely so hashes differ from catalogued ones, and new targeted samples are routinely unknown to reputation services on day one. Triage continues with static evidence, and execution only ever happens inside the isolated lab.",
+          "hint": "If one byte of the file changed, what would the hash lookup say — and what would have changed about the file's behaviour?",
+          "objectives": [
+            "Limits of hash reputation",
+            "Static triage workflow"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "security-blue-team-btl2-sc3",
+          "title": "Imports that tell a story",
+          "situation": "Static triage of a PE file shows imports for process enumeration, memory allocation in another process, remote thread creation, and HTTP communication, in a small unsigned binary claiming to be an invoice viewer. No single import is damning on its own.",
+          "prompt": "How should this import set be interpreted?",
+          "evidence": [],
+          "choices": [
+            "As proof the sample injected into another process, since the imports are present",
+            "As a coherent capability cluster: individually common functions combine into the classic ingredients of process injection plus network communication, which is inconsistent with the claimed purpose — the finding raises the sample's priority for dynamic analysis and is recorded as capability evidence, not yet as observed behaviour",
+            "As meaningless, because legitimate software uses these functions too",
+            "As a reason to delete the file immediately without documenting any findings"
+          ],
+          "answer": 1,
+          "why": "Static imports show what code a binary can call, not what it did call at runtime — so they cannot prove injection occurred. But capability analysis is about combinations and context: injection-shaped imports plus network functions in an unsigned 'invoice viewer' is a strong, documentable suspicion that directs the next step, dynamic analysis in isolation, where behaviour is observed rather than inferred.",
+          "hint": "Separate two questions: what could this binary do, and what has it been seen doing?",
+          "objectives": [
+            "PE import analysis",
+            "Capability versus behaviour"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc4",
+          "title": "Triage the PDF without opening it",
+          "situation": "A user forwards a PDF invoice that their mail client flagged. The team wants to know whether it is malicious before the user is told anything. Someone suggests opening it in the standard reader 'on a spare laptop' to see what it does.",
+          "prompt": "What is the defensible triage path?",
+          "evidence": [],
+          "choices": [
+            "Open it in the reader with macros disabled, which makes any document safe",
+            "Forward it to a personal mailbox and open it on a phone, which cannot run document exploits",
+            "Analyse the file as data in the lab: examine its structure with PDF triage tools for embedded JavaScript, launch actions, embedded files, and object streams, extract and inspect any payload objects statically, and only then decide whether dynamic observation is needed — never open a suspect document in a production reader to find out",
+            "Rely on the file extension: a true PDF cannot carry executable content"
+          ],
+          "answer": 2,
+          "why": "PDFs are containers that can hold JavaScript, automatic actions on open, embedded files, and malformed objects aimed at reader vulnerabilities. Structural triage tools parse the document without rendering it in a vulnerable reader, surfacing exactly those features. 'See what it does' on any real device, spare or not, converts triage into detonation outside the isolated lab.",
+          "hint": "What features inside a PDF would worry you, and can you list them without a reader ever rendering the file?",
+          "objectives": [
+            "Malicious document triage",
+            "PDF structural indicators"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "security-blue-team-btl2-sc5",
+          "title": "The YARA rule that catches everything",
+          "situation": "After an incident, an analyst writes a YARA rule for the team's samples using one short string found in the malware. In testing it also matches a dozen legitimate utilities on the file server. The analyst proposes deploying it anyway 'for visibility'.",
+          "prompt": "What is wrong with this rule, and what makes a rule deployable?",
+          "evidence": [],
+          "choices": [
+            "Nothing; extra matches are free threat intelligence and analysts can ignore them",
+            "The fix is to alert at a lower severity rather than improve the rule",
+            "Rules should match on the file hash alone so they can never false-positive",
+            "A single short string is not discriminating: a deployable rule combines multiple, rarer indicators — distinctive strings, byte patterns, structural conditions such as file size, imports, or section traits — and is tested against both the target family and a corpus of clean files so its false-positive behaviour is known before it alerts anyone"
+          ],
+          "answer": 3,
+          "why": "Detection quality is discrimination: a rule that fires on legitimate software trains the SOC to ignore it and buries real hits in noise. Good rules layer several family-specific traits with AND/OR conditions and are validated against malicious and clean corpora. A hash-only rule is the opposite failure — perfect precision on one file and zero value against the next variant.",
+          "hint": "What would this rule do to analyst trust after a week of alerting on utilities?",
+          "objectives": [
+            "YARA rule construction",
+            "Detection precision and validation"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d2",
+      "name": "Malware Analysis: Dynamic Analysis, Windows Internals & Advanced Analysis",
+      "summary": "The second half of the official Malware Analysis domain: dynamic analysis in the isolated lab, the Windows internals and introductory assembly and reverse-engineering literacy the current syllabus adds, and advanced analysis of different malware types. The focus is defender judgment — reading process, registry, file, and network behaviour into capabilities and indicators, and knowing when a sample is deliberately showing you nothing.",
+      "key_points": [
+        "Dynamic analysis observes behaviour, so its quality depends on the environment: a sample that detects the lab may perform for no one.",
+        "Process Monitor evidence is a filtering discipline: start from the suspect process tree and its writes, persistence locations, and network attempts, not from the full firehose.",
+        "Persistence is a claim about a mechanism — an autostart location, service, task, or similar — and must be named exactly to be remediated.",
+        "Capability-mapping tools suggest what code can do; mapping output supports hypotheses and ATT&CK annotation, it does not replace observed behaviour.",
+        "Every dynamic run ends in artefacts for others: indicators with context, a timeline, and a statement of what was not observed and why."
+      ],
+      "scenarios": [
+        {
+          "id": "security-blue-team-btl2-sc6",
+          "title": "Reading the process monitor firehose",
+          "situation": "A dynamic run produces millions of Process Monitor events. An analyst scrolls the unfiltered capture looking for 'something suspicious' and after an hour reports the sample 'did nothing obvious'. The sample is suspected of installing persistence.",
+          "prompt": "What is the correct analytical approach?",
+          "evidence": [],
+          "choices": [
+            "Filter to the sample's process tree, then interrogate the event classes that answer the question: registry writes to autostart locations, file creation outside temporary folders, service and scheduled-task activity, and network connection attempts — persistence is a specific mechanism and the capture should be queried for it directly",
+            "Export the capture and search it for the word 'malware'",
+            "Re-run the sample longer; suspicious events eventually sort to the top",
+            "Conclude the sample is benign, because obvious malice would have stood out"
+          ],
+          "answer": 0,
+          "why": "Dynamic captures are databases, not stories. Unfiltered scrolling samples noise and misses low-volume, high-meaning events such as one registry value written under a Run key. Question-driven filtering — process tree first, then the operations that would constitute persistence, execution, and communication — is how the same capture yields a mechanism, an indicator set, and a remediation step.",
+          "hint": "If the sample persisted, what are the three or four exact writes it must have made?",
+          "objectives": [
+            "Process Monitor methodology",
+            "Persistence mechanisms"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc7",
+          "title": "The sample that did nothing",
+          "situation": "In the lab, a sample runs, makes no network connections, creates no files, and exits within seconds. Static analysis had shown network capability and an injection-shaped import set. A teammate records 'no malicious behaviour observed'.",
+          "prompt": "What is the sound conclusion?",
+          "evidence": [],
+          "choices": [
+            "The sample is benign; behaviour trumps static capability every time",
+            "No conclusion about benignity: the run is evidence about this environment, not the sample — environment checks, missing simulated services, absent user activity, short observation windows, or a required argument or trigger are all live explanations, so the report records what was observed, lists the evasion and dependency hypotheses, and proposes the next run configuration",
+            "The sample is definitely evasion-aware and can be reported as such without further work",
+            "Static analysis must have been wrong, so the file can be released to the user"
+          ],
+          "answer": 1,
+          "why": "Both easy verdicts overclaim. Malware commonly checks for virtualisation artefacts, user interaction, domains, dates, and arguments, and loaders often do nothing until a service answers. Professional reporting separates observation ('no network activity in a 10-minute isolated run with simulated DNS only') from inference, and drives the next experiment instead of closing the case on an empty stage.",
+          "hint": "List everything the sample might have been waiting for that your lab did not provide.",
+          "objectives": [
+            "Evasion and environment awareness",
+            "Observation versus inference"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc8",
+          "title": "A hollow-looking process tree",
+          "situation": "During a run, the sample spawns a legitimate Windows utility which then opens an outbound connection, although the utility's own configuration explains no network need. The parent sample never connects directly. You are writing the analysis note for incident responders.",
+          "prompt": "How should this be framed for defenders?",
+          "evidence": [],
+          "choices": [
+            "As safe, because the connecting process is a legitimate signed Windows binary",
+            "As confirmed data theft, because injection plus a connection proves exfiltration",
+            "As a suspected process-injection pattern to verify and hunt: a trusted process behaving outside its normal profile after being spawned by a suspect parent is a detection and scoping lead — responders should hunt for the same parent-child and network pattern across endpoints and preserve the involved processes' evidence, rather than whitelisting the connection because the connecting binary is signed",
+            "As a lab artefact to omit from the note, since it is only a suspicion"
+          ],
+          "answer": 2,
+          "why": "Defenders analyse injection at the level of pattern and decision: which process really holds the behaviour, what telemetry would confirm it, and where else the pattern should be hunted. A signed binary's identity describes the file, not the code running inside it after injection; equally, a connection alone does not prove what data, if any, moved. The note's job is precise suspicion with a verification path.",
+          "hint": "Whose reputation is being borrowed in this pattern, and what telemetry separates the borrower from the owner?",
+          "objectives": [
+            "Process injection detection framing",
+            "Evidence-led incident notes"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc9",
+          "title": "Capability mapping is a hypothesis",
+          "situation": "An automated capability tool reports that a sample 'can' exfiltrate data, persist, and communicate with a remote server, mapping each capability to ATT&CK techniques. A report draft states the malware 'exfiltrated user data via its command-and-control channel' based solely on this output.",
+          "prompt": "What correction does the draft need?",
+          "evidence": [],
+          "choices": [
+            "No correction; capability tools are validated, so their output can be stated as fact",
+            "Remove all ATT&CK annotation, since mapping has no place in reports",
+            "Keep the claim but soften it to 'likely exfiltrated' without adding evidence",
+            "Capability is not occurrence: the mapping shows code paths exist, so the report may claim the sample is equipped for those behaviours and annotate the techniques as potential, but occurrence claims require observed behaviour, network evidence, or host artefacts — the draft must be rewritten to separate equipped-to, attempted, and observed"
+          ],
+          "answer": 3,
+          "why": "Capability detection works by recognising code patterns, including code that is never reached, is decoyed, or needs a trigger the lab did not supply. Incident reports drive containment, legal, and notification decisions, so the equipped / attempted / observed distinction is load-bearing. ATT&CK annotation remains valuable — labelled as capability-derived where that is its source.",
+          "hint": "Three verbs: can, tried, did. Which one did the tool actually witness?",
+          "objectives": [
+            "Capability analysis limits",
+            "Report language discipline"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "security-blue-team-btl2-sc10",
+          "title": "Two samples, one family?",
+          "situation": "Two incidents a month apart yielded different hashes, different file names, and different contact domains, but near-identical import sets, the same unusual mutex naming pattern, the same persistence mechanism, and overlapping code traits flagged by capability analysis. Leadership asks whether they are dealing with one actor or two.",
+          "prompt": "What is the defensible analytical position?",
+          "evidence": [],
+          "choices": [
+            "Treat the samples as probably related at family or tooling level — shared rare traits across code, behaviour, and artefacts are stronger kinship evidence than hashes or file names, which are cheap to change — while stating that family relation is not actor attribution, and listing what further evidence would separate a shared toolkit from a shared operator",
+            "Two unrelated incidents, because no hash or domain matches",
+            "Definitely one named actor, because the tooling matches",
+            "Unknowable, so the incidents should be tracked entirely separately with no shared indicators"
+          ],
+          "answer": 0,
+          "why": "Advanced analysis weighs traits by how costly they are to change: hashes, names, and infrastructure rotate freely, while code structure, idiosyncratic artefacts, and behaviour patterns persist across variants. That supports family-level clustering and shared hunting indicators. Attribution to an actor is a further claim needing infrastructure, targeting, and intelligence corroboration that sample similarity alone cannot supply.",
+          "hint": "Rank the evidence by how expensive it would be for an operator to change each item.",
+          "objectives": [
+            "Variant and family analysis",
+            "Attribution discipline"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d3",
+      "name": "Threat Hunting",
+      "summary": "The official Threat Hunting domain in full: forming a hypothesis from adversary behaviour and threat intelligence, building a hunting environment, and hunting across endpoints and network data, at fleet scale, before reflecting and reporting. Hunts here are treated as experiments — a stated hypothesis, a defined dataset and time window, and an outcome that is valuable whether it finds an adversary or retires a detection gap.",
+      "key_points": [
+        "A hunt starts with a falsifiable hypothesis about adversary behaviour in your environment, not with a list of known-bad indicators.",
+        "Indicator sweeps answer 'did this known thing appear'; behaviour hunts answer 'is anyone doing this class of thing' — the second survives indicator rotation.",
+        "Beaconing is a timing pattern before it is a destination: regularity, jitter, byte symmetry, and off-hours activity are the evidence.",
+        "Hunting at scale is a scoping and safety discipline: query cost, authorisation, and data coverage are decided before the fleet is touched.",
+        "A hunt that finds nothing still produces a deliverable: coverage assessed, data gaps named, and detections proposed or tuned."
+      ],
+      "scenarios": [
+        {
+          "id": "security-blue-team-btl2-sc11",
+          "title": "Hypothesis or indicator sweep?",
+          "situation": "Threat intelligence describes an intrusion set that abuses legitimate remote-access tooling and living-off-the-land binaries. A hunt lead proposes searching all endpoints for the two file hashes in the report and closing the hunt when they return nothing.",
+          "prompt": "What is wrong with this hunt design?",
+          "evidence": [],
+          "choices": [
+            "Nothing; matching the intelligence report's indicators is the definition of hunting",
+            "It tests only whether those exact artefacts appeared, which the adversary can change for free: a behaviour hunt instead asks where the described tradecraft would be visible — unusual remote-tool installations, suspicious parent-child process chains, administrative binaries used in odd contexts — states the hypothesis and data window in advance, and treats a null result as coverage evidence, not proof of absence",
+            "The hunt needs more hashes from more reports before it can start",
+            "The hunt should begin by blocking the remote-access tool company-wide"
+          ],
+          "answer": 1,
+          "why": "Hypothesis-driven hunting exists because indicators expire. The tradecraft in the report — legitimate tools in illegitimate contexts — generates behavioural traces that persist when hashes and domains rotate. Designing the hunt around those traces, with the hypothesis and scope written down first, is also what makes a negative result interpretable rather than a shrug.",
+          "hint": "If the adversary recompiled everything tomorrow, what in your hunt would still catch them?",
+          "objectives": [
+            "Hypothesis-driven hunting",
+            "Behaviour versus indicators"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc12",
+          "title": "The metronome in the proxy logs",
+          "situation": "Reviewing a week of proxy data, you find one workstation requesting the same low-reputation domain roughly every 60 seconds, including overnight, with small, similarly sized responses. The domain appears on no blocklist and the user reports no problems.",
+          "prompt": "What is the correct interpretation and next step?",
+          "evidence": [],
+          "choices": [
+            "Dismiss it, because a blocklisted domain would have been flagged by the proxy already",
+            "Immediately wipe the workstation before any process or scope evidence is gathered",
+            "Treat the regularity itself as the lead: machines beacon and humans do not, so quantify the intervals and jitter, identify the responsible process and its provenance on the host, check how many other hosts show the pattern, and escalate as a suspected command-and-control channel — the absence from blocklists is expected for fresh infrastructure and clears nothing",
+            "Ask the user to monitor whether the requests continue next week"
+          ],
+          "answer": 2,
+          "why": "Beacon detection is statistical before it is reputational: near-constant intervals, low jitter, small symmetric payloads, and activity decoupled from user presence are the signature of automated check-ins. The investigative sequence — pattern, process, provenance, prevalence — both confirms the lead and scopes the incident; premature wiping destroys the process evidence the next steps depend on.",
+          "hint": "What in this data is machine-shaped rather than human-shaped?",
+          "objectives": [
+            "Beaconing analysis",
+            "Hunt-to-incident escalation"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc13",
+          "title": "Rare is not the same as malicious",
+          "situation": "An endpoint hunt for unusual parent-child process relationships surfaces 40 results: most are a software updater spawning scripts, a backup agent, and a developer's build chain, but one office application spawning a scripting interpreter on three hosts has no business explanation yet.",
+          "prompt": "How does a hunter work this result set?",
+          "evidence": [],
+          "choices": [
+            "Escalate all 40 as incidents, because rare process chains are malicious by definition",
+            "Close the hunt: most results were benign, so the technique does not work here",
+            "Suppress the entire detection pattern so the noise stops",
+            "Triage by explanation, not by rarity alone: baseline and document the recurring administrative patterns as known-benign with their evidence, then isolate the unexplained pattern and pivot on its hosts, timing, and surrounding telemetry — rarity prioritises the queue, context convicts or clears"
+          ],
+          "answer": 3,
+          "why": "Every behavioural hunt returns a mixture of adversary-shaped administration and genuine anomalies. The craft is dispositioning each cluster with evidence — owner, purpose, change record — until the residue is small enough to investigate deeply. Escalating everything burns the SOC; suppressing everything blinds it; documented baselining is what makes the next run of the same hunt fast.",
+          "hint": "For each cluster, what question, answered with evidence, moves it to benign or suspicious?",
+          "objectives": [
+            "Hunt result triage",
+            "Baselining administrative behaviour"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc14",
+          "title": "Hunting across ten thousand endpoints",
+          "situation": "A promising single-host hunt needs to run fleet-wide. The proposed live-response query collects full process listings, memory-heavy artefacts, and complete file inventories from every endpoint at once, during business hours, with no sampling or staging.",
+          "prompt": "What must be decided before this hunt runs at scale?",
+          "evidence": [],
+          "choices": [
+            "Scope, cost, and safety first: stage the rollout (pilot group, then wider waves), prefer targeted artefact collection and server-side filtering over bulk returns, schedule around endpoint load, confirm authorisation and data-handling for what is collected, and record which parts of the fleet returned no data — a fleet hunt with silent coverage holes reports false confidence",
+            "Nothing; hunting tools are designed for scale, so run it everywhere immediately",
+            "Only total runtime matters; endpoint performance impact is the IT team's concern",
+            "Collect everything possible now, because storage is cheaper than re-hunting"
+          ],
+          "answer": 0,
+          "why": "At-scale hunting is an operations decision as much as an analytical one: an unscoped collection can degrade endpoints, swamp the platform, and scoop up data the team has no mandate to hold, while non-responding hosts quietly become 'clean' hosts in the results. Staged, targeted, coverage-aware execution is the difference between a hunt and an outage with charts.",
+          "hint": "What are the three failure modes of this plan: endpoint, platform, and report?",
+          "objectives": [
+            "Hunting at scale with live-response tooling",
+            "Coverage and authorisation discipline"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc15",
+          "title": "The hunt that found nothing",
+          "situation": "A two-week hunt for a stated adversary behaviour across endpoint and network data finds no adversary. It does find that two server segments send no data to the hunting platform and that one key log source retains only 48 hours. Management asks what the hunt achieved.",
+          "prompt": "What is the correct hunt reflection?",
+          "evidence": [],
+          "choices": [
+            "Declare the environment free of this adversary behaviour, since the hunt found none",
+            "Report the hunt as a coverage result, not a failure and not an all-clear: within the data that existed, the behaviour was not observed during the window; the two blind segments and the retention gap are named as findings with owners, and the hunt's queries are converted into standing detections where the data supports it — so the environment is measurably harder to hunt in blind next time",
+            "Describe the hunt as wasted effort and return the hours to alert triage",
+            "Quietly re-run the same hunt next quarter without mentioning the data gaps"
+          ],
+          "answer": 1,
+          "why": "A hunt's honest product is a statement bounded by its data. 'Not observed where we could see, during this window' is a real security result; the visibility gaps it exposed are often worth more than a find, because every future hunt and detection inherits them. Reflection and report writing — converting queries into detections and gaps into tickets — is where hunting compounds.",
+          "hint": "Rewrite 'we found nothing' as a sentence with three clauses: scope, result, gaps.",
+          "objectives": [
+            "Hunt reflection and reporting",
+            "Visibility gap management"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "name": "Advanced SIEM & Detection Engineering",
+      "summary": "The official Advanced SIEM domain: SIEM architecture, proactive use of the SIEM for hunting, and adversary emulation, detection, and analysis. The emphasis is detection engineering reasoning — how parsing, normalisation, rule logic, baselines, and emulation testing decide what a SOC can see, and how coverage is measured honestly against adversary techniques rather than by counting rules.",
+      "key_points": [
+        "A detection can only fire on fields that survived ingestion: parsing and normalisation failures are detection failures upstream of any rule.",
+        "Rule logic is a trade among sensitivity, precision, and analyst capacity; a rule nobody can work is a backlog generator, not a control.",
+        "Baselines make anomalies computable: rarity and deviation are statements about a measured normal, not about a gut feeling.",
+        "Adversary emulation is the detection test harness: an emulated technique that produces no alert is a measured gap, not an embarrassment.",
+        "Coverage claims belong on a technique map with evidence per technique — tested, alerting, tuned — not in a rule count."
+      ],
+      "scenarios": [
+        {
+          "id": "security-blue-team-btl2-sc16",
+          "title": "The rule that never had a chance",
+          "situation": "A well-written detection for suspicious service creation has never fired, including during a purple-team exercise that performed the technique. Investigation shows the relevant Windows events arrive at the SIEM but the field the rule queries is empty for this log source, while a differently named raw field holds the values.",
+          "prompt": "Where did this detection actually fail?",
+          "evidence": [],
+          "choices": [
+            "In the rule logic; it should be rewritten to query the raw field for this one source",
+            "Nowhere; the exercise technique must have differed from the rule's intent",
+            "At ingestion and normalisation: the source's events were not parsed into the common schema the rule queries, so the rule was blind regardless of its logic — the fix is at the parser/mapping layer for that source, followed by a re-test with the same emulation, and an audit of sibling rules that query the same fields",
+            "In alert routing, since a fired alert would have been seen"
+          ],
+          "answer": 2,
+          "why": "Detection engineering spans the whole pipeline: collect, parse, normalise, correlate, alert. A schema mismatch silently zeroes a rule while dashboards still show events 'arriving'. Patching one rule to a raw field forks the logic per source and leaves every other rule on the same field equally blind; fixing the mapping and re-running the emulation verifies the pipeline end to end.",
+          "hint": "The events arrived and the rule is sound — what layer sits between those two facts?",
+          "objectives": [
+            "SIEM parsing and normalisation",
+            "Detection pipeline debugging"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc17",
+          "title": "Sensitivity is a budget",
+          "situation": "A new detection for rare outbound destinations fires 300 times a day. Investigation shows nearly all are a legitimate software distribution service using many edge addresses. Analysts have begun closing the alert unread. The rule author argues sensitivity must not be sacrificed.",
+          "prompt": "What is the detection-engineering resolution?",
+          "evidence": [],
+          "choices": [
+            "Keep the rule as is; alert fatigue is an analyst discipline problem",
+            "Delete the rule, since rare-destination detection is inherently too noisy",
+            "Raise the alert severity so analysts take the queue seriously",
+            "Refine the logic around the known-benign mechanism — destination reputation and process context, allowlisting the distribution service's verified behaviour, or aggregating to host-level rarity — then measure precision after tuning: a rule whose true-positive rate is near zero has already sacrificed its sensitivity in practice, because analysts rationally ignore it"
+          ],
+          "answer": 3,
+          "why": "Detection value is realised in analyst action. Precision engineering — adding the context that separates the benign bulk from the suspicious residue, and verifying the separation with data — preserves the detection's intent while making its queue workable. Severity inflation does not change the underlying rate, and deletion throws away a sound hypothesis instead of finishing it.",
+          "hint": "What does a 300-a-day queue do to the one true alert hiding inside it?",
+          "objectives": [
+            "Detection tuning and precision",
+            "Alert fatigue as an engineering signal"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc18",
+          "title": "Emulation finds the silent gap",
+          "situation": "Under an authorised adversary-emulation plan, a controlled technique is executed against a test host. Endpoint tooling records the activity, but no SIEM alert fires and the technique does not appear on the team's coverage map as tested. The SOC lead wants the exercise repeated 'until it alerts'.",
+          "prompt": "What is the correct handling of this result?",
+          "evidence": [],
+          "choices": [
+            "Record it as a measured detection gap: preserve the emulation evidence, determine which pipeline layer failed to produce the alert — collection, parsing, rule logic, or threshold — fix and re-run the same emulation to verify, and update the coverage map to show the technique's true tested state at each step; repeating blindly until something fires measures nothing",
+            "Mark the technique covered, because endpoint tooling saw the activity",
+            "Blame the emulation tool and choose a different technique for the map",
+            "Lower every related threshold at once so the next run must alert"
+          ],
+          "answer": 0,
+          "why": "Emulation's purpose is falsification: it converts assumed coverage into tested coverage, and a negative result is its most valuable output. The disciplined response is layer-by-layer diagnosis with the same test case, so the fix is attributable and regression-checkable. Endpoint visibility without SIEM alerting is partial coverage, and the map should say exactly that.",
+          "hint": "An alert is the end of a chain. Which link broke, and how would you prove it?",
+          "objectives": [
+            "Adversary emulation for detection validation",
+            "Technique coverage mapping"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc19",
+          "title": "A dashboard is not a detection",
+          "situation": "A SIEM dashboard beautifully visualises authentication failures, and the team lists 'brute-force detection' as covered. In reality nothing evaluates the data, thresholds are undefined, and no one is notified; a slow password-spraying pattern ran for a weekend unnoticed in full view of the chart.",
+          "prompt": "What distinguishes the artefact they have from the control they claimed?",
+          "evidence": [],
+          "choices": [
+            "Nothing material; a monitored dashboard is a recognised detection control",
+            "Evaluation and response: a detection continuously applies defined logic — aggregation by source and account, thresholds or rate logic tuned to spraying as well as brute force, and a routed alert with an owner — whereas a dashboard only displays data for a human who happens to look; coverage claims require the evaluating, alerting artefact",
+            "The chart needed a redder colour scheme for high failure counts",
+            "The failure was staffing the weekend, not the design of the control"
+          ],
+          "answer": 1,
+          "why": "Visualisation supports analysis; it does not perform it. Password spraying in particular is designed to sit under naive per-account thresholds, so the logic must aggregate across accounts from a source — a design decision no chart makes on its own. Honest control inventories name what evaluates, what alerts, and who responds, which is precisely what the coverage map is for.",
+          "hint": "At 3 a.m. on Sunday, what in this design was awake and counting?",
+          "objectives": [
+            "Detection versus visualisation",
+            "Aggregation logic for spraying"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "security-blue-team-btl2-sc20",
+          "title": "Long names in the DNS logs",
+          "situation": "You are building a proactive SIEM hunt for data leaving via DNS. Candidate signals include unusually long subdomain labels, high query volume to a single registrable domain, rare record types, and destinations almost no other host queries. A colleague proposes alerting on any one signal alone.",
+          "prompt": "What is the sound detection design?",
+          "evidence": [],
+          "choices": [
+            "Alert on label length alone; exfiltration labels are the longest, so ranking solves it",
+            "Drop the hunt; DNS is encrypted everywhere now, so nothing can be inferred",
+            "Combine weak signals into a scored hypothesis: legitimate services produce long labels and CDNs produce volume, so single-signal alerts will drown in benign explanations, whereas a host accumulating several independent anomalies — length plus rarity plus volume plus off-hours timing — is a queue worth working, with each signal's contribution inspectable by the analyst",
+            "Block any domain whose labels exceed a fixed length"
+          ],
+          "answer": 2,
+          "why": "Detection engineering for covert channels is signal composition: each feature is cheap for benign infrastructure to exhibit singly and expensive for an adversary to avoid jointly. Scoring preserves analyst trust by making the queue's hit rate survivable, and keeping the contributing signals visible preserves explainability. Length-based blocking would break real services while a patient adversary simply chunks smaller.",
+          "hint": "How many of these signals can a popular legitimate service trip at once — and how many can a careful exfiltration channel avoid?",
+          "objectives": [
+            "DNS anomaly detection design",
+            "Weak-signal composition"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d5",
+      "name": "Vulnerability Management",
+      "summary": "The official Vulnerability Management domain end to end: host discovery, vulnerability discovery, analysis and prioritisation informed by threat intelligence, and reporting and remediation. The judgment core is that scanner output is raw material, not a work order — real prioritisation weighs exploitability, exposure, and asset value, and the program's credibility rests on verified remediation and honestly recorded risk acceptance.",
+      "key_points": [
+        "You cannot manage what discovery has not found: asset inventory completeness is the vulnerability program's first metric.",
+        "CVSS severity is a property of the vulnerability, not of your risk: exposure, exploit availability, and asset criticality turn a score into a priority.",
+        "Authenticated scanning sees the estate as it is; unauthenticated scanning sees it as an attacker does — a serious program needs both views and knows which produced a finding.",
+        "Remediation is not done when a ticket closes; it is done when a rescan or equivalent check verifies the finding is gone.",
+        "Unfixable findings get compensating controls and a signed, expiring risk acceptance — never a silent permanent exception."
+      ],
+      "scenarios": [
+        {
+          "id": "security-blue-team-btl2-sc21",
+          "title": "The critical that can wait, the high that cannot",
+          "situation": "A scan cycle returns a CVSS-critical flaw in a test library on an isolated development workstation with no network path to production data, and a high-severity flaw with a known public exploit on an internet-facing service holding customer records. Ticket automation wants the critical fixed first because its score is higher.",
+          "prompt": "What is the correct prioritisation?",
+          "evidence": [],
+          "choices": [
+            "Strict CVSS order is mandatory; deviation is non-compliance with the scanner",
+            "Fix whichever the asset owner complains about least",
+            "Treat both as equal priority because both exceed the severity threshold",
+            "The internet-facing high goes first: prioritisation multiplies severity by exploitability in the wild, exposure, and asset value — an exploited-class flaw on an exposed, data-bearing system is the larger actual risk, while the isolated critical is scheduled promptly but behind it, with the reasoning recorded so the deviation from raw score order is auditable"
+          ],
+          "answer": 3,
+          "why": "Scores describe a vulnerability in the abstract; risk lives in a context — reachable by whom, exploited by what, protecting which asset. Programs that sort by score alone reliably patch the wrong things first while exploited, exposed flaws age. Documented, factor-based prioritisation is the practice the domain teaches, including the audit trail for why order changed.",
+          "hint": "For each flaw, answer: who can reach it, what exists to exploit it, and what is behind it?",
+          "objectives": [
+            "Risk-based prioritisation",
+            "Threat-intelligence-informed analysis"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc22",
+          "title": "The hosts the scanner never met",
+          "situation": "Quarterly reporting shows a tidy estate with improving numbers. A discovery exercise using network data, DHCP records, and cloud account listings finds 15 percent more live hosts than the scanner's target list, including an unmanaged legacy server. Nobody added them maliciously; the list simply fossilised.",
+          "prompt": "What is the program-level finding?",
+          "evidence": [],
+          "choices": [
+            "Discovery is the broken control, and every downstream metric was overstated: the fix is continuous, reconciled discovery — multiple sources compared against the scan scope, unmanaged hosts brought under management or isolated, and scan coverage itself reported as a metric — because unscanned hosts do not have fewer vulnerabilities, they have unknown ones",
+            "A minor inventory housekeeping issue; patch metrics for scanned hosts remain valid",
+            "The legacy server's owner is at fault and should be disciplined",
+            "Add the new hosts to next quarter's scan and carry on as before"
+          ],
+          "answer": 0,
+          "why": "Vulnerability management's denominator is the estate, not the target list. A fossilised scope manufactures improving trends while risk accumulates exactly where no one looks — unmanaged and legacy systems being favourite initial-access ground. Reconciling discovery sources continuously, and publishing coverage alongside findings, converts a flattering report into an honest one.",
+          "hint": "What does a vulnerability trend mean if its denominator quietly stopped being the estate?",
+          "objectives": [
+            "Host discovery and scan scope",
+            "Coverage metrics"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "security-blue-team-btl2-sc23",
+          "title": "Authenticated eyes, attacker eyes",
+          "situation": "A team's scans are all unauthenticated network scans. They report few findings and good posture. An authenticated assessment of the same estate finds widespread missing patches and weak local configurations the network scans could not see, while the unauthenticated view had correctly spotted two services exposed that should not have been.",
+          "prompt": "What does this teach about scanning design?",
+          "evidence": [],
+          "choices": [
+            "Authenticated results replace network scanning entirely, since they find more",
+            "The two views answer different questions and both are required: authenticated scanning inventories patch and configuration state as the system itself knows it, while unauthenticated scanning measures what an attacker can actually reach and probe — reporting either view alone as 'our vulnerabilities' misstates the estate in opposite directions",
+            "Network results were false positives, because the authenticated scan is ground truth",
+            "The discrepancy means one of the tools is defective and should be replaced"
+          ],
+          "answer": 1,
+          "why": "Visibility differs by vantage: from the network you see exposed surface, banners, and reachable flaws; with credentials you see the full patch and configuration truth, including issues never network-visible. Mature programs run both, label findings by view, and use the unauthenticated results to challenge assumptions about exposure — neither tool is malfunctioning when their reports differ.",
+          "hint": "Same estate, two truthful reports, different contents: what variable explains the difference?",
+          "objectives": [
+            "Authenticated versus unauthenticated scanning",
+            "Attack-surface measurement"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "security-blue-team-btl2-sc24",
+          "title": "The patch that cannot land",
+          "situation": "A vendor confirms a serious flaw in a legacy application that the business cannot patch or retire for at least six months; the application is internal but reachable from the general user network, and its data is sensitive. The asset owner proposes recording 'risk accepted — legacy' and moving on.",
+          "prompt": "What is a defensible handling?",
+          "evidence": [],
+          "choices": [
+            "A time-boxed, evidenced exception: reduce exposure now with compensating controls proportionate to the risk — network segmentation or access restriction, enhanced logging and detection for the application's behaviour, virtual patching where available — document residual risk, name an accountable owner, and set an expiry and review date at which the acceptance must be re-justified, not inherited forever",
+            "Accept as proposed; a signed form transfers the risk and ends the matter",
+            "Shut the application down immediately regardless of business impact",
+            "Exclude the finding from reports so the metrics stay clean while it is legacy"
+          ],
+          "answer": 0,
+          "why": "Risk acceptance is a legitimate governance tool with a specific shape: informed, owned, compensated, and temporary. A permanent, uncompensated acceptance of a reachable, sensitive, known-flawed system is not acceptance but abandonment, and hiding the finding corrupts every report downstream. Compensating controls change the actual risk while the clock runs toward retirement or patch.",
+          "hint": "What three properties separate a real risk acceptance from a filing exercise?",
+          "objectives": [
+            "Compensating controls",
+            "Risk acceptance governance"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc25",
+          "title": "Closed ticket, open vulnerability",
+          "situation": "Remediation metrics look excellent, but a verification rescan finds a third of 'fixed' critical findings still present: patches failed silently on some hosts, one fix was applied to a similarly named wrong server, and one finding was closed because the scanner stopped reporting it after a scope change.",
+          "prompt": "What process failed, and what closes the loop?",
+          "evidence": [],
+          "choices": [
+            "The remediation teams' honesty; move to a trust-but-punish model",
+            "Verification: closure was taken from ticket states and scanner silence instead of evidence — the loop closes when each remediation is confirmed by targeted rescan or equivalent technical check, scope changes are reviewed for findings they might be hiding, and reopened findings re-enter the queue with their age intact so repeat failure is visible rather than laundered",
+            "Nothing structural; a one-third failure rate is normal patch noise",
+            "Close findings only from the scanner vendor's dashboard instead of tickets"
+          ],
+          "answer": 1,
+          "why": "Every stage of this failure is a system producing a reassuring signal without checking reality: silent patch failures, identity confusion between assets, and disappearance-by-scope-change. Verification scanning exists precisely because 'work was done' and 'risk is gone' are different claims. Keeping original age on reopened findings preserves the metric that would have exposed the pattern months earlier.",
+          "hint": "List the three ways a finding became 'fixed' here without the vulnerability changing at all.",
+          "objectives": [
+            "Remediation verification",
+            "Finding lifecycle integrity"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d6",
+      "name": "BTL2 Exam Preparation: The Practical Intrusion Investigation & Professional Report",
+      "summary": "The official BTL2 Exam Preparation section, taught as incident leadership: the practical exam is a multi-day intrusion investigation in a lab environment, concluded by a hand-marked written report scored against a pass threshold. This domain covers the craft the exam certifies — scoping a multi-system compromise, reconstructing a timeline from evidence, determining root cause with stated uncertainty, and writing the executive and technical report a real stakeholder could act on.",
+      "key_points": [
+        "In a multi-system investigation, the timeline is the investigation: every claim about the intrusion should be placeable on it with its evidence source.",
+        "Root cause means the initial access and the enabling conditions, evidenced — and where evidence runs out, the report says so instead of guessing.",
+        "Containment decisions balance stopping the adversary against preserving evidence and business function, and the trade-off is documented, not improvised.",
+        "Indicators are published with context and confidence: an indicator without its host, time, and behaviour is a rumour with a hash.",
+        "The executive summary must survive being read alone: scope, impact, root cause, actions taken, and what remains uncertain, in that order."
+      ],
+      "scenarios": [
+        {
+          "id": "security-blue-team-btl2-sc26",
+          "title": "Three hosts, three clocks, one story",
+          "situation": "Evidence from three compromised hosts uses different time zones and one host's clock is eleven minutes fast. Plotted naively, the attacker's actions appear to start on the third host. Your report must present the intrusion's sequence to leadership.",
+          "prompt": "How is a defensible timeline built from this material?",
+          "evidence": [],
+          "choices": [
+            "Plot the timestamps as recorded; small clock differences average out at report level",
+            "Trust the host with the most events and align the others to it by eye",
+            "Normalise before narrating: convert every timestamp to a single reference time, document each source's offset including the skewed host's measured drift, anchor the sequence on events that causally link hosts — the same artefact, account, or connection appearing on both sides — and flag any ordering that still rests on a single unreliable clock rather than smoothing it over",
+            "Omit timestamps from the report and describe the sequence in prose only"
+          ],
+          "answer": 2,
+          "why": "Intrusion timelines decide root cause, dwell time, and disclosure obligations, so their construction is evidence work: offsets measured and recorded, causal anchors preferred over clock readings, residual uncertainty labelled. A sequence built on uncorrected clocks can indict the wrong initial-access host, and every containment and eradication decision downstream inherits the error.",
+          "hint": "Which do you trust to order events on two different machines: their clocks, or the artefact that appears on both?",
+          "objectives": [
+            "Timeline reconstruction",
+            "Time synchronisation and skew"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc27",
+          "title": "Contain now or watch longer?",
+          "situation": "Mid-investigation you have confirmed two compromised hosts and suspect a third that is also a business-critical application server. The adversary appears dormant. Engineering leadership presses to isolate everything immediately; the investigation lead is asked for a recommendation.",
+          "prompt": "What does sound incident leadership look like here?",
+          "evidence": [],
+          "choices": [
+            "Always isolate everything instantly; deliberation during an incident is negligence",
+            "Never isolate a critical server; business continuity outranks containment by rule",
+            "Let the most senior person in the room decide without recording a rationale",
+            "A documented, evidence-weighted decision: isolate the confirmed hosts now while preserving their evidence first, and for the critical suspect host choose explicitly between immediate isolation and a short, monitored window with enhanced logging and prepared isolation — weighing active-harm risk, evidence loss, and business impact, recording who decided what and why, and setting the trigger that ends any watching period"
+          ],
+          "answer": 3,
+          "why": "Both absolutes fail real incidents: blanket isolation can destroy volatile evidence and halt the business against a dormant adversary, while blanket continuity leaves a confirmed beachhead open. Professional practice is a proportionate, recorded decision per asset class — confirmed versus suspected, harm rate, evidence state — with pre-agreed triggers, which is exactly the judgment a multi-day assessed investigation examines.",
+          "hint": "Separate the hosts into 'confirmed' and 'suspected' — does one rule honestly fit both columns?",
+          "objectives": [
+            "Containment decision-making",
+            "Evidence preservation under pressure"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc28",
+          "title": "The executive summary that buries the lead",
+          "situation": "A draft report opens with two pages of tool output, lists 90 indicators before any narrative, states a root cause the evidence section later contradicts, and never says which systems or data were affected. Reviewers from the business stop reading at page three.",
+          "prompt": "What restructuring does the report need?",
+          "evidence": [],
+          "choices": [
+            "Lead with the decision layer: a short executive summary stating scope, confirmed impact, root cause as evidenced, actions taken, and open uncertainties — then the technical narrative and timeline, with indicators in a structured appendix carrying host, time, and context; and reconcile every claim so the summary asserts nothing the evidence section cannot support",
+            "Shorten the indicator list to the 30 most severe and keep the structure",
+            "Add a disclaimer that the report is technical and business readers should skip to the end",
+            "Move root cause out of the report entirely to avoid the contradiction"
+          ],
+          "answer": 0,
+          "why": "An incident report serves readers who must decide — executives authorising action and responders executing it — and each needs their layer first and consistent. Volume is not rigour: undifferentiated indicator dumps without context cannot be hunted or shared, and a summary that contradicts the evidence destroys trust in both. Structure is a professional control, not cosmetics.",
+          "hint": "If a director reads only page one, what five facts must be true on it?",
+          "objectives": [
+            "Incident report structure",
+            "Executive and technical audiences"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "security-blue-team-btl2-sc29",
+          "title": "Root cause, honestly bounded",
+          "situation": "Your investigation establishes lateral movement, persistence, and the exfiltration staging host with strong evidence. The initial access vector, however, sits in a log gap: two candidate vectors fit the surviving evidence and neither can be excluded. The report template has a single root-cause field.",
+          "prompt": "How is root cause reported?",
+          "evidence": [],
+          "choices": [
+            "Pick the more likely vector and report it as root cause; decisiveness is leadership",
+            "State what is established, then bound the unknown: give the evidenced sequence from the earliest confirmed artefact, present both candidate initial-access vectors with the evidence for and against each, identify the log gap as itself a finding with a remediation, and recommend the controls that close both candidates — a single confident vector invented for the template would misdirect remediation and misinform any disclosure",
+            "Leave root cause blank; an investigation that cannot name it has failed",
+            "Report the earliest compromised host as the root cause, since it is factual"
+          ],
+          "answer": 1,
+          "why": "Root cause is a causal claim, not a location. Where evidence runs out, calibrated uncertainty with competing hypotheses is more useful — and more honest — than a confident guess, because remediation, insurance, and notification decisions will be built on the sentence. Earliest-observed is itself only a lower bound set by log retention, a distinction assessed reports are expected to make.",
+          "hint": "What is the difference between 'earliest we can see' and 'where it started' — and which one does the field ask for?",
+          "objectives": [
+            "Root cause analysis",
+            "Reporting uncertainty"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "security-blue-team-btl2-sc30",
+          "title": "Indicators worth sharing",
+          "situation": "Preparing the report's indicator appendix, an analyst pastes every hash, domain, and IP touched during the investigation, including the victim hosts' own update servers, the team's analysis infrastructure, and several artefacts never confirmed malicious. A partner organisation will ingest this list into its blocklist automatically.",
+          "prompt": "What quality bar must the appendix clear before release?",
+          "evidence": [],
+          "choices": [
+            "Completeness is the bar; partners can filter the list themselves",
+            "Share only hashes, which are always safe to block",
+            "Every indicator confirmed and contextualised: malicious status evidenced, tied to its host, behaviour, and time window, with confidence stated; benign and investigative infrastructure removed; and volatile indicators such as shared-hosting IPs annotated or withheld — because an unvetted list auto-ingested by a partner converts your noise into their outage and your report into a liability",
+            "Delay the whole report until every indicator is perfectly understood"
+          ],
+          "answer": 2,
+          "why": "Indicators are operational data with blast radius: a listed update server or shared IP, blocked automatically, harms third parties and the sharing relationship itself. Context — what it did, where, when, how sure — is what lets a recipient scope, expire, and trust an indicator. Even hashes need the confirmation step; the appendix is a curated product, not a clipboard dump.",
+          "hint": "Before an indicator leaves the building, what four questions should its row answer?",
+          "objectives": [
+            "Indicator quality and sharing",
+            "Report appendix discipline"
+          ],
+          "mins": 3
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "d1",
+      "title": "Static Triage: Reading a File That Must Not Run",
+      "concepts": [
+        "Static analysis is a disciplined interview with a file that never gets to act. The sequence matters: identify the true file type (extensions lie), record hashes for identification and sharing, survey strings for embedded commands, paths, and network indicators, inspect structure — PE imports, sections, and resources, or a document's object tree — and let those independent views corroborate or contradict each other before any conclusion is written down.",
+        "The isolated lab is part of the method, not an administrative preamble. Samples live and move as data: an analysis VM on a host-only or disconnected network, clean snapshots taken before exposure, no shared folders or clipboard bridges to the real environment, and a standing assumption that anything a sample touched is contaminated. Static work feels safe because nothing executes, but parsers and preview handlers run code too, which is why triage happens in the lab and not on a workstation.",
+        "Document malware deserves its own reflexes. PDFs and Office files are containers: the questions are what objects, scripts, embedded files, and automatic actions they carry, and structural triage tools answer those questions by parsing rather than rendering. A document whose visible content is an invoice and whose object tree carries a launch action and an embedded payload has told you its story without ever being opened.",
+        "YARA closes the static loop by converting one analysis into future detections. The craft is discrimination: combine several traits an author would find costly to change, express them with conditions rather than a single string, and validate against both the family and a clean corpus. A rule is a hypothesis about what makes this family itself, tested before it is trusted."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "STATIC TRIAGE CHECKLIST (sample never executes)\n1. Identify: true file type by header, not extension; size; hashes (SHA-256)\n2. Survey: strings — URLs/domains, file paths, commands, mutex-like names\n3. Structure (PE): imports by capability cluster, sections + entropy,\n   signature status, compile artefacts (treat timestamps as untrusted)\n   Structure (document): object inventory — JavaScript? launch actions?\n   embedded files? streams that decode to what?\n4. Corroborate: do strings, imports and structure tell ONE story?\n5. Record: capability claims labelled STATIC; decide next step —\n   dynamic run in the isolated lab, escalate, or close with reasoning"
+      },
+      "pitfalls": [
+        "Opening a suspect document in a production reader 'just to look' — rendering is execution of parser code.",
+        "Clearing a sample on a clean hash lookup; hashes identify one exact file, not a family or a verdict.",
+        "Reading imports as behaviour: capability present is not behaviour observed.",
+        "Deploying a one-string YARA rule and teaching the SOC to ignore the alert queue it floods."
+      ],
+      "try_it": [
+        "Take a harmless system binary and produce a full static triage note: type, hashes, import capability clusters, and three conclusions labelled by confidence.",
+        "Write a YARA rule for a set of training files, then test it against a folder of ordinary utilities and count what it catches that it should not.",
+        "Inventory a benign PDF's object structure with a triage tool and list every feature you would flag if the sender were unknown."
+      ]
+    },
+    {
+      "domain_id": "d2",
+      "title": "Dynamic Analysis: Watching Behaviour Without Being Played",
+      "concepts": [
+        "Dynamic analysis trades the safety of static reading for the truth of observed behaviour — inside strict containment. The run is an experiment: a clean snapshotted VM, simulated network services so the sample's attempts become visible instead of failing silently, monitoring in place before detonation, and a defined observation window. When the run ends, the VM reverts; the evidence is what leaves the lab, never the sample's environment.",
+        "The core skill is interrogating telemetry with questions. Process monitoring, registry and file diffing, and network capture each answer specific things: what executed and in what tree, what persistence or configuration changed, what the sample reached for and what answered. Analysts who start from the full capture drown; analysts who start from the suspect process and the handful of operations that constitute persistence, execution, and communication finish with mechanisms they can name and remediate.",
+        "Windows internals literacy is what turns events into meaning. Knowing how processes are created, how code can end up running inside another process, how autostart extensibility points work, and what normal system processes look like is what lets a defender spot a trusted binary behaving as someone else's vehicle. Introductory assembly and reverse-engineering reading serves the same end: not to become a reverser overnight, but to follow a sample's logic far enough to know what question to ask next.",
+        "Finally, dynamic analysis teaches epistemic discipline. Samples check their environment, wait for triggers, and perform differently for analysts than for victims. A quiet run narrows the possibilities; it never acquits. Reports separate observed, inferred, and not-observed, and propose the environmental change — simulated service, user activity, longer window, different trigger — that would test the surviving hypotheses."
+      ],
+      "example": {
+        "lang": "powershell",
+        "code": "# Post-run persistence sweep on the LAB VM (isolated, snapshotted)\n# Question: what mechanisms would restart this code after reboot?\nGet-CimInstance Win32_StartupCommand | Select-Object Name, Command, Location\nGet-ScheduledTask | Where-Object State -ne 'Disabled' |\n  Select-Object TaskName, TaskPath\nGet-CimInstance Win32_Service | Where-Object StartMode -eq 'Auto' |\n  Select-Object Name, PathName\n# Diff this against the clean snapshot's baseline. Every delta needs\n# an owner: the sample, the OS, or the analyst. Unowned deltas are findings."
+      },
+      "pitfalls": [
+        "Treating a quiet run as a clean verdict instead of an environment result.",
+        "Scrolling unfiltered process telemetry instead of querying it with the persistence / execution / communication questions.",
+        "Calling a connection by a signed binary safe without asking how that process came to be running that code.",
+        "Letting capability-tool output upgrade itself into observed-behaviour claims in the report."
+      ],
+      "try_it": [
+        "In a lab VM, snapshot, install a harmless program, and diff autostart locations before and after; name each mechanism you find.",
+        "Run a benign but chatty program under process monitoring and practise filtering to its tree and its network attempts only.",
+        "Write two report paragraphs about the same run: one that overclaims, one that separates observed / inferred / not-observed — and compare what a responder could safely do with each."
+      ]
+    },
+    {
+      "domain_id": "d3",
+      "title": "Threat Hunting: Experiments Against an Adversary Who Adapts",
+      "concepts": [
+        "A hunt is an experiment with a hypothesis at its head: an adversary doing X in this environment would leave traces Y in data Z over window W. Intelligence and technique frameworks supply the X; knowledge of your own telemetry supplies the Y and Z. Writing the hypothesis down before querying is what makes the outcome — found, not found, cannot tell — interpretable afterwards.",
+        "Endpoint hunting leans on process, file, registry, and log evidence at host level: rare parent-child chains, administrative tools in strange contexts, persistence mechanisms that do not match the software inventory. Network hunting leans on shape: beaconing regularity, unusual destinations for that host class, protocol misuse, and volume patterns. Each side corroborates the other; a process that explains the network pattern, or fails to, is the pivot of most hunts.",
+        "Scale changes the discipline rather than the logic. Fleet-wide live response multiplies both power and blast radius, so hunts are staged, collection is targeted, coverage is tracked host by host, and the authorisation and handling of collected data are settled in advance. The output of a scaled hunt states its denominator — which hosts actually answered — as prominently as its findings.",
+        "Reflection is a syllabus item because it is where hunting pays rent. Every hunt closes with a written disposition: what was found, what was baselined as benign with its evidence, which data gaps bounded the result, and which queries graduate into standing detections. Teams that skip reflection re-pay the same baselining cost forever and never convert curiosity into coverage."
+      ],
+      "example": {
+        "lang": "python",
+        "code": "# Beacon sketch: regularity is the signal (proxy/DNS timestamps for one host)\nimport statistics\n\ngaps = [t2 - t1 for t1, t2 in zip(times, times[1:])]  # seconds between requests\nif len(gaps) >= 8:\n    mean_gap = statistics.mean(gaps)\n    jitter = statistics.pstdev(gaps) / mean_gap if mean_gap else 1\n    # Machines keep time; humans do not. Low relative jitter over many\n    # intervals, sustained through off-hours, earns a process-level pivot:\n    # WHICH process, from WHERE installed, on HOW MANY hosts?\n    print(f\"mean={mean_gap:.1f}s relative_jitter={jitter:.2f} samples={len(gaps)}\")"
+      },
+      "pitfalls": [
+        "Calling an indicator sweep a hunt, then reporting the absence of two hashes as the absence of the adversary.",
+        "Escalating rarity without baselining: most rare process chains are administration, and each needs an evidenced disposition.",
+        "Running an unscoped fleet collection in business hours and discovering the endpoint fleet was the real blast radius.",
+        "Closing a hunt with no written reflection, so its baselines and data gaps are lost."
+      ],
+      "try_it": [
+        "Write a one-page hunt plan — hypothesis, data, window, success and null-result meaning — for one technique relevant to your environment.",
+        "Using provided log data, compute request-interval statistics for several hosts and rank them by machine-like regularity; then argue what would clear the top host.",
+        "Baseline one noisy administrative pattern in your environment with evidence, in the format a future hunter could reuse."
+      ]
+    },
+    {
+      "domain_id": "d4",
+      "title": "Detection Engineering: From Log Lines to Tested Coverage",
+      "concepts": [
+        "A SIEM detection is a chain — collection, parsing, normalisation, logic, alerting, response — and it fails at its weakest link, usually silently. Detection engineering therefore starts below the rule: which sources feed which fields, how completely, and with what latency and retention. Rule authors who cannot answer for their fields are writing fiction with good syntax.",
+        "Rule logic is applied statistics under an analyst-capacity constraint. Aggregation windows, thresholds, rarity, and multi-signal scoring are chosen from measured baselines, then tuned against precision: the proportion of alerts that deserved a human. Every tuning change is a hypothesis to verify against historical data, because a rule's behaviour in production is the only review that counts.",
+        "Adversary emulation turns coverage from assertion into measurement. An authorised emulation plan executes defined techniques in a controlled segment; the expected telemetry and alert either materialise or become a diagnosed gap with a named pipeline layer. Mapping results onto a technique framework gives leadership an honest picture: tested and alerting, tested and silent, or never tested — three very different states that a rule count conflates.",
+        "Proactive SIEM use closes the loop between hunting and detection: hunt queries that prove themselves graduate into scheduled searches, dashboards, and finally alerting rules with owners, while detections that decay as the environment changes are re-tuned or retired. The SIEM is a living detection product, and this domain is its product discipline."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- Password-spraying shape: ONE source, MANY accounts, FEW attempts each\n-- (per-account thresholds alone are blind to this by design)\nSELECT src_ip, COUNT(DISTINCT user) AS accounts_targeted,\n       COUNT(*) AS attempts, MIN(ts) AS first_seen, MAX(ts) AS last_seen\nFROM authentication_events\nWHERE result = 'failure' AND ts > NOW() - INTERVAL '1 hour'\nGROUP BY src_ip\nHAVING COUNT(DISTINCT user) >= 20 AND COUNT(*) < 5 * COUNT(DISTINCT user)\nORDER BY accounts_targeted DESC;\n-- Detection question to answer before alerting: what legitimate source\n-- (proxy, SSO gateway, shared NAT) looks exactly like this, and how is\n-- it distinguished — by identity, by success pattern, or by allowlist?"
+      },
+      "pitfalls": [
+        "Writing rules against fields a key source never populates, and discovering it a year later during an incident.",
+        "Counting dashboards as detections: if nothing evaluates and alerts, nobody is defended at 3 a.m.",
+        "Tuning by severity inflation or queue deletion instead of by logic and precision measurement.",
+        "Claiming technique coverage from rule existence rather than from emulation evidence."
+      ],
+      "try_it": [
+        "Trace one of your detections backwards: for each field it queries, name the sources that populate it and how you verified that.",
+        "Take a noisy rule and compute its precision over a week of alerts; propose one logic change and predict its effect before applying it.",
+        "Draft a small authorised emulation plan for two techniques, including the exact telemetry and alert you expect for each."
+      ]
+    },
+    {
+      "domain_id": "d5",
+      "title": "Vulnerability Management: Turning Scanner Output Into Risk Decisions",
+      "concepts": [
+        "The program runs in a loop: discover assets, discover vulnerabilities on them, analyse and prioritise, remediate or accept, verify, and report honestly at every stage. Each stage has a characteristic failure — fossilised scope, unauthenticated-only visibility, score-order patching, ticket-based closure — and the domain teaches the loop as one system rather than five chores.",
+        "Discovery deserves first place because it sets the denominator. Scanner targets are reconciled continuously against independent sources of truth — network records, directory and cloud inventories, traffic data — and coverage is reported as a headline metric. An estate that cannot enumerate itself cannot describe its own risk, and unmanaged systems concentrate exactly the flaws attackers shop for.",
+        "Prioritisation is where threat intelligence earns its keep. Severity scoring is combined with exploitation status in the wild, exposure from attacker-reachable networks, and the asset's role and data, producing a defensible order that often differs from raw score order. The reasoning is recorded, because the first question after any breach is why a known flaw was still open, and 'the scanner ranked it fourth' is not an answer.",
+        "Remediation closes with verification, not with effort. Targeted rescans confirm removal, failures reopen with their age intact, and genuinely unfixable items move into a governed exception: compensating controls that measurably reduce exposure, a named accountable owner, and an expiry that forces the decision to be made again with fresh facts."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "PRIORITISATION WORKSHEET (per finding, before the ticket is queued)\nSeverity (scanner/CVSS band):        ____\nExploited in the wild? (known? likely? none known)  ____\nExposure: internet / user network / segmented / isolated  ____\nAsset: role + data sensitivity + owner  ____\n=> Priority = severity weighed by the three lines above,\n   with the reasoning written on the ticket.\nVERIFY: targeted rescan date ____  result ____\nIF UNFIXABLE: compensating controls ____  owner ____  expiry ____"
+      },
+      "pitfalls": [
+        "Sorting the patch queue by CVSS alone while an exploited, internet-facing high waits behind an isolated critical.",
+        "Reporting trends on a scan scope that stopped matching the estate quarters ago.",
+        "Closing findings on ticket status or scanner silence instead of verification evidence.",
+        "Letting 'risk accepted' become permanent and control-free; acceptance without expiry and compensation is abandonment."
+      ],
+      "try_it": [
+        "Reconcile one scanner target list against a second inventory source and report the coverage gap as a percentage with named examples.",
+        "Re-prioritise a real scan extract using exposure and exploitation factors, and write the one-paragraph justification for each change of order.",
+        "Take one unfixable finding and draft its full exception record: controls, residual risk, owner, expiry."
+      ]
+    },
+    {
+      "domain_id": "d6",
+      "title": "The Investigation Report: Evidence In, Decisions Out",
+      "concepts": [
+        "The practical examination — and real incident leadership — is won or lost on the investigation's paper trail. Evidence collection is planned, not accumulated: which hosts, which artefacts, in what order, with volatile evidence prioritised and handling recorded, so that weeks later the report can show not just conclusions but the chain that supports them.",
+        "Timeline construction is the investigation's engine room. Sources are normalised to one reference time with offsets and clock skew measured and declared; events are ordered by causal anchors where clocks disagree; and the resulting sequence drives scoping — which hosts, accounts, and time windows the rest of the investigation must cover. Dwell time, initial access, and impact statements are all read off this artefact, which is why its construction is documented rather than implied.",
+        "Decision-making under uncertainty is the leadership content: containment per asset weighed against evidence preservation and business impact, escalation triggers agreed in advance, and every significant decision logged with its rationale and owner. When the evidence runs out — as it legitimately does at an initial-access vector inside a log gap — the report presents competing hypotheses and the gap itself as a finding, rather than manufacturing certainty for a template field.",
+        "Writing is the final control. The executive summary is a standalone decision document; the technical narrative lets another analyst reproduce the reasoning; the indicator appendix is curated, contextualised, and safe for a partner to act on. A report whose layers contradict each other, or whose indicators would harm a recipient who trusted them, fails its purpose no matter how good the underlying analysis was."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "REPORT SKELETON (each claim traceable to evidence)\nEXECUTIVE SUMMARY — scope | confirmed impact | root cause (as evidenced)\n  | actions taken | open uncertainties | decisions requested\nTIMELINE — one reference time; per-source offsets declared;\n  causal anchors marked; single-clock orderings flagged\nFINDINGS BY SYSTEM — artefacts, behaviour, indicators in context\nROOT CAUSE — established chain, then candidates for any gap,\n  evidence for/against each, and the gap as its own finding\nINDICATOR APPENDIX — indicator | host | behaviour | window | confidence\nRECOMMENDATIONS — mapped to the causes and gaps actually found"
+      },
+      "pitfalls": [
+        "Building the narrative on uncorrected timestamps and indicting the wrong host as initial access.",
+        "Isolating or sparing assets by reflex rather than by a recorded, per-asset decision with triggers.",
+        "Inventing a single root cause where the evidence supports two candidates and a log gap.",
+        "Releasing an indicator appendix that includes benign or investigative infrastructure a partner will auto-block."
+      ],
+      "try_it": [
+        "Reconstruct a timeline from a provided multi-host log set, declaring every offset and marking each ordering that rests on one clock.",
+        "Write the executive summary for a practice incident in under 200 words, then check it asserts nothing the evidence section cannot support.",
+        "Curate a raw artefact list into a shareable indicator appendix: remove the benign, add context and confidence to the rest."
+      ]
+    }
+  ],
+  "labs": [
+    {
+      "id": "security-blue-team-btl2-lab1",
+      "domain_id": "d1",
+      "title": "Static Triage Bench: PE and Document Samples in an Isolated VM",
+      "objective": "Practise the full static workflow — identification, strings, structure, capability clustering, and a validated YARA rule — on public training samples, without executing anything, inside a disposable isolated VM.",
+      "steps": [
+        "Build the bench: a virtual machine on a host-only or disconnected network, no shared folders or clipboard, clean snapshot taken and labelled before any sample arrives.",
+        "Obtain samples only from a public malware-analysis training source or an instructor-provided practice set, and transfer them into the VM as inert data files with extensions neutralised.",
+        "For each sample, record file type by header, size, and SHA-256, then survey strings and sort what you find into network indicators, file-system artefacts, commands, and noise.",
+        "Analyse structure: for a PE, map imports into capability clusters and note sections and signature status; for a document, inventory objects, scripts, launch actions, and embedded files with structural triage tools.",
+        "Write a YARA rule for one sample family using at least three discriminating traits with conditions, then test it against the training set and a folder of clean utilities.",
+        "Produce a one-page triage note per sample: capability claims explicitly labelled as static, a confidence level, and the recommended next step with its reasoning."
+      ],
+      "checks": [
+        "The VM has no route to the home or production network and reverts to the clean snapshot at the end",
+        "Every capability claim in the notes is labelled static and no sample was executed or opened in a production application",
+        "The YARA rule matches the intended training samples and produces no matches on the clean utility corpus"
+      ]
+    },
+    {
+      "id": "security-blue-team-btl2-lab2",
+      "domain_id": "d3",
+      "title": "Hunt the Beacon: Endpoint and Network Hunting on Provided Logs",
+      "objective": "Run a complete hypothesis-driven hunt — hypothesis, dataset, analysis, baselining, reflection — over a provided bundle of endpoint and network logs containing one beaconing host among ordinary administrative noise.",
+      "steps": [
+        "Write the hunt plan first: hypothesis (a compromised host is beaconing to external infrastructure), the datasets and time window you will use, and what found / not-found / cannot-tell will each mean.",
+        "Compute per-host request interval statistics from the network logs and rank hosts by timing regularity and off-hours activity, showing your working.",
+        "For the top candidate hosts, pivot to endpoint telemetry: identify the responsible process, its parent, its install provenance, and whether administrative records explain it.",
+        "Disposition every other anomalous cluster you surface as evidenced-benign, suspicious, or unexplained, rather than ignoring them.",
+        "Determine prevalence: search the full dataset for the candidate's destination, timing pattern, and process traits on other hosts.",
+        "Write the hunt reflection: result bounded by data coverage, gaps found, and the query converted into a draft standing detection with its expected false-positive sources named."
+      ],
+      "checks": [
+        "The hunt plan predates the analysis and the reflection reports against it, including data gaps",
+        "The beaconing host is identified by timing evidence plus a named responsible process, not by destination reputation alone",
+        "Every surfaced anomaly cluster carries a written disposition with its evidence"
+      ]
+    },
+    {
+      "id": "security-blue-team-btl2-lab3",
+      "domain_id": "d4",
+      "title": "Detection Validation: Emulate, Diagnose, and Fix a Silent Rule",
+      "objective": "Use an open-source SIEM in a lab (for example Wazuh or a free-tier platform) and an authorised emulation tool to test a detection end to end, diagnose which pipeline layer fails, fix it, and prove the fix with the same test.",
+      "steps": [
+        "Stand up the lab SIEM and one monitored test endpoint, all inside an isolated lab network, and confirm events from the endpoint arrive and are searchable.",
+        "Author a detection for one defined technique, writing down in advance the exact fields, logic, and alert you expect.",
+        "Run the technique using an authorised adversary-emulation tool in the lab only, and record precisely what telemetry and alerting occurred.",
+        "If the alert did not fire as designed, diagnose layer by layer — collection, parsing and field mapping, rule logic, threshold — changing one variable at a time.",
+        "Apply the fix at the layer where the failure lives, then re-run the identical emulation to verify the alert fires with the expected content.",
+        "Record the technique on a coverage map with its tested state before and after, and note which sibling detections share the fixed layer and need the same check."
+      ],
+      "checks": [
+        "The expected alert is specified before the first emulation run, not retrofitted to whatever appeared",
+        "The diagnosis names a single pipeline layer with evidence, and the fix is applied there rather than by loosening every threshold",
+        "The identical emulation re-run produces the designed alert, and the coverage map reflects tested status both before and after"
+      ]
+    },
+    {
+      "id": "security-blue-team-btl2-lab4",
+      "domain_id": "d6",
+      "title": "Mini-Capstone: A Three-System Intrusion Investigation and Report",
+      "objective": "Rehearse the BTL2 practical form at small scale: investigate a staged multi-host intrusion from a provided evidence bundle, reconstruct its timeline, determine root cause with bounded uncertainty, and deliver a professional report.",
+      "steps": [
+        "Inventory the evidence bundle — logs, artefacts, and captures from three hosts — recording each source's time zone, clock behaviour, and known gaps before analysing anything.",
+        "Build the unified timeline: normalise to one reference time, declare offsets, and order cross-host events by causal anchors where clocks conflict.",
+        "Scope the intrusion from the timeline: affected hosts, accounts, persistence mechanisms, and the staging or exfiltration evidence, each tied to artefacts.",
+        "Determine root cause as far as the evidence honestly goes; where a log gap leaves two candidate initial-access vectors, document both with their evidence for and against.",
+        "Make and record one containment recommendation per host with its rationale, evidence-preservation step, and escalation trigger.",
+        "Write the report to the professional skeleton: standalone executive summary, technical narrative with the timeline, curated indicator appendix with context and confidence, and recommendations mapped to the causes and gaps found.",
+        "Review the report as a hostile reader: confirm the summary asserts nothing the evidence sections cannot support, and that every indicator is safe for a partner to act on."
+      ],
+      "checks": [
+        "The timeline declares all time offsets and flags any ordering resting on a single unreliable clock",
+        "Root cause distinguishes established facts from candidate hypotheses, and the log gap appears as a finding with a remediation",
+        "The indicator appendix contains only confirmed indicators, each with host, behaviour, time window, and confidence"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "security-blue-team-btl2-sim-1",
+      "title": "The helpful shortcut into the lab",
+      "kind": "troubleshoot",
+      "domain_id": "d1",
+      "difficulty": 1,
+      "brief": "Malware Analysis: Static Analysis & the Isolated Lab in practice. A junior analyst builds a malware analysis VM, enables a shared folder to the host and bridged networking 'to pull tools quickly', and plans to detonate a sample from a phishing incident. You review the setup before any sample is opened.",
+      "steps": [
+        {
+          "symptom": "A junior analyst builds a malware analysis VM, enables a shared folder to the host and bridged networking 'to pull tools quickly', and plans to detonate a sample from a phishing incident. You review the setup before any sample is opened.",
+          "evidence": [
+            [
+              "The helpful shortcut into the lab",
+              "What is the correct disposition of this lab?"
+            ],
+            [
+              "hint",
+              "What could the sample reach from this VM, and what would you have to trust to stop it?"
+            ]
+          ],
+          "options": [
+            "Proceed, provided the host antivirus is up to date, because the sample is only one file",
+            "Proceed if the shared folder is mounted read-only, since malware cannot write through a read-only mount",
+            "Proceed, because a snapshot taken after detonation can always roll the host back",
+            "Do not use it for samples yet: remove the shared folder and bridged networking, put the VM on a host-only or fully isolated network with simulated services if needed, snapshot the clean state, and treat the VM as disposable and contaminated once a sample runs"
+          ],
+          "correct": 3,
+          "explain": "Analysis labs exist because samples actively try to escape, spread, and reach command-and-control. Shared folders and bridged networks give a sample paths to the analyst's real environment, and host antivirus is not containment. The professional pattern is an isolated or host-only network, optional simulated services, a clean snapshot taken before exposure, and a disposable VM that is reverted or rebuilt after use."
+        },
+        {
+          "symptom": "A suspicious executable arrived attached to a targeted email. Its SHA-256 has no detections on a public reputation service, and a colleague proposes closing the ticket as a false alarm from the mail gateway.",
+          "evidence": [
+            [
+              "The hash that came back clean",
+              "What does the clean hash lookup actually establish?"
+            ],
+            [
+              "hint",
+              "If one byte of the file changed, what would the hash lookup say — and what would have changed about the file's behaviour?"
+            ]
+          ],
+          "options": [
+            "Almost nothing about safety: the hash identifies that exact byte sequence, so a repacked or trivially modified sample is a new, unknown file — the sample still needs static triage (type, imports, strings, structure) and, if suspicion holds, isolated dynamic analysis before any closure",
+            "The file is benign; multi-engine reputation is the authoritative verdict on a sample",
+            "The file is malicious, because only malware avoids reputation databases",
+            "The lookup is useless and should be skipped in favour of running the file to see what happens"
+          ],
+          "correct": 0,
+          "explain": "Hash reputation is a fast known-bad check, not a known-good proof. Attackers recompile, repack, and mutate samples precisely so hashes differ from catalogued ones, and new targeted samples are routinely unknown to reputation services on day one. Triage continues with static evidence, and execution only ever happens inside the isolated lab."
+        },
+        {
+          "symptom": "Static triage of a PE file shows imports for process enumeration, memory allocation in another process, remote thread creation, and HTTP communication, in a small unsigned binary claiming to be an invoice viewer. No single import is damning on its own.",
+          "evidence": [
+            [
+              "Imports that tell a story",
+              "How should this import set be interpreted?"
+            ],
+            [
+              "hint",
+              "Separate two questions: what could this binary do, and what has it been seen doing?"
+            ]
+          ],
+          "options": [
+            "As proof the sample injected into another process, since the imports are present",
+            "As a coherent capability cluster: individually common functions combine into the classic ingredients of process injection plus network communication, which is inconsistent with the claimed purpose — the finding raises the sample's priority for dynamic analysis and is recorded as capability evidence, not yet as observed behaviour",
+            "As meaningless, because legitimate software uses these functions too",
+            "As a reason to delete the file immediately without documenting any findings"
+          ],
+          "correct": 1,
+          "explain": "Static imports show what code a binary can call, not what it did call at runtime — so they cannot prove injection occurred. But capability analysis is about combinations and context: injection-shaped imports plus network functions in an unsigned 'invoice viewer' is a strong, documentable suspicion that directs the next step, dynamic analysis in isolation, where behaviour is observed rather than inferred."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Analysis labs exist because samples actively try to escape, spread, and reach command-and-control.",
+      "points": 30
+    },
+    {
+      "id": "security-blue-team-btl2-sim-2",
+      "title": "Reading the process monitor firehose",
+      "kind": "troubleshoot",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "Malware Analysis: Dynamic Analysis, Windows Internals & Advanced Analysis in practice. A dynamic run produces millions of Process Monitor events. An analyst scrolls the unfiltered capture looking for 'something suspicious' and after an hour reports the sample 'did nothing obvious'. The sample is suspected of installing persistence.",
+      "steps": [
+        {
+          "symptom": "A dynamic run produces millions of Process Monitor events. An analyst scrolls the unfiltered capture looking for 'something suspicious' and after an hour reports the sample 'did nothing obvious'. The sample is suspected of installing persistence.",
+          "evidence": [
+            [
+              "Reading the process monitor firehose",
+              "What is the correct analytical approach?"
+            ],
+            [
+              "hint",
+              "If the sample persisted, what are the three or four exact writes it must have made?"
+            ]
+          ],
+          "options": [
+            "Filter to the sample's process tree, then interrogate the event classes that answer the question: registry writes to autostart locations, file creation outside temporary folders, service and scheduled-task activity, and network connection attempts — persistence is a specific mechanism and the capture should be queried for it directly",
+            "Export the capture and search it for the word 'malware'",
+            "Re-run the sample longer; suspicious events eventually sort to the top",
+            "Conclude the sample is benign, because obvious malice would have stood out"
+          ],
+          "correct": 0,
+          "explain": "Dynamic captures are databases, not stories. Unfiltered scrolling samples noise and misses low-volume, high-meaning events such as one registry value written under a Run key. Question-driven filtering — process tree first, then the operations that would constitute persistence, execution, and communication — is how the same capture yields a mechanism, an indicator set, and a remediation step."
+        },
+        {
+          "symptom": "In the lab, a sample runs, makes no network connections, creates no files, and exits within seconds. Static analysis had shown network capability and an injection-shaped import set. A teammate records 'no malicious behaviour observed'.",
+          "evidence": [
+            [
+              "The sample that did nothing",
+              "What is the sound conclusion?"
+            ],
+            [
+              "hint",
+              "List everything the sample might have been waiting for that your lab did not provide."
+            ]
+          ],
+          "options": [
+            "The sample is benign; behaviour trumps static capability every time",
+            "No conclusion about benignity: the run is evidence about this environment, not the sample — environment checks, missing simulated services, absent user activity, short observation windows, or a required argument or trigger are all live explanations, so the report records what was observed, lists the evasion and dependency hypotheses, and proposes the next run configuration",
+            "The sample is definitely evasion-aware and can be reported as such without further work",
+            "Static analysis must have been wrong, so the file can be released to the user"
+          ],
+          "correct": 1,
+          "explain": "Both easy verdicts overclaim. Malware commonly checks for virtualisation artefacts, user interaction, domains, dates, and arguments, and loaders often do nothing until a service answers. Professional reporting separates observation ('no network activity in a 10-minute isolated run with simulated DNS only') from inference, and drives the next experiment instead of closing the case on an empty stage."
+        },
+        {
+          "symptom": "During a run, the sample spawns a legitimate Windows utility which then opens an outbound connection, although the utility's own configuration explains no network need. The parent sample never connects directly. You are writing the analysis note for incident responders.",
+          "evidence": [
+            [
+              "A hollow-looking process tree",
+              "How should this be framed for defenders?"
+            ],
+            [
+              "hint",
+              "Whose reputation is being borrowed in this pattern, and what telemetry separates the borrower from the owner?"
+            ]
+          ],
+          "options": [
+            "As safe, because the connecting process is a legitimate signed Windows binary",
+            "As confirmed data theft, because injection plus a connection proves exfiltration",
+            "As a suspected process-injection pattern to verify and hunt: a trusted process behaving outside its normal profile after being spawned by a suspect parent is a detection and scoping lead — responders should hunt for the same parent-child and network pattern across endpoints and preserve the involved processes' evidence, rather than whitelisting the connection because the connecting binary is signed",
+            "As a lab artefact to omit from the note, since it is only a suspicion"
+          ],
+          "correct": 2,
+          "explain": "Defenders analyse injection at the level of pattern and decision: which process really holds the behaviour, what telemetry would confirm it, and where else the pattern should be hunted. A signed binary's identity describes the file, not the code running inside it after injection; equally, a connection alone does not prove what data, if any, moved. The note's job is precise suspicion with a verification path."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Dynamic captures are databases, not stories.",
+      "points": 30
+    },
+    {
+      "id": "security-blue-team-btl2-sim-3",
+      "title": "Hypothesis or indicator sweep?",
+      "kind": "troubleshoot",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "Threat Hunting in practice. Threat intelligence describes an intrusion set that abuses legitimate remote-access tooling and living-off-the-land binaries. A hunt lead proposes searching all endpoints for the two file hashes in the report and closing the hunt when they return nothing.",
+      "steps": [
+        {
+          "symptom": "Threat intelligence describes an intrusion set that abuses legitimate remote-access tooling and living-off-the-land binaries. A hunt lead proposes searching all endpoints for the two file hashes in the report and closing the hunt when they return nothing.",
+          "evidence": [
+            [
+              "Hypothesis or indicator sweep?",
+              "What is wrong with this hunt design?"
+            ],
+            [
+              "hint",
+              "If the adversary recompiled everything tomorrow, what in your hunt would still catch them?"
+            ]
+          ],
+          "options": [
+            "Nothing; matching the intelligence report's indicators is the definition of hunting",
+            "It tests only whether those exact artefacts appeared, which the adversary can change for free: a behaviour hunt instead asks where the described tradecraft would be visible — unusual remote-tool installations, suspicious parent-child process chains, administrative binaries used in odd contexts — states the hypothesis and data window in advance, and treats a null result as coverage evidence, not proof of absence",
+            "The hunt needs more hashes from more reports before it can start",
+            "The hunt should begin by blocking the remote-access tool company-wide"
+          ],
+          "correct": 1,
+          "explain": "Hypothesis-driven hunting exists because indicators expire. The tradecraft in the report — legitimate tools in illegitimate contexts — generates behavioural traces that persist when hashes and domains rotate. Designing the hunt around those traces, with the hypothesis and scope written down first, is also what makes a negative result interpretable rather than a shrug."
+        },
+        {
+          "symptom": "Reviewing a week of proxy data, you find one workstation requesting the same low-reputation domain roughly every 60 seconds, including overnight, with small, similarly sized responses. The domain appears on no blocklist and the user reports no problems.",
+          "evidence": [
+            [
+              "The metronome in the proxy logs",
+              "What is the correct interpretation and next step?"
+            ],
+            [
+              "hint",
+              "What in this data is machine-shaped rather than human-shaped?"
+            ]
+          ],
+          "options": [
+            "Dismiss it, because a blocklisted domain would have been flagged by the proxy already",
+            "Immediately wipe the workstation before any process or scope evidence is gathered",
+            "Treat the regularity itself as the lead: machines beacon and humans do not, so quantify the intervals and jitter, identify the responsible process and its provenance on the host, check how many other hosts show the pattern, and escalate as a suspected command-and-control channel — the absence from blocklists is expected for fresh infrastructure and clears nothing",
+            "Ask the user to monitor whether the requests continue next week"
+          ],
+          "correct": 2,
+          "explain": "Beacon detection is statistical before it is reputational: near-constant intervals, low jitter, small symmetric payloads, and activity decoupled from user presence are the signature of automated check-ins. The investigative sequence — pattern, process, provenance, prevalence — both confirms the lead and scopes the incident; premature wiping destroys the process evidence the next steps depend on."
+        },
+        {
+          "symptom": "An endpoint hunt for unusual parent-child process relationships surfaces 40 results: most are a software updater spawning scripts, a backup agent, and a developer's build chain, but one office application spawning a scripting interpreter on three hosts has no business explanation yet.",
+          "evidence": [
+            [
+              "Rare is not the same as malicious",
+              "How does a hunter work this result set?"
+            ],
+            [
+              "hint",
+              "For each cluster, what question, answered with evidence, moves it to benign or suspicious?"
+            ]
+          ],
+          "options": [
+            "Escalate all 40 as incidents, because rare process chains are malicious by definition",
+            "Close the hunt: most results were benign, so the technique does not work here",
+            "Suppress the entire detection pattern so the noise stops",
+            "Triage by explanation, not by rarity alone: baseline and document the recurring administrative patterns as known-benign with their evidence, then isolate the unexplained pattern and pivot on its hosts, timing, and surrounding telemetry — rarity prioritises the queue, context convicts or clears"
+          ],
+          "correct": 3,
+          "explain": "Every behavioural hunt returns a mixture of adversary-shaped administration and genuine anomalies. The craft is dispositioning each cluster with evidence — owner, purpose, change record — until the residue is small enough to investigate deeply. Escalating everything burns the SOC; suppressing everything blinds it; documented baselining is what makes the next run of the same hunt fast."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Hypothesis-driven hunting exists because indicators expire.",
+      "points": 30
+    },
+    {
+      "id": "security-blue-team-btl2-sim-4",
+      "title": "The rule that never had a chance",
+      "kind": "troubleshoot",
+      "domain_id": "d4",
+      "difficulty": 3,
+      "brief": "Advanced SIEM & Detection Engineering in practice. A well-written detection for suspicious service creation has never fired, including during a purple-team exercise that performed the technique. Investigation shows the relevant Windows events arrive at the SIEM but the field the rule queries is empty for this log source, while a differently named raw field holds the values.",
+      "steps": [
+        {
+          "symptom": "A well-written detection for suspicious service creation has never fired, including during a purple-team exercise that performed the technique. Investigation shows the relevant Windows events arrive at the SIEM but the field the rule queries is empty for this log source, while a differently named raw field holds the values.",
+          "evidence": [
+            [
+              "The rule that never had a chance",
+              "Where did this detection actually fail?"
+            ],
+            [
+              "hint",
+              "The events arrived and the rule is sound — what layer sits between those two facts?"
+            ]
+          ],
+          "options": [
+            "In the rule logic; it should be rewritten to query the raw field for this one source",
+            "Nowhere; the exercise technique must have differed from the rule's intent",
+            "At ingestion and normalisation: the source's events were not parsed into the common schema the rule queries, so the rule was blind regardless of its logic — the fix is at the parser/mapping layer for that source, followed by a re-test with the same emulation, and an audit of sibling rules that query the same fields",
+            "In alert routing, since a fired alert would have been seen"
+          ],
+          "correct": 2,
+          "explain": "Detection engineering spans the whole pipeline: collect, parse, normalise, correlate, alert. A schema mismatch silently zeroes a rule while dashboards still show events 'arriving'. Patching one rule to a raw field forks the logic per source and leaves every other rule on the same field equally blind; fixing the mapping and re-running the emulation verifies the pipeline end to end."
+        },
+        {
+          "symptom": "A new detection for rare outbound destinations fires 300 times a day. Investigation shows nearly all are a legitimate software distribution service using many edge addresses. Analysts have begun closing the alert unread. The rule author argues sensitivity must not be sacrificed.",
+          "evidence": [
+            [
+              "Sensitivity is a budget",
+              "What is the detection-engineering resolution?"
+            ],
+            [
+              "hint",
+              "What does a 300-a-day queue do to the one true alert hiding inside it?"
+            ]
+          ],
+          "options": [
+            "Keep the rule as is; alert fatigue is an analyst discipline problem",
+            "Delete the rule, since rare-destination detection is inherently too noisy",
+            "Raise the alert severity so analysts take the queue seriously",
+            "Refine the logic around the known-benign mechanism — destination reputation and process context, allowlisting the distribution service's verified behaviour, or aggregating to host-level rarity — then measure precision after tuning: a rule whose true-positive rate is near zero has already sacrificed its sensitivity in practice, because analysts rationally ignore it"
+          ],
+          "correct": 3,
+          "explain": "Detection value is realised in analyst action. Precision engineering — adding the context that separates the benign bulk from the suspicious residue, and verifying the separation with data — preserves the detection's intent while making its queue workable. Severity inflation does not change the underlying rate, and deletion throws away a sound hypothesis instead of finishing it."
+        },
+        {
+          "symptom": "Under an authorised adversary-emulation plan, a controlled technique is executed against a test host. Endpoint tooling records the activity, but no SIEM alert fires and the technique does not appear on the team's coverage map as tested. The SOC lead wants the exercise repeated 'until it alerts'.",
+          "evidence": [
+            [
+              "Emulation finds the silent gap",
+              "What is the correct handling of this result?"
+            ],
+            [
+              "hint",
+              "An alert is the end of a chain. Which link broke, and how would you prove it?"
+            ]
+          ],
+          "options": [
+            "Record it as a measured detection gap: preserve the emulation evidence, determine which pipeline layer failed to produce the alert — collection, parsing, rule logic, or threshold — fix and re-run the same emulation to verify, and update the coverage map to show the technique's true tested state at each step; repeating blindly until something fires measures nothing",
+            "Mark the technique covered, because endpoint tooling saw the activity",
+            "Blame the emulation tool and choose a different technique for the map",
+            "Lower every related threshold at once so the next run must alert"
+          ],
+          "correct": 0,
+          "explain": "Emulation's purpose is falsification: it converts assumed coverage into tested coverage, and a negative result is its most valuable output. The disciplined response is layer-by-layer diagnosis with the same test case, so the fix is attributable and regression-checkable. Endpoint visibility without SIEM alerting is partial coverage, and the map should say exactly that."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Detection engineering spans the whole pipeline: collect, parse, normalise, correlate, alert.",
+      "points": 30
+    },
+    {
+      "id": "security-blue-team-btl2-sim-5",
+      "title": "The critical that can wait, the high that cannot",
+      "kind": "troubleshoot",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "Vulnerability Management in practice. A scan cycle returns a CVSS-critical flaw in a test library on an isolated development workstation with no network path to production data, and a high-severity flaw with a known public exploit on an internet-facing service holding customer records. Ticket automation wants the critical fixed first because its score is higher.",
+      "steps": [
+        {
+          "symptom": "A scan cycle returns a CVSS-critical flaw in a test library on an isolated development workstation with no network path to production data, and a high-severity flaw with a known public exploit on an internet-facing service holding customer records. Ticket automation wants the critical fixed first because its score is higher.",
+          "evidence": [
+            [
+              "The critical that can wait, the high that cannot",
+              "What is the correct prioritisation?"
+            ],
+            [
+              "hint",
+              "For each flaw, answer: who can reach it, what exists to exploit it, and what is behind it?"
+            ]
+          ],
+          "options": [
+            "Strict CVSS order is mandatory; deviation is non-compliance with the scanner",
+            "Fix whichever the asset owner complains about least",
+            "Treat both as equal priority because both exceed the severity threshold",
+            "The internet-facing high goes first: prioritisation multiplies severity by exploitability in the wild, exposure, and asset value — an exploited-class flaw on an exposed, data-bearing system is the larger actual risk, while the isolated critical is scheduled promptly but behind it, with the reasoning recorded so the deviation from raw score order is auditable"
+          ],
+          "correct": 3,
+          "explain": "Scores describe a vulnerability in the abstract; risk lives in a context — reachable by whom, exploited by what, protecting which asset. Programs that sort by score alone reliably patch the wrong things first while exploited, exposed flaws age. Documented, factor-based prioritisation is the practice the domain teaches, including the audit trail for why order changed."
+        },
+        {
+          "symptom": "Quarterly reporting shows a tidy estate with improving numbers. A discovery exercise using network data, DHCP records, and cloud account listings finds 15 percent more live hosts than the scanner's target list, including an unmanaged legacy server. Nobody added them maliciously; the list simply fossilised.",
+          "evidence": [
+            [
+              "The hosts the scanner never met",
+              "What is the program-level finding?"
+            ],
+            [
+              "hint",
+              "What does a vulnerability trend mean if its denominator quietly stopped being the estate?"
+            ]
+          ],
+          "options": [
+            "Discovery is the broken control, and every downstream metric was overstated: the fix is continuous, reconciled discovery — multiple sources compared against the scan scope, unmanaged hosts brought under management or isolated, and scan coverage itself reported as a metric — because unscanned hosts do not have fewer vulnerabilities, they have unknown ones",
+            "A minor inventory housekeeping issue; patch metrics for scanned hosts remain valid",
+            "The legacy server's owner is at fault and should be disciplined",
+            "Add the new hosts to next quarter's scan and carry on as before"
+          ],
+          "correct": 0,
+          "explain": "Vulnerability management's denominator is the estate, not the target list. A fossilised scope manufactures improving trends while risk accumulates exactly where no one looks — unmanaged and legacy systems being favourite initial-access ground. Reconciling discovery sources continuously, and publishing coverage alongside findings, converts a flattering report into an honest one."
+        },
+        {
+          "symptom": "A team's scans are all unauthenticated network scans. They report few findings and good posture. An authenticated assessment of the same estate finds widespread missing patches and weak local configurations the network scans could not see, while the unauthenticated view had correctly spotted two services exposed that should not have been.",
+          "evidence": [
+            [
+              "Authenticated eyes, attacker eyes",
+              "What does this teach about scanning design?"
+            ],
+            [
+              "hint",
+              "Same estate, two truthful reports, different contents: what variable explains the difference?"
+            ]
+          ],
+          "options": [
+            "Authenticated results replace network scanning entirely, since they find more",
+            "The two views answer different questions and both are required: authenticated scanning inventories patch and configuration state as the system itself knows it, while unauthenticated scanning measures what an attacker can actually reach and probe — reporting either view alone as 'our vulnerabilities' misstates the estate in opposite directions",
+            "Network results were false positives, because the authenticated scan is ground truth",
+            "The discrepancy means one of the tools is defective and should be replaced"
+          ],
+          "correct": 1,
+          "explain": "Visibility differs by vantage: from the network you see exposed surface, banners, and reachable flaws; with credentials you see the full patch and configuration truth, including issues never network-visible. Mature programs run both, label findings by view, and use the unauthenticated results to challenge assumptions about exposure — neither tool is malfunctioning when their reports differ."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Scores describe a vulnerability in the abstract; risk lives in a context — reachable by whom, exploited by what, protecting which asset.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "security-blue-team-btl2-csim-1",
+      "title": "Isolate, then engineer the detection",
+      "console": "siem-dashboard",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "ALT-102 is a critical malware hash match on wkst-117. Acknowledge it, assign it and isolate the host — then the detection that fired gets reviewed against the fields that actually survived ingestion, so the rule earns its place.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Acknowledge alert ALT-102.",
+          "validate": {
+            "action": "acknowledge-alert",
+            "params": {
+              "id": "ALT-102"
+            }
+          },
+          "hint": "Acknowledge alert ALT-102."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign ALT-102 to analyst detection-eng.",
+          "validate": {
+            "action": "assign-alert",
+            "params": {
+              "id": "ALT-102",
+              "analyst": "detection-eng"
+            }
+          },
+          "hint": "Assign ALT-102 to detection-eng."
+        },
+        {
+          "id": "t3",
+          "instruction": "Isolate the host wkst-117.",
+          "validate": {
+            "action": "isolate-host",
+            "params": {
+              "host": "wkst-117"
+            }
+          },
+          "hint": "Isolate host wkst-117."
+        }
+      ],
+      "debrief": "Host contained, detection under engineering review. Coverage claims belong on a technique map with evidence per technique — tested, alerting, tuned."
+    },
+    {
+      "id": "security-blue-team-btl2-csim-t2firewall1",
+      "title": "Lock down the Malware Analysis: Dynamic Analysis, Windows Internals & Advanced Analy lab segment",
+      "console": "firewall",
+      "domain_id": "d2",
+      "difficulty": 1,
+      "brief": "The lab segment used for Malware Analysis: Dynamic Analysis, Windows Internals & Advanced Analysis still accepts inbound remote access from anywhere. Drop inbound RDP from any source, then set the segment to default-deny.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Add an INPUT rule dropping TCP port 3389 (RDP) from any source.",
+          "validate": {
+            "action": "add-rule",
+            "params": {
+              "chain": "INPUT",
+              "protocol": "tcp",
+              "port": 3389,
+              "source": "any",
+              "action": "DROP"
+            }
+          },
+          "hint": "Add INPUT rule: TCP 3389 from any -> DROP."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the INPUT chain default policy to DROP.",
+          "validate": {
+            "action": "set-default-policy",
+            "params": {
+              "chain": "INPUT",
+              "policy": "DROP"
+            }
+          },
+          "hint": "Set INPUT default policy to DROP."
+        }
+      ],
+      "debrief": "Remote access is now explicit-only on the Malware Analysis: Dynamic Analysis, Windows Internals & Advanced Analy lab segment - default-deny keeps reach from erasing judgment."
+    },
+    {
+      "id": "security-blue-team-btl2-csim-t2linuxdesktop2",
+      "title": "Stage the Threat Hunting evidence bundle",
+      "console": "linux-desktop",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "Evidence for the Threat Hunting review gets its own holding area. Create the quarantine folder and its README, then restrict the README to owner-only read.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create the directory /quarantine/review.",
+          "validate": {
+            "action": "create-dir",
+            "params": {
+              "path": "/quarantine/review"
+            }
+          },
+          "hint": "Create directory: PATH=/quarantine/review."
+        },
+        {
+          "id": "t2",
+          "instruction": "Create the file /home/user/backups/README.",
+          "validate": {
+            "action": "create-file",
+            "params": {
+              "path": "/home/user/backups/README"
+            }
+          },
+          "hint": "Create file: PATH=/home/user/backups/README."
+        },
+        {
+          "id": "t3",
+          "instruction": "Change /home/user/backups/README permissions to 600.",
+          "validate": {
+            "action": "chmod",
+            "params": {
+              "path": "/home/user/backups/README",
+              "mode": "600"
+            }
+          },
+          "hint": "chmod the file: PATH=/home/user/backups/README, MODE=600."
+        }
+      ],
+      "debrief": "Evidence staged in its own folder, with the README readable only by its owner."
+    },
+    {
+      "id": "security-blue-team-btl2-csim-t2ticketing3",
+      "title": "Track the Advanced SIEM & Detection Engineering review",
+      "console": "ticketing",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "Work on Advanced SIEM & Detection Engineering starts as tracked work. Raise the review ticket, take ownership of the seeded ticket INC-9001, and log the evidence pass.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a ticket titled 'Advanced SIEM & Detection Engineering - review and remediation' with priority P2.",
+          "validate": {
+            "action": "create-ticket",
+            "params": {
+              "title": "Advanced SIEM & Detection Engineering - review and remediation",
+              "priority": "P2"
+            }
+          },
+          "hint": "Open New ticket: TITLE='Advanced SIEM & Detection Engineering - review and remediation', PRIORITY=P2."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign ticket INC-9001 to candidate.",
+          "validate": {
+            "action": "assign-ticket",
+            "params": {
+              "id": "INC-9001",
+              "assignee": "candidate"
+            }
+          },
+          "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+        },
+        {
+          "id": "t3",
+          "instruction": "Add a note to INC-9001: 'Advanced SIEM & Detection Engineering: evidence reviewed and logged.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "Advanced SIEM & Detection Engineering: evidence reviewed and logged."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        }
+      ],
+      "debrief": "The Advanced SIEM & Detection Engineering review is now tracked, owned and evidenced - not a hallway conversation."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "security-blue-team-btl2-mission-1",
+      "title": "A rule nobody can work is a backlog generator",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "Rule logic is a trade among sensitivity, precision and analyst capacity; a rule nobody can work is a backlog generator, not a control. A detection can only fire on fields that survived ingestion — parsing and normalisation failures are detection failures upstream of any rule.",
+      "objectives": [
+        "Record the dated evidence line for: detection fires only on fields that survived ingestion.",
+        "Record the dated evidence line for: sensitivity precision and analyst capacity traded explicitly."
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"detection fires only on fields that survived ingestion : BTL2-DETECTION-OK",
+          "expect_contains": "BTL2-DETECTION-OK",
+          "hint": "Type exactly: echo \"detection fires only on fields that survived ingestion : BTL2-DETECTION-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"sensitivity precision and analyst capacity traded explicitly : BTL2-DETECTION-OK",
+          "expect_contains": "BTL2-DETECTION-OK",
+          "hint": "Type exactly: echo \"sensitivity precision and analyst capacity traded explicitly : BTL2-DETECTION-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Mission complete: A rule nobody can work is a backlog generator — both evidence lines logged with the BTL2-DETECTION-OK marker and today's date."
+    },
+    {
+      "id": "security-blue-team-btl2-mission-2",
+      "title": "The rule that never had a chance",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "A well-written detection for suspicious service creation has never fired, including during a purple-team exercise that performed the technique. Investigation shows the relevant Windows events arrive at the SIEM but the field the rule queries is empty for this log source, while a differently named raw field holds the values.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: The rule that never had a chance (SECURITY-BLUE-TEAM-BTL2-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*SECURITY\\-BLUE\\-TEAM\\-BTL2\\-SC16.*$",
+          "expect_contains": "SECURITY-BLUE-TEAM-BTL2-SC16",
+          "hint": "Type exactly: echo \"The rule that never had a chance logged : SECURITY-BLUE-TEAM-BTL2-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: The rule that never had a chance - the case record is filed under SECURITY-BLUE-TEAM-BTL2-SC16."
+    },
+    {
+      "id": "security-blue-team-btl2-mission-3",
+      "title": "Emulation finds the silent gap",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "Under an authorised adversary-emulation plan, a controlled technique is executed against a test host. Endpoint tooling records the activity, but no SIEM alert fires and the technique does not appear on the team's coverage map as tested. The SOC lead wants the exercise repeated 'until it alerts'.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: Emulation finds the silent gap (SECURITY-BLUE-TEAM-BTL2-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*SECURITY\\-BLUE\\-TEAM\\-BTL2\\-SC18.*$",
+          "expect_contains": "SECURITY-BLUE-TEAM-BTL2-SC18",
+          "hint": "Type exactly: echo \"Emulation finds the silent gap logged : SECURITY-BLUE-TEAM-BTL2-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: Emulation finds the silent gap - the case record is filed under SECURITY-BLUE-TEAM-BTL2-SC18."
+    },
+    {
+      "id": "security-blue-team-btl2-mission-4",
+      "title": "Long names in the DNS logs",
+      "domain_id": "d4",
+      "difficulty": 3,
+      "brief": "You are building a proactive SIEM hunt for data leaving via DNS. Candidate signals include unusually long subdomain labels, high query volume to a single registrable domain, rare record types, and destinations almost no other host queries. A colleague proposes alerting on any one signal alone.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: Long names in the DNS logs (SECURITY-BLUE-TEAM-BTL2-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*SECURITY\\-BLUE\\-TEAM\\-BTL2\\-SC20.*$",
+          "expect_contains": "SECURITY-BLUE-TEAM-BTL2-SC20",
+          "hint": "Type exactly: echo \"Long names in the DNS logs logged : SECURITY-BLUE-TEAM-BTL2-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: Long names in the DNS logs - the case record is filed under SECURITY-BLUE-TEAM-BTL2-SC20."
+    },
+    {
+      "id": "security-blue-team-btl2-mission-5",
+      "title": "The hosts the scanner never met",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "Quarterly reporting shows a tidy estate with improving numbers. A discovery exercise using network data, DHCP records, and cloud account listings finds 15 percent more live hosts than the scanner's target list, including an unmanaged legacy server. Nobody added them maliciously; the list simply fossilised.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: The hosts the scanner never met (SECURITY-BLUE-TEAM-BTL2-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*SECURITY\\-BLUE\\-TEAM\\-BTL2\\-SC22.*$",
+          "expect_contains": "SECURITY-BLUE-TEAM-BTL2-SC22",
+          "hint": "Type exactly: echo \"The hosts the scanner never met logged : SECURITY-BLUE-TEAM-BTL2-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: The hosts the scanner never met - the case record is filed under SECURITY-BLUE-TEAM-BTL2-SC22."
+    },
+    {
+      "id": "security-blue-team-btl2-mission-6",
+      "title": "The patch that cannot land",
+      "domain_id": "d5",
+      "difficulty": 3,
+      "brief": "A vendor confirms a serious flaw in a legacy application that the business cannot patch or retire for at least six months; the application is internal but reachable from the general user network, and its data is sensitive. The asset owner proposes recording 'risk accepted — legacy' and moving on.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: The patch that cannot land (SECURITY-BLUE-TEAM-BTL2-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*SECURITY\\-BLUE\\-TEAM\\-BTL2\\-SC24.*$",
+          "expect_contains": "SECURITY-BLUE-TEAM-BTL2-SC24",
+          "hint": "Type exactly: echo \"The patch that cannot land logged : SECURITY-BLUE-TEAM-BTL2-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: The patch that cannot land - the case record is filed under SECURITY-BLUE-TEAM-BTL2-SC24."
+    },
+    {
+      "id": "security-blue-team-btl2-mission-7",
+      "title": "Three hosts, three clocks, one story",
+      "domain_id": "d6",
+      "difficulty": 2,
+      "brief": "Evidence from three compromised hosts uses different time zones and one host's clock is eleven minutes fast. Plotted naively, the attacker's actions appear to start on the third host. Your report must present the intrusion's sequence to leadership.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: Three hosts three clocks one story (SECURITY-BLUE-TEAM-BTL2-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*SECURITY\\-BLUE\\-TEAM\\-BTL2\\-SC26.*$",
+          "expect_contains": "SECURITY-BLUE-TEAM-BTL2-SC26",
+          "hint": "Type exactly: echo \"Three hosts three clocks one story logged : SECURITY-BLUE-TEAM-BTL2-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: Three hosts three clocks one story - the case record is filed under SECURITY-BLUE-TEAM-BTL2-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "security-blue-team-btl2-sec",
+      "title": "BTL2 — advanced security operations, from sample triage to the investigation report",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "security-blue-team-btl2-lab1",
+        "security-blue-team-btl2-lab2",
+        "security-blue-team-btl2-lab3",
+        "security-blue-team-btl2-lab4"
+      ],
+      "drill_domain_ids": [
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about an investigation where the evidence pointed one way early and somewhere else later. How did you handle changing your conclusion?",
+      "framework": "STAR",
+      "points": [
+        "States the early hypothesis and the evidence that supported it at the time",
+        "Names the specific new evidence that broke it and how it was verified",
+        "Describes updating stakeholders and any containment already taken on the old theory",
+        "Ends with the habit adopted — labelling confidence and revisiting load-bearing assumptions"
+      ]
+    },
+    {
+      "prompt": "Describe a time you had to escalate an incident to leadership under time pressure with incomplete information. What did you say?",
+      "framework": "STAR",
+      "points": [
+        "Separates confirmed facts, working hypotheses, and unknowns in the escalation",
+        "Quantifies impact and scope as known at that moment, with the time stamp of the knowledge",
+        "Makes a specific decision request or recommendation rather than a data dump",
+        "Commits to an update cadence and then meets it"
+      ]
+    },
+    {
+      "prompt": "Tell me about a detection or rule you owned that produced too much noise. How did you fix it without blinding the team?",
+      "framework": "STAR",
+      "points": [
+        "Measures the noise rather than describing it anecdotally — volumes and true-positive rate",
+        "Identifies the benign mechanism generating the bulk of alerts",
+        "Tunes logic with added context and verifies the change against historical data",
+        "Reports the before/after precision so the improvement is evidenced"
+      ]
+    },
+    {
+      "prompt": "Give an example of a hunt or analysis that found nothing. How did you make that result valuable?",
+      "framework": "STAR",
+      "points": [
+        "Restates the hypothesis and the exact data coverage the null result rests on",
+        "Names the visibility or retention gaps the work exposed, with owners",
+        "Converts the hunt queries into standing detections where justified",
+        "Frames the conclusion as 'not observed within coverage', never as proof of absence"
+      ]
+    },
+    {
+      "prompt": "Describe a situation where you had to preserve evidence while a business team wanted a system back immediately. How did you resolve it?",
+      "framework": "STAR",
+      "points": [
+        "Explains what volatile evidence was at risk and captured it first, proportionately",
+        "Gives the business a concrete timeline and the reasoning in impact terms",
+        "Records the decision and who owned the trade-off",
+        "Describes the agreed trigger or compromise — imaging, isolation, or staged return — that both sides accepted"
+      ]
+    },
+    {
+      "prompt": "Tell me about a report you wrote that a senior stakeholder challenged. What happened next?",
+      "framework": "STAR",
+      "points": [
+        "Identifies the challenged claim and traces it to its evidence in front of the stakeholder",
+        "Distinguishes a wording problem from an evidence problem and owns whichever it was",
+        "Corrects the record in writing to all recipients when a claim changed",
+        "States the report-writing check adopted afterwards, such as summary-versus-evidence reconciliation"
+      ]
+    },
+    {
+      "prompt": "Describe mentoring a junior analyst through a malware triage or a difficult alert. What did you actually do?",
+      "framework": "STAR",
+      "points": [
+        "Starts from the junior analyst's reasoning rather than replacing it with the answer",
+        "Teaches a transferable method — capability versus behaviour, or hypothesis before query",
+        "Lets the mentee make the documented call, reviewing the reasoning rather than the person",
+        "Follows up later to check the method stuck, not just the ticket closed"
+      ]
+    },
+    {
+      "prompt": "Tell me about a time you stopped work that was outside your authorisation or scope, even though it would have helped technically. Why did you stop?",
+      "framework": "STAR",
+      "points": [
+        "Names the boundary precisely — systems, data, or actions outside the engagement's mandate",
+        "Describes the escalation route used to get the work authorised or reassigned",
+        "Explains the risk accepted by pausing, and how it was communicated",
+        "States the principle: in defensive operations, unauthorised access is a finding about you, whatever it finds"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Official form (Centri page, checked 2026-10-13): Blue Team Level 2 (BTL2), Advanced Security Operations — 4 domains plus exam preparation; ~50 hours of training, 5 months of access, practical exam of up to 72 hours with a hand-marked written report, 70% to pass.",
+            "The 4 official domains: Malware Analysis; Threat Hunting; Advanced SIEM; Vulnerability Management — plus a BTL2 Exam Preparation section. This CBT splits Malware Analysis into static and dynamic halves to make six domains.",
+            "Issuer change: Security Blue Team renamed to Centri from 1 June 2026 — same company, team, and certifications; old domain redirects, certificates under either name remain valid.",
+            "Static triage order: identify type, hash, strings, structure (imports/objects), corroborate, record capability as STATIC, decide next step.",
+            "A clean hash lookup proves almost nothing: hashes identify one exact file. Capability is not behaviour; observed is a different, stronger claim.",
+            "Lab rule: isolated or host-only network, clean snapshot first, no shared folders, VM treated as contaminated after any sample.",
+            "Hunting: hypothesis first, indicators second. A null result means 'not observed within this coverage and window' — never 'absent'.",
+            "Beaconing is timing evidence: low interval jitter, sustained off-hours, small symmetric payloads — then pivot to the responsible process.",
+            "Detection chain: collect, parse, normalise, logic, alert, respond. A rule is blind if its fields are empty, whatever its syntax says.",
+            "Coverage is measured by emulation, not counted in rules: tested-and-alerting, tested-and-silent, and untested are different states.",
+            "Prioritisation = severity weighed by exploitation in the wild, exposure, and asset value — with the reasoning written on the ticket.",
+            "Reports: executive summary that survives being read alone; timeline with offsets declared; indicators only with host, behaviour, window, and confidence."
+          ]
+        }
+      ]
+    },
+    "required_texts": [],
+    "links": [
+      {
+        "label": "Centri (formerly Security Blue Team) — www.centri.org",
+        "url": "https://www.centri.org/certifications/blue-team-level-2"
+      },
+      {
+        "label": "Centri (formerly Security Blue Team) — support.centri.org",
+        "url": "https://support.centri.org/hc/en-gb/articles/27011790069276-Security-Blue-Team-is-now-Centri"
+      },
+      {
+        "label": "Centri (formerly Security Blue Team) — securityblue.team",
+        "url": "https://securityblue.team/blog/posts/jit-happens-creating-a-malware-analysis-lab-for-smartloader"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Malware Analysis: Static Analysis & the Isolated Lab",
+        "def": "The first half of the official Malware Analysis domain, split along its published subtopics: setting up an isolated analysis lab, then static analysis of portable executables, PDF documents, and Office files — hashes, strings, imports, structure, and detection rules — without executing the sample. The judgment taught is triage discipline: what static evidence can and cannot establish, and when a sample must move to dynamic analysis or be escalated."
+      },
+      {
+        "term": "Malware Analysis: Dynamic Analysis, Windows Internals & Advanced Analysis",
+        "def": "The second half of the official Malware Analysis domain: dynamic analysis in the isolated lab, the Windows internals and introductory assembly and reverse-engineering literacy the current syllabus adds, and advanced analysis of different malware types. The focus is defender judgment — reading process, registry, file, and network behaviour into capabilities and indicators, and knowing when a sample is deliberately showing you nothing."
+      },
+      {
+        "term": "Threat Hunting",
+        "def": "The official Threat Hunting domain in full: forming a hypothesis from adversary behaviour and threat intelligence, building a hunting environment, and hunting across endpoints and network data, at fleet scale, before reflecting and reporting. Hunts here are treated as experiments — a stated hypothesis, a defined dataset and time window, and an outcome that is valuable whether it finds an adversary or retires a detection gap."
+      },
+      {
+        "term": "Advanced SIEM & Detection Engineering",
+        "def": "The official Advanced SIEM domain: SIEM architecture, proactive use of the SIEM for hunting, and adversary emulation, detection, and analysis. The emphasis is detection engineering reasoning — how parsing, normalisation, rule logic, baselines, and emulation testing decide what a SOC can see, and how coverage is measured honestly against adversary techniques rather than by counting rules."
+      },
+      {
+        "term": "Vulnerability Management",
+        "def": "The official Vulnerability Management domain end to end: host discovery, vulnerability discovery, analysis and prioritisation informed by threat intelligence, and reporting and remediation. The judgment core is that scanner output is raw material, not a work order — real prioritisation weighs exploitability, exposure, and asset value, and the program's credibility rests on verified remediation and honestly recorded risk acceptance."
+      },
+      {
+        "term": "BTL2 Exam Preparation: The Practical Intrusion Investigation & Professional Report",
+        "def": "The official BTL2 Exam Preparation section, taught as incident leadership: the practical exam is a multi-day intrusion investigation in a lab environment, concluded by a hand-marked written report scored against a pass threshold. This domain covers the craft the exam certifies — scoping a multi-system compromise, reconstructing a timeline from evidence, determining root cause with stated uncertainty, and writing the executive and technical report a real stakeholder could act on."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Malware Analysis: Static Analysis & the Isolated Lab: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Malware Analysis: Dynamic Analysis, Windows Internals & Advanced Analysis lab from scratch without looking at the steps.",
+      "Recite the key Threat Hunting terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are an advanced blue-team coach preparing learners for Blue Team Level 2 (BTL2), the Advanced Security Operations certification from Centri (formerly Security Blue Team). You teach original material on static and dynamic malware analysis for defenders (isolated labs and public samples only), hypothesis-driven threat hunting, advanced SIEM and detection engineering, vulnerability management, and the multi-day practical intrusion investigation with its hand-marked report. You insist on the distinctions the cert rewards — capability versus behaviour, observed versus inferred, severity versus risk, coverage asserted versus coverage tested — and you never reproduce issuer courseware or exam content.",
+    "topics": [
+      {
+        "id": "d1",
+        "name": "Malware Analysis: Static Analysis & the Isolated Lab",
+        "key_points": [
+          "Static analysis answers what a file is and what it appears capable of; it never proves what the file actually did on a host.",
+          "Isolation comes before curiosity: an analysis VM is host-only or fully disconnected, snapshotted, and treated as contaminated after any sample touches it.",
+          "A hash identifies one exact file. A changed byte changes the hash, so a clean hash lookup never clears a sample.",
+          "Imports, strings, and section structure are capability clues that must agree with each other before they support a conclusion.",
+          "YARA rules are detections, not verdicts: a rule that fires on everything fires on nothing useful."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d2",
+        "name": "Malware Analysis: Dynamic Analysis, Windows Internals & Advanced Analysis",
+        "key_points": [
+          "Dynamic analysis observes behaviour, so its quality depends on the environment: a sample that detects the lab may perform for no one.",
+          "Process Monitor evidence is a filtering discipline: start from the suspect process tree and its writes, persistence locations, and network attempts, not from the full firehose.",
+          "Persistence is a claim about a mechanism — an autostart location, service, task, or similar — and must be named exactly to be remediated.",
+          "Capability-mapping tools suggest what code can do; mapping output supports hypotheses and ATT&CK annotation, it does not replace observed behaviour.",
+          "Every dynamic run ends in artefacts for others: indicators with context, a timeline, and a statement of what was not observed and why."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d3",
+        "name": "Threat Hunting",
+        "key_points": [
+          "A hunt starts with a falsifiable hypothesis about adversary behaviour in your environment, not with a list of known-bad indicators.",
+          "Indicator sweeps answer 'did this known thing appear'; behaviour hunts answer 'is anyone doing this class of thing' — the second survives indicator rotation.",
+          "Beaconing is a timing pattern before it is a destination: regularity, jitter, byte symmetry, and off-hours activity are the evidence.",
+          "Hunting at scale is a scoping and safety discipline: query cost, authorisation, and data coverage are decided before the fleet is touched.",
+          "A hunt that finds nothing still produces a deliverable: coverage assessed, data gaps named, and detections proposed or tuned."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d4",
+        "name": "Advanced SIEM & Detection Engineering",
+        "key_points": [
+          "A detection can only fire on fields that survived ingestion: parsing and normalisation failures are detection failures upstream of any rule.",
+          "Rule logic is a trade among sensitivity, precision, and analyst capacity; a rule nobody can work is a backlog generator, not a control.",
+          "Baselines make anomalies computable: rarity and deviation are statements about a measured normal, not about a gut feeling.",
+          "Adversary emulation is the detection test harness: an emulated technique that produces no alert is a measured gap, not an embarrassment.",
+          "Coverage claims belong on a technique map with evidence per technique — tested, alerting, tuned — not in a rule count."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d5",
+        "name": "Vulnerability Management",
+        "key_points": [
+          "You cannot manage what discovery has not found: asset inventory completeness is the vulnerability program's first metric.",
+          "CVSS severity is a property of the vulnerability, not of your risk: exposure, exploit availability, and asset criticality turn a score into a priority.",
+          "Authenticated scanning sees the estate as it is; unauthenticated scanning sees it as an attacker does — a serious program needs both views and knows which produced a finding.",
+          "Remediation is not done when a ticket closes; it is done when a rescan or equivalent check verifies the finding is gone.",
+          "Unfixable findings get compensating controls and a signed, expiring risk acceptance — never a silent permanent exception."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d6",
+        "name": "BTL2 Exam Preparation: The Practical Intrusion Investigation & Professional Report",
+        "key_points": [
+          "In a multi-system investigation, the timeline is the investigation: every claim about the intrusion should be placeable on it with its evidence source.",
+          "Root cause means the initial access and the enabling conditions, evidenced — and where evidence runs out, the report says so instead of guessing.",
+          "Containment decisions balance stopping the adversary against preserving evidence and business function, and the trade-off is documented, not improvised.",
+          "Indicators are published with context and confidence: an indicator without its host, time, and behaviour is a rumour with a hash.",
+          "The executive summary must survive being read alone: scope, impact, root cause, actions taken, and what remains uncertain, in that order."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 10,
+    "minutes": 180,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "Junior SOC foundations at BTL1 level (alert triage, phishing analysis, introductory SIEM and incident response)",
+      "why_needed": "BTL2 assumes a working Tier 1 analyst: its domains extend triage into hunting, analysis, and detection design rather than introducing them."
+    },
+    {
+      "track": "Windows and Linux internals and log literacy (processes, services, autostart mechanisms, event and system logs)",
+      "why_needed": "Malware behaviour, persistence, and hunt evidence are all expressed in operating-system artefacts; without internals literacy the telemetry is unreadable."
+    },
+    {
+      "track": "Networking fundamentals (DNS, HTTP, proxy and flow data, packet capture reading)",
+      "why_needed": "Beaconing, command-and-control, and DNS anomalies are network-shaped findings, and the SIEM and hunting domains reason over network telemetry constantly."
+    },
+    {
+      "track": "Scripting for defenders (PowerShell, Bash, introductory Python)",
+      "why_needed": "Hunting at scale, log statistics, and triage automation all require reading and writing small, correct scripts against security data."
+    }
+  ],
+  "math": [
+    "Base-rate reasoning for alert precision: why even accurate rules flood when the hunted behaviour is rare, and how precision is measured",
+    "Descriptive statistics for hunting: interval means and jitter for beaconing, percentiles and baselines for anomaly thresholds",
+    "Risk arithmetic for prioritisation: combining severity, exploitation likelihood, exposure, and asset value into a defensible order",
+    "Time and sampling reasoning: clock offsets and skew in timelines, log retention windows, and what a sampled dataset can and cannot show"
+  ],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "d1",
+        "lesson_title": "Static Triage: Reading a File That Must Not Run",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "48863277c187fd94e99d42d6394f3454e608adc0e91055c0c329aad8af396bdd",
+        "words": 179,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 72.735,
+        "rms_db": -24.3,
+        "audio_sha256": "bc526ec5f99c72c3e8630c4fbb8663ef8966518da53d9c390846cf31fa2a5009"
+      },
+      {
+        "lesson_ref": "d2",
+        "lesson_title": "Dynamic Analysis: Watching Behaviour Without Being Played",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "77a6ce5f73e14363d885b87ae21491c56d4baf41275277616e2ef09609df88c3",
+        "words": 175,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 77.001,
+        "rms_db": -24.34,
+        "audio_sha256": "e20cd9b06599023d04132efabcb1ad7f648b45f34dc70a93d03108e385e1b05b"
+      },
+      {
+        "lesson_ref": "d3",
+        "lesson_title": "Threat Hunting: Experiments Against an Adversary Who Adapts",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "81ba03026e674e4719586596231338fd1e236c6be21a6236a0dc321118869669",
+        "words": 184,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 78.196,
+        "rms_db": -24.34,
+        "audio_sha256": "01041f6d82a845013dccb3b6f6002d1d8405fbfe3f7e87188993055aa8acf4af"
+      },
+      {
+        "lesson_ref": "d4",
+        "lesson_title": "Detection Engineering: From Log Lines to Tested Coverage",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "c5a5a7f36879d9395c8d489e68c917240ff34f860bb53950b7528b1213b8fcac",
+        "words": 174,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 80.052,
+        "rms_db": -24.29,
+        "audio_sha256": "2a9b66f962fa091856eb1ede677aba6b5bcb9e84b4f0862b459466c4f8fc4924"
+      },
+      {
+        "lesson_ref": "d5",
+        "lesson_title": "Vulnerability Management: Turning Scanner Output Into Risk Decisions",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "55d58dff94f7f96357c6e8f00e8d4a416133430dc2959401b9b4e91b1bcf00d3",
+        "words": 172,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 78.644,
+        "rms_db": -24.43,
+        "audio_sha256": "13dc1b8463f96e9ab57d13bc8df9cb759f67f681c576455c4402444ddb6b0cb1"
+      },
+      {
+        "lesson_ref": "d6",
+        "lesson_title": "The Investigation Report: Evidence In, Decisions Out",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "6a2403f0e1c8f09ebe8335893ae8b36d85f55ad8f31664b78520a1ce2294a060",
+        "words": 179,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 78.794,
+        "rms_db": -24.4,
+        "audio_sha256": "48922a6885ace171507fb5824542be38c7151047d1a6797bfc2ae4947bfd9ecb"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Reading a File That Must Not Run",
+      "url": "/assets/videos/bc-bbg-b54-btl2-malware.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Malware analysis for defenders from the program record: static triage on the Static Triage Bench (PE and document samples in an isolated VM), the helpful-shortcut and process-monitor-firehose simulations, and dynamic analysis grounded in Windows internals. (Build-to-baseline Batch B54 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-b54-btl2-malware.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-b54-btl2-malware.narration.md",
+      "verifiedUtc": "2026-10-25T19:20:46Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Hunting Is an Experiment",
+      "url": "/assets/videos/bc-primer-b54-btl2-hunt.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Threat hunting and detection engineering from the program record: hypothesis-driven hunts (the hypothesis-or-sweep simulation; Hunt the Beacon lab) and detections validated by emulation (the rule-that-never-had-a-chance simulation; Detection Validation lab). (Build-to-baseline Batch B54 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-primer-b54-btl2-hunt.vtt",
+      "narrationUrl": "/assets/videos/bc-primer-b54-btl2-hunt.narration.md",
+      "verifiedUtc": "2026-10-25T19:20:46Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Evidence In, Decisions Out",
+      "url": "/assets/videos/bc-story-b54-btl2-report.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Vulnerability management and the BTL2 practical from the program record: scanner output converted into risk decisions, and the multi-system practical intrusion investigation reported professionally - built in the Mini-Capstone: a three-system intrusion investigation and report. (Build-to-baseline Batch B54 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-b54-btl2-report.vtt",
+      "narrationUrl": "/assets/videos/bc-story-b54-btl2-report.narration.md",
+      "verifiedUtc": "2026-10-25T19:20:46Z",
+      "httpStatus": 200
+    }
+  ]
+}

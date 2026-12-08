@@ -1,0 +1,34 @@
+# One New Rule, and the Polar Shortcut - Full Explainer Narration Script (Batch B53 - Build to Baseline)
+
+**Course:** PRECALCULUS - REPRESENTATIONS THAT AGREE - INTERSTITIUM LABS CBT  
+**Video:** `bc-3b1b-b53-prec-polar.mp4` (narrated final, 188s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V52, 2026-10-31. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -25.1 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Precalculus opens with a single act of imagination the program states without ceremony: one new rule, i squared equals minus one - and suddenly numbers that could not exist have addresses, arithmetic, and a shortcut that makes powers trivial. This lesson builds the number system the failure-driven way: rectangular form first, until its failures earn the polar one.
+
+**[2 - Plain-English definition]** In plain English, a complex number pairs a real part with an imaginary part - a plus b times i - and arithmetic in rectangular form is disciplined bookkeeping: expand the product, replace every i squared with minus one, collect like terms. Division has one extra move: multiply top and bottom by the conjugate - the partner with the imaginary sign flipped - and the denominator collapses to a squared plus b squared, a plain real number you still must actually divide by. Then the failure arrives: raise a rectangular number to a high power by expansion and the bookkeeping explodes, which is the demonstrated need for polar form. In polar form the same number is an address by distance and angle: the modulus, the square root of a squared plus b squared, and the argument, whose quadrant matters - the arctangent alone lies about which side of the circle you are on. Multiplication becomes moduli multiply and arguments add; powers become the modulus raised to n and the argument multiplied by n - multiplied, never raised. The Complex Arithmetic and Polar Power Lab is the hands-on moment: one power computed both ways, the rectangular slog timed against the polar shortcut, so the representation is chosen by evidence.
+
+**[3 - Where you already use it]** You already switch representations like this with money and distance: nobody multiplies a journey leg by leg in mixed miles and kilometres when one conversion up front makes the whole trip one clean unit.
+
+**[4 - Honest trade-off]** The honest trade-off: polar form is a detour - conversion in, conversion back - and for a single addition it buys nothing, since addition is rectangular's home ground. The skill the lesson actually teaches is jurisdictional: know which representation owns which operation, and pay conversion costs only where the operation repays them.
+
+**[5 - Sticky analogy]** Think of the two forms as a city's two address systems: street address for visiting a neighbour, latitude and longitude for computing a flight path - same place, different questions, different native tool.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes: hyperstition with its evidence showing. Our charter's Blue Ocean rule for mathematicians: win on representation where everyone else grinds on arithmetic. Next, Genesis takes the circle itself - the one picture the whole of trigonometry lives inside.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` One new rule: i squared = -1
+- `[0:08-0:12]` Expand, replace, collect
+- `[0:12-0:16]` Convert once, travel clean
+- `[0:16-0:20]` Each form owns its operations
+- `[0:20-0:23]` Two address systems
+- `[0:23-0:26]` Next: the unit circle
+
+## Full script (continuous)
+
+Precalculus opens with a single act of imagination the program states without ceremony: one new rule, i squared equals minus one - and suddenly numbers that could not exist have addresses, arithmetic, and a shortcut that makes powers trivial. This lesson builds the number system the failure-driven way: rectangular form first, until its failures earn the polar one. In plain English, a complex number pairs a real part with an imaginary part - a plus b times i - and arithmetic in rectangular form is disciplined bookkeeping: expand the product, replace every i squared with minus one, collect like terms. Division has one extra move: multiply top and bottom by the conjugate - the partner with the imaginary sign flipped - and the denominator collapses to a squared plus b squared, a plain real number you still must actually divide by. Then the failure arrives: raise a rectangular number to a high power by expansion and the bookkeeping explodes, which is the demonstrated need for polar form. In polar form the same number is an address by distance and angle: the modulus, the square root of a squared plus b squared, and the argument, whose quadrant matters - the arctangent alone lies about which side of the circle you are on. Multiplication becomes moduli multiply and arguments add; powers become the modulus raised to n and the argument multiplied by n - multiplied, never raised. The Complex Arithmetic and Polar Power Lab is the hands-on moment: one power computed both ways, the rectangular slog timed against the polar shortcut, so the representation is chosen by evidence. You already switch representations like this with money and distance: nobody multiplies a journey leg by leg in mixed miles and kilometres when one conversion up front makes the whole trip one clean unit. The honest trade-off: polar form is a detour - conversion in, conversion back - and for a single addition it buys nothing, since addition is rectangular's home ground. The skill the lesson actually teaches is jurisdictional: know which representation owns which operation, and pay conversion costs only where the operation repays them. Think of the two forms as a city's two address systems: street address for visiting a neighbour, latitude and longitude for computing a flight path - same place, different questions, different native tool. I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes: hyperstition with its evidence showing. Our charter's Blue Ocean rule for mathematicians: win on representation where everyone else grinds on arithmetic. Next, Genesis takes the circle itself - the one picture the whole of trigonometry lives inside.

@@ -1,0 +1,1648 @@
+{
+ "resources": [
+  {
+   "id": "cbt-rails-rails-models",
+   "treatment": "tracer",
+   "title": "Active Record — Models, Migrations, Validations & Associations",
+   "subtitle": "Build and operate production web applications the Rails 8.1 way — verified against the official Rails Guides (guides.rubyonrails.org): Rails 8.1 (8.1.4, September 2026) on Ruby 3.2+, with Hotwire as the default front end, Solid Queue/Cache/Cable, built-in authentication, and Kamal deployment.",
+   "kicker": "RUBY ON RAILS — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Ruby on Rails — domain “Active Record — Models, Migrations, Validations & Associations”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Active Record — Models, Migrations, Validations & Associations",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Active Record is the model layer of Rails 8.1: migrations evolve the schema in Ruby, validations and callbacks guard invariants, and associations plus the query interface express data access without hand-written SQL. This domain follows the Rails Guides organization for Models — Active Record Basics, Migrations, Validations, Callbacks, Associations, and the Query Interface."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Models That Tell the Truth: Active Record in Depth"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "A Rails model is a class bound to a table by convention: class Order in app/models/order.rb maps to the orders table, with columns becoming attributes automatically. Active Record is both the mapping and the pattern — the object carries data and the persistence behavior for its row.",
+        "Migrations are the schema's history, written in a Ruby DSL (create_table, add_column, add_index) and timestamped so every environment applies them in the same order. Each migration should be reversible — either automatically (change knows the inverse) or with explicit up/down",
+        "Validations express the rules a record must satisfy to be considered valid at all: presence, uniqueness, format, numericality, and custom validators for cross-field rules such as end_after_start. They run on save and populate errors with human-readable messages that forms render directly.",
+        "Associations declare how records relate: belongs_to on the side holding the foreign key, has_many/has_one on the other, and has_many :through for many-to-many via a join model that can carry its own attributes (quantity on a line item, role on a membership).",
+        "The query interface builds SQL lazily: where/order/limit chain into a relation that executes only when enumerated, which makes scopes composable building blocks. Performance lives here too"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Migrations are versioned, reversible Ruby changes to the schema; never edit a migration that has already run in production — write a new one.",
+        "Validations run on save and protect invariants at the model; database constraints (null: false, unique indexes, foreign keys) protect them at the storage layer — use both for anything that matters.",
+        "Associations declare intent: has_many/belongs_to with dependent: options controls what happens to children on destroy; through associations model join relationships explicitly."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Editing a migration that already ran in production instead of writing a new one",
+        "Protecting a critical invariant with a validation only — no unique index or constraint underneath",
+        "Loading a whole table with .all.each in a job instead of find_in_batches"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "The query interface is lazy and chainable; includes/preload/eager_load solve N+1 queries, and find_each/find_in_batches iterate large tables without loading everything into memory.",
+        "Callbacks are for model-internal lifecycle needs; business workflows that span models belong in plain service objects, not in callback chains that fire unexpectedly."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Models That Tell the Truth: Active Record in Depth",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — class CreateOrders < ActiveRecord::Migration[8.1] def change create_table :orders do |t| t.references :customer, null: false, foreign_key: true t.string :idempotency_key, null: false t.integer :total_cents, null: false, default: 0 t.timestamps end add_index :orders, :idempotency_key, unique: true end end class Order < ApplicationRecord belongs_to :customer has_many :line_items, dependent: :destroy validates :total_cents, numericality: { greater_than_or_equal_to: 0 } end"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Build a small two-model app (Author has_many Books): write the migration by hand, add presence/uniqueness validations plus a unique index, seed 20 records, then use the console to trigger each validation error and read the generated SQL for Book.includes(:author).limit(5)."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The checkout that saved twice** — A store on Rails 8.1 intermittently creates two orders for one checkout. The orders table has no unique index on the idempotency key the payment provider sends, and the model validates uniqueness of that key only in Ruby."
+      },
+      {
+       "t": "check",
+       "q": "Where does the durable fix belong?",
+       "options": [
+        "Add a longer sleep before saving so the race window closes",
+        "Add a unique database index on the idempotency key and keep the model validation — the index is the only race-proof guard when two requests validate at the same instant",
+        "Validate uniqueness twice in a before_save callback",
+        "Lock the whole orders table during checkout"
+       ],
+       "answer": 1,
+       "why": "Model validations check-then-insert, so two concurrent requests can both pass before either commits. A unique index makes the database itself reject the second insert, and the validation still gives a friendly error in the normal path. Sleeps and callbacks keep the race; table locks serialize the whole store."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The checkout that saved twice",
+         "Active Record Migrations + Validations — uniqueness enforced at model and database layers"
+        ],
+        [
+         "Deleting a customer, keeping the audit trail",
+         "Active Record Associations — dependent options and lifecycle design"
+        ],
+        [
+         "The report that fired 400 queries",
+         "Active Record Query Interface — eager loading and N+1 prevention"
+        ],
+        [
+         "Backfilling ten million rows",
+         "Active Record Migrations — safe, staged changes on large tables"
+        ],
+        [
+         "Validation that must never fail silently",
+         "Active Record Validations — save vs save! failure semantics"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "resources :orders draws the seven RESTful routes — verify with bin/rails routes",
+        "Strong parameters: params.expect(order: [:field]) — required shape + allowlist in one call (Rails 8)",
+        "Validation + unique index together: the index is the race-proof layer",
+        "includes() kills N+1; find_in_batches walks big tables safely"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-rails-rails-controllers",
+   "treatment": "tracer",
+   "title": "Action Controller, Routing & Parameter Handling",
+   "subtitle": "Build and operate production web applications the Rails 8.1 way — verified against the official Rails Guides (guides.rubyonrails.org): Rails 8.1 (8.1.4, September 2026) on Ruby 3.2+, with Hotwire as the default front end, Solid Queue/Cache/Cable, built-in authentication, and Kamal deployment.",
+   "kicker": "RUBY ON RAILS — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Ruby on Rails — domain “Action Controller, Routing & Parameter Handling”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Action Controller, Routing & Parameter Handling",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Action Controller turns HTTP requests into responses: the router dispatches URLs to actions, strong parameters whitelist mass-assignment, and filters, sessions, cookies, and response handling shape the request cycle. This domain follows the Guides' Controllers section — Action Controller Overview, Routing from the Outside In, and the layout/rendering contract controllers share with views."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "The Request Cycle: Routing, Filters & Parameters"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Every request enters through config/routes.rb, where the router matches verb + path to a controller action and extracts segment parameters (like :id) into params. Drawing routes with resources is not shorthand for its own sake",
+        "Controllers inherit from ApplicationController, which is where shared behavior belongs: the authentication before_action, rescue_from handlers that turn RecordNotFound into a clean 404, and helpers like current_user.",
+        "Parameters arrive as strings in a nested, untrusted hash. Strong parameters convert that hash into an explicit allowlist: Rails 8's params.expect(order: [:total, { items: [:sku, :qty] }]) both requires the structure and permits only named keys, raising ParameterMissing (a 400) when the shape is…",
+        "An action ends exactly once: render (a template, JSON, a status) or redirect_to (a new request). The Post/Redirect/Get pattern — write, then redirect to a GET — makes refreshes safe and separates the mutation response from the display response.",
+        "API controllers typically inherit from ActionController::API or the full stack with token authentication, and answer in JSON via render json: with serializers/jbuilder shaping the payload."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "resources in routes expands to the seven RESTful actions; nest sparingly (one level) and use shallow routes when the parent id is not needed to identify the child.",
+        "Strong parameters are the mass-assignment firewall: in Rails 8, params.expect(...) declares required structure and permitted keys together; never pass raw params into a model.",
+        "before_action filters handle cross-cutting concerns — authentication, loading the record, authorization — and must halt the chain by rendering or redirecting when they reject a request."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Passing params directly into new/update without permitting keys",
+        "Forgetting that render does not stop the action — the double-render bug",
+        "Putting business rules in controllers where only one action can reuse them"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Controllers should stay thin: parse input, authorize, call the domain layer, choose the response. Business rules that two controllers need belong in the model or a service object.",
+        "Render vs redirect is a contract: render re-displays with the current request (validation errors), redirect starts a new request (after a successful write, following Post/Redirect/Get)."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — The Request Cycle: Routing, Filters & Parameters",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — # config/routes.rb Rails.application.routes.draw do resources :orders, only: [:index, :show, :create] do resources :refunds, only: [:create], shallow: true end end class OrdersController < ApplicationController before_action :authenticate_user! before_action :set_order, only: [:show] def create @order = current_user.orders.build(order_params) if @order.save redirect_to @order, notice: \"Order placed.\" else render :new, status: :unprocessable_entity end end private def order_params params.expect(order: [:total_cents, { items: [:sku, :qty] }]) end end"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** In a scratch app, draw nested resources, run bin/rails routes, then write request tests: one asserting an unpermitted key (admin) is ignored, one asserting a missing required param returns 400, and one asserting an unauthenticated request redirects to login."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The admin flag in the form** — A security review finds that a crafted signup request containing user[admin]=true creates an admin account. The controller passes the whole params hash into User.new."
+      },
+      {
+       "t": "check",
+       "q": "What is the correct fix?",
+       "options": [
+        "Whitelist input with strong parameters — params.expect(user: [:name, :email, :password]) in Rails 8 style — so unlisted keys like admin can never be mass-assigned",
+        "Hide the admin field with CSS so users cannot see it",
+        "Rename the database column so attackers have to guess it",
+        "Strip admin in a model callback after the record saves"
+       ],
+       "answer": 0,
+       "why": "Mass assignment is controlled at the boundary where untrusted input enters: strong parameters permit only named keys. Presentation tricks do not stop a crafted request, and a callback runs too late — the record may already be privileged or the callback bypassed."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The admin flag in the form",
+         "Action Controller — strong parameters and mass-assignment protection"
+        ],
+        [
+         "Sixty routes where seven belong",
+         "Rails Routing — resources and RESTful route generation"
+        ],
+        [
+         "Login check copied into 34 actions",
+         "Action Controller — filters (before_action) and inheritance"
+        ],
+        [
+         "Double render on the error path",
+         "Action Controller — rendering once per request and halting"
+        ],
+        [
+         "API accepts anything, then explodes",
+         "Action Controller — params.expect and request contracts (Rails 8)"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "resources :orders draws the seven RESTful routes — verify with bin/rails routes",
+        "Strong parameters: params.expect(order: [:field]) — required shape + allowlist in one call (Rails 8)",
+        "Validation + unique index together: the index is the race-proof layer",
+        "includes() kills N+1; find_in_batches walks big tables safely"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-rails-rails-views",
+   "treatment": "tracer",
+   "title": "Action View, Layouts, Partials & Hotwire (Turbo/Stimulus)",
+   "subtitle": "Build and operate production web applications the Rails 8.1 way — verified against the official Rails Guides (guides.rubyonrails.org): Rails 8.1 (8.1.4, September 2026) on Ruby 3.2+, with Hotwire as the default front end, Solid Queue/Cache/Cable, built-in authentication, and Kamal deployment.",
+   "kicker": "RUBY ON RAILS — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Ruby on Rails — domain “Action View, Layouts, Partials & Hotwire (Turbo/Stimulus)”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Action View, Layouts, Partials & Hotwire (Turbo/Stimulus)",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Action View renders the response: layouts wrap templates, partials extract reusable fragments, and helpers generate markup safely. In modern Rails the default front-end is Hotwire — Turbo Drive, Frames and Streams deliver SPA-like speed over server-rendered HTML, and Stimulus adds small, targeted JavaScript behaviors. This domain follows the Guides' Views section plus Working with JavaScript in Rails."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Server-Rendered, Alive: Views, Partials & Hotwire"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Action View templates are ERB: HTML with embedded Ruby whose output is HTML-escaped by default. That default is the security posture — any string a user supplied is inert text unless you explicitly mark it safe.",
+        "Partials are how views compose: a _product.html.erb rendered as render @product or render partial: with a collection renders once per record with the record as a local named after the partial.",
+        "Turbo Drive (on by default) intercepts link clicks and form submissions, fetching the next page and swapping the body — the app feels instant without a JavaScript rewrite, at the cost of needing data-turbo=\"false\" escapes for the rare navigation that must be a full load.",
+        "Turbo Streams are the push counterpart: a response (or an Action Cable broadcast) carrying instructions that add, replace, or remove specific elements by id. The mental model is 'the server sends small HTML surgeries', which keeps rendering logic, permissions, and formatting on the server where…",
+        "Stimulus supplies the client-side behaviors streams cannot: toggling, masking, drag handles, clipboard. A controller is a class with targets (elements it manages), actions (event → method), and values (typed state), attached declaratively with data-controller attributes and loaded through the…"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Layouts supply the shared shell (head, navigation) and yield to the template; content_for places named blocks — page titles, head assets — from a template into its layout.",
+        "Partials (_name.html.erb) render a fragment for an object or collection; rendering a collection through a partial beats hand-written loops and enables fragment caching per record.",
+        "Output in ERB is escaped by default ( ); html_safe/raw bypass that protection and are only for markup you fully control — user content through them is XSS."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Rendering user content with html_safe/raw instead of escaping or sanitize",
+        "Reaching for a SPA framework for interactions Turbo/Stimulus already cover",
+        "Partials that secretly depend on controller ivars, breaking reuse and caching"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Turbo Drive accelerates navigation by replacing the body without full reloads; Turbo Frames scope updates to one region; Turbo Streams push targeted DOM changes over Action Cable or in response to a form.",
+        "Stimulus controllers are small classes bound by data-controller attributes, with targets and actions declared in markup — reach for Stimulus before a front-end framework when the page is server-rendered."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Server-Rendered, Alive: Views, Partials & Hotwire",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — \"> // app/javascript/controllers/toggle_controller.js import { Controller } from \"@hotwired/stimulus\" export default class extends Controller { static targets = [\"panel\"] toggle() { this.panelTarget.classList.toggle(\"hidden\") } }"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Take a static list page and make it live: wrap the list in a Turbo Frame, add a form that creates items via a Turbo Stream append, and add one Stimulus controller (character counter). Verify in the browser network tab that no full page reload occurs."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Profile header pasted into nine templates** — The user profile header — avatar, name, plan badge — is copy-pasted into nine templates. A badge redesign ships to eight of them; the ninth still shows the old badge in production."
+      },
+      {
+       "t": "check",
+       "q": "What is the Rails way to end this class of bug?",
+       "options": [
+        "Add a checklist to the PR template reminding devs to update all nine",
+        "Extract the header into a partial and render it from all nine templates (render @user / render partial with the user as a local), so one file owns the markup",
+        "Duplicate the badge code into the layout as well",
+        "Write a script that edits the nine files whenever the badge changes"
+       ],
+       "answer": 1,
+       "why": "Duplicated markup drifts; a partial makes the fragment single-sourced and renderable with the record as context. Process reminders and code-generation scripts treat the symptom — the duplication itself is the defect."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Profile header pasted into nine templates",
+         "Action View — partials and single-sourced fragments"
+        ],
+        [
+         "Comment box that must update in place",
+         "Hotwire — Turbo Frames/Streams for partial page updates"
+        ],
+        [
+         "Stored XSS through a 'safe' helper",
+         "Action View — escaping, html_safe and sanitize"
+        ],
+        [
+         "Dropdown behavior, framework debate",
+         "Hotwire — Stimulus controllers for targeted interactivity"
+        ],
+        [
+         "Russian-doll page that still queries",
+         "Action View / Caching — fragment caching and cache keys"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "resources :orders draws the seven RESTful routes — verify with bin/rails routes",
+        "Strong parameters: params.expect(order: [:field]) — required shape + allowlist in one call (Rails 8)",
+        "Validation + unique index together: the index is the race-proof layer",
+        "includes() kills N+1; find_in_batches walks big tables safely"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-rails-rails-forms-auth",
+   "treatment": "tracer",
+   "title": "Forms, Authentication & Security Practices",
+   "subtitle": "Build and operate production web applications the Rails 8.1 way — verified against the official Rails Guides (guides.rubyonrails.org): Rails 8.1 (8.1.4, September 2026) on Ruby 3.2+, with Hotwire as the default front end, Solid Queue/Cache/Cable, built-in authentication, and Kamal deployment.",
+   "kicker": "RUBY ON RAILS — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Ruby on Rails — domain “Forms, Authentication & Security Practices”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Forms, Authentication & Security Practices",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Rails form helpers bind markup to models, and Rails 8 ships a built-in authentication generator (has_secure_password sessions, password resets) alongside the framework's security defaults: CSRF protection, encrypted credentials, parameter filtering, and secure session handling. This domain follows the Guides' Form Helpers and Securing Rails Applications, plus the Rails 8 authentication generator."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Forms, Identity & the Security Defaults"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "form_with is the modern builder: given a model it infers the URL and HTTP verb (POST for new records, PATCH for persisted ones via hidden _method), embeds the authenticity token, scopes field names as model[attribute], and repopulates values from the object after a failed save.",
+        "Authentication in Rails 8 is generated, not gemmed: bin/rails generate authentication creates a User with has_secure_password (bcrypt digest in password_digest), a Session model stored server-side, an Authentication concern providing require_authentication and current session lookup, and a…",
+        "has_secure_password's contract matters on its own: the password itself is never stored or logged, authenticate returns the user or false, password_confirmation is validated when present, and length/complexity policy is yours to add as validations.",
+        "The security guide's defaults form one system: CSRF tokens on every non-GET request, session cookies that are httponly (and secure + same-site in production), force_ssl redirecting and HSTS, encrypted credentials at rest, filtered parameters in logs, and SQL parameterization everywhere Active…",
+        "Authorization is separate from authentication and is not generated for you: knowing who the user is does not say what they may touch. Scope queries through the current user (current_user.orders.find(params[:id])) so ownership is enforced by construction"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "form_with binds to a model (or scope/url) and generates correct names, ids, authenticity tokens, and method spoofing for PATCH/DELETE — prefer it over hand-written form tags.",
+        "has_secure_password stores a bcrypt digest, never the password; Rails 8's generated authentication adds DB-backed sessions, current-user handling, and password reset by signed token.",
+        "CSRF protection (protect_from_forgery) verifies the authenticity token on non-GET requests; disabling it or exempting state-changing actions reopens cross-site request forgery."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Treating authentication as authorization — logged in is not the same as allowed",
+        "Disabling CSRF protection app-wide to accommodate one webhook",
+        "Storing secrets in the repo or sharing the master key outside a secrets manager"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Credentials live encrypted (config/credentials.yml.enc with the master key, or per-environment credentials) — secrets never go in code, the repo, or plain environment files committed to git.",
+        "Filter sensitive parameters from logs (config.filter_parameters) and force SSL / secure, httponly session cookies in production so tokens and credentials do not leak."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Forms, Identity & the Security Defaults",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — class User (e) { e.strip.downcase } end # config/environments/production.rb (excerpt) # config.force_ssl = true # session cookie: secure, httponly, same_site: :lax (defaults via force_ssl) # Ownership by construction — never Order.find(params[:id]) for user data: # @order = Current.user.orders.find(params[:id])"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** In a fresh Rails 8.1 app, run the authentication generator, sign up and reset a password end-to-end, then inspect: the sessions table rows, the filtered password in the log, and what happens when you replay a form POST without its authenticity token."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Login built from scratch, again** — A new Rails 8.1 app needs email/password sign-in, sign-out, and password reset. A developer starts hand-rolling session cookies, token tables, and reset mailers from blog snippets."
+      },
+      {
+       "t": "check",
+       "q": "What should they reach for first?",
+       "options": [
+        "Run the built-in authentication generator (bin/rails generate authentication) — Rails 8 ships DB-backed sessions, has_secure_password, and password-reset flow as maintained framework code",
+        "Install a five-year-old tutorial gem and pin the app to it",
+        "Store the session in a signed cookie containing the user's password hash",
+        "Write the reset token as the user's id plus the current date"
+       ],
+       "answer": 0,
+       "why": "Since Rails 8, authentication basics are framework features: the generator produces the session model, controllers, and reset flow that follow current security practice. Hand-rolled auth from snippets is where weak tokens and session bugs breed."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Login built from scratch, again",
+         "Authentication — Rails 8 built-in generator and has_secure_password"
+        ],
+        [
+         "Form that loses every edit",
+         "Action View Form Helpers — form_with and error presentation"
+        ],
+        [
+         "CSRF token turned off to 'fix' the API form",
+         "Securing Rails — CSRF protection scoped correctly"
+        ],
+        [
+         "Master key in the company wiki",
+         "Securing Rails — credentials, master key handling and rotation"
+        ],
+        [
+         "Passwords in the log file",
+         "Securing Rails — filtered parameters and log hygiene"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "resources :orders draws the seven RESTful routes — verify with bin/rails routes",
+        "Strong parameters: params.expect(order: [:field]) — required shape + allowlist in one call (Rails 8)",
+        "Validation + unique index together: the index is the race-proof layer",
+        "includes() kills N+1; find_in_batches walks big tables safely"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-rails-rails-jobs-mailers",
+   "treatment": "tracer",
+   "title": "Active Job, Action Mailer, Action Cable & Active Storage",
+   "subtitle": "Build and operate production web applications the Rails 8.1 way — verified against the official Rails Guides (guides.rubyonrails.org): Rails 8.1 (8.1.4, September 2026) on Ruby 3.2+, with Hotwire as the default front end, Solid Queue/Cache/Cable, built-in authentication, and Kamal deployment.",
+   "kicker": "RUBY ON RAILS — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Ruby on Rails — domain “Active Job, Action Mailer, Action Cable & Active Storage”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Active Job, Action Mailer, Action Cable & Active Storage",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "The supporting cast that makes a Rails app production-shaped: Active Job runs work in the background (Rails 8 defaults to the database-backed Solid Queue), Action Mailer sends templated email, Action Cable streams real-time updates over WebSockets (Solid Cable by default), and Active Storage attaches files to records with direct uploads and variants. This domain follows the Guides for each component."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Off the Request Path: Jobs, Mail, Cable & Storage"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Active Job is the framework's queue abstraction: a job class defines perform, callers use perform_later, and an adapter (Solid Queue by default in Rails 8, alternatively Sidekiq, Resque, GoodJob, or the cloud queues) executes it elsewhere.",
+        "Solid Queue runs inside your database with processes for dispatching and working, supports scheduled and recurring jobs (a cron-like config for periodic work), and keeps job history queryable as ordinary records.",
+        "Retries are policy, not luck: retry_on for transient classes (network, provider 5xx) with a bounded wait strategy, discard_on for permanently-invalid work (record deleted, malformed payload), and alerting when a job finally dies.",
+        "Mailers mirror controllers: a class with actions, instance variables, and views (HTML + text parts), previewable in the browser at /rails/mailers during development. deliver_later routes through Active Job, which is the default expectation",
+        "Active Storage models uploads as three concepts: a Blob (the file's bytes metadata — key, filename, checksum), an Attachment (the join to a record), and the service (disk locally, S3/GCS/Azure in production)."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Jobs must be idempotent and retry-aware: perform_later with a stable job id / unique key, small serializable arguments (pass ids, not whole records), and explicit retry_on/discard_on for known failure classes.",
+        "Solid Queue (Rails 8 default) runs jobs from the database with recurring jobs support — no separate Redis is required for the default stack; Sidekiq/Resque remain options via the Active Job adapter API.",
+        "Mailers are controller-like classes with views and previews; deliver_later queues sending through Active Job so a slow SMTP server never blocks a web request."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Enqueuing rich objects instead of ids, then debugging stale data and serialization errors",
+        "Assuming a job runs exactly once — no idempotency guard on external side effects",
+        "Sending mail with deliver_now inside the request cycle"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Action Cable channels are per-topic streams authorized at subscription time (identify the connection by the signed-in user); broadcasting is for events, not for shipping whole pages of state.",
+        "Active Storage: has_one_attached/has_many_attached with direct uploads from the browser to the storage service, variants for transformations, and purge_later for cleanup — files are blobs with checksums, records keep only the attachment."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Off the Request Path: Jobs, Mail, Cable & Storage",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — class ReceiptMailer < ApplicationMailer def receipt(order_id) @order = Order.find(order_id) mail to: @order.customer.email_address, subject: \"Your receipt ##{@order.id}\" end end class ChargeCardJob < ApplicationJob queue_as :payments retry_on PaymentGateway::Timeout, wait: :polynomially_longer, attempts: 5 discard_on ActiveRecord::RecordNotFound def perform(order_id) order = Order.find(order_id) return if order.charge_id.present? # idempotency guard charge = PaymentGateway.charge(order.total_cents, idempotency_key: \"order-#{order.id}\") order.update!(charge_id: charge.id) ReceiptMailer.receipt(order.id).deliver_later end end"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Build the checkout trio in a scratch app: an idempotent charge job (simulate a timeout-after-success and prove the retry does not double-charge), a deliver_later receipt mailer previewed in the browser, and a recurring Solid Queue job that cleans abandoned carts nightly."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Checkout waits on the email server** — Receipt emails are sent inline during checkout with deliver_now. When the mail provider slows down, checkout requests time out and customers double-submit, creating duplicate orders."
+      },
+      {
+       "t": "check",
+       "q": "What is the correct change?",
+       "options": [
+        "Retry the checkout request automatically until the mail sends",
+        "Send with deliver_later so the mail is enqueued via Active Job and delivered by a worker — the web request returns as soon as the order is saved",
+        "Move the mail server closer to the app servers",
+        "Remove receipt emails entirely"
+       ],
+       "answer": 1,
+       "why": "The request cycle must not depend on a slow external service. deliver_later hands delivery to the background queue (Solid Queue by default in Rails 8), decoupling customer-visible latency from provider latency."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Checkout waits on the email server",
+         "Action Mailer + Active Job — deliver_later and background delivery"
+        ],
+        [
+         "Job that charges the card three times",
+         "Active Job — idempotency, retries and safe perform logic"
+        ],
+        [
+         "Passing the whole order to the job",
+         "Active Job — serializable arguments and GlobalID"
+        ],
+        [
+         "Chat channel readable by anyone",
+         "Action Cable — connection identification and channel authorization"
+        ],
+        [
+         "Uploads through the web server",
+         "Active Storage — direct uploads and blob/attachment split"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "resources :orders draws the seven RESTful routes — verify with bin/rails routes",
+        "Strong parameters: params.expect(order: [:field]) — required shape + allowlist in one call (Rails 8)",
+        "Validation + unique index together: the index is the race-proof layer",
+        "includes() kills N+1; find_in_batches walks big tables safely"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-rails-rails-testing-deploy",
+   "treatment": "tracer",
+   "title": "Testing, Caching, Performance & Deployment",
+   "subtitle": "Build and operate production web applications the Rails 8.1 way — verified against the official Rails Guides (guides.rubyonrails.org): Rails 8.1 (8.1.4, September 2026) on Ruby 3.2+, with Hotwire as the default front end, Solid Queue/Cache/Cable, built-in authentication, and Kamal deployment.",
+   "kicker": "RUBY ON RAILS — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Ruby on Rails — domain “Testing, Caching, Performance & Deployment”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Testing, Caching, Performance & Deployment",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "The path to production: Minitest (default) or RSpec suites across models, requests, and system tests; caching from fragment to low-level Rails.cache (Solid Cache by default in Rails 8); performance work driven by measurement; and deployment the Rails 8 way — Kamal container deploys with Thruster, or a platform — with migrations and zero-downtime practices. This domain follows Testing Rails Applications, Caching with Rails, and Tuning Performance for Deployment."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Proof Before Production: Tests, Cache & Kamal"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Rails' default suite is Minitest with fixtures: model tests for domain rules, controller/request tests for HTTP behavior, system tests (Capybara driving a real browser) for a few critical journeys, plus mailer and job test helpers (assert_enqueued_jobs, assert_emails).",
+        "Fixtures are one fixed, shared dataset described in YAML with labeled rows and ERB for generated values; factories (FactoryBot) build per-test objects instead. Either can rot: the discipline is that test data must obey the same invariants as production data, tests must not depend on execution…",
+        "Caching has three Rails levels: page/action caching at the edge or via a CDN for truly public content, fragment caching in views keyed by record (cache @product, invalidated by its cache key changing on update",
+        "Performance work is a loop: measure with the production log and instrumentation (rack-mini-profiler in development, query analysis on the database), find the dominant cost (usually query count, then a missing index, occasionally serialization), fix the pattern, and re-measure.",
+        "Deployment in the Rails 8 era defaults to Kamal: it builds a container image, pushes it to a registry, and rolls it across servers over SSH with Thruster providing HTTP caching/compression in front of Puma — no Kubernetes required."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Test at the cheapest level that proves the behavior: model tests for validations/logic, request tests for HTTP contracts, a small number of system tests for critical user journeys.",
+        "Fixtures or factories must model reality; tests that stub away the database cannot catch query, constraint, or validation bugs — the failure classes production actually has.",
+        "Cache with explicit invalidation logic: record-based keys (cache_key_with_version / touch) for fragments, Rails.cache.fetch for computed values, and never cache per-user or authorized content in a shared fragment."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Stubbing the model in tests that claim to verify model behavior",
+        "Adding a cache before an invalidation rule exists — and caching per-user content under a shared key",
+        "Shipping a constraint-tightening migration in the same release as the code that needs it"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Performance work starts from measurement (logs, Active Support instrumentation, query analysis): fix N+1s and missing indexes before reaching for bigger hardware or more caching.",
+        "Deploy safely: run migrations as a distinct release step, keep them backward-compatible with the previous code version during rollout, and prefer Kamal/platform rolling deploys so old and new code briefly coexist."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Proof Before Production: Tests, Cache & Kamal",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — $ bin/rails test # models, requests, jobs, mailers $ bin/rails test:system # Capybara journeys (few, critical) # Backward-compatible (expand → switch → contract): # Release 1 migration: add_column :orders, :state, :string (nullable) # Release 1 code: write both old status and new state # Release 2 code: read state only # Release 3 migration: add NOT NULL + drop status # Kamal (config/deploy.yml, excerpt) # service: shop # image: registry.example.com/shop # servers: [203.0.113.10, 203.0.113.11] # proxy: { ssl: true, host: shop.example.com } # bin/kamal deploy # build → push → rolling swap with health gate"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Take an existing app: add one request test that would have caught a real past bug, profile the slowest endpoint and fix its top query problem, then rehearse a Kamal-style rolling deploy between two local containers with an expand/contract migration — including a rollback to the previous image."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Suite green, bug shipped** — All 800 tests pass, yet production accepts orders with negative totals. Inspection shows the request tests stub the Order model entirely, so the real validations never run anywhere in the suite."
+      },
+      {
+       "t": "check",
+       "q": "What is the testing lesson?",
+       "options": [
+        "800 tests is too many; delete the request tests",
+        "Negative totals should be checked in the browser instead",
+        "Add a manual QA step and accept the suite as-is",
+        "The stubs removed the very behavior under test — order rules must be covered where they live (model tests on the real validation, plus unstubbed request tests) so the suite can actually fail when the rule breaks"
+       ],
+       "answer": 3,
+       "why": "A test that replaces the system under test with a double proves only that the double behaves as told. Validations and constraints need coverage against the real model and database; that is the layer where this bug class lives."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Suite green, bug shipped",
+         "Testing Rails Applications — test levels and meaningful doubles"
+        ],
+        [
+         "Flaky test, real cause",
+         "Testing — system tests, Capybara waiting and async UI"
+        ],
+        [
+         "Cached prices for the wrong customer",
+         "Caching with Rails — cache keys and audience-dependent content"
+        ],
+        [
+         "Slow page, bigger server ordered",
+         "Performance — measurement-first tuning and N+1 elimination"
+        ],
+        [
+         "Deploy breaks the old code mid-rollout",
+         "Deployment — backward-compatible migrations and rolling releases"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "resources :orders draws the seven RESTful routes — verify with bin/rails routes",
+        "Strong parameters: params.expect(order: [:field]) — required shape + allowlist in one call (Rails 8)",
+        "Validation + unique index together: the index is the race-proof layer",
+        "includes() kills N+1; find_in_batches walks big tables safely"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  }
+ ]
+}

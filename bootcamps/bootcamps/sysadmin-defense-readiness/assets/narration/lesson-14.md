@@ -1,0 +1,3 @@
+# DISA, RMF & How Systems Get Authorized — narration script (Kokoro am_michael, staged)
+
+The RMF is the constitution of the world you are entering. Six steps: Categorize, Select, Implement, Assess, Authorize, Monitor. The Authorizing Official signs the risk. The ISSM — Erik the security manager's function — runs the security program. And you, the system administrator, live in steps three and six: you implement the controls and you feed continuous monitoring with evidence — STIG checks, patch reports, account reviews. The sentence that proves you understand: nothing connects to that network outside the authorization boundary, ever, not even for a weekend demo. Admins who know where they sit in the framework are the ones ISSMs fight to hire.

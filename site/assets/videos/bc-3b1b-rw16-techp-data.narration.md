@@ -1,0 +1,34 @@
+# Data Organised Is Data Useful - Full Explainer Narration Script (Baseline Rework Wave 16)
+
+**Course:** COMPTIA TECH+ (FC0-U71) - INTERSTITIUM LABS  
+**Video:** `bc-3b1b-rw16-techp-data.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Two customers, one ID: the simulation is a small database quietly merging two people's orders, addresses, and histories into one record, because nothing in the table insisted each row be somebody distinct. Tech+ closes with data and security together because that collision teaches both at once: organisation is what makes data useful, and the triad is what keeps organised data worth trusting.
+
+**[2 - Plain-English definition]** In plain English, a database table is a grid with discipline: rows are records - one customer, one order - columns are attributes, and a primary key is the column whose value is unique to each row, the ID that can never be shared, which is the entire fix for the simulation's collision. A query is a question asked of the tables in a precise language - show me these rows, matching these conditions - and the Build and Query a Two-Table Database laboratory has you design the tables, choose the keys, and ask questions whose wrong answers you can see, because a query that returns plausible nonsense is worse than an error. Backups close the data story with the program's recurring honesty test: a backup is only a backup if it restores, tested rather than assumed. Security then frames the whole: the triad - confidentiality, keeping data from those who should not see it; integrity, keeping it unchanged by anyone unauthorised; availability, keeping it reachable by those who should - and the human layer, where passwords and habits guard more data than any tool, audited hands-on in the Personal Security Baseline Audit laboratory. Organise the data, guard the triad, test the backup: the foundation is complete.
+
+**[3 - Where you already use it]** You already run a table and a triad in your kitchen: a labelled spice rack is a keyed table - one jar, one name, no merges - and locking the door, not leaving the stove on, and keeping a spare key are confidentiality, integrity, and availability in aprons.
+
+**[4 - Honest trade-off]** The honest trade-off: keys, constraints, and tested backups all cost effort at setup, when the table is small and every shortcut seems harmless. The collision simulation exists because data problems are cheapest exactly when they look least necessary to prevent - and most expensive at the scale where the fix finally happens.
+
+**[5 - Sticky analogy]** Think of the primary key as a passport number for every row: countries learned long ago that names repeat and faces change, so identity rides on the one value that cannot collide.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: four moves under every system, a plan before every program, keys in every table, and the triad over all of it. That is Tech+ the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by graduating beginners whose foundations are judgement, not trivia. Take the next program on your path, and predict the transfer before you start it.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Two customers merged into one
+- `[0:08-0:12]` Keys make rows distinct
+- `[0:12-0:16]` Spice racks are keyed tables
+- `[0:16-0:20]` Setup effort feels optional
+- `[0:20-0:23]` Passport numbers for rows
+- `[0:23-0:26]` Synthesis: moves, plans, keys, triad
+
+## Full script (continuous)
+
+Two customers, one ID: the simulation is a small database quietly merging two people's orders, addresses, and histories into one record, because nothing in the table insisted each row be somebody distinct. Tech+ closes with data and security together because that collision teaches both at once: organisation is what makes data useful, and the triad is what keeps organised data worth trusting. In plain English, a database table is a grid with discipline: rows are records - one customer, one order - columns are attributes, and a primary key is the column whose value is unique to each row, the ID that can never be shared, which is the entire fix for the simulation's collision. A query is a question asked of the tables in a precise language - show me these rows, matching these conditions - and the Build and Query a Two-Table Database laboratory has you design the tables, choose the keys, and ask questions whose wrong answers you can see, because a query that returns plausible nonsense is worse than an error. Backups close the data story with the program's recurring honesty test: a backup is only a backup if it restores, tested rather than assumed. Security then frames the whole: the triad - confidentiality, keeping data from those who should not see it; integrity, keeping it unchanged by anyone unauthorised; availability, keeping it reachable by those who should - and the human layer, where passwords and habits guard more data than any tool, audited hands-on in the Personal Security Baseline Audit laboratory. Organise the data, guard the triad, test the backup: the foundation is complete. You already run a table and a triad in your kitchen: a labelled spice rack is a keyed table - one jar, one name, no merges - and locking the door, not leaving the stove on, and keeping a spare key are confidentiality, integrity, and availability in aprons. The honest trade-off: keys, constraints, and tested backups all cost effort at setup, when the table is small and every shortcut seems harmless. The collision simulation exists because data problems are cheapest exactly when they look least necessary to prevent - and most expensive at the scale where the fix finally happens. Think of the primary key as a passport number for every row: countries learned long ago that names repeat and faces change, so identity rides on the one value that cannot collide. So the synthesis, from both of us - Noah and Genesis: four moves under every system, a plan before every program, keys in every table, and the triad over all of it. That is Tech+ the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by graduating beginners whose foundations are judgement, not trivia. Take the next program on your path, and predict the transfer before you start it.

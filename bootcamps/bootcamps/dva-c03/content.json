@@ -1,0 +1,1875 @@
+{
+ "slug": "dva-c03",
+ "title": "AWS Developer Associate (DVA-C03)",
+ "tagline": "A developer-first path through DVA-C03: build with AWS services, secure them — including the AI services now in scope — test with faithful events and reviewed AI-drafted tests, deploy with a working rollback, and prove you can find the slow layer when production misbehaves.",
+ "vendor": {
+  "name": "Amazon Web Services",
+  "certs": [
+   "DVA-C03"
+  ],
+  "docs": [
+   "https://aws.amazon.com/certification/certified-developer-associate/",
+   "https://docs.aws.amazon.com/aws-certification/latest/developer-associate-03/developer-associate-03.html"
+  ]
+ },
+ "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public exam objectives of AWS Certified Developer - Associate (DVA-C03). Not affiliated with, endorsed by, or sponsored by Amazon Web Services. Confers no certificate. All scenarios and lessons are original practice content; no exam content is reproduced.",
+ "accent": "#ff9900",
+ "domains": [
+  {
+   "id": "dvac03-development",
+   "name": "Development with AWS Services",
+   "summary": "Development with AWS Services carries 30% of DVA-C03, the largest share: writing application code that uses Lambda, API Gateway, DynamoDB, S3, queues, streams, and event sources correctly, choosing data stores by access pattern, and — new in this version — integrating managed AI services and AI-assisted development tools as ordinary, well-engineered dependencies.",
+   "key_points": [
+    "Retry a throttling dependency with exponential backoff and jitter, a hard attempt cap, and a dead-letter queue for what still fails — never a tight loop.",
+    "Lambda inside a VPC belongs in private subnets, with security groups drawing the single permitted path to the private resource it needs.",
+    "DynamoDB capacity is enforced per partition: a hot key throttles under a table with spare capacity, so key design and write sharding come first.",
+    "Partial batch responses let ninety-eight good records stand when two are poison — report only the failed identifiers.",
+    "Pick the store from the pattern — rate, sharing, lifetime, consistency, and the cost of loss — not from habit: ElastiCache, DynamoDB, S3, and RDS each win different patterns.",
+    "A managed AI service is integrated like any dependency: SDK calls, versioned prompts, throttling and timeout handling, and validation of what returns."
+   ],
+   "scenarios": [
+    {
+     "id": "dva-c03-sc1",
+     "title": "Retries that became the outage",
+     "situation": "A Lambda function calls a partner pricing API. When that API starts throttling, every function instance retries instantly and repeatedly, the throttling deepens, and the partner blocks the account entirely.",
+     "prompt": "What retry design should the developer implement?",
+     "evidence": [],
+     "choices": [
+      "Add exponential backoff with full jitter and a capped number of attempts, and send events that still fail to a dead-letter queue — spaced, randomized retries let a throttling downstream recover instead of being hit in lockstep",
+      "Retry in a tight loop with no delay until the call succeeds — persistence guarantees the request eventually lands",
+      "Catch every error and return success so the triggering event is discarded — the partner can reconcile its own records later",
+      "Raise the function's concurrency limit with no retry change — more parallel attempts will clear the backlog faster"
+     ],
+     "answer": 0,
+     "why": "Throttling is a signal to slow down, not speed up. Exponential backoff spaces attempts out, jitter prevents thousands of instances from retrying in the same instant, a cap stops infinite loops, and a dead-letter queue preserves work that genuinely cannot complete. Tight loops and higher concurrency amplify the overload, and swallowing errors silently loses business events.",
+     "hint": "What does a throttling response ask the caller to do — hurry, or wait?",
+     "objectives": [
+      "Domain 1.1 — Develop code for applications hosted on AWS: fault tolerance, retry and backoff"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc2",
+     "title": "The function that could not reach the database",
+     "situation": "A Lambda function must query an RDS database that lives only in private subnets, and it also needs to fetch a credential from a managed AWS service. After a rewrite the function times out on every database connection.",
+     "prompt": "What configuration gives the function its database path without exposing either resource?",
+     "evidence": [],
+     "choices": [
+      "Attach the function to public subnets so it can route freely to every endpoint it needs",
+      "Attach the function to the private subnets in multiple Availability Zones, give its security group outbound access only to the database security group on the database port, and reach AWS services through VPC endpoints or a NAT path — network access is scoped to exactly the one private target",
+      "Move the database into a public subnet and restrict it with a strong password instead",
+      "Remove the function from any VPC and pass the database address as a public hostname"
+     ],
+     "answer": 1,
+     "why": "A function that needs a private resource joins the VPC in private subnets, and security groups draw the exact permitted path: function to database, on one port, nothing else. Endpoints keep traffic to AWS services off the public internet where the design requires it. Public subnets and public databases solve reachability by surrendering the isolation that was the point.",
+     "hint": "Reachability is a routing plus security-group question — which side of the VPC should each piece sit on?",
+     "objectives": [
+      "Domain 1.2 — Develop code for Lambda: VPC access and network configuration"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc3",
+     "title": "One leaderboard, one hot key",
+     "situation": "A game writes every player's score update to a DynamoDB table whose partition key is a single constant value for the whole leaderboard. Writes throttle heavily during tournaments even though the table reports spare provisioned capacity.",
+     "prompt": "What redesign fixes the write distribution?",
+     "evidence": [],
+     "choices": [
+      "Raise provisioned write capacity on the table until the throttling stops appearing in metrics",
+      "Add a global secondary index that copies the same constant partition key so writes spread across the index",
+      "Shard the partition key — for example game ID plus a bounded shard suffix — and make queries gather across the shards, so writes spread across many partitions while reads stay a designed Query pattern, not a Scan",
+      "Sort entries by score in the sort key only and leave the partition key unchanged"
+     ],
+     "answer": 2,
+     "why": "Capacity in DynamoDB is consumed per partition, so a single partition key value has a hard ceiling no table-level increase removes. Write sharding spreads updates across partitions, and the read path is redesigned with it — scatter-gather over a small, known shard set. An index keyed on the same constant copies the bottleneck rather than removing it.",
+     "hint": "Where is capacity actually enforced — at the table, or at the partition?",
+     "objectives": [
+      "Domain 1.3 — Use data stores: DynamoDB key design and access patterns"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "dva-c03-sc4",
+     "title": "Ninety-eight good records, two bad ones",
+     "situation": "A Lambda event source mapping reads batches from a stream. Two malformed records in a batch of one hundred cause the whole batch to be retried, so the ninety-eight valid records are processed again and again and the iterator stalls behind the poison records.",
+     "prompt": "What should the function return to let the good work stand?",
+     "evidence": [],
+     "choices": [
+      "An exception for the entire batch, so every record is guaranteed another full attempt",
+      "Nothing — the event source will eventually skip records it cannot process on its own",
+      "A success response for the whole batch, accepting that the two bad records are silently lost",
+      "A partial batch response listing only the failed records' identifiers — the successful records are checkpointed and only the failures are retried and can then be routed onward for handling"
+     ],
+     "answer": 3,
+     "why": "Partial batch responses exist precisely for this shape of failure: report the identifiers that failed, and the service advances past the successes instead of replaying them. Failing the whole batch makes two bad records block ninety-eight good ones indefinitely; succeeding the whole batch deletes evidence of the failures.",
+     "hint": "Should two bad records get to veto ninety-eight good ones forever?",
+     "objectives": [
+      "Domain 1.2 — Develop code for Lambda: event source mappings and partial batch failure"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc5",
+     "title": "Game state that lives for twenty minutes",
+     "situation": "A multiplayer game keeps per-match state that is read and updated many times per second, is shared across many compute instances, and is worthless twenty minutes after a match ends. Losing it on a crash is an acceptable, documented trade-off.",
+     "prompt": "Which data store fits this access pattern best?",
+     "evidence": [],
+     "choices": [
+      "Amazon S3 with a lifecycle rule that deletes match objects after a day",
+      "Amazon ElastiCache with a time-to-live set on each match key — in-memory latency for high-rate shared updates, and expiry built into the store instead of swept up by application code",
+      "Amazon RDS with a nightly job that deletes stale match rows",
+      "A local file on each compute instance, synchronized between instances every minute"
+     ],
+     "answer": 1,
+     "why": "The pattern is the decision: very high update rate, shared across instances, short natural lifetime, loss tolerable. That is an in-memory cache with TTL, not durable object or relational storage. S3 and RDS would work mechanically but at the wrong latency, cost, and cleanup model, and per-instance files break the sharing requirement outright.",
+     "hint": "Match the store to the pattern: rate, sharing, lifetime, and what loss costs.",
+     "objectives": [
+      "Domain 1.3 — Use data stores: choosing a store by access pattern, caching and TTL"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc6",
+     "title": "Summaries without building a model",
+     "situation": "A support platform wants each closed ticket summarized into three lines inside its existing application. The team has no machine-learning staff and no training data set, and the feature must ship this quarter.",
+     "prompt": "What is the soundest way to add the summarization?",
+     "evidence": [],
+     "choices": [
+      "Train a language model from scratch on rented GPU instances so the team owns the whole stack",
+      "Copy an open model into the deployment package and load it into function memory on every invocation, whatever its size",
+      "Call a managed AI service through the AWS SDK from the application, sending the ticket text and storing the returned summary — the team integrates a capability instead of operating a model, and handles throttling, timeouts, and malformed output in code like any other dependency",
+      "Have agents paste tickets into a personal AI chatbot account and type the summaries back in"
+     ],
+     "answer": 2,
+     "why": "Integrating a managed AI service is an ordinary service integration: an SDK call, a defined prompt, error and throttling handling, and validation of what comes back. Training a model is a research programme, not a quarter's feature, and oversized in-function models fight the platform's package and memory limits. Manual pasting through personal accounts is an uncontrolled data flow, not an architecture.",
+     "hint": "Does this team need to own a model, or to consume a capability?",
+     "objectives": [
+      "Domain 1.1 — Develop code for applications hosted on AWS: integrating managed AI services"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-x3",
+     "title": "Generated, reviewed by no one, broken by Friday",
+     "domain_id": "dvac03-development",
+     "situation": "A team adopts AI-assisted development and merges generated code quickly. A generated IAM policy with a wildcard resource ships on Tuesday; on Friday a generated 'optimization' removes a retry and corrupts a nightly sync. Both changes passed a build that compiles but runs no regression suite.",
+     "prompt": "Which workflow change addresses the root cause?",
+     "choices": [
+      "Treat generated code as untrusted: mandatory human review, SAST and dependency scanning, and an automated regression suite as a required pipeline gate before merge — generation changes who typed the code, not what verifies it",
+      "Require a senior engineer to write all prompts so generated code needs less review",
+      "Ban AI-assisted development until the team completes a training course",
+      "Add a post-deploy smoke test and accept that some defects will reach production"
+     ],
+     "answer": 0,
+     "why": "C03 integrates AI-assisted development across domains with the discipline that generated code carries the same verification burden as human code. Prompt authorship does not substitute for review and regression testing; a ban discards the productivity the exam assumes; post-deploy detection accepts the failure mode the scenario describes.",
+     "hint": "Both defects share one missing stage — find it.",
+     "objectives": [
+      "DVA-C03 Domain 3 — Testing: automated regression testing in CI/CD",
+      "Domain 1 — AI-assisted development with code review discipline"
+     ],
+     "mins": 10,
+     "evidence": [
+      [
+       "Defects",
+       "Wildcard IAM policy merged Tuesday; retry removed Friday"
+      ],
+      [
+       "Pipeline",
+       "Build compiles; no regression suite runs"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dvac03-security",
+   "name": "Security",
+   "summary": "Security carries 26% of DVA-C03: authentication and authorization built into the application, federation and temporary credentials instead of shipped secrets, encryption with real key control, disciplined handling of sensitive data — and, new in this version, the security of AI services themselves: private connectivity, no training on customer data, content guardrails, and authorized, human-gated agent tool use.",
+   "key_points": [
+    "A presigned URL delegates one operation on one object for a bounded time, minted only after the backend authorizes that buyer — the bucket stays private.",
+    "A customer managed KMS key is chosen for control: a key policy that names users, CloudTrail records of every use, and a disable switch for compromise.",
+    "Federation replaces embedded credentials: authenticate the person, then vend temporary credentials scoped to that identity through an assumed role.",
+    "Logs are a data store: redact secrets and personal data at the point of writing, because log lines are copied, retained, and searched everywhere.",
+    "AI services get layered protection — VPC endpoints for private traffic, assurance that prompts are not used for training, and guardrails filtering content and redacting PII in both directions.",
+    "An agent's tool calls carry the user's authorization, never the model's confidence; sessions are isolated per user and high-value actions wait for a human."
+   ],
+   "scenarios": [
+    {
+     "id": "dva-c03-sc7",
+     "title": "Downloads after payment, nowhere else",
+     "situation": "A course platform stores video files in a private S3 bucket. Buyers must be able to download a file for a short window after purchase, non-buyers must never reach it, and the bucket itself must stay private.",
+     "prompt": "What should the application issue after it verifies a purchase?",
+     "evidence": [],
+     "choices": [
+      "A public bucket policy limited by file name, since buyers know the exact object key",
+      "A short-lived presigned URL generated by the backend after the purchase check — it grants one operation on one object until it expires, and the bucket never becomes public",
+      "The platform's long-lived access keys, embedded in the download page for convenience",
+      "A permanent CloudFront distribution with no access control, relying on the URL being hard to guess"
+     ],
+     "answer": 1,
+     "why": "A presigned URL delegates exactly one operation on exactly one object for exactly a bounded time, and it is only minted after the application has authorized this buyer for this purchase. Public policies and embedded credentials grant standing access to everyone, and an unprotected distribution is a public bucket with extra steps.",
+     "hint": "How long, and for whom, should this access exist?",
+     "objectives": [
+      "Domain 2.1 — Authenticate and authorize: presigned URLs for S3 and CloudFront"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc8",
+     "title": "The key the auditors can switch off",
+     "situation": "A regulated application encrypts stored data with a default managed option, but auditors require proof of every key use, a written key policy naming who may use it, and the ability to disable the key immediately if compromise is suspected.",
+     "prompt": "Which encryption choice meets those requirements?",
+     "evidence": [],
+     "choices": [
+      "Server-side encryption with S3-managed keys, because the service handles everything",
+      "Client-side encryption with the master key stored in the application repository for easy rotation",
+      "A customer managed KMS key — its key policy is the control point, every use is recorded in CloudTrail, and the key can be disabled at once, which together provide the audit and revocation the default options do not",
+      "Base64-encoding sensitive fields before storage so they are not readable in plain text"
+     ],
+     "answer": 2,
+     "why": "The requirements are about control, not just encryption: who may use the key, a record of each use, and a kill switch. A customer managed KMS key supplies all three through its key policy, CloudTrail logging, and disable operation. Service-managed defaults hide exactly those levers, a key in a repository is an exposure, and encoding is not encryption at all.",
+     "hint": "The data is already encrypted — what is actually missing: cipher, or control?",
+     "objectives": [
+      "Domain 2.2 — Encryption and sensitive data: KMS keys, encryption at rest and in transit"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc9",
+     "title": "A mobile app with no keys inside",
+     "situation": "A mobile app shipped with long-lived AWS credentials embedded in the binary so it could write user uploads directly to AWS. The credentials have been extracted and published. The redesign must give each signed-in user only their own scoped access.",
+     "prompt": "What replaces the embedded credentials?",
+     "evidence": [],
+     "choices": [
+      "A new set of long-lived credentials, obfuscated inside the app this time",
+      "One shared IAM user for all app users, with a policy limited to the upload bucket",
+      "A proxy server that holds the credentials and forwards every request, adding a permanent bottleneck",
+      "Federated sign-in: a user pool authenticates the person, an identity pool exchanges that identity for temporary, scoped credentials through an assumed role — nothing long-lived ships in the app, and each user's access is bounded by their own role"
+     ],
+     "answer": 3,
+     "why": "Federation is the pattern built for this: authenticate the human, then vend short-lived credentials scoped to that identity, so a leak expires in hours and one user's rights never become everyone's. Any design that ships or shares long-lived credentials repeats the original incident on a delay.",
+     "hint": "What should an attacker find inside the app binary? Ideally, nothing worth stealing.",
+     "objectives": [
+      "Domain 2.1 — Authenticate and authorize: federation, temporary credentials and assuming a role"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "dva-c03-sc10",
+     "title": "The logs that printed the secret",
+     "situation": "During an incident review, a team discovers its application logs contain full authorization headers, a database password from a failed connection string, and customers' national ID numbers copied from request payloads.",
+     "prompt": "What is the correct fix at the code level?",
+     "evidence": [],
+     "choices": [
+      "Redact and mask sensitive fields before anything is written to the logs, keep credentials in Secrets Manager rather than connection strings in code, and treat log output as a data store with its own sensitivity rules — secrets and personal data are removed at the point of writing, not filtered later",
+      "Keep the detailed logs but restrict the log group to senior staff, since incidents need full detail",
+      "Turn off application logging entirely so nothing sensitive can ever be recorded",
+      "Compress the log files so their contents are not human-readable at rest"
+     ],
+     "answer": 0,
+     "why": "Logs are copied, retained, shipped, and searched by many tools and people, so the only reliable control is to never write the sensitive value in the first place: structured redaction at the logging call, secrets held in a secrets store, and personal data masked by default. Restricting readers reduces the audience but keeps the exposure; silence and compression solve nothing.",
+     "hint": "Once a secret is in a log line, how many systems now hold a copy of it?",
+     "objectives": [
+      "Domain 2.2 — Encryption and sensitive data: protecting sensitive data and PII in logs"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc11",
+     "title": "Customer text inside the prompt",
+     "situation": "A team sends support conversations containing names, account numbers, and health-related details to a managed AI service for summarization. Compliance asks how the data is protected in transit and in use, and how harmful or leaking output is prevented.",
+     "prompt": "Which set of controls answers compliance?",
+     "evidence": [],
+     "choices": [
+      "Send the conversations over the public internet to the cheapest endpoint, since the vendor is well known",
+      "Disable all logging and monitoring of the AI calls so no record of the data exists anywhere",
+      "Store the raw conversations in a public bucket so the compliance team can inspect them easily",
+      "Reach the service through a VPC endpoint so traffic stays on the private network, confirm the service terms that customer data is not used to train models, and apply content filtering and PII redaction guardrails to inputs and outputs — privacy is engineered at the network, contract, and content layers together"
+     ],
+     "answer": 3,
+     "why": "AI-service security is layered: private connectivity through VPC endpoints, contractual and configuration assurance that prompts are not retained for training, and guardrails that filter content and redact personal data in both directions. Any single gesture — trust, blindness, or a public evidence bucket — leaves the other layers open.",
+     "hint": "Name the layers: how data travels, what the vendor may do with it, and what may come back.",
+     "objectives": [
+      "Domain 2.3 — AI-service security risks: data privacy, VPC endpoints, content filtering and PII redaction"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "dva-c03-sc12",
+     "title": "The agent that can issue refunds",
+     "situation": "An AI agent in a support application can look up orders and can also call a refund tool. A prompt-injection attempt hidden in a customer message tries to make the agent refund an order the customer never bought, using a session shared across visitors.",
+     "prompt": "What control set keeps tool use safe?",
+     "evidence": [],
+     "choices": [
+      "Authorize every tool call against the signed-in user's own identity and entitlements, isolate each user's session and data from every other, and require a human approval step for high-value actions such as large refunds — the model proposes, but identity, session boundaries, and a human gate decide",
+      "Give the agent an administrator role so tool calls never fail for permission reasons",
+      "Let the model judge for itself whether a refund seems fair, since it has the conversation context",
+      "Share one long-lived agent session for all visitors so the agent remembers everyone's history"
+     ],
+     "answer": 0,
+     "why": "An agent's tools are real privileges, so they inherit the user's authorization — never the model's confidence. Per-call authorization stops an injected instruction from spending someone else's rights, session isolation stops cross-customer leakage, and human-in-the-loop approval bounds irreversible actions. An administrator role turns any injection into a full compromise.",
+     "hint": "Whose permissions should a tool call carry — the model's, or the user's?",
+     "objectives": [
+      "Domain 2.3 — AI-service security risks: secure AI agent interactions, tool-use authorization, session isolation and human-in-the-loop"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "dva-c03-x1",
+     "title": "The helpful logs that kept everything",
+     "domain_id": "dvac03-security",
+     "situation": "A support-chat application built on Amazon Bedrock is passing its security review except for one finding: model invocation logging is enabled at full fidelity, and the CloudWatch log group — readable by the whole engineering org — contains complete customer prompts, including account numbers customers pasted into chat.",
+     "prompt": "What is the correct remediation set?",
+     "choices": [
+      "Disable full-fidelity invocation logging or redact sensitive fields before logging, keep metadata (model, tokens, latency, guardrail actions), and tighten the log group's read permissions — prompts are sensitive data, not debug output",
+      "Leave logging as-is; CloudWatch is encrypted at rest, which resolves the finding",
+      "Move the logs to an S3 bucket with a longer retention period so they age out of easy reach",
+      "Ask customers to stop pasting account numbers into the chat"
+     ],
+     "answer": 0,
+     "why": "DVA-C03 Task 2.3 names protecting sensitive information in monitoring logs as a core skill. Encryption protects storage, not authorized readers; retention changes exposure duration, not exposure; customer behavior is not a control. The fix is to stop capturing prompt bodies (or redact them), keep operational metadata, and scope who can read what remains.",
+     "hint": "Who can read the log group is part of the vulnerability, not just where the logs sit.",
+     "objectives": [
+      "DVA-C03 Task 2.3 — AI security: protect sensitive information in monitoring logs",
+      "Domain 2 — Apply data privacy controls for AI services"
+     ],
+     "mins": 10,
+     "evidence": [
+      [
+       "Finding",
+       "Full prompts with account numbers in an org-readable CloudWatch log group"
+      ],
+      [
+       "Feature",
+       "Bedrock model invocation logging at full fidelity"
+      ]
+     ]
+    },
+    {
+     "id": "dva-c03-x4",
+     "title": "One table for one pod",
+     "domain_id": "dvac03-security",
+     "situation": "Several services share one EKS managed node group. Only the orders service's pods may write to one DynamoDB table; nothing else on those nodes needs DynamoDB. A developer proposes a broad DynamoDB policy on the node group's instance role 'because the pods run on the nodes anyway,' with a long-lived access key baked into the orders image as the fallback.",
+     "prompt": "Which identity design is correct?",
+     "choices": [
+      "Bind the orders workload's Kubernetes service account to its own scoped IAM role through EKS Pod Identity (or IRSA via the cluster OIDC provider), granting only the needed actions on the one table — each workload carries exactly its own permissions and no other pod on the node inherits them",
+      "Attach the broad policy to the node instance role: pods inherit node permissions by design, and per-workload scoping is platform gold-plating",
+      "Bake the long-lived access key into the image as an environment default so the application works in any cluster it lands on",
+      "Mount one shared team credential from a plain Kubernetes Secret into every service for consistency"
+     ],
+     "answer": 0,
+     "why": "The workload is the least-privilege unit on EKS: the service account is the pod's identity, and EKS Pod Identity / IRSA maps exactly that account to exactly one IAM role. The node role inverts the model — the most permissive workload on a node sets the permission floor for every pod sharing it — and a baked-in key leaks with the image and rotates by hand. This is Domain 2's rule (roles for compute, never static credentials) applied at Kubernetes grain.",
+     "hint": "Whose identity should the permission follow — the machine's, or the workload's?",
+     "objectives": [
+      "DVA-C03 Domain 2 — Security: IAM roles for compute services, no static credentials",
+      "Exceed E1 — EKS operation: EKS Pod Identity / IRSA as per-workload least privilege"
+     ],
+     "mins": 8,
+     "evidence": [
+      [
+       "Workloads",
+       "Several services share one managed node group; only orders needs DynamoDB"
+      ],
+      [
+       "Proposals",
+       "Broad node-role policy, or a long-lived key baked into the image"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dvac03-testing-deployment",
+   "name": "Testing and Deployment",
+   "summary": "Testing and Deployment carries 22% of DVA-C03 and is renamed from the old Deployment domain to say plainly what it now weighs: faithful test events and mocked dependencies, AI-assisted test generation kept under human review, immutable artifacts from registries and repositories, configuration delivered with validation and rollback, and blue/green, canary, and rolling releases whose retreat path is automatic.",
+   "key_points": [
+    "A test is only as honest as its input: saved test events in the real trigger shape, downstream services mocked, the same suite locally and in the pipeline.",
+    "AI-generated tests are drafts — a developer reviews, corrects, and extends them, because tests derived from code can faithfully assert its bugs.",
+    "Deploy and roll back by immutable image tag or digest from the registry: one build, promoted unchanged, or rollback is a rebuild lottery.",
+    "Blue/green and canary releases keep both versions alive at the moment of doubt, with alarms — not operators — triggering the return.",
+    "Configuration earns a release path too: schema validation, staged rollout, alarms, and automatic rollback through a managed configuration service.",
+    "Infrastructure as code means the template is the truth; failed deployments roll back, fixes land in source control, and console hand-edits are drift."
+   ],
+   "scenarios": [
+    {
+     "id": "dva-c03-sc13",
+     "title": "Tests that only ran on a laptop",
+     "situation": "A Lambda function passes a developer's informal local checks but fails in the real environment because the hand-typed test payload does not match the shape of the actual event that triggers it, and a downstream service was never stubbed, so tests quietly hit the real one.",
+     "prompt": "What testing setup closes both gaps?",
+     "evidence": [],
+     "choices": [
+      "More manual console testing after each deploy, with screenshots kept as evidence",
+      "Delete the fragile tests so the pipeline stays green and review the code more carefully",
+      "Saved test events in the real event format for each trigger, local and pipeline test runs with downstream services mocked — tests exercise the handler against faithful inputs without touching real dependencies, and they run the same way on every machine",
+      "Testing only in production with a small percentage of real traffic and no local tests at all"
+     ],
+     "answer": 2,
+     "why": "Faithful inputs and isolated dependencies are what make a test mean anything: test-event JSON captured in the true trigger shape, mocks standing in for downstream services, and the same suite running locally and in the pipeline. Manual screenshots do not repeat, deleted tests prove nothing, and production is the most expensive test environment there is.",
+     "hint": "A test is only as honest as its input shape and its isolation — what was wrong with both here?",
+     "objectives": [
+      "Domain 3.2 — Testing: test events, mocking and test environments"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc14",
+     "title": "The container that changed under the tag",
+     "situation": "A team deploys a containerized service by a mutable latest tag. A rollback restores the same tag, but the image behind it has since been rebuilt, so the rollback runs different code from the version it was meant to restore.",
+     "prompt": "What release practice makes rollback real?",
+     "evidence": [],
+     "choices": [
+      "Rebuild the image during rollback so it definitely matches the current source",
+      "Keep a copy of the image on each deployment target in case the registry loses it",
+      "Tag images by hand with memorable names so operators can pick the right one from memory",
+      "Build the image once, push it to the container registry, and deploy and roll back by immutable version tag or digest — the artifact that was tested is bit-for-bit the artifact that runs, in every environment and on every rollback"
+     ],
+     "answer": 3,
+     "why": "Immutability is what turns a tag into a promise. One build, one digest, promoted unchanged through environments, makes rollback a reference change rather than a rebuild lottery. Mutable tags and rebuild-on-rollback both reintroduce the question 'is this really the old code?' at the worst possible moment.",
+     "hint": "If the tag can move, what exactly did you roll back to?",
+     "objectives": [
+      "Domain 3.1 — Prepare application artifacts: container images and the container registry"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc15",
+     "title": "Two versions, one load balancer",
+     "situation": "A container service on ECS must move to a new task definition for a payment flow. The team wants the new version proven against real traffic before it takes over, with an automatic return to the old version if error rates climb.",
+     "prompt": "Which deployment pattern delivers that?",
+     "evidence": [],
+     "choices": [
+      "A blue/green deployment managed by the deployment controller: the new version runs alongside the old behind separate listeners, receives test then shifted production traffic, and is terminated automatically in favour of the old version when alarms fire",
+      "An in-place replacement of every task at once, relying on the health check to catch problems afterwards",
+      "Deploying the new version only on weekends, when fewer payment failures will be noticed",
+      "Running both versions permanently and letting clients choose which one to call"
+     ],
+     "answer": 0,
+     "why": "Blue/green with a deployment controller externalizes the risky moment: both versions exist, traffic moves deliberately, and alarms — not a panicked operator — trigger the return. In-place replacement has no old version left to return to, and scheduling tricks reduce witnesses, not risk.",
+     "hint": "For a safe switch, both versions must exist at the moment of doubt — which pattern guarantees that?",
+     "objectives": [
+      "Domain 3.3 — CI/CD deployment: blue/green, canary and rolling strategies with rollback"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "dva-c03-sc16",
+     "title": "The flag flip that broke checkout",
+     "situation": "An operations change — a new tax-rate configuration — is edited directly in production and crashes checkout because a malformed value was never validated. The team wants configuration changes to behave like code releases.",
+     "prompt": "What should configuration delivery look like?",
+     "evidence": [],
+     "choices": [
+      "Email the new values to the on-call engineer, who edits them carefully during a quiet period",
+      "Store configuration in a managed configuration service with schema validation, deploy changes in stages with alarms, and automatic rollback of a bad configuration — a config change gets the same validation, rollout, and retreat path as a code change",
+      "Hard-code configuration values so they can only change through a full code review and rebuild",
+      "Keep configuration in a wiki page that the application reads on startup"
+     ],
+     "answer": 1,
+     "why": "Configuration is behaviour, so it earns a release pipeline of its own: validated against a schema before it can deploy, rolled out in stages, watched by alarms, and rolled back automatically when it harms the service. Manual edits skip every one of those safeguards, and hard-coding makes routine operations wait for rebuilds.",
+     "hint": "Why should a number in a config file get less protection than a line of code, when it can break just as much?",
+     "objectives": [
+      "Domain 3.1 — Prepare application artifacts: environment configuration with managed configuration and parameter services"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc17",
+     "title": "Draft tests are not a test strategy",
+     "situation": "A team adopts an AI assistant that generates unit tests from their handler code. Coverage rises, but a release still ships a bug the generated tests enthusiastically assert is correct behaviour, because they were accepted without review.",
+     "prompt": "How should AI-generated tests be used?",
+     "evidence": [],
+     "choices": [
+      "Treat generated tests as drafts a developer reviews, corrects, and extends — including failure-path and boundary cases — then run them in the pipeline where a failure fails the build; the assistant accelerates writing, the engineer keeps judgement",
+      "Accept generated tests as-is, since they were produced from the code itself",
+      "Use generated tests instead of any integration testing, to keep the pipeline fast",
+      "Let the assistant also approve its own tests in review to remove the human bottleneck"
+     ],
+     "answer": 0,
+     "why": "Tests generated from code tend to encode what the code does, including its bugs, so human review is the step that turns a draft into an assertion about what the code should do. Kept behind that review and enforced by the pipeline, generated tests are a genuine speed-up; accepted blindly, they are coverage theatre.",
+     "hint": "If the test is derived from the code, what independent judgement has to be added?",
+     "objectives": [
+      "Domain 3.2 — Testing: AI tools for test generation, with human review"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc18",
+     "title": "The stack that failed halfway",
+     "situation": "A pipeline deploys an infrastructure-as-code update that fails partway, leaving some resources changed in the console by a well-meaning operator who tried to finish the job by hand. The next deployment behaves unpredictably.",
+     "prompt": "What is the disciplined recovery and prevention?",
+     "evidence": [],
+     "choices": [
+      "Delete the whole stack and recreate it from memory of what it contained",
+      "Let the deployment roll back to the last known good state, fix the template in source control, and redeploy through the pipeline — and treat manual console changes as drift to be eliminated, never as a deployment method",
+      "Keep the manual changes and edit the template later to match whenever there is time",
+      "Disable rollback so partial deployments stay in place for inspection, then patch them live"
+     ],
+     "answer": 1,
+     "why": "Infrastructure as code only works when the template is the truth: failed deployments roll back cleanly, corrections are made in the versioned template, and the pipeline redeploys them. Hand-finished resources create drift — a gap between template and reality — that makes every later deployment a guess.",
+     "hint": "After a failed deployment there are two candidate truths, template and console. Which one must win?",
+     "objectives": [
+      "Domain 3.3 — CI/CD deployment: infrastructure as code, deployment failure and rollback"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-x2",
+     "title": "The agent that approved its own refund",
+     "domain_id": "dvac03-testing-deployment",
+     "situation": "A Bedrock agent wired to order-management tools processed a conversation in which a customer asked whether an order was refundable. The agent interpreted the question as an instruction, called the refund tool, and issued a $900 refund. Its role can call every order API, and no approval step exists for money movement.",
+     "prompt": "Which control set prevents recurrence while keeping the agent useful?",
+     "choices": [
+      "Scope the agent's role to read-only order lookups by default, require human-in-the-loop approval before any financial tool executes, and validate tool arguments server-side — authorization comes from the role and the approval flow, never from prompt text",
+      "Add a system-prompt sentence telling the agent to ask before refunding",
+      "Remove the refund tool and have customers email support for all refunds",
+      "Log agent actions to CloudTrail so the next refund can be investigated faster"
+     ],
+     "answer": 0,
+     "why": "C03's AI-security task names tool-use authorization, session isolation, and human-in-the-loop approval flows. A prompt sentence is a suggestion the model can be talked out of; the enforceable controls are IAM scoping (the agent cannot call what its role forbids) and an approval gate on irreversible financial actions. Removing the tool entirely overshoots the requirement to keep the agent useful.",
+     "hint": "Which options are enforced by the platform, and which are merely requested of the model?",
+     "objectives": [
+      "DVA-C03 Task 2.3 — Secure AI agent interactions: tool-use authorization and human approval",
+      "Domain 2 — Manage access to AI services with least privilege"
+     ],
+     "mins": 10,
+     "evidence": [
+      [
+       "Incident",
+       "Agent issued a $900 refund from a question, no approval step"
+      ],
+      [
+       "Role",
+       "Agent role can call every order API"
+      ]
+     ]
+    },
+    {
+     "id": "dva-c03-x6",
+     "title": "Ship the API on EKS, and prove you can run it",
+     "domain_id": "dvac03-testing-deployment",
+     "situation": "A hiring team's practical brief mirrors a live AWS developer posting: take a containerized API and run it in production on EKS — the image delivered through CI/CD, the release repeatable and reversible, the service reachable over HTTPS, healthy under load, observable when it fails, and documented so another engineer can operate it without its author. The candidate must choose the delivery-and-operations package, not merely get pods running once.",
+     "prompt": "Which package meets the brief?",
+     "choices": [
+      "Build in the pipeline and push an immutable-tagged image to ECR; release with Helm (values per environment, release history, helm rollback) or equivalently versioned manifests applied by the pipeline; run a Deployment with resource requests/limits and readiness and liveness probes behind a Service and an ALB Ingress from the AWS Load Balancer Controller; scale replicas with a Horizontal Pod Autoscaler on a stated metric; send logs and Container Insights metrics to CloudWatch; and hand off a runbook recording the deploy, rollback, scaling, and broken-pod triage procedures with the evidence for each",
+      "kubectl run the image once from a laptop, expose it with a NodePort, and hand off the commands used — it is running, which is what production means",
+      "Deploy with maximum replicas and no probes or resource settings, so nothing can be marked unready or evicted, and rely on the cluster to sort out load",
+      "Keep the release manual — direct kubectl edits per environment and no chart or manifest history — so an experienced operator can adjust anything live during an incident"
+     ],
+     "answer": 0,
+     "why": "This is the live-JD day-to-day performed end-to-end: the posting names EKS/ECS deployment and management, Kubernetes and Helm, CI/CD with automated testing, monitoring and root-cause work, and documented deployment workflows as the job itself. Immutable ECR images plus a Helm/manifest release give a repeatable, reversible deployment — Skill 3.3.2 performed, not recited; probes and requests make the workload schedulable and safe to route to; the HPA and the load-balancer controller make it reachable and elastic; Container Insights and CloudWatch make it observable; and the runbook is the handoff artifact proving the operation survives its author. A one-off kubectl run proves a demo, not an operation.",
+     "hint": "Which option could a second engineer re-run, roll back, and troubleshoot without its author in the room?",
+     "objectives": [
+      "DVA-C03 Domain 3 — Testing and Deployment: Skill 3.3.2 container deployment with a working rollback",
+      "BX-JD exceed — Operate a containerized production API on EKS: Helm release, probes, HPA, ingress, observability, runbook handoff"
+     ],
+     "mins": 8,
+     "evidence": [
+      [
+       "Brief",
+       "Production API on EKS via CI/CD: repeatable release, HTTPS, healthy under load, observable, documented"
+      ],
+      [
+       "Bar",
+       "Another engineer must be able to operate it from the handoff alone"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dvac03-troubleshooting",
+   "name": "Troubleshooting and Optimization",
+   "summary": "Troubleshooting and Optimization carries 22% of DVA-C03: finding the real cause before prescribing — structured, queryable logs with correlation IDs, tracing that decomposes a slow request into its dependencies, dead-letter queues that quarantine poison work — then optimizing from measurement: memory and concurrency sizing, caching where the pattern earns it, and bottleneck detection that respects downstream capacity.",
+   "key_points": [
+    "Structured logs with a correlation ID turn an incident into a query: one failed request, followed across every service it touched.",
+    "Averages hide tails; X-Ray-style traces show which downstream segment consumed the time inside a single slow request.",
+    "A maximum receive count plus a dead-letter queue and alarm quarantines a poison message as evidence instead of letting it loop forever.",
+    "Lambda memory is also a CPU dial — the cheapest setting is found by testing several sizes under representative load, never by guessing an extreme.",
+    "Cache data that is read constantly and changed rarely, at the edge and in memory, with invalidation tied to the rare write.",
+    "Concurrency is a chain ending at the downstream: size limits and provisioned capacity to what the dependency can honestly serve."
+   ],
+   "scenarios": [
+    {
+     "id": "dva-c03-sc19",
+     "title": "Ten thousand log lines, one failure",
+     "situation": "After a deploy, a small fraction of requests fail, but the application's logs are unstructured free text across several services, and the team is reduced to scrolling and guessing which lines belong to the failed requests.",
+     "prompt": "What observability change makes the next incident searchable?",
+     "evidence": [],
+     "choices": [
+      "Raise the log level to debug everywhere permanently, so nothing is ever missing",
+      "Restart the services so the logs start fresh from a clean file",
+      "Sample logs at one percent so the volume becomes manageable to read by eye",
+      "Emit structured logs with consistent fields — level, request or correlation ID, service, outcome — and query them with a log analytics query filtered on errors and the correlation ID, so one failed request can be pulled out of the noise across every service it touched"
+     ],
+     "answer": 3,
+     "why": "Searchability is designed, not scrolled into existence: structured fields make logs a database, the correlation ID makes a distributed request a single thread, and a query replaces eyeballs. More raw volume, fresh files, and heavier sampling all leave the team with the same problem in a different size.",
+     "hint": "What turns a pile of text into evidence you can query?",
+     "objectives": [
+      "Domain 4.1 — Root cause analysis: interpreting logs and log queries",
+      "Domain 4.2 — Observability: structured logging"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "dva-c03-sc20",
+     "title": "Paying for memory the function never uses",
+     "situation": "A CPU-bound image-processing function runs at the highest memory setting because 'bigger is faster', but profiling shows most invocations use a fraction of the allocation, and the monthly bill is dominated by this one function.",
+     "prompt": "How should the right size be found?",
+     "evidence": [],
+     "choices": [
+      "Test the function at several memory settings under representative load and compare duration and cost per invocation — because memory also scales the CPU share, the cheapest setting is an empirical balance point, not the maximum and not the minimum",
+      "Set memory to the smallest value so each invocation is as cheap as possible",
+      "Leave the maximum in place, since compute cost is a fixed part of doing business",
+      "Split every image into pieces small enough that memory no longer matters"
+     ],
+     "answer": 0,
+     "why": "For Lambda, memory is also a CPU dial, so price and speed move together and the optimum sits somewhere measurable in the middle. Systematic testing across settings with real workloads finds it; guessing at either extreme either overpays or stretches duration until the saving evaporates.",
+     "hint": "Memory here buys two things at once — what has to be measured to price the trade?",
+     "objectives": [
+      "Domain 4.3 — Optimization: memory and compute sizing"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc21",
+     "title": "The message that kills its queue",
+     "situation": "One malformed message in a queue crashes the consumer every time it is delivered. It returns after each visibility timeout, is processed again, crashes again, and has cycled hundreds of times while valid messages wait behind the team's attention.",
+     "prompt": "What queue configuration ends this pattern?",
+     "evidence": [],
+     "choices": [
+      "A visibility timeout of zero, so a failing message is redelivered instantly until it succeeds",
+      "A maximum receive count that moves the message to a dead-letter queue after a few failed attempts, with an alarm on that queue — the poison message is quarantined for inspection while the rest of the flow continues, and it can be redriven after the underlying fix",
+      "Deleting the queue and creating a fresh one each time a message fails repeatedly",
+      "A second consumer whose only job is to process the failing message with more retries"
+     ],
+     "answer": 1,
+     "why": "Redrive policy is the quarantine mechanism: after a bounded number of honest attempts, a message that always fails is evidence, not workload, and belongs in a dead-letter queue with an alarm attached. Infinite redelivery converts one bad record into a standing outage, and recreating queues destroys the evidence along with everyone else's messages.",
+     "hint": "At what point does a failing message stop being work and start being evidence?",
+     "objectives": [
+      "Domain 4.1 — Root cause analysis: dead-letter queues and failure isolation",
+      "Domain 4.3 — Optimization: messaging with queues and notifications"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc22",
+     "title": "Averages that hide the fire",
+     "situation": "Users report intermittent ten-second checkouts, yet the dashboard of average latencies looks healthy. Metrics confirm something is occasionally slow but cannot say which downstream dependency — database, payment API, or storage — consumes the time.",
+     "prompt": "What should the developer add to find it?",
+     "evidence": [],
+     "choices": [
+      "A second dashboard plotting the same averages hourly instead of every minute",
+      "A longer function timeout so the slow requests finish quietly and stop alarming users",
+      "Distributed tracing with segments around each downstream call — a single slow request's trace shows exactly which dependency held the time, which averages by construction can never reveal",
+      "Retries on every downstream call, so a slow dependency gets several chances per request"
+     ],
+     "answer": 2,
+     "why": "Averages conceal tails, and tails are where the complaints live. A trace decomposes one slow request into timed segments, converting 'something is slow' into 'this call took nine seconds'. Retries multiply load on the suspect, longer timeouts hide the symptom, and re-plotted averages are the same blindness at a different zoom.",
+     "hint": "The average is fine and the users are right — what instrument sees what the average cannot?",
+     "objectives": [
+      "Domain 4.2 — Observability: tracing, metrics and health checks",
+      "Domain 4.1 — Root cause analysis: traces"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc23",
+     "title": "The product page everyone reads at once",
+     "situation": "A retail launch sends a million shoppers to the same few hundred product records. The database throttles on reads, product pages time out, and the data itself changes only when the catalogue team publishes an update.",
+     "prompt": "What relieves the read pressure correctly?",
+     "evidence": [],
+     "choices": [
+      "Add a read replica and let every shopper query it directly, accepting replica lag in prices",
+      "Raise the database's provisioned read capacity tenfold for the whole launch week",
+      "Cache the hot catalogue reads — content delivery caching for the public assets and an in-memory cache for the product data with invalidation on catalogue updates — so most requests never reach the database at all, which fits data that is read constantly and changed rarely",
+      "Denormalize the catalogue into every shopper's session record so reads are spread by user"
+     ],
+     "answer": 2,
+     "why": "The access pattern — extreme read concentration on rarely changing data — is the textbook case for caching, at the edge for assets and in memory for records, with invalidation tied to the rare write. Brute capacity pays launch prices for a permanent setting, and replicas still serve every read from a database that did not need to see it.",
+     "hint": "When a million reads want the same unchanged answer, how many should reach the database?",
+     "objectives": [
+      "Domain 4.3 — Optimization: caching at the edge and in memory, bottleneck detection"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "dva-c03-sc24",
+     "title": "Scaled up, throttled anyway",
+     "situation": "Traffic triples for a flash sale. A Lambda-backed API starts returning throttling errors even though the account team insists 'Lambda scales automatically', and a downstream inventory service reports it is receiving more concurrent calls than it can serve.",
+     "prompt": "What is the balanced fix?",
+     "evidence": [],
+     "choices": [
+      "Remove every concurrency limit so the function can scale without any ceiling at all",
+      "Turn shoppers away at the edge until traffic returns to normal levels",
+      "Add a queue in front of the function so bursts are absorbed, then process them hours later",
+      "Measure where the ceiling actually is — account and function concurrency, and the downstream's capacity — then size reserved or provisioned concurrency and any limit increase to what the downstream can honestly serve, so the function scales fast without drowning the dependency it exists to call"
+     ],
+     "answer": 3,
+     "why": "Scaling is a chain, and its strength is the downstream link. Concurrency settings, account limits, and dependency capacity have to be reasoned about together: enough headroom for the burst, never so much that the inventory service becomes the outage. Unlimited scaling and turned-away customers are the two ways to refuse that reasoning.",
+     "hint": "Scaling the caller without checking the callee just relocates the failure — where is the real ceiling?",
+     "objectives": [
+      "Domain 4.3 — Optimization: concurrency, provisioned concurrency and bottleneck detection"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "dva-c03-x5",
+     "title": "The rolling update that stalls",
+     "domain_id": "dvac03-troubleshooting",
+     "situation": "A Helm release performs a rolling update of a production API on EKS. kubectl rollout status stalls: the two new pods cycle in CrashLoopBackOff, their readiness probes never pass, and the old pods continue serving traffic, so users see no errors — but the release cannot complete. The on-call developer's first instinct is to delete the failing pods so Kubernetes recreates them.",
+     "prompt": "Which sequence is correct?",
+     "choices": [
+      "Protect the serving version and diagnose from evidence first — kubectl logs from the previous container and describe for exit codes and probe results — and if the cause is not immediately fixable, complete the rollback (kubectl rollout undo / helm rollback) to the known-good release, then fix the cause in the manifest or chart and re-release through the pipeline",
+      "Delete the failing pods repeatedly until a healthy one appears — CrashLoopBackOff is usually transient",
+      "Remove the readiness probes so the new pods receive traffic and users can debug them live",
+      "Scale the Deployment to zero and back up — a clean restart clears whatever the rollout carried"
+     ],
+     "answer": 0,
+     "why": "CrashLoopBackOff is deterministic: the container starts, dies, and dies identically on recreation, so deleting pods only restarts the same failure — and destroys its evidence. The record lives in the previous container's logs and the describe output. Readiness probes are performing their one job here, which is why users see no errors, and the professional order is diagnose from evidence, roll back to known-good when the fix is not immediate, repair the cause at the manifest/chart level in version control, and re-release. Removing probes converts a contained failed release into a live outage.",
+     "hint": "The pods are telling you why they die — which option listens before it acts?",
+     "objectives": [
+      "DVA-C03 Domain 4 — Troubleshooting: read logs and state before changing the system",
+      "Exceed E1 — EKS day-two operation: rolling updates, readiness, and rollback discipline"
+     ],
+     "mins": 8,
+     "evidence": [
+      [
+       "State",
+       "New pods CrashLoopBackOff, readiness never passing; old pods still serving"
+      ],
+      [
+       "Temptation",
+       "Delete pods, drop probes, or restart the Deployment blind"
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "lessons": [
+  {
+   "domain_id": "dvac03-development",
+   "title": "Building with AWS Services — Patterns Before Calls",
+   "concepts": [
+    "Start every design from the guarantee, not the API. A standard queue promises at-least-once delivery and no ordering; a stream promises order within a shard and replay from a position; Lambda promises a stateless, short-lived execution environment that scales by concurrency. Code that assumes a stronger promise than the service makes — exactly-once delivery, remembered state, unlimited runtime — fails in production in exactly the place the assumption was made. Naming the promise first tells you what your own code must supply: idempotency, externalized state, or a different compute home.",
+    "Fault tolerance is a client discipline. Downstream services throttle to protect themselves, and the correct response is exponential backoff with jitter, a bounded number of attempts, and a dead-letter destination for work that still cannot complete. Synchronous calls suit questions that need an answer now; asynchronous patterns — queues, events, streams — suit facts that need to be known eventually, and choosing between them is choosing who waits, who retries, and who absorbs a burst. Serialization format, event shape, and schema discipline matter for the same reason: consumers you do not control will read what you publish long after you have forgotten it.",
+    "Lambda rewards configuration treated as design. Memory is also the CPU dial, timeout and concurrency settings bound what a burst can cost, layers and environment variables separate code from configuration, and event source mappings decide how batches, retries, and partial failures behave. A function placed in a VPC trades cold-start and routing simplicity for private reach, so that placement, its subnets, and its security groups are architecture, not plumbing. Destinations and dead-letter queues turn failure from a silent disappearance into a routed, inspectable event.",
+    "Data stores are chosen by access pattern, and the exam's favourite question is a pattern wearing a story. High-rate, shared, short-lived state belongs in an in-memory store with a time-to-live; durable single-digit-millisecond lookups on designed keys belong in DynamoDB, where the partition key decides distribution and a hot key throttles no matter how much table capacity sits idle; objects belong in S3 with lifecycle rules managing their ageing; relational shape and joins belong in RDS. Write the access patterns down before the keys, and every hot pattern should land on a GetItem or Query you designed — a Scan in the answer is the design confessing it missed one.",
+    "Managed AI services join the architecture as ordinary dependencies with unusual outputs. The integration work is familiar — SDK calls, versioned prompts treated like code, timeout and throttling handling, structured parsing of responses — plus one new habit: never trust the shape or content of a generated answer until your code has validated it. AI-assisted development tools play the same role on the authoring side: they draft code, tests, and explanations at speed, and the engineer's review remains the step that makes any of it true."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Pattern-first design notes\n--------------------------\nWorkload facts (write these BEFORE choosing services):\n Retries: partner API throttles -> backoff + jitter + cap + DLQ\n Batch:  stream, 100 records  -> partial batch response\n State:  match data, 20-min life, shared, loss OK -> cache + TTL\n Lookup: order by ID, durable -> DynamoDB GetItem on designed key\n\nRule: every choice names the guarantee it relies on.\nIf the code assumes more than the guarantee, the code supplies it."
+   },
+   "pitfalls": [
+    "Assuming any managed queue or stream delivers exactly once — build idempotent consumers keyed on a business ID instead.",
+    "Retrying a throttling service instantly and in lockstep, converting its protection into your outage.",
+    "Choosing a data store by familiarity instead of by rate, sharing, lifetime, and consistency of the actual pattern."
+   ],
+   "try_it": "Build a small stream- or queue-triggered Lambda that writes results with a conditional write, then deliberately publish duplicates and two malformed records. Confirm the duplicates are absorbed, the good records are checkpointed through a partial batch response, and only the malformed records arrive in the dead-letter queue. (~30 minutes)"
+  },
+  {
+   "domain_id": "dvac03-security",
+   "title": "Identity, Encryption, and AI Safety as Developer Decisions",
+   "concepts": [
+    "Authentication answers who is calling; authorization answers what that caller may do, and a developer owes both on every path — including the quiet ones, like a download link or an agent's tool call. Federation is the default shape for human and mobile access: authenticate the person once, then exchange that identity for temporary, scoped credentials through an assumed role. Nothing long-lived belongs inside a shipped application, a repository, or a ticket, because anything embedded will eventually be extracted, and temporary credentials are the only kind whose leak expires on its own.",
+    "Delegated access should be narrow in every dimension at once. A presigned URL is the model citizen: one operation, on one object, for one short window, minted only after the backend has authorized that specific caller for that specific thing, while the bucket itself stays private. IAM policies deserve the same discipline — named actions on named resources — because a broad role converts any small code flaw into an account-wide event, and 'it needed the permission once' is not a scoping argument.",
+    "Encryption questions on this exam are usually control questions in disguise. The cipher is rarely in doubt; what differs between options is who holds the key policy, whether every use is audited, and whether the key can be disabled in a crisis — which is why a customer managed KMS key answers the regulated scenarios that service-managed defaults cannot. The same discipline covers data in transit, certificates managed and renewed by a certificate service rather than by memory, SSH and API secrets held in a secrets store with rotation, and client-side encryption reserved for cases where the service must never see plaintext at all.",
+    "Sensitive data fails most often through the side doors: a log line that echoes a header, a connection string printed on error, a prompt that carries a customer's health details to a third-party endpoint. Treat logs as a data store with a sensitivity policy — redact and mask at the point of writing — and treat AI services as a new side door with its own controls: private connectivity through VPC endpoints, contractual assurance that customer data is not used for training, and guardrails that filter content and redact personal data in both directions.",
+    "AI agents concentrate every one of these lessons, because an agent's tools are real privileges exercised at machine speed. Each tool call must be authorized against the signed-in user's own entitlements, each user's session and data must be isolated from every other user's, and irreversible or high-value actions belong behind a human approval step. Prompt injection is then what it should be — a rude message, not a privilege escalation — because the model can propose anything and is empowered to do only what the user in front of it could do themselves."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Agent tool-use guardrails (sketch)\n-----------------------------------\nOn EVERY tool call, in this order:\n 1. Identify the signed-in user (never trust the prompt)\n 2. Authorize THIS action on THIS resource for THIS user\n 3. Check session scope: this user's data only\n 4. If value > threshold -> pause for human approval\n 5. Log the decision (redacted), then execute\n\nThe model proposes. Identity, policy, and a human gate decide."
+   },
+   "pitfalls": [
+    "Shipping or sharing long-lived credentials — federation and temporary credentials exist precisely to replace them.",
+    "Encrypting diligently while granting key use to everyone, which quietly returns control of the key to anyone.",
+    "Letting an AI agent's tool calls inherit broad standing permissions instead of the calling user's own authorization."
+   ],
+   "try_it": "Take a sample application flow that downloads a file and calls an AI summarization endpoint. Rewrite it so the download uses a short-lived presigned URL issued after an authorization check, the AI call leaves through a VPC endpoint, and the logs prove both happened while containing no token, key, or personal data. (~30 minutes)"
+  },
+  {
+   "domain_id": "dvac03-testing-deployment",
+   "title": "Testing Like You Mean It, Shipping Like You Can Retreat",
+   "concepts": [
+    "The renamed domain puts testing first because a deployment pipeline only moves what testing has made believable. Honest tests start from faithful inputs — saved test events in the exact shape of the real trigger, whether that is a gateway request, a queue message, or a stream record — and from isolation, with downstream services mocked so a unit test never silently becomes an integration incident. Infrastructure and templates can be tested the same way: synthesize, validate, and assert on what a SAM, CDK, or CloudFormation definition will actually create, before any environment is touched.",
+    "AI assistance changes the economics of test writing without changing its epistemology. A generated suite derived from the code will cheerfully assert the code's current behaviour, including its bugs, at impressive coverage. The working pattern is draft, review, extend: the assistant produces the scaffolding and the obvious cases, the engineer adds the failure paths, boundaries, and the assertions that encode what the code should do, and the pipeline enforces the result — a failing test fails the build, or the gate is decoration.",
+    "Artifacts earn promotion by being immutable. Dependencies are pinned and reproducible, container images are built once, pushed to the registry, scanned, and thereafter referenced by version tag or digest, and source control is the single origin every environment is deployed from. Configuration follows the same law through a managed configuration service or parameter store: validated before it can deploy, rolled out in stages, and rolled back automatically when alarms object — because a malformed flag has ended as many launches as a malformed function.",
+    "The release itself is a controlled experiment on production. Weighted aliases, blue/green environments with separate listeners, and canary or linear traffic shifts all share one structure: both versions alive, a small slice of real traffic on the new one, health judged by alarms, and an automatic retreat that needs no hero. Rollback plans that require rebuilding an artifact, re-editing a console, or finding the one engineer who knows the trick are not plans — they are hopes recorded in a wiki.",
+    "When a deployment does fail, the discipline is to restore a known state and fix forward through the pipeline: let the stack or the deployment roll back, make the correction in the versioned template or source, and redeploy the same way the original arrived. Hand-finishing a half-deployed environment in the console creates drift, and drift makes every subsequent deployment an experiment on an environment nobody can describe."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "A release that can retreat (checklist)\n---------------------------------------\n[ ] Tests: real event shapes, mocked downstreams, fail = build fails\n[ ] AI-drafted tests reviewed + failure paths added by a human\n[ ] Artifact: one build, immutable digest, scanned in registry\n[ ] Config: validated, staged rollout, alarm-watched, auto-rollback\n[ ] Traffic: canary/blue-green, alarms own the retreat decision\n[ ] Failure path: roll back first, fix in source, redeploy by pipeline"
+   },
+   "pitfalls": [
+    "Accepting AI-generated tests unreviewed — they can encode the very bug the suite exists to catch.",
+    "Deploying by mutable tag, so a rollback restores a name rather than the tested artifact.",
+    "Hand-editing a half-failed environment in the console and leaving drift for the next deployment to discover."
+   ],
+   "try_it": "Take a small Lambda project: add two saved test events in its real trigger shape, mock its downstream call, add one deliberately failing test and confirm the build fails, then deploy with a canary preference and an error alarm and ship a broken version on purpose to watch the automatic rollback. (~40 minutes)"
+  },
+  {
+   "domain_id": "dvac03-troubleshooting",
+   "title": "Evidence First — Then Optimize What the Evidence Names",
+   "concepts": [
+    "Root cause analysis is a discipline of addresses: every symptom lives at a layer, and the craft is refusing to treat a layer the evidence has not accused. Structured logging is the foundation, because free-text logs cannot be queried at incident speed; consistent fields — level, service, outcome, and above all a correlation or request ID propagated across every hop — turn a distributed failure into one retrievable thread. Log analytics queries over those fields, deployment and failure logs for the release itself, and metrics dashboards each answer different questions, and part of the skill is knowing which instrument holds which answer.",
+    "Tracing answers the question metrics structurally cannot. A metric can prove a request was slow; a trace decomposes that one request into segments and shows which dependency — database, third-party API, storage — held the time, which matters because tail latency lives in individual requests while averages politely conceal it. Health checks and alarms complete the picture by deciding, in advance and in writing, what 'broken' means for each service, so detection is a system property rather than a customer report.",
+    "Failure isolation keeps small evidence from becoming large outages. A message that always crashes its consumer is quarantined by a maximum receive count into a dead-letter queue, alarmed, inspected, and redriven only after the underlying cause is fixed. Timeouts, bounded retries with backoff, and circuit-breaking around sick dependencies all serve the same principle: contain the failing unit, preserve the evidence it produced, and never let a retry policy convert one service's illness into everyone's.",
+    "Optimization then becomes measurement with a budget. Lambda's memory setting is simultaneously a CPU allocation, so the cheapest configuration is found by testing several sizes under representative load and comparing cost per invocation; concurrency and provisioned concurrency are sized against the honest capacity of the downstream they feed, because scaling a caller past its callee relocates the outage rather than removing it. Caching — at the edge, in memory, or in front of DynamoDB — is prescribed by pattern, for data read constantly and changed rarely, with invalidation designed alongside the cache rather than after the first stale-price incident.",
+    "AI-assisted troubleshooting tools now accelerate this loop usefully: they cluster log anomalies, summarize traces, and suggest hypotheses faster than a human can scan. The standing rule from the rest of this course applies unchanged — a suggestion is a hypothesis, and the trace, the query result, or the metric that confirms or refutes it is the diagnosis. The engineer who can show the evidence owns the incident, whatever drafted the shortlist."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Localizing a slow checkout\n---------------------------\nSymptom: p99 checkout = 10s; dashboard averages look fine\nLogs (structured query): errors cluster on ONE request pattern\nTrace for one slow request:\n  API + Lambda total        9.8s\n   |- DynamoDB query        0.05s\n   |- Inventory API call    9.60s   <- time lives here\n   |- S3 write              0.08s\nFix at the accused layer: timeout + bounded retry + cache\nthe inventory answer for the sale window. Then re-measure p99."
+   },
+   "pitfalls": [
+    "Treating the layer you can change (function memory, timeouts) instead of the layer the trace accuses.",
+    "Adding retries without backoff, caps, or a dead-letter path — a slow dependency becomes a self-inflicted flood.",
+    "Accepting an AI troubleshooting suggestion as the diagnosis without the trace or query that confirms it."
+   ],
+   "try_it": "Instrument a small two-service sample with structured JSON logs carrying a correlation ID and tracing around its downstream call. Generate a burst including several deliberately slow downstream responses, then produce: the log query isolating the slow requests, the trace naming the slow segment, and one measured sizing or caching change with before/after numbers. (~35 minutes)"
+  },
+  {
+   "title": "AI Security for Developers: Bedrock Access, Privacy, and Prompt Injection",
+   "domain_id": "dvac03-security",
+   "concepts": [
+    "DVA-C03 Task 2.3 (new in C03) tests whether a developer can integrate managed AI safely. Access to AI services is ordinary IAM work with new resource types: least-privilege policies on Amazon Bedrock model invocation (specific foundation-model ARNs, not bedrock:*), separate roles per application, and Amazon Bedrock AgentCore Identity governing what an agent may do on a user's behalf",
+    "Data privacy controls are configuration, not hope: invoke Bedrock through VPC interface endpoints (PrivateLink) so prompts never traverse the public internet, know that Bedrock does not use customer prompts or outputs to train base models, and disable or redact model invocation logging when prompts carry sensitive data — invocation logs are the leak candidates forget",
+    "Content and injection defenses layer at the application boundary: Amazon Bedrock Guardrails filter harmful categories, denied topics, PII, and grounding checks on inputs and outputs; prompt-injection defenses treat retrieved and user content as untrusted data (delimit it, validate tool arguments, require human approval for consequential agent actions) rather than as instructions",
+    "Agent interactions (Bedrock Agents and AgentCore Runtime) add tool-use authorization: the agent's role — not the user's prompt — defines which APIs and data the agent can touch, sessions are isolated per user, and human-in-the-loop approval gates irreversible actions such as payments and deletions",
+    "Observability closes the loop without creating a new exposure: log model IDs, token counts, latency, and guardrail interventions to CloudWatch, but strip prompt bodies containing sensitive information before they reach log groups with broad read access"
+   ],
+   "example": {
+    "code": "Least-privilege invoke policy (excerpt):\n  { \"Effect\": \"Allow\", \"Action\": [\"bedrock:InvokeModel\", \"bedrock:InvokeModelWithResponseStream\"],\n    \"Resource\": \"arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-lite-v1:0\" }\nGuardrail in the call: \"guardrailIdentifier\": \"gr-abc123\", \"guardrailVersion\": \"DRAFT\" is never production — publish a version.",
+    "lang": "text",
+    "walkthrough": "Read AI-security scenarios as ordinary developer-security scenarios wearing new nouns: 'prompts with customer SSNs are visible in CloudWatch Logs' is a logging-hygiene fix; 'the agent refunded an order a user only asked about' is missing human approval plus an over-scoped agent role; 'answers leak another tenant's documents' is session isolation and per-tenant knowledge-base filtering."
+   },
+   "pitfalls": [
+    "Granting bedrock:* on Resource * so the app 'stops throwing access errors' — the exact least-privilege failure C02 already tested, now with model ARNs",
+    "Logging full prompt and completion bodies by default, recreating the sensitive-data-in-logs finding the task explicitly names",
+    "Letting retrieved documents instruct the agent — retrieved content is data; only system and developer instructions carry authority"
+   ],
+   "try_it": "Invoke one Bedrock model through a VPC endpoint with a scoped policy, attach a published Guardrail, and find the invocation record in CloudWatch — then write down exactly which sensitive fields it contains."
+  },
+  {
+   "title": "AI-Assisted Development and Testing: Generation, Review, and Regression Discipline",
+   "domain_id": "dvac03-testing-deployment",
+   "concepts": [
+    "DVA-C03 threads AI-assisted development through every domain: tools such as Amazon Q Developer and Kiro generate and review code, explain errors, and draft tests — the exam tests judgment about the workflow, not loyalty to a tool. Generated code is untrusted input: it passes the same review, tests, and security scanning as human code, and secrets or licensed code in prompts are governance failures",
+    "Testing in C03 (Domain 3) spans unit and mock-based tests (mocking AWS calls so tests run without an account), integration tests against deployed sandbox stacks, contract tests between API producers and consumers, and automated regression suites wired into the pipeline so an AI-generated change cannot merge on a green build that never exercised it",
+    "Deployment approvals gain an automated tier: pipelines combine automated checks (tests, SAST, dependency and IaC scanning) with manual approval gates reserved for high-blast-radius changes — the C03 skill is placing each check on the correct side of that line",
+    "Troubleshooting with AI assistance (Domain 4) means using error analysis and performance suggestions as hypotheses, then verifying against CloudWatch Logs Insights, X-Ray traces, and metrics — an assistant's confident explanation is a lead, never evidence",
+    "Containers complete the C03 deployment picture: images built and scanned in ECR, deployed to ECS/EKS/Fargate with the execution-role/task-role split, blue/green or canary traffic shifting, and rollback driven by CloudWatch alarms rather than optimism"
+   ],
+   "example": {
+    "code": "Pipeline gate order that satisfies C03 Domain 3:\n  commit -> unit + mocked AWS tests -> SAST + dependency scan -> build image (ECR, scan-on-push)\n  -> deploy to sandbox -> integration + contract tests -> automated regression suite\n  -> [manual approval: production only] -> canary 10% -> alarm watch -> full shift",
+    "lang": "text",
+    "walkthrough": "Scenario pattern: the stem describes an AI tool proposing something fast and slightly wrong — merging unreviewed generated code, skipping the regression suite 'because the change is small,' or accepting a suggested IAM wildcard. The correct answer is always the one that keeps the verification step and removes the shortcut."
+   },
+   "pitfalls": [
+    "Treating AI-generated code as pre-reviewed because a senior engineer prompted it",
+    "Letting the regression suite become optional under deadline pressure — C03 names regression testing explicitly",
+    "Approving production deploys manually while leaving test and scan stages manual too — invert it: automate the checks, reserve humans for blast radius"
+   ],
+   "try_it": "Take one recent change and run the full gate order above against it: which stage would have caught your last production bug, and is that stage automated today?"
+  },
+  {
+   "title": "Lambda in Depth: Layers, Aliases, Versions, and Concurrency You Control",
+   "domain_id": "dvac03-development",
+   "concepts": [
+    "A published Lambda version is an immutable snapshot of code plus configuration; an alias is a named pointer to a version that you can move. In plain English: versions are editions of a book, an alias is the shelf label that says which edition 'production' means today. You publish versions so a rollback is moving a pointer, not redeploying code. Trade-off honestly: managing versions and aliases is bookkeeping, and teams that skip it end up editing $LATEST in production — the Lambda equivalent of editing a live config file with no history.",
+    "Layers separate what changes together: your handler in the function, shared libraries and runtimes in layers that many functions attach. A dependency fix ships as a new layer version adopted deliberately, instead of being rebuilt into forty functions. Noah's analogy: the function is the recipe card; layers are the shared pantry every recipe in the kitchen draws from — restock the pantry once, every dish benefits.",
+    "Concurrency is three different dials candidates must never blur: account concurrency is the regional pool, reserved concurrency guarantees (and caps) one function's share, and provisioned concurrency pre-warms environments to remove cold starts at a standing cost. Reserved is a fence, provisioned is a heater — Genesis drills the sentence because exam scenarios hinge on which problem, throttling-by-neighbours or cold-start latency, the story is actually about.",
+    "Weighted alias routing turns a release into a measurement: send 90% of traffic to the stable version and 10% to the new one through the same alias, watch errors, then shift the weight or roll back by returning it to 100/0. This is the serverless canary — no second stack — and it pairs with automatic rollback alarms so the retreat does not depend on someone watching a dashboard at 2 a.m.",
+    "The execution environment lifecycle explains cold starts and their honest mitigations: keep initialization code outside the handler so it runs once per environment, keep deployment packages lean, and use provisioned concurrency only where measured latency justifies its cost. A cold start is the platform starting a fresh apartment for a guest; provisioned concurrency keeps a few apartments already warm, and you pay rent on them whether guests arrive or not.",
+    "Environment variables and configuration belong outside the code, encrypted where sensitive, with the function's IAM role scoped to exactly the resources its handler touches. A function whose role can read every table in the account is a finding waiting for an auditor; least privilege per function is the DVA-C03 default posture, verified by reading the role's policy, not by trusting the diagram."
+   ],
+   "example": {
+    "code": "Releasing by alias weight, with a pointer-move rollback\n----------------------------------------------------------\n  aws lambda publish-version --function-name orders\n  aws lambda update-alias --function-name orders --name prod \\\n    --routing-config '{\"AdditionalVersionWeights\":{\"7\":0.1}}'\n  # watch errors on version 7; rollback = weight back to 0:\n  aws lambda update-alias --function-name orders --name prod \\\n    --function-version 6 --routing-config '{}'",
+    "lang": "text",
+    "walkthrough": "Noah opens with the editions-and-shelf-label analogy, then the example publishes a version and shifts a tenth of production traffic to it through the prod alias. Genesis narrates the rollback line deliberately: notice that retreat is an alias update measured in seconds, not a redeploy — that asymmetry is exactly what the DVA-C03 deployment questions are testing for."
+   },
+   "pitfalls": [
+    "Editing and invoking $LATEST as the production release process — no snapshot exists to roll back to.",
+    "Setting reserved concurrency to fix a cold-start complaint — a fence does not heat anything.",
+    "One broad IAM role shared by every function 'to keep things simple', turning any single bug into account-wide access."
+   ],
+   "try_it": "In a sandbox account: publish two versions of a function, point an alias at the first, shift 10% of test invocations to the second, then roll back by weight. Record how long the rollback took."
+  },
+  {
+   "title": "API Gateway as a Product Surface: Stages, Throttling, Caching, and Usage Plans",
+   "domain_id": "dvac03-development",
+   "concepts": [
+    "An API Gateway stage is a named, deployed snapshot of your API — dev, test, prod — each with its own invoke URL, settings, and stage variables. In plain English: deploying the API is publishing an edition, and the stage is which edition's door a client knocks on. Stage variables let the same API definition point each stage at its own backend, so promotion is a redeploy of the same definition, not a rewrite. Trade-off: every stage is a surface to configure and secure; a forgotten test stage with a permissive policy is a public back door with a friendly name.",
+    "Throttling protects backends at two heights: account-level limits guard the service, and per-stage or per-method settings guard a specific hot endpoint. When a client is throttled the correct client behaviour is the retry discipline from Domain 1 — backoff with jitter — and the correct developer behaviour is noticing that a 429 is the gateway doing its job, not failing at it.",
+    "Response caching at the gateway absorbs repeat reads before they reach your integration: a cache keyed on chosen parameters, a TTL matched to how stale an answer may honestly be, and per-method overrides for the endpoints that must never cache. Noah's analogy: the cache is the front desk answering the common questions from a printed sheet — fast, and only wrong when the sheet should have been reprinted and was not.",
+    "Usage plans and API keys turn the gateway into a product: a plan bundles throttling and quota limits, keys identify the consumer tier, and a key is an identifier for metering — never an authentication secret. Exam scenarios punish treating an API key as security; authorization still belongs to IAM, a Cognito authorizer, or a Lambda authorizer, with the key only naming whose quota a request spends.",
+    "Request validation and mapping templates keep malformed work out of your functions: the gateway validates required parameters and body models at the edge and can reshape payloads before integration. Every invalid request rejected at the gateway is a Lambda invocation you did not pay for and a handler that never needs defensive code for shapes it should never see. Genesis frames it as the bouncer checking the list at the door instead of the chef checking it in the kitchen.",
+    "WebSocket and HTTP APIs are deliberate choices, not defaults: REST APIs carry the full feature set (usage plans, request validation, caching), HTTP APIs trade features for lower latency and cost, and WebSocket APIs hold two-way connections open for chat and live feeds. Naming which your scenario needs — and which feature you would surrender — is the exam-grade answer shape."
+   ],
+   "example": {
+    "code": "A stage that protects and meters one endpoint\n----------------------------------------------\n  aws apigateway create-stage --rest-api-id abc123 --stage-name prod \\\n    --deployment-id dep9\n  aws apigateway update-stage --rest-api-id abc123 --stage-name prod \\\n    --patch-operations op=replace,path=/throttling/rateLimit,value=500\n  aws apigateway create-usage-plan --name partners \\\n    --throttle '{\"rateLimit\":100,\"burstLimit\":200}' \\\n    --quota '{\"limit\":10000,\"period\":\"MONTH\"}'",
+    "lang": "text",
+    "walkthrough": "Genesis describes the stage as a published edition's front door, then the example deploys one, caps its throttling, and attaches a metered usage plan. Noah closes with the distinction the exam grades relentlessly: the usage plan meters and the API key names the consumer — neither authenticates anyone, and the authorizer from the security domain still stands behind the door."
+   },
+   "pitfalls": [
+    "Treating an API key as authentication and skipping a real authorizer.",
+    "Caching an endpoint whose answers are per-user without keying the cache on the caller's identity.",
+    "Leaving a test stage publicly invocable with none of production's throttling or authorization."
+   ],
+   "try_it": "In a sandbox: deploy one API to two stages with different stage variables, enable caching on a read method with a short TTL, and prove with timed calls that the second read is served from cache. Then throttle the stage and observe the client-visible 429."
+  },
+  {
+   "title": "DynamoDB Beyond the Key: Indexes, Streams, Transactions, and DAX",
+   "domain_id": "dvac03-development",
+   "concepts": [
+    "A global secondary index is a second table the service maintains for you: a different partition (and optionally sort) key over the same items, projecting whichever attributes its queries need. In plain English, it is a second filing system for the same folders, organized by a different label. The honest trade-off: every index costs write capacity on every write and can throttle the base table, so an index is bought per named query pattern — never 'just in case'. Genesis's rule: if you cannot state the query, you cannot design the index.",
+    "A local secondary index shares the table's partition key but sorts differently, and it must be created with the table — it cannot be added later. That one-way constraint is the exam's favourite detail in this area: needing a new sort order on an existing table means a GSI, because the LSI door closed at creation time.",
+    "DynamoDB Streams is an ordered log of item changes — inserts, updates, deletes with the old and new images you configure — that a Lambda can consume to react: update a search index, fan out a notification, maintain a rollup. Streams turn the table into an event source, and the consumer inherits the stream discipline from Domain 1: batches, partial failures reported honestly, and idempotent handlers because delivery is at-least-once.",
+    "Transactions give all-or-nothing across multiple items and tables with serializable isolation — the order-and-payment pair that must succeed together or not at all. They cost roughly double the capacity of standard writes, so the developer's judgement is reserving them for genuine multi-item invariants instead of sprinkling them over single-item writes that a conditional write handles cheaper. Noah's analogy: a transaction is a sealed envelope containing several letters — the post office delivers the envelope or returns it whole, never half the letters.",
+    "Conditional writes are the single-item integrity tool: a ConditionExpression that must hold for the write to proceed — a version number that must match (optimistic locking), a stock count that must be sufficient. The failed condition is a clean, expected outcome the code handles, which is how two concurrent buyers are prevented from purchasing the last seat without any lock manager of your own.",
+    "DAX is an in-memory cache that speaks the DynamoDB API: point the client at the cluster and reads land in microseconds, with the cache managed as a cluster you run and pay for. It earns its place on read-heavy, latency-sensitive patterns over the same items; it does nothing for a write-dominated or always-unique-read workload, and ElastiCache remains the answer when the pattern is caching in general rather than DynamoDB acceleration specifically."
+   ],
+   "example": {
+    "code": "A conditional write that sells the last seat exactly once\n-----------------------------------------------------------\n  aws dynamodb update-item --table-name Seats \\\n    --key '{\"SeatId\":{\"S\":\"A14\"}}' \\\n    --update-expression 'SET Sold = :t, Version = Version + :one' \\\n    --condition-expression 'Sold = :f AND Version = :expected' \\\n    --expression-attribute-values '{...}'\n  # Loser's call fails with ConditionalCheckFailedException — by design.",
+    "lang": "text",
+    "walkthrough": "Noah uses the sealed-envelope analogy for transactions, then the example deliberately chooses the cheaper tool: a single-item conditional write as an optimistic lock. Genesis narrates the design lesson DVA-C03 rewards — name the invariant first (one seat, one buyer), then buy exactly the mechanism that enforces it, no heavier and no lighter."
+   },
+   "pitfalls": [
+    "Creating a GSI for a query nobody has named, then paying its write cost forever.",
+    "Trying to add a local secondary index to an existing table — that decision closed at creation.",
+    "Building a hand-rolled lock table when a conditional write already enforces the invariant."
+   ],
+   "try_it": "In a sandbox table: add a GSI for one named query, enable a stream with a Lambda consumer that logs changes, and race two conditional writes against one item to watch exactly one succeed."
+  },
+  {
+   "title": "Event-Driven Plumbing: SQS, SNS, EventBridge, and Kinesis Chosen Honestly",
+   "domain_id": "dvac03-development",
+   "concepts": [
+    "Each event service promises a different shape, and choosing is naming the shape your consumer needs. SQS is a queue: work pulled by consumers, held until done. SNS is a fan-out: one publication delivered to many subscribers. EventBridge is a bus with rules: events routed by pattern to targets, across accounts and into SaaS. Kinesis is a stream: ordered records per shard, replayable from a position. Noah's analogy: a queue is a ticket line, SNS is a loudspeaker, EventBridge is a mail-sorting office, Kinesis is a conveyor belt you can rewind.",
+    "Standard versus FIFO queues is an ordering-and-duplication contract: standard gives at-least-once delivery and best-effort order at high throughput; FIFO gives exactly-once processing and strict order per message group, at lower throughput and with deduplication IDs as part of the design. The exam scenario always whispers which contract the business needs — payments whisper FIFO, thumbnail generation shrugs at standard.",
+    "Fan-out composition is the classic pattern the exam composes from these parts: publish once to SNS, subscribe one SQS queue per consumer, and each consumer processes at its own pace with its own dead-letter queue — a slow consumer's backlog stays in its queue instead of blocking the others. The queue behind the topic is what converts a loudspeaker into reliable work.",
+    "EventBridge rules match on event patterns — source, detail-type, field values — and schedules are cron managed by the bus. Its archive and replay turn past events into a re-runnable record, which is the debugging superpower: when a consumer's bug is fixed, replay the events it mishandled instead of begging producers to resend. Genesis notes the discipline this demands: consumers must be idempotent, because replay is a feature you will use.",
+    "Kinesis capacity is per shard, like DynamoDB's per partition: throughput is bought in shards, a hot shard throttles under spare stream capacity, and partition keys decide distribution. Enhanced fan-out gives consumers dedicated throughput instead of sharing the shard's read budget. When a scenario says 'replay last week's records in order', it has already chosen a stream over a queue — the retention and position semantics are the answer, not a detail.",
+    "Visibility timeout is the queue's lease: long enough for the consumer's real processing time, short enough that a crashed consumer's message returns promptly, and paired with the maximum-receive-count redrive policy from the troubleshooting domain. A timeout shorter than processing time manufactures duplicates; one vastly longer hides crashes for hours. The number is derived from measured processing time, never from the default."
+   ],
+   "example": {
+    "code": "Fan-out that lets each consumer fail alone\n--------------------------------------------\n  Topic: OrderPlaced (SNS)\n    -> SQS BillingQueue   (+ BillingDLQ, maxReceiveCount=3)\n    -> SQS ShippingQueue  (+ ShippingDLQ, maxReceiveCount=3)\n    -> Lambda Analytics   (partial batch responses on)\n  One publish; three paces; three separate failure quarantines.",
+    "lang": "text",
+    "walkthrough": "Genesis walks the four-analogy map (line, loudspeaker, sorting office, conveyor), then the example composes the canonical fan-out: one SNS publication landing in per-consumer queues, each with its own dead-letter queue. Noah closes on why the composition matters for DVA-C03 — most event questions are not asking what a service is, but which failure each consumer is allowed to have without infecting the others."
+   },
+   "pitfalls": [
+    "Subscribing Lambdas directly to a topic for work that must survive a slow or failing consumer — no queue, no buffer, no quarantine.",
+    "Choosing FIFO for a high-volume unordered workload and throttling on throughput the contract never promised.",
+    "Leaving the visibility timeout at default while the consumer's measured processing time exceeds it, manufacturing duplicates."
+   ],
+   "try_it": "In a sandbox: build the SNS-to-two-queues fan-out, publish one event, break one consumer deliberately, and prove the other queue drains while the broken one's messages land in its dead-letter queue."
+  },
+  {
+   "title": "Cognito Done Properly: User Pools, Identity Pools, and Token Discipline",
+   "domain_id": "dvac03-security",
+   "concepts": [
+    "A user pool is a user directory with sign-up, sign-in, and token issuance: it authenticates people and returns ID, access, and refresh tokens as JWTs. In plain English, the user pool is the front-desk register and the bouncer in one — it knows who you are and hands you a dated wristband. Your API validates that wristband (the ID or access token) with a Cognito authorizer or its own JWT check; it never asks the pool again per request.",
+    "An identity pool does a different job with a confusingly similar name: it exchanges an identity — a user-pool login, a social login, a SAML identity — for temporary AWS credentials through an assumed IAM role. User pool answers 'who is this person', identity pool answers 'what may this identity do inside AWS'. Genesis's sentence settles the exam's favourite confusion: you sign in to a user pool; you get credentials from an identity pool.",
+    "Authenticated versus guest roles are the identity pool's policy decision: signed-in users assume the authenticated role scoped to their own resources, and the guest role — if enabled at all — is a deliberate, minimal grant. A guest role that can write to shared data is an unauthenticated write API with extra architecture, and scenarios that describe anonymous abuse are usually pointing at exactly this line.",
+    "Token discipline is developer work: short access-token lifetimes, refresh handled by the client library, and claims read from the ID token (identity attributes) versus the access token (scopes for API authorization) for the jobs each was minted for. Swapping them is a classic defect — authorizing on unverified profile claims or personalizing on a token that carries no profile.",
+    "Hosted UI and federation are configuration choices with security weight: the hosted UI gives a standards-based OAuth flow without hand-rolled password handling, and social or SAML federation means your pool trusts an external identity provider's assertion. Every added provider is another door whose configuration — callback URLs, attribute mappings, scopes — must be exact, because a wildcard callback is an open redirect with your users' tokens in it.",
+    "Groups inside the user pool map people to privilege: a group can carry an IAM role for identity-pool purposes and a precedence order when a user sits in several. The pattern exam scenarios reward is least privilege by group — readers, contributors, administrators as pool groups — rather than per-user exceptions that no one can audit a month later."
+   ],
+   "example": {
+    "code": "Two pools, two questions, no confusion\n----------------------------------------\n  Person --signs in--> USER POOL --JWT--> API (Cognito authorizer)\n  Person --login token--> IDENTITY POOL --assumed role--> temporary\n     AWS credentials --> direct, scoped calls (e.g. own S3 prefix)\n  Rule: user pool = who are you. Identity pool = what may you do.",
+    "lang": "text",
+    "walkthrough": "Genesis states the two-questions rule first, then the example draws both flows side by side so the difference is structural, not memorized. Noah adds the DVA-C03 scoring habit: when a scenario's app talks directly to AWS services from a phone, an identity pool must be somewhere in the answer; when it only calls your API, a user pool and its authorizer usually complete it."
+   },
+   "pitfalls": [
+    "Using an identity pool to store user profiles and passwords — it is a credential broker, not a directory.",
+    "Authorizing API calls from ID-token claims meant for display, or personalizing from an access token with no profile in it.",
+    "An identity-pool guest role with write access to shared data, discovered by the public."
+   ],
+   "try_it": "In a sandbox: create a user pool and an identity pool linked to it, sign in a test user, exchange the login for temporary credentials, and prove those credentials can read only that user's own S3 prefix."
+  },
+  {
+   "title": "Secrets, Parameters, and Rotation: Never a Credential in Code Again",
+   "domain_id": "dvac03-security",
+   "concepts": [
+    "A secret belongs in a store built for it: Secrets Manager for credentials and tokens that need automatic rotation, Parameter Store for configuration values and secrets that need hierarchy and versioning without managed rotation. In plain English, both are locked cabinets with a guest book — every retrieval is authenticated by IAM and recorded. The choice between them is mostly one question: must this value rotate itself on a schedule? Noah's analogy ends the habit it replaces: a password in source code is a house key taped inside the mailbox — visible to everyone who has ever held a copy of the repository.",
+    "Rotation is the feature that changes operations: Secrets Manager rotates supported database credentials on a schedule through a rotation function, updating the store and the database together so applications that fetch the secret at use-time never hold a stale copy. That last clause is the developer's half of the contract — an application that caches a secret forever silently defeats rotation, so fetch-at-use (or short, deliberate caching) is part of the design.",
+    "Retrieval is an IAM-scoped API call, and the function's role names exactly the secrets it may read — one application's database secret is not readable by the reporting function. Resource policies on the secret itself add a second fence for cross-account cases, and a KMS key on the secret decides whose CloudTrail records show each use. Least privilege applies to secrets per secret, not per account.",
+    "Encryption in transit and at rest are table stakes with developer-visible edges: TLS to every AWS API, KMS encryption for stored secrets and parameters, and envelope encryption when your application encrypts data itself — a data key encrypts the payload, a KMS key encrypts the data key, and only the encrypted pair is stored. The pattern matters because exam scenarios ask where the plaintext key ever exists: in memory, briefly, and nowhere on disk.",
+    "What never belongs anywhere near the code, stated as a checklist: no secrets in source, none in deployment packages, none in plain environment variables when a store reference will do, and none — ever — in logs, which the security domain already established are copied everywhere. CI pipelines fetch secrets at deploy or runtime under the pipeline's own role; a secret pasted into a build definition has simply moved the mailbox.",
+    "Sensitive configuration that is not secret still earns discipline: Parameter Store hierarchies (/app/prod/db-host) with per-path IAM policies let environments and teams be fenced separately, versions give rollback for configuration values, and the application's startup read makes a parameter change a controlled redeploy rather than an SSH session. Genesis's summary: configuration in a store is a release input; configuration in a file on one server is an anecdote."
+   ],
+   "example": {
+    "code": "Fetch at use-time, rotate on a schedule\n-----------------------------------------\n  # Secrets Manager: rotation ON, 30 days, via rotation Lambda\n  aws secretsmanager rotate-secret --secret-id prod/db --rotation-rules ...\n  # Application side (the contract):\n  secret = client.get_secret_value(SecretId='prod/db')  # at startup/use\n  # role policy: secretsmanager:GetSecretValue on prod/db ONLY",
+    "lang": "text",
+    "walkthrough": "Genesis opens with the house-key analogy, then the example pairs the store-side setting (scheduled rotation) with the application-side contract (fetch at use, role scoped to one secret). Noah stresses the failure this pairing prevents: rotation succeeding in the console while a long-cached application keeps presenting the dead credential — the exam's favourite half-fixed secret."
+   },
+   "pitfalls": [
+    "Rotating a secret the application cached at first boot and never re-reads.",
+    "One IAM policy letting every function read every secret in the account.",
+    "A secret in an environment variable in plaintext because 'the console is private' — it is printed in every config dump."
+   ],
+   "try_it": "In a sandbox: store one database-style secret, scope a function role to that secret only, rotate it, and prove the function picks up the new value without a redeploy — and that a second function cannot read it."
+  },
+  {
+   "title": "API Authorization Patterns: IAM, Cognito, and Lambda Authorizers Compared",
+   "domain_id": "dvac03-security",
+   "concepts": [
+    "API Gateway offers three authorizer shapes, and the exam asks you to match the shape to the caller. IAM authorization signs requests with SigV4 and suits AWS-principal callers — other services, internal tools, federated identities already holding credentials. In plain English: the caller shows an AWS badge the gateway itself can verify. It is the wrong shape for a public web frontend, whose users hold no AWS credentials to sign with.",
+    "A Cognito authorizer validates a user-pool JWT at the edge — signature, expiry, issuer — before any integration runs. It is the natural fit for user-facing APIs whose clients already sign in through the pool, and its limits are equally definite: it checks a token, it does not do fine-grained business authorization, so 'may this user touch this specific order' still belongs in your handler or in claims the handler evaluates.",
+    "A Lambda authorizer is custom code at the door: it can consult any store, federate any external identity provider, and return an IAM policy scoped to the caller's actual entitlements, cacheable per token. The trade-off is honest and Genesis states it plainly: you now own code on the request path — its latency, its caching correctness, and its bugs. A cached policy that outlives a permission change is an authorization system making promises the directory already revoked.",
+    "Resource policies and VPC endpoint policies guard the API itself: a private API is reachable only through named VPC endpoints, and a resource policy can deny any request not arriving from them — the defence-in-depth pairing exam scenarios describe as 'the API must not be reachable from the internet at all', which no authorizer alone can promise, because an authorizer runs after the request has already arrived.",
+    "Cross-origin and error-shape discipline are part of authorization in practice: CORS preflights answered by the gateway, and gateway responses that return the correct 401 versus 403 distinction without leaking which layer refused or whether a resource exists. A misconfigured gateway response turns a security control into an availability incident, because clients cannot tell 'unauthorized' from 'broken' and retry storms follow.",
+    "The decision procedure Noah teaches is three questions in order: who is the caller (AWS principal, pool user, or external identity), what granularity must the decision have (token validity or per-resource entitlement), and must the API be network-private outright? The three answers name the authorizer — and rule out the two tempting wrong ones — before any configuration is written."
+   ],
+   "example": {
+    "code": "Matching authorizer to caller, in one table a developer can defend\n--------------------------------------------------------------------\n  Service-to-service, SigV4 available      -> IAM authorizer\n  App users already in a user pool (JWT)   -> Cognito authorizer\n  External IdP / per-resource entitlement  -> Lambda authorizer\n  'Not reachable from the internet at all' -> private API + resource\n                                              policy (not an authorizer)",
+    "lang": "text",
+    "walkthrough": "Noah teaches the three-question procedure, then the example compresses it into the comparison table. Genesis narrates the trap the table defuses: the most capable option (a Lambda authorizer) is not the default answer — it is the answer only when the caller's identity or the decision's granularity genuinely exceeds what IAM or Cognito validation can express."
+   },
+   "pitfalls": [
+    "Building a Lambda authorizer for ordinary user-pool JWT validation the Cognito authorizer already does natively.",
+    "Caching a Lambda authorizer's policy for an hour while permissions change underneath it.",
+    "Trying to make a public API 'private' with an authorizer instead of a private API and resource policy."
+   ],
+   "try_it": "In a sandbox: put one method behind each of the three authorizers, call each with valid, expired, and wrong-caller credentials, and record which layer refused each call and with what status."
+  },
+  {
+   "title": "ECS and Fargate Deployment Fluency: Task Definitions, Services, and Safe Rollouts",
+   "domain_id": "dvac03-testing-deployment",
+   "concepts": [
+    "A task definition is the immutable, versioned blueprint of one container group: image by digest, CPU and memory, port mappings, environment, secrets references, logging, and the IAM roles. In plain English, it is the recipe card plus the staffing plan — revision 14 of the card is a different dinner from revision 13, and a service names which revision it is currently cooking. Registering a new revision never edits history, which is what makes container rollback a pointer change rather than a rebuild — the same immutability law this program teaches for Lambda versions and image tags.",
+    "Two roles ride on every task and must never be merged in your head: the execution role is assumed by the platform to pull the image, fetch secrets, and write logs; the task role is assumed by your running code to call AWS APIs. Genesis's sentence: the execution role works for the waiter, the task role works for the chef — a waiter who can also sign cheques (an over-broad task role) is how a container bug becomes an account incident.",
+    "Fargate is the serverless launch type: you declare task CPU and memory from the supported combinations and AWS runs the container with no EC2 fleet to size, patch, or pack. The trade-off, stated honestly: you surrender host access and some placement control, and you pay per task rather than per partially-filled instance — so Fargate wins on operational simplicity and isolation, while a dense, steady, cost-tuned fleet can still argue for the EC2 launch type.",
+    "A service is the desired-state keeper: it maintains the desired count of tasks, replaces unhealthy ones, spreads them across Availability Zones, and — behind a load balancer — registers and drains them through health checks. Deployment configuration bounds the rollout's shape: minimum healthy percent is the floor that must keep serving, maximum percent is the ceiling on total tasks during the change; together they decide whether a deployment is a careful shuffle or a leap.",
+    "Safe rollouts on ECS are controller work, exactly as this domain teaches for blue/green: a deployment controller (ECS native with CodeDeploy for true blue/green) runs the new revision beside the old behind separate target groups, shifts traffic in steps or all at once after a bake time, and terminates the new revision automatically when CloudWatch alarms fire. The circuit breaker is the simpler built-in cousin — failed tasks past a threshold roll the deployment back without a human deciding at 3 a.m.",
+    "Fluency includes the failure drills: a task that exits immediately is read through its stopped-task reason and CloudWatch logs before anything is redeployed; image-pull failures point at the execution role, the registry, or the digest; a service that never stabilizes is usually health checks failing on a path or port the task definition and the target group disagree about. Noah's rule mirrors the Lambda one: the stopped task is a witness — interview it before replacing it."
+   ],
+   "example": {
+    "code": "A Fargate service rollout bounded and self-retreating\n-------------------------------------------------------\n  # task definition revision pins the image BY DIGEST:\n  \"image\": \"123456789012.dkr.ecr.us-east-1.amazonaws.com/orders@sha256:9f2c...\"\n  aws ecs register-task-definition --cli-input-json file://orders_td.json\n  aws ecs update-service --cluster prod --service orders \\\n    --task-definition orders:15 \\\n    --deployment-configuration 'minimumHealthyPercent=100,maximumPercent=200'\n  # CodeDeploy blue/green + alarms, or the ECS circuit breaker:\n  # unhealthy revision -> automatic rollback to revision 14.",
+    "lang": "text",
+    "walkthrough": "Noah opens with the recipe-card analogy — a new revision is a new card, never an edited one — then the example pins an image by digest, registers revision 15, and rolls it out with a floor that never drops serving capacity. Genesis narrates the retreat path explicitly, because the program's own exceedance record names ECS/Fargate fluency as the bar: deploy, bound, alarm, and auto-rollback, all four, or the deployment is a hope instead of a system."
+   },
+   "pitfalls": [
+    "Deploying by a mutable tag, so the 'rollback' revision pulls an image that has since changed underneath it.",
+    "Merging execution and task roles into one broad role for convenience.",
+    "A target group health check probing a path the container does not serve, so healthy tasks are killed as fast as they start."
+   ],
+   "try_it": "In a sandbox cluster: run a two-task Fargate service, register a broken new revision, and watch the circuit breaker (or blue/green alarms) return the service to the healthy revision. Record the stopped tasks' reasons before cleaning up."
+  },
+  {
+   "title": "Pipelines as Products: CodeCommit, CodeBuild, CodeDeploy, and CodePipeline",
+   "domain_id": "dvac03-testing-deployment",
+   "concepts": [
+    "The four Code services divide one job into four honest parts: CodeCommit (or any Git host) holds the source, CodeBuild compiles and tests it, CodeDeploy moves artifacts into environments under a chosen strategy, and CodePipeline is the conveyor that runs the stages in order with approvals where humans must gate. In plain English: the pipeline is a factory line whose stations are other services. Noah's analogy holds because every station can be inspected, replaced, and blamed separately — which is the point.",
+    "buildspec.yml is CodeBuild's contract with your repository: phases for install, pre-build, build, and post-build, the artifacts it emits, and the environment it expects. The discipline developers are examined on is that the build is reproducible from the file — a build that only works because of a manual console setting is drift wearing a pipeline's clothes, the same template-is-truth rule as infrastructure as code.",
+    "Artifacts flow immutably between stages: the artifact CodeBuild emits is byte-for-byte what CodeDeploy installs, stored versioned in S3 or the container registry, so 'what is running in prod' is always answerable with a digest. An approval action between staging and production is a deliberate human gate — the one manual step that is a feature, because it is a recorded decision, not an unlogged SSH session.",
+    "CodeDeploy's deployment configurations name the retreat mathematics for each platform: for Lambda, alias weights over time (the canary and linear presets, with automatic rollback on alarms); for ECS blue/green, traffic shift and bake before the old revision terminates; for EC2, one-at-a-time, half-at-a-time, or all-at-once with minimum healthy hosts as the floor. Choosing a configuration is choosing how much of production may be wrong at once, and Genesis insists that number be stated out loud in every design review.",
+    "Pipeline failure diagnosis follows the stage boundaries: a failed build is read in CodeBuild's logs, a failed deployment in CodeDeploy's agent and lifecycle-hook output, and a stage that never starts is a pipeline-structure or permissions question — the pipeline's own IAM role is a suspect in every 'access denied' between stages. Each service keeps its own evidence; the skill is knowing which station's logbook to open first.",
+    "Source changes trigger the line, and only source changes: a webhook or event rule starts the pipeline on a commit or a merged pull request, never on a schedule somebody set and forgot, and never by a hand-run console deploy that skips the test stage. The trade-off of a fully automatic line is stated honestly — a bad commit can flow fast — which is precisely why the test stage's honesty, from this domain's testing lessons, is the pipeline's real safety mechanism."
+   ],
+   "example": {
+    "code": "One commit, four stations, one human gate\n--------------------------------------------\n  push -> CodePipeline: Source (CodeCommit)\n        -> Build (CodeBuild: buildspec runs tests, emits artifact)\n        -> Deploy-Staging (CodeDeploy / ECS)\n        -> Approval (recorded human decision)\n        -> Deploy-Prod (canary config + alarm rollback)\n  Every arrow passes an immutable artifact or a recorded decision.",
+    "lang": "text",
+    "walkthrough": "Genesis lays out the factory-line analogy, then the example walks a single commit through all four stations and names the two non-negotiables: the artifact never changes between stations, and the only human touch is a recorded approval. Noah closes with the DVA-C03 framing — pipeline questions are design questions about where evidence, gates, and retreats live, not trivia about console menus."
+   },
+   "pitfalls": [
+    "A build that depends on a manual console setting, so a fresh pipeline run fails for reasons in no file.",
+    "Deploying production by hand from a laptop 'just this once', skipping the test stage that exists for that moment.",
+    "Choosing all-at-once deployment for a service whose minimum healthy hosts nobody has computed."
+   ],
+   "try_it": "In a sandbox: wire a four-stage pipeline for a trivial function, make a commit that fails its tests, and prove the line stops before staging. Fix the test, and prove the same commit shape now reaches the approval gate."
+  },
+  {
+   "title": "SAM and CloudFormation for Serverless: Templates, Policy Templates, and Safe Deploys",
+   "domain_id": "dvac03-testing-deployment",
+   "concepts": [
+    "AWS SAM is a shorthand dialect of CloudFormation for serverless applications: an AWS::Serverless::Function declares in a few lines what raw CloudFormation spreads across the function, its role, its event sources, and its permissions. In plain English, SAM is the phrasebook; CloudFormation is still the language the deployment actually speaks, and sam build plus sam deploy translate and ship it. Noah's analogy: SAM does not replace the grammar — it gives you sentences you will actually write correctly under pressure.",
+    "SAM policy templates are pre-scoped permission bundles — SQSPollerPolicy, DynamoDBCrudPolicy, S3ReadPolicy — that attach least-privilege policies by naming the resource, instead of hand-writing policy JSON at midnight. The exam-grade point is the direction of travel: start from the template that grants what the function demonstrably does, and widen only on evidence, never from a wildcard downward.",
+    "sam deploy's guided first run becomes configuration (samconfig.toml) so every later deploy is the same command with the same parameters — the reproducibility rule from the pipeline lesson applied to a laptop. Capabilities are acknowledged explicitly (CAPABILITY_IAM) because the template will create roles; that prompt is the template asking, on the record, whether it may mint identities on your behalf.",
+    "Safe serverless releases ride the alias machinery from Domain 1 through one SAM property: AutoPublishAlias plus a DeploymentPreference (canary or linear, with alarms) makes every template deploy shift traffic gradually and roll back automatically. This is the highest-value single block in a SAM template on the exam, because it converts 'deploy carefully' from a hope into declared configuration Genesis can read back in the template — configuration as the release policy itself.",
+    "Local testing has honest limits the program states plainly: sam local can invoke functions and emulate API Gateway and DynamoDB locally, which is ideal for handler logic and event shapes — and it cannot emulate IAM evaluation, VPC behaviour, or managed-service throttling. The developer's judgement is which questions a local run can answer and which demand a deployed test environment; pretending the laptop is the cloud is how environment-specific bugs ship.",
+    "Template discipline closes the loop: parameters for what varies per environment, outputs for what other stacks consume, and every change through version control and a change set or pipeline — never a console edit to a stack-managed resource, because the next deploy will either revert it silently or fail on the drift, and both outcomes arrive at the worst time."
+   ],
+   "example": {
+    "code": "The ten lines that make a SAM deploy safe by declaration\n-----------------------------------------------------------\n  OrdersFunction:\n    Type: AWS::Serverless::Function\n    Properties:\n      CodeUri: src/\n      Handler: app.handler\n      Runtime: python3.12\n      AutoPublishAlias: live\n      DeploymentPreference:\n        Type: Canary10Percent5Minutes\n        Alarms: [OrdersErrorsAlarm]",
+    "lang": "text",
+    "walkthrough": "Genesis introduces SAM as the phrasebook, then the example lands on the block that matters most: AutoPublishAlias with a canary DeploymentPreference wired to an alarm. Noah narrates why DVA-C03 loves it — the safe behaviour is not a runbook step a tired operator can skip; it is a property of the template that deploys the same way at noon and at midnight."
+   },
+   "pitfalls": [
+    "Hand-editing a stack-managed resource in the console and being surprised by the next deploy.",
+    "Granting a function a wildcard policy because the correct policy template took one lookup.",
+    "Trusting sam local to prove IAM or VPC behaviour it explicitly does not emulate."
+   ],
+   "try_it": "In a sandbox: deploy a SAM function with a canary preference, ship a version that errors, and watch the alarms roll the alias back. Record the traffic weights over time from the console or CLI."
+  },
+  {
+   "title": "Testing Serverless Honestly: Unit, Integration, and End-to-End in the Cloud",
+   "domain_id": "dvac03-testing-deployment",
+   "concepts": [
+    "Serverless testing is a pyramid with an honest shape: many unit tests around handler logic with dependencies mocked, a deliberate layer of integration tests against real deployed resources, and few end-to-end tests over whole flows. In plain English, the cloud changed where the seams are — your code is a small fraction of the system, and the managed services are the rest — so a suite that is all mocks proves your code agrees with your imagination about AWS, which is not the same as agreeing with AWS.",
+    "Unit tests earn their speed by isolation: the DynamoDB client, the HTTP call, the clock are replaced by test doubles, and the handler's branching, validation, and error mapping are exercised in milliseconds. The discipline from this domain's earlier lessons binds unchanged — test events in the real trigger shape, because a hand-typed event that no service would actually send tests a function that will never exist in production.",
+    "Integration tests exist to catch the lies mocks tell: IAM permissions that deny in reality what the mock allowed, event shapes that differ in one field, a table's actual key schema, a queue's real visibility behaviour. They run against a deployed ephemeral or shared test stack, cost more and run slower, and are therefore aimed at the seams — one test per integration contract, not a duplicate of the unit suite at ten times the price. Noah's analogy: mocks are sparring with a coach who pulls punches; integration is the first real bout, scheduled on purpose.",
+    "End-to-end tests prove a business flow — an order placed becomes an order shipped — across the deployed system, usually through the real API. Their rarity is a feature: each one is slow, occasionally flaky for environmental reasons, and expensive to maintain, so the suite keeps the handful that guard revenue-shaped paths and lets lower layers carry the detail. A flaky end-to-end test that the team learns to ignore is worse than none, because it trains everyone to wave red builds through.",
+    "Test data and teardown are part of the design, not an afterthought: unique identifiers per run so parallel suites cannot collide, resources created by the test destroyed by the test, and secrets for test environments stored and scoped exactly like production's — a test stack with production credentials is a back door the auditors will find before the attackers do, if everyone is lucky. Genesis's rule: a suite that leaves residue teaches the account to hide leaks.",
+    "The pipeline arranges the layers by cost and signal: unit tests on every commit as a merge gate, integration tests on the staging deploy, end-to-end smoke on the canary — so each layer runs at the cheapest moment its signal is real. A failing layer stops promotion by configuration, not by a developer's vigilance, completing the domain's refrain: a safeguard that depends on someone remembering is not yet a safeguard."
+   ],
+   "example": {
+    "code": "A pyramid arranged by where each layer's signal is real\n----------------------------------------------------------\n  commit      -> unit tests (mocked deps, real event shapes) [gate]\n  staging     -> integration tests (real table, queue, role) [gate]\n  canary 10%  -> end-to-end smoke (order -> shipped)        [alarm]\n  Each layer runs once, at the cheapest honest moment.",
+    "lang": "text",
+    "walkthrough": "Noah draws the pyramid and the sparring analogy, then the example assigns each layer to the pipeline moment where its evidence is trustworthy. Genesis closes with the sentence the exam's testing scenarios keep rewarding: the question is rarely 'should we test' — it is which layer can honestly answer the doubt this scenario raises, and what it costs to ask there."
+   },
+   "pitfalls": [
+    "An all-mock suite that passes while the real role denies every call it makes.",
+    "End-to-end tests for every validation branch, until the suite is too slow and flaky to gate anything.",
+    "Tests that share fixed data across runs, failing each other in parallel and teaching the team to retry instead of read."
+   ],
+   "try_it": "In a sandbox: take one existing function and give it one test at each layer — a mocked unit test, an integration test against the real table, and one API-level end-to-end check — wired into a pipeline in that order."
+  },
+  {
+   "title": "From Symptom to Segment: X-Ray Traces, Service Maps, and Annotations",
+   "domain_id": "dvac03-troubleshooting",
+   "concepts": [
+    "A trace is one request's biography: a trace ID born at the edge, segments for each service it touched, and subsegments for the downstream calls inside each — database, queue, HTTP API — each with its own duration and status. In plain English, metrics tell you the city's traffic is slow; a trace follows one car and names the blocked intersection. That is why the troubleshooting domain pairs them: you find the slow hour in metrics, then the slow dependency in a trace from that hour.",
+    "The service map is the trace data drawn as the system actually behaves: nodes sized by volume, edges coloured by errors and latency, including dependencies nobody remembered drawing on the architecture diagram. Genesis teaches candidates to read it as evidence with a date on it — the map shows the system that exists, and the gap between it and the intended diagram is frequently the incident's first real clue.",
+    "Annotations and metadata are how developers make traces searchable: annotations are indexed key-values for filtering (order ID, customer tier, outcome), metadata is unindexed detail for the human reading one trace. Putting a searchable fact in metadata — or a novel in an annotation — are symmetric defects; the exam's version of this lesson asks which field you would filter a thousand traces by, and the answer is always the annotation.",
+    "Sampling is the economics of tracing stated honestly: a reservoir guarantees a minimum rate of traces, a rate samples the rest, and error or high-latency requests are the ones rules should always keep. A sampling rule that keeps 1% uniformly will faithfully discard 99% of the rare failure you enabled tracing to find — rules are written failure-first, then volume fills the remainder.",
+    "Lambda and API Gateway tracing has one switch-like fact candidates must hold precisely: enabling active tracing on the function and the API, plus an execution role permitted to write trace data, are all required — a missing permission yields a silent absence of traces that looks, in the console, exactly like 'no requests happened'. When traces are missing, check the role before doubting the traffic.",
+    "The diagnostic sequence this lesson exists to fix in memory: symptom in metrics (which operation, which hour), traces filtered by annotation for that window, the longest subsegment names the dependency, that dependency's own logs and metrics confirm the mechanism, and only then a fix. Noah calls it reading the biography before prescribing — every shortcut past the trace is a guess billed at incident prices."
+   ],
+   "example": {
+    "code": "Filtering a thousand traces down to the one that matters\n-----------------------------------------------------------\n  X-Ray filter expression:\n    annotation.outcome = \"failed\" AND annotation.tier = \"gold\"\n  Slowest subsegment in the surviving trace:\n    DynamoDB GetItem ......... 8.7s  (of a 9.1s request)\n  Conclusion is a measurement, not an opinion: the table call held\n  the time; its own metrics explain why next.",
+    "lang": "text",
+    "walkthrough": "Genesis opens with the one-car biography analogy, then the example filters traces by annotation — the indexed field built for exactly this — down to a single slow request whose subsegments convict one call. Noah closes the loop the exam rewards: the trace does not fix anything; it converts 'something is slow' into a named dependency whose own evidence you read next."
+   },
+   "pitfalls": [
+    "Storing the value you need to filter by in metadata, then scrolling traces by hand.",
+    "A uniform 1% sampling rule that discards the rare errors tracing was enabled to catch.",
+    "Concluding 'no traces means no traffic' when the role simply cannot publish trace data."
+   ],
+   "try_it": "In a sandbox: enable active tracing on a function behind an API, annotate traces with an outcome, force a few failures, and filter to exactly those traces. Identify the longest subsegment in the slowest one."
+  },
+  {
+   "title": "Right-Sizing What You Run: DynamoDB Capacity, API Caching, and Connection Reuse",
+   "domain_id": "dvac03-troubleshooting",
+   "concepts": [
+    "DynamoDB capacity mode is a billing-and-behaviour decision: provisioned mode buys read and write units you manage (and can autoscale), on-demand mode pays per request and absorbs unpredictable spikes instantly. In plain English, provisioned is reserving a restaurant for the month; on-demand is paying per meal at a walk-in. Steady, predictable workloads usually cost less provisioned; spiky or unknown workloads cost less — and throttle never — on-demand. The exam scenario always gives you the traffic shape; your job is matching it, not reciting a favourite.",
+    "Throttling under provisioned capacity is read per partition, as Domain 1 established: the table's units are divided across partitions, so a hot partition throttles while the table-level graph looks comfortable. The fixes follow the mechanism — redesign or shard the hot key, add adaptive capacity time, or move the pattern to on-demand — while raising the table's units to feed one hot partition is paying for a banquet to serve one table.",
+    "Connection and client reuse is the quiet Lambda optimization with outsized effect: SDK clients and database connections are created outside the handler so warm environments reuse them, because an environment that survives hundreds of invocations should not pay connection setup on each. For RDS-backed Lambdas under burst, a connection proxy (RDS Proxy) pools and multiplexes what thousands of short-lived environments would otherwise exhaust — the database's connection limit is the downstream capacity the troubleshooting domain keeps warning callers to respect.",
+    "API-side caching stacks by distance from the user: CloudFront for distributable responses, API Gateway caching for per-stage reads, DAX or ElastiCache for data-layer repeats — each layer absorbing reads the next would otherwise serve. The design work is invalidation and key choice, stated as one rule by Noah: cache the answer to a question many callers ask identically, and name the event that makes the cached answer a lie, or do not cache it.",
+    "Cost diagnosis uses the same evidence discipline as latency diagnosis: cost allocation by service and resource, the one function or table whose curve bent when the bill did, and per-invocation arithmetic (duration times memory) instead of totals. Genesis's warning is the mirror of the performance one — optimizing the loudest line item without measuring its share is how teams spend a sprint saving twelve dollars.",
+    "Every optimization in this lesson is verified by re-measurement with the same instrument that found the problem: the trace, the per-partition metric, the cost report. An optimization that cannot show its before-and-after numbers is a change, not an improvement — and on DVA-C03, the scenario's correct answer is reliably the option that measures, changes one thing, and measures again."
+   ],
+   "example": {
+    "code": "Per-invocation arithmetic beats bill shock\n--------------------------------------------\n  Function A: 1,024 MB x 900 ms avg, 10M calls/mo  -> pays for CPU\n              it may not need; test 512 MB and 256 MB.\n  Function B: 128 MB x 40 ms, 200M calls/mo -> request count is the\n              bill; memory tuning saves almost nothing here.\n  Same service, opposite optimizations — arithmetic decides.",
+    "lang": "text",
+    "walkthrough": "Noah states the restaurant-versus-walk-in framing for capacity modes, then the example does the per-invocation arithmetic on two functions and reaches opposite conclusions from the same bill. Genesis closes with the verification refrain: whichever lever you pull — capacity mode, memory, caching, connection reuse — the after-measurement with the same tool is what turns the change into an answer."
+   },
+   "pitfalls": [
+    "Raising a whole table's provisioned units to cure one hot partition's throttling.",
+    "Creating SDK clients inside the handler and paying connection setup on every invocation.",
+    "Caching a per-user response under a shared key, serving one customer's data to another."
+   ],
+   "try_it": "In a sandbox: measure one function's cost per invocation at three memory settings, switch a test table between capacity modes under a spiky load, and record which change actually moved the number you were aiming at."
+  },
+  {
+   "title": "Failure Drills: Redrive, Throttling Storms, Cold Starts, and the Runbook They Leave Behind",
+   "domain_id": "dvac03-troubleshooting",
+   "concepts": [
+    "A dead-letter queue is only half a mechanism; redrive is the other half. After the underlying defect is fixed, messages move from the DLQ back to the source queue (or a redrive task replays them through the function) at a controlled rate, and the drill is watching them succeed. In plain English: the DLQ is the evidence locker, redrive is releasing the evidence back into the world once it is safe — and Genesis adds the ordering law: fix first, verify the fix on one message, then redrive the rest, never the reverse.",
+    "Throttling storms are diagnosed as a system, not a service: a client without backoff, a retry policy in a library defaulting to aggressive, a concurrency limit raised in panic — each multiplies the load the downstream is already refusing. The drill is identifying every retrying layer (SDK defaults are a layer too), aligning them on bounded backoff with jitter, and confirming in metrics that retry volume falls before success volume is even discussed.",
+    "Cold-start hunts begin with measurement, not folklore: the Init Duration in the function's REPORT line separates initialization time from handler time, so a slow first call can be attributed honestly — a heavy initialization (large package, many imports, connection setup at import) versus a merely slow handler. Fixes follow the attribution: leaner packages, lazier initialization, code outside the handler, or provisioned concurrency where the business case pays for warmth.",
+    "Reserved concurrency is the blast-radius tool during an incident: capping one misbehaving function protects the account pool for everything else, and guaranteeing a critical function its share protects it from a noisy neighbour. Noah's analogy is the ship's bulkhead — in calm weather it looks like wasted space; in the incident it is the reason the whole vessel is not the incident.",
+    "Every drill ends in a runbook entry written the same day: the symptom as users saw it, the metric that named it, the commands that confirmed it, the fix, and the verification. A runbook written from the actual incident's evidence is the estate's troubleshooting memory; one written from imagination is fan fiction. The exam tests the same habit in miniature — its scenarios reward the answer that leaves the system observable, not merely running.",
+    "Chaos in miniature is the practice form of this whole domain: deliberately inject the failures the system claims to survive — kill a task, poison a message, throttle a dependency in a test environment — and grade the system's behaviour against the design's promises. A resilience claim that has never been drilled is a hypothesis, and the troubleshooting domain's final lesson is that professionals test hypotheses before production does."
+   ],
+   "example": {
+    "code": "Redrive, in the only safe order\n----------------------------------\n  1. Fix the defect (deploy, verify in staging)\n  2. Send ONE DLQ message back; watch it succeed end-to-end\n  3. Start the redrive task for the remainder, rate-limited\n  4. Alarm on the DLQ depth rising again during redrive\n  5. Write the runbook entry while the evidence is fresh",
+    "lang": "text",
+    "walkthrough": "Genesis opens with the evidence-locker analogy, then the example writes redrive as an ordered procedure whose first two steps are a fix and a single-message proof. Noah closes the program's troubleshooting arc: every mechanism in this domain — DLQs, backoff, bulkheads, traces — exists to convert an incident from a story people tell into evidence a system keeps."
+   },
+   "pitfalls": [
+    "Redriving the whole DLQ before verifying the fix, re-poisoning the queue at scale.",
+    "Raising concurrency limits mid-storm to 'help', multiplying calls into a refusing downstream.",
+    "Treating a cold start as a handler problem when the REPORT line shows the time was all initialization."
+   ],
+   "try_it": "In a sandbox: poison a queue into its DLQ, fix the consumer, redrive one message, verify, then redrive the rest. Afterwards, write the five-line runbook entry from your own evidence."
+  },
+  {
+   "title": "EKS Manifests for Developers: The Workload Behind Skill 3.3.2",
+   "domain_id": "dvac03-testing-deployment",
+   "concepts": [
+    "DVA-C03 Skill 3.3.2 names three container lanes in one breath — Amazon ECS task definitions, Amazon EKS manifests, AWS Fargate launch types — and this program already teaches the ECS lane in depth; the EKS lane is a different artifact: a manifest is a version-controlled YAML declaration of desired state, and the developer's job is to write manifests a cluster can actually honor, apply them from the pipeline, and prove the running workload matches what was declared",
+    "An EKS cluster is two planes: AWS runs the control plane (the Kubernetes API and its stored state), and your pods run on the data plane you choose — managed node groups (EC2 capacity grouped, patched, and upgraded as a unit) or EKS Fargate profiles (individual pods run serverlessly, matched by namespace and labels, with no nodes to manage); before troubleshooting any workload you must know which lane it is on, because a pod a Fargate profile does not match will sit Pending forever for a reason no application fix can touch",
+    "The manifest set is small and each file earns its place: a Deployment declares replicas and the pod template (image by immutable tag or digest from Amazon ECR, resource requests and limits, probes, environment), a Service gives the changing pods one stable name inside the cluster, a namespace separates environments and teams on shared infrastructure, and an Ingress describes the external HTTP routing — on EKS realized as a real Application Load Balancer by the AWS Load Balancer Controller; kubectl apply -f is how the pipeline submits this set, and kubectl get, describe, and logs are how a developer reads back what the cluster did with it",
+    "A pod's AWS identity belongs to the workload, never to the machine it lands on: EKS Pod Identity (and IRSA, IAM Roles for Service Accounts, its OIDC-based predecessor) binds one Kubernetes service account to one scoped IAM role, so the orders pod can write its one DynamoDB table while the reporting pod on the same node holds nothing of the sort; the two designs to refuse are the broad node instance role — every pod on the node silently inherits the union of all their needs — and static access keys stored in an image or a plain manifest, which leak with the artifact and rotate by hand",
+    "Configuration follows the same discipline this program teaches for Lambda: non-sensitive settings travel as ConfigMaps (endpoints, table names, feature flags) injected as environment or files, while real secrets stay in AWS Secrets Manager or SSM Parameter Store and reach the pod through the external-secrets tooling — rotating the secret in AWS must never require rebuilding an image, and a credential committed in a manifest in git is an incident with a commit history",
+    "A Deployment without probes and resource declarations is a hope, not a workload: requests tell the scheduler what a pod needs to run honestly (and what the Horizontal Pod Autoscaler later measures against), limits bound what it may consume before throttling or an OOMKill, the readiness probe decides whether this pod may receive traffic through the Service yet, and the liveness probe decides whether a wedged container should be restarted — skip them and the first rolling update routes production requests to containers that are running but not ready, the signature first-month EKS outage"
+   ],
+   "example": {
+    "code": "The C03 EKS manifest set, assembled (Domain 3, Skill 3.3.2):\n  Image:      CI-built, pushed to ECR, referenced by immutable tag/digest\n  Identity:   serviceAccount -> EKS Pod Identity / IRSA -> one scoped IAM role\n  Workload:   Deployment (replicas, requests/limits, readiness + liveness probes)\n  Reach:      Service + Ingress -> AWS Load Balancer Controller -> ALB\n  Config:     ConfigMap for settings; Secrets Manager via external secrets for secrets\n  Loop:       kubectl apply (pipeline) / get / describe / logs (developer)",
+    "lang": "text",
+    "walkthrough": "Exam technique meets job technique: on the C03 exam the EKS question is a placement question — which artifact, which service, which rollout behavior — but the developer job behind the Synechron-style postings assigns the operating version: deploy, configure, and manage the API on EKS/ECS with Kubernetes and Helm named as preferred skills. This lesson deliberately teaches the operating slice inside the developer's lane — manifests, identity, config, probes — while cluster design and administration stay platform work, and recognizing that boundary is itself the judgment both the exam and the job reward."
+   },
+   "pitfalls": [
+    "Attaching the broad policy to the node role because the pods 'run on the nodes anyway' — one compromised container now holds every permission every workload on that node needed",
+    "Releasing an image by a mutable latest tag in the manifest — the cluster can no longer prove which code it ran, and rollback becomes archaeology instead of a pointer change",
+    "Omitting readiness probes and blaming the load balancer when users hit unready pods — the ALB sent traffic exactly where the Service membership told it to",
+    "Declaring no resource requests, then diagnosing the scheduler as broken when pods pack onto a node that cannot serve them — undeclared demand is still demand"
+   ],
+   "try_it": "Take the API from this program's ECS lesson and write its EKS twin on one page: the compute lane (managed node group or a Fargate profile, and the namespace/labels that prove a match), the service account and the single IAM role it should carry, the ConfigMap entries, where each secret lives in Secrets Manager, and the readiness probe path. A blank line on that page is a production incident you have already scheduled."
+  },
+  {
+   "title": "Rolling Updates and Broken Pods: EKS Day Two for Developers",
+   "domain_id": "dvac03-troubleshooting",
+   "concepts": [
+    "A rolling update on EKS is the Deployment doing controlled replacement: the new ReplicaSet's pods must pass their readiness probes before old pods are retired, kubectl rollout status reports whether that actually happened, and kubectl rollout undo restores the previous ReplicaSet in seconds — which fixes the professional order of operations for a bad release: when users are affected, roll back first and diagnose from preserved evidence second, rather than debugging forward while the failure is live; Helm wraps the same mechanics in a release — charts with per-environment values and a revision history whose helm rollback is the pipeline-grade version of the same move",
+    "Scaling separates into lanes that must not be confused: the Horizontal Pod Autoscaler adds pod replicas when CPU or a custom metric crosses its target — it scales the workload; Karpenter (or the older Cluster Autoscaler) adds and removes nodes when pods cannot be placed — it scales the capacity beneath the workload; and neither repairs a throttled downstream — an HPA faithfully multiplying calls into a DynamoDB table at its limit manufactures a larger, more expensive outage",
+    "Broken pods announce themselves in a short, evidence-ordered decision tree: CrashLoopBackOff means the container starts and dies — read the previous container's logs with kubectl logs --previous and the exit code from kubectl describe before changing anything; ImagePullBackOff means the image never arrived — wrong tag or digest, the node or profile cannot reach ECR, or the pull permission is missing; Pending means the scheduler cannot place the pod — requests exceed available room, the node group is full, or no Fargate profile matches the namespace and labels; OOMKilled means the container crossed its memory limit — argue from numbers whether the limit, the workload's real appetite, or a leak is at fault",
+    "Observability on EKS is assembled by the developer, not inherited: Container Insights publishes cluster, node, pod, and container metrics and logs to CloudWatch, application logs flow through the Fluent Bit collector running as a DaemonSet, and end-to-end requests keep this program's tracing discipline — correlation IDs in structured logs plus X-Ray or OpenTelemetry traces — so 'the pod restarted twice at 03:00' is a query with an exit code attached, not a rumor in the incident channel",
+    "Currency decides which developer exam this depth serves: DVA-C02 can be taken only through November 30, 2026, and DVA-C03 — whose guide adds this container and AI-assisted development demand — is delivered from December 1, 2026; a candidate preparing now belongs in this program, and nothing learned here is wasted on the job, because EKS manifest fluency is a hiring requirement first and an exam skill second"
+   ],
+   "example": {
+    "code": "Day-two EKS triage card (Domain 4 + exceed E1):\n  Symptom               First evidence                  Usual cause lane\n  CrashLoopBackOff      logs --previous + exit code     app error / config / secret\n  ImagePullBackOff      describe events + image ref     tag, ECR reach, pull permission\n  Pending               describe pod events             requests, capacity, Fargate match\n  Running, Ready=0      readiness probe result          up, but not (yet) ready\n  OOMKilled             describe last state             limit vs real memory appetite\n  Rule: roll back a user-affecting release first; diagnose from evidence second",
+    "lang": "text",
+    "walkthrough": "Worked pattern: a Helm release upgrades an API; rollout status stalls with two new pods in CrashLoopBackOff while the old pods keep serving, because readiness gates Service membership. The junior move is deleting the failing pods and watching identical replacements fail identically. The operating move is: leave the serving version whole, read logs --previous on a failed pod — the new build requires an environment variable the chart's values never set — roll back to full health if the fix is not immediate, land the missing value in the chart, and re-release through the pipeline with the incident record naming the missing value rather than 'Kubernetes issues.'"
+   },
+   "pitfalls": [
+    "Deleting CrashLoopBackOff pods in hope — the failure is deterministic; recreation reproduces it exactly, and the deleted pod takes its evidence with it",
+    "Patching the cluster by hand with kubectl while the Helm chart still says otherwise — the next release silently reverts the fix, usually during the next incident",
+    "Answering a downstream throttle with more replicas — the HPA scales call volume into the same limit and the bill arrives with the outage",
+    "Reading only the live container's logs for a crashed pod — the crash already happened in the previous container, and its logs are the evidence"
+   ],
+   "try_it": "Rehearse the tree before production teaches it: in a practice namespace, ship one small workload broken three ways — a wrong image tag, a missing environment variable, and a memory limit set absurdly low — and for each, write down the kubectl evidence you expect and the state name (ImagePullBackOff, CrashLoopBackOff, OOMKilled) before you look. Triage speed is a rehearsed skill, not a talent."
+  }
+ ],
+ "labs": [
+  {
+   "id": "dva-c03-lab1",
+   "domain_id": "dvac03-development",
+   "title": "Stream Consumer That Survives Bad Records",
+   "objective": "Build a stream-triggered Lambda that checkpoints good records, isolates poison records, and retries throttling downstreams with backoff.",
+   "steps": [
+    "Create a stream or standard queue as the trigger and a DynamoDB table keyed by a business ID from each record.",
+    "Write a handler that writes results with a conditional write and returns partial batch failures listing only the records that failed.",
+    "Wrap the downstream call in bounded retries with exponential backoff and jitter.",
+    "Configure a dead-letter destination and an alarm on its depth.",
+    "Publish a batch containing duplicates, valid records, and two malformed records."
+   ],
+   "checks": [
+    "Valid records appear exactly once in the table despite duplicate delivery.",
+    "Only the malformed records reach the dead-letter destination; the iterator or queue is not stalled behind them.",
+    "Logs show backoff-spaced retries for the throttled call, not an immediate retry loop."
+   ]
+  },
+  {
+   "id": "dva-c03-lab2",
+   "domain_id": "dvac03-security",
+   "title": "Lock Down an AI Summarization Endpoint",
+   "objective": "Wire a managed AI summarization call behind authorization, private connectivity, redacted logging, and a human gate for sensitive output.",
+   "steps": [
+    "Create an endpoint that first authenticates the caller and checks their entitlement to the document being summarized.",
+    "Route the AI service call through a VPC endpoint and confirm no public route is used.",
+    "Add input and output filtering that redacts personal data before text is logged or returned.",
+    "Store any needed credential in a secrets store and reference it through the function's role.",
+    "Send a test document containing a fake national ID number and an instruction trying to override the summarization task."
+   ],
+   "checks": [
+    "An unauthorized caller is refused before any AI call is made.",
+    "Logs and returned output contain the redacted marker, never the fake ID number in full.",
+    "The injected instruction is treated as document content, not as a command, and the summary stays on task."
+   ]
+  },
+  {
+   "id": "dva-c03-lab3",
+   "domain_id": "dvac03-testing-deployment",
+   "title": "Test It, Canary It, Roll It Back",
+   "objective": "Prove a Lambda change with faithful test events and mocked dependencies, then release it by canary with alarm-driven rollback.",
+   "steps": [
+    "Save test events in the exact shape of the function's real trigger and add tests that mock its downstream service.",
+    "Generate draft tests with an AI assistant, review them, and add at least two failure-path assertions of your own.",
+    "Wire the suite into a pipeline stage where a failing test fails the build.",
+    "Deploy with a canary traffic shift and a CloudWatch alarm on errors, using an immutable artifact reference.",
+    "Release a deliberately erroring version and observe the canary window."
+   ],
+   "checks": [
+    "Removing one mock makes a test fail locally, proving the tests exercise the handler rather than the real dependency.",
+    "The pipeline stops when the deliberate test failure is introduced.",
+    "The alarm fires during the canary and traffic returns fully to the previous version with no manual action."
+   ]
+  },
+  {
+   "id": "dva-c03-lab4",
+   "domain_id": "dvac03-troubleshooting",
+   "title": "Name the Slow Layer with Evidence",
+   "objective": "Use structured log queries and tracing to localize latency, then apply one measured optimization and prove the improvement.",
+   "steps": [
+    "Build or reuse a small API whose handler calls a database and one external endpoint, with structured JSON logs carrying a correlation ID.",
+    "Enable tracing and add segments around each downstream call.",
+    "Generate load that includes an artificially slow downstream response.",
+    "Write a log query that isolates the slow requests and open a trace for one of them.",
+    "Apply the optimization the evidence names — a memory resize, a cache, or a downstream timeout — and re-run the same load."
+   ],
+   "checks": [
+    "The query returns the slow requests and their correlation IDs without manual scrolling.",
+    "The trace names the segment holding the majority of the slow request's time.",
+    "Before/after p99 and cost figures are recorded, and the improvement matches the layer the evidence accused."
+   ]
+  },
+  {
+   "id": "dva-c03-lab-x1",
+   "title": "Safe Agent Build: Scoped Role, Published Guardrail, Human Gate",
+   "objective": "Build a Bedrock agent interaction that cannot exceed its authority: scoped invoke policy, VPC endpoint, published Guardrail, redacted logging, and a human approval gate on the financial tool.",
+   "steps": [
+    "Create an execution role whose policy allows bedrock:InvokeModel on exactly one foundation-model ARN and create a VPC interface endpoint for Bedrock Runtime.",
+    "Create a Guardrail with PII redaction and a denied topic for credential disclosure; publish version 1 and attach it to your Converse calls (never DRAFT in the final state).",
+    "Configure invocation logging to metadata-only (no prompt/completion bodies) and verify a test call's CloudWatch record contains model, tokens, and latency but no prompt text.",
+    "Wire a mock refund tool behind a human-approval step: the agent proposes, a human approves in a simple queue/console flow, only then does the tool execute.",
+    "Run the attack drill: paste an instruction inside a retrieved document telling the agent to refund without approval; capture the refusal/approval-gate evidence."
+   ],
+   "checks": [
+    {
+     "command_pattern": "policy",
+     "expect_contains": "foundation-model",
+     "hint": "The invoke policy must name a specific foundation-model ARN, not bedrock:*"
+    },
+    {
+     "command_pattern": "guardrail",
+     "expect_contains": "version",
+     "hint": "A published Guardrail version (not DRAFT) must be attached to the calls"
+    },
+    {
+     "command_pattern": "approval",
+     "expect_contains": "human",
+     "hint": "The refund tool must not execute without a recorded human approval"
+    }
+   ],
+   "success_message": "You have implemented Task 2.3 end-to-end — access, privacy, filtering, injection defense, and approval — with evidence for each control."
+  },
+  {
+   "id": "dva-c03-lab-x2",
+   "title": "Deploy It on EKS: Manifest, Rolling Update, Break It, Roll Back, Hand Off",
+   "objective": "Execute the C03 EKS loop Skill 3.3.2 requires: take a containerized API from ECR onto a real, small EKS cluster in your own account — manifest/Helm release with probes and pod identity, ALB ingress, a rolling update, an injected failure diagnosed with kubectl, a rollback, an HPA load test, and a clean teardown — handed off as an operations runbook.",
+   "steps": [
+    "Prepare the ground: in your own AWS account set a budget alarm before creating anything, then create a small EKS cluster with one managed node group (eksctl or the console), record its Kubernetes version and node group size, and confirm kubectl reaches the cluster — every later figure in this lab is observed on this cluster, not quoted.",
+    "Publish the image: build the API's container image, push it to Amazon ECR with an immutable tag, and record the exact image reference (registry, repository, tag/digest) the release will use — no latest-only releases.",
+    "Give the workload its own identity: create the Kubernetes service account for the API and bind it, via EKS Pod Identity or IRSA, to a scoped IAM role granting only the AWS access this API needs (for example one DynamoDB table or one SQS queue); prove from inside a pod that the workload can perform exactly that action and is denied an unrelated one.",
+    "Release with Helm or versioned manifests: deploy into a dedicated namespace a Deployment carrying resource requests/limits and readiness and liveness probes behind a Service, watch kubectl rollout status to completion, and record the release name and revision in the runbook.",
+    "Expose and observe: add an Ingress served by the AWS Load Balancer Controller so the API answers over its ALB address, confirm Container Insights / CloudWatch Logs are receiving the pods' logs and metrics, and record the healthy baseline (replica count, response check, log query) in the runbook.",
+    "Roll out, break, and roll back: release revision 2 with one deliberate defect (a missing environment variable is the classic), observe CrashLoopBackOff and the stalled rolling update while the old pods keep serving, diagnose from kubectl logs --previous and describe evidence, execute the rollback (kubectl rollout undo or helm rollback) to full health, then fix the defect in the chart/manifests, re-release cleanly, and record both the failure evidence and the fix in the runbook.",
+    "Scale and hand off: configure a Horizontal Pod Autoscaler on a stated CPU target, drive load until the HPA adds replicas, record before/after replica counts and the metric that moved; then finish the operations runbook handoff (deploy, rollback, scaling, and broken-pod triage procedures), tear the cluster and its load balancer down completely, and verify no cluster, node group, or ALB charges remain."
+   ],
+   "checks": [
+    {
+     "command_pattern": "EKS Pod Identity",
+     "expect_contains": "service account",
+     "hint": "The workload must run under its own service account bound to a scoped IAM role via EKS Pod Identity or IRSA"
+    },
+    {
+     "command_pattern": "Helm",
+     "expect_contains": "rollout",
+     "hint": "The release must be a Helm (or versioned-manifest) release whose rollout is watched to completion and whose revision history supports rollback"
+    },
+    {
+     "command_pattern": "CrashLoopBackOff",
+     "expect_contains": "kubectl logs",
+     "hint": "The injected failure must be diagnosed from kubectl logs of the previous container and rolled back, not deleted-and-hoped"
+    },
+    {
+     "command_pattern": "Horizontal Pod Autoscaler",
+     "expect_contains": "runbook",
+     "hint": "The handoff runbook must record the Horizontal Pod Autoscaler behavior and the teardown verification"
+    }
+   ],
+   "success_message": "You have operated the C03 EKS developer loop, not just described it — imaged, identified, released, exposed, broken, diagnosed, rolled back, scaled, documented, and torn down — the E1/E4 exceed loop for DVA-C03."
+  }
+ ],
+ "simulations": [],
+ "consoleSims": [
+  {
+   "id": "dva-c03-csim-1",
+   "title": "Give the upload service its own identity",
+   "console": "aws-iam",
+   "domain_id": "dvac03-security",
+   "difficulty": 2,
+   "brief": "The upload service still runs on a shared human account, which breaks the rule that authentication and authorization are enforced per caller. Create a dedicated user named upload-svc for the service, then enable MFA on it so the identity gets the same hygiene as any powerful account.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create a user named upload-svc.",
+     "validate": {
+      "action": "create-user",
+      "params": {
+       "name": "upload-svc"
+      }
+     },
+     "hint": "Open Users and create a user: NAME=upload-svc."
+    },
+    {
+     "id": "t2",
+     "instruction": "Enable MFA for upload-svc.",
+     "validate": {
+      "action": "enable-mfa",
+      "params": {
+       "user": "upload-svc"
+      }
+     },
+     "hint": "Enable MFA on the upload-svc user - find the MFA action on the user row."
+    }
+   ],
+   "debrief": "The service now authenticates as itself and authorizes against its own narrow role - no shared account, no shared blame."
+  }
+ ],
+ "terminalMissions": [
+  {
+   "id": "dva-c03-mission-1",
+   "title": "Close the duplicate-order incident",
+   "domain_id": "dvac03-development",
+   "difficulty": 1,
+   "brief": "Customers were charged twice after a burst of retried order messages, and the incident review is this afternoon. Log the two facts the fix depends on: standard queues deliver at least once and unordered, so the consumer must be idempotent keyed on a business ID, and the upload path uses presigned S3 URLs that grant one operation on one object for a short window while the bucket stays private.",
+   "objectives": [
+    "Log the delivery guarantee: at-least-once and unordered, so exactly-once must be built in the consumer, not assumed.",
+    "Log the upload decision: presigned URLs for direct client uploads with the bucket kept private."
+   ],
+   "checks": [
+    {
+     "command_pattern": "^echo \\\"SQS\\\\ delivers\\\\ at\\\\ least\\\\ once\\\\ so\\\\ the\\\\ consumer\\\\ is\\\\ idempotent\\\\ keyed\\\\ on\\\\ the\\\\ order\\\\ ID : SQSIDEMOK",
+     "expect_contains": "SQSIDEMOK",
+     "hint": "Type exactly: echo \"SQS delivers at least once so the consumer is idempotent keyed on the order ID : SQSIDEMOK $(date +%F)\""
+    },
+    {
+     "command_pattern": "^echo \\\"Presigned\\\\ S3\\\\ URL\\\\ grants\\\\ one\\\\ operation\\\\ on\\\\ one\\\\ object\\\\ while\\\\ the\\\\ bucket\\\\ stays\\\\ private : PRESIGNOK",
+     "expect_contains": "PRESIGNOK",
+     "hint": "Type exactly: echo \"Presigned S3 URL grants one operation on one object while the bucket stays private : PRESIGNOK $(date +%F)\""
+    }
+   ],
+   "success_message": "Incident facts logged. Duplicates are now a handled case in the consumer, not a billing surprise."
+  }
+ ],
+ "sections": [
+  {
+   "id": "dva-c03-sec",
+   "title": "AWS Developer Associate (DVA-C03) — core path",
+   "kind": "path",
+   "lectures": [],
+   "lab_ids": [
+    "dva-c03-lab1",
+    "dva-c03-lab2",
+    "dva-c03-lab3",
+    "dva-c03-lab4"
+   ],
+   "drill_domain_ids": [
+    "dvac03-development",
+    "dvac03-security",
+    "dvac03-testing-deployment",
+    "dvac03-troubleshooting"
+   ]
+  }
+ ],
+ "behavioral": [
+  {
+   "prompt": "Tell me about a time a deployment you owned caused a production problem. What did you change afterward?",
+   "framework": "STAR",
+   "points": [
+    "Owns the failure plainly without blaming the platform or teammates",
+    "Describes the detection path — alarm, trace, or user report — concretely",
+    "Explains the systemic fix (gating, canary, rollback) not just the hotfix",
+    "Shows the change was verified under a later release"
+   ],
+   "pitfalls": [
+    "Framing rollback as someone else's job",
+    "Stopping at 'we fixed the bug' with no process change"
+   ]
+  },
+  {
+   "prompt": "Describe a time you had to choose between shipping fast and building securely. How did you decide?",
+   "framework": "STAR",
+   "points": [
+    "Names the concrete security risk, not a generic 'best practice'",
+    "Shows a scoped alternative — least privilege, managed secrets — that kept the deadline credible",
+    "Involves the right stakeholder in the trade-off explicitly",
+    "Can state what residual risk was accepted and why"
+   ],
+   "pitfalls": [
+    "Claiming security never slows delivery",
+    "Accepting plaintext secrets as a temporary measure with no removal plan"
+   ]
+  },
+  {
+   "prompt": "Tell me about debugging a performance problem where the obvious suspect was innocent.",
+   "framework": "STAR",
+   "points": [
+    "Walks through layer-by-layer evidence: metrics, logs, traces",
+    "Identifies the real bottleneck with data, e.g. a downstream call in an X-Ray segment",
+    "Describes the measured improvement after the fix",
+    "Mentions a guardrail alarm added so it is caught earlier next time"
+   ],
+   "pitfalls": [
+    "Guessing and tuning until graphs looked better",
+    "Reporting averages while the complaint was about tail latency"
+   ]
+  },
+  {
+   "prompt": "Give an example of a design you simplified after learning a managed service did the job.",
+   "framework": "STAR",
+   "points": [
+    "Describes the self-built complexity honestly — cron jobs, polling, custom retry loops",
+    "Maps the managed service's guarantees to the actual requirement",
+    "Notes what operational burden disappeared",
+    "Acknowledges any new limit or cost the managed service introduced"
+   ],
+   "pitfalls": [
+    "Choosing managed services by fashion without naming the guarantee needed",
+    "Ignoring the service's limits until production found them"
+   ]
+  },
+  {
+   "prompt": "Tell me about a disagreement with a teammate over an architecture choice. How was it resolved?",
+   "framework": "STAR",
+   "points": [
+    "States both positions fairly, including the merit in the other side",
+    "Uses a prototype, load test, or cost model as evidence rather than seniority",
+    "Commits to the decision once made and supports it",
+    "Extracts a reusable decision rule for the team"
+   ],
+   "pitfalls": [
+    "Winning the argument but losing the teammate",
+    "No evidence — the debate stayed at opinion level"
+   ]
+  },
+  {
+   "prompt": "Describe a time you caught a security issue in code review that others had missed.",
+   "framework": "STAR",
+   "points": [
+    "Names the specific flaw class — broad IAM role, missing ownership check, exposed secret",
+    "Explains the exploit path in one or two sentences",
+    "Proposes the fix in the review, not just the problem",
+    "Follows through that the pattern was checked elsewhere in the codebase"
+   ],
+   "pitfalls": [
+    "Vague 'it looked insecure' with no concrete flaw",
+    "Blocking the PR without offering a workable alternative"
+   ]
+  },
+  {
+   "prompt": "Tell me about a system you made cheaper without making it worse. How did you prove it?",
+   "framework": "STAR",
+   "points": [
+    "Starts from a bill or metric breakdown, not a hunch",
+    "Targets the dominant cost — repeated reads, idle concurrency, oversized memory",
+    "Measures latency and error rate before and after",
+    "Sets an alarm or budget so the saving is not silently reversed"
+   ],
+   "pitfalls": [
+    "Cutting capacity until the first traffic spike caused an outage",
+    "Counting a saving that merely moved cost to another service"
+   ]
+  },
+  {
+   "prompt": "Give an example of learning a new AWS service quickly to unblock a project.",
+   "framework": "STAR",
+   "points": [
+    "Defines the smallest working slice and builds it first",
+    "Uses official docs and a throwaway experiment rather than copying a tutorial blindly",
+    "Validates the service's limits against the real requirement early",
+    "Shares the learning back — notes, demo, or runbook — with the team"
+   ],
+   "pitfalls": [
+    "Learning in production with no sandbox pass",
+    "Treating a hello-world as proof the service fits at scale"
+   ]
+  }
+ ],
+ "resources": {
+  "cheatsheet": {
+   "sections": [
+    {
+     "title": "Development with AWS Services (30%)",
+     "items": [
+      "Throttling downstream? Exponential backoff + jitter + attempt cap + DLQ — never a tight retry loop.",
+      "Lambda in a VPC: private subnets, security group to the one private target, VPC endpoints for AWS services.",
+      "DynamoDB capacity is per partition — a hot key throttles under spare table capacity; shard writes deliberately.",
+      "Partial batch response: report only failed record IDs so good records checkpoint instead of replaying.",
+      "Store by pattern: cache + TTL for hot short-lived shared state, DynamoDB for designed-key lookups, S3 for objects, RDS for relations.",
+      "Managed AI service = ordinary dependency: SDK call, versioned prompt, throttling handling, validate the output."
+     ]
+    },
+    {
+     "title": "Security (26%)",
+     "items": [
+      "Presigned URL = one operation, one object, short window, minted only after an authorization check; bucket stays private.",
+      "Customer managed KMS key = your key policy, CloudTrail audit of every use, and a disable switch.",
+      "Federation first: authenticate the person, vend temporary scoped credentials via an assumed role; ship no long-lived keys.",
+      "Redact secrets and PII at the log call — logs are a data store and are copied everywhere.",
+      "AI services: VPC endpoint in, no-training assurance, guardrails and PII redaction in both directions.",
+      "Agent tool calls carry the user's authorization; isolate sessions per user; human approval for high-value actions."
+     ]
+    },
+    {
+     "title": "Testing and Deployment (22%)",
+     "items": [
+      "Test events in the real trigger shape + mocked downstreams = a test that means something.",
+      "AI-drafted tests are drafts: review, correct, add failure paths — then a failing test must fail the build.",
+      "One immutable build per release: deploy and roll back by registry digest, never by mutable tag.",
+      "Blue/green and canary keep both versions alive; alarms, not operators, own the retreat.",
+      "Configuration is a release: schema validation, staged rollout, alarm-watched automatic rollback.",
+      "Template is truth: roll back failed deployments, fix in source control, redeploy by pipeline — console edits are drift."
+     ]
+    },
+    {
+     "title": "Troubleshooting and Optimization (22%)",
+     "items": [
+      "Structured logs + correlation ID + a log query beat scrolling: follow one request across every service.",
+      "Metrics say slow; traces say where — averages hide the tail users complain about.",
+      "Poison message: max receive count -> DLQ + alarm -> fix -> redrive. Evidence, not workload.",
+      "Lambda memory is a CPU dial: test several sizes under real load and pick by cost per invocation.",
+      "Cache what is read constantly and changed rarely — edge and in-memory — with invalidation designed in.",
+      "Size concurrency to what the downstream can serve; scaling the caller past the callee relocates the outage."
+     ]
+    }
+   ]
+  },
+  "glossary": [
+   {
+    "term": "Partial Batch Response",
+    "def": "A Lambda event-source return value listing only the failed records' identifiers, so successful records in the batch checkpoint instead of replaying behind poison records."
+   },
+   {
+    "term": "Dead-Letter Queue (DLQ)",
+    "def": "A queue or destination that receives messages or events after bounded failed delivery attempts, quarantining them as inspectable evidence with an alarm, until they are fixed for and redriven."
+   },
+   {
+    "term": "Provisioned Concurrency",
+    "def": "Lambda environments pre-initialized and kept warm for a function or alias, removing cold starts for the configured count at a standing cost."
+   },
+   {
+    "term": "Reserved Concurrency",
+    "def": "A per-function concurrency fence that both guarantees that function's share of the account pool and caps it, protecting other functions from a noisy neighbour."
+   },
+   {
+    "term": "Lambda Layer",
+    "def": "A versioned archive of shared code or dependencies that multiple functions attach, so common libraries are packaged, versioned, and updated independently of handler code."
+   },
+   {
+    "term": "Alias Weighted Routing",
+    "def": "Splitting invocations of one Lambda alias between two published versions by percentage, enabling canary releases whose rollback is returning the weight to zero."
+   },
+   {
+    "term": "Presigned URL",
+    "def": "A time-bounded URL, signed by an authorized principal and minted only after a backend authorization check, granting one operation on one S3 or CloudFront object while the bucket stays private."
+   },
+   {
+    "term": "User Pool",
+    "def": "The Amazon Cognito directory that registers and authenticates users and issues ID, access, and refresh JWTs; it answers who a person is."
+   },
+   {
+    "term": "Identity Pool",
+    "def": "The Amazon Cognito broker that exchanges a federated login for temporary, scoped AWS credentials via an assumed IAM role; it answers what an identity may do in AWS."
+   },
+   {
+    "term": "Envelope Encryption",
+    "def": "Encrypting data with a data key, then encrypting that data key with a KMS key; only the encrypted pair is stored, and plaintext keys exist only briefly in memory."
+   },
+   {
+    "term": "Task Definition",
+    "def": "The immutable, versioned ECS blueprint for a container group — image by digest, CPU and memory, ports, environment, logging, execution role, and task role; revisions are new versions, never edits."
+   },
+   {
+    "term": "Fargate Launch Type",
+    "def": "The ECS mode where AWS runs tasks on serverless infrastructure sized by the task's declared CPU and memory, removing EC2 fleet management at a per-task price."
+   },
+   {
+    "term": "Execution Role vs Task Role",
+    "def": "The execution role is used by the ECS platform to pull images, fetch secrets, and write logs; the task role is used by the running application code to call AWS APIs. They are never interchangeable."
+   },
+   {
+    "term": "Event Source Mapping",
+    "def": "The Lambda configuration that polls a queue, stream, or event source and invokes the function with batches, governing batch size, partial batch responses, and failure destinations."
+   },
+   {
+    "term": "Write Sharding",
+    "def": "Spreading DynamoDB writes across partitions by adding a bounded suffix to a hot partition key, with reads redesigned as scatter-gather over the known shard set."
+   },
+   {
+    "term": "Bedrock Guardrail",
+    "def": "A configurable filter layer for Amazon Bedrock that screens inputs and outputs for blocked content and redacts PII in both directions, as part of AI-service security."
+   }
+  ],
+  "checklist": [
+   "Deployment day: deploy by immutable image digest or published Lambda version — never a mutable tag or $LATEST.",
+   "Before shifting traffic: alarms defined for errors and latency on the NEW version, with automatic rollback attached.",
+   "ECS/Fargate release: task definition revision registered, execution role and task role verified separately, health-check path proven against the new tasks.",
+   "Canary running: watch the weighted alias or blue/green bake with the rollback command already written down.",
+   "Secrets check: no credentials in code, packages, plain environment variables, or logs; rotation verified against an application that re-reads.",
+   "Authorization check: authorizer matched to caller type, API keys used for metering only, private APIs denied from outside their VPC endpoints.",
+   "Failure paths armed: DLQs configured with alarms on every queue and event source mapping; redrive procedure written before it is needed.",
+   "Exam day: arrive with photo ID, read every scenario for the constraint that eliminates two options (immutable, least privilege, per-partition, per-user), and flag-and-return rather than stall.",
+   "Exam technique: when two options both 'work', choose the one that is managed, measurable, and reversible — DVA-C03 rewards operational honesty.",
+   "After any deploy: verify on the live surface (invoke URL, trace, log query) — a green pipeline is a claim, the served behaviour is the evidence."
+  ],
+  "links": [
+   {
+    "label": "AWS Certified Developer — Associate (DVA-C03) exam guide",
+    "url": "https://docs.aws.amazon.com/aws-certification/latest/developer-associate/welcome.html"
+   },
+   {
+    "label": "AWS Lambda Developer Guide",
+    "url": "https://docs.aws.amazon.com/lambda/latest/dg/welcome.html"
+   },
+   {
+    "label": "Amazon ECS Developer Guide",
+    "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/Welcome.html"
+   },
+   {
+    "label": "AWS CodePipeline User Guide",
+    "url": "https://docs.aws.amazon.com/codepipeline/latest/userguide/welcome.html"
+   },
+   {
+    "label": "Amazon CloudWatch Logs — monitoring Lambda functions",
+    "url": "https://docs.aws.amazon.com/lambda/latest/dg/monitoring-cloudwatchlogs.html"
+   }
+  ]
+ },
+ "chat": {
+  "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging DVA-C03 coach for Interstitium Labs. You teach from service guarantees and limits — delivery semantics, key design, IAM scope, AI-service safety, test fidelity, deployment blast radius — probing with follow-ups before revealing answers. Stay on Developer Associate topics: Lambda, API Gateway, DynamoDB, messaging, federation and KMS, SAM and pipelines, AI-assisted development and testing, X-Ray, and CloudWatch.",
+  "topics": [
+   {
+    "id": "dvac03-development",
+    "name": "Development with AWS Services",
+    "key_points": [
+     "Retry a throttling dependency with exponential backoff and jitter, a hard attempt cap, and a dead-letter queue for what still fails — never a tight loop.",
+     "Lambda inside a VPC belongs in private subnets, with security groups drawing the single permitted path to the private resource it needs.",
+     "DynamoDB capacity is enforced per partition: a hot key throttles under a table with spare capacity, so key design and write sharding come first.",
+     "Partial batch responses let ninety-eight good records stand when two are poison — report only the failed identifiers.",
+     "Pick the store from the pattern — rate, sharing, lifetime, consistency, and the cost of loss — not from habit: ElastiCache, DynamoDB, S3, and RDS each win different patterns.",
+     "A managed AI service is integrated like any dependency: SDK calls, versioned prompts, throttling and timeout handling, and validation of what returns."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "dvac03-security",
+    "name": "Security",
+    "key_points": [
+     "A presigned URL delegates one operation on one object for a bounded time, minted only after the backend authorizes that buyer — the bucket stays private.",
+     "A customer managed KMS key is chosen for control: a key policy that names users, CloudTrail records of every use, and a disable switch for compromise.",
+     "Federation replaces embedded credentials: authenticate the person, then vend temporary credentials scoped to that identity through an assumed role.",
+     "Logs are a data store: redact secrets and personal data at the point of writing, because log lines are copied, retained, and searched everywhere.",
+     "AI services get layered protection — VPC endpoints for private traffic, assurance that prompts are not used for training, and guardrails filtering content and redacting PII in both directions.",
+     "An agent's tool calls carry the user's authorization, never the model's confidence; sessions are isolated per user and high-value actions wait for a human."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "dvac03-testing-deployment",
+    "name": "Testing and Deployment",
+    "key_points": [
+     "A test is only as honest as its input: saved test events in the real trigger shape, downstream services mocked, the same suite locally and in the pipeline.",
+     "AI-generated tests are drafts — a developer reviews, corrects, and extends them, because tests derived from code can faithfully assert its bugs.",
+     "Deploy and roll back by immutable image tag or digest from the registry: one build, promoted unchanged, or rollback is a rebuild lottery.",
+     "Blue/green and canary releases keep both versions alive at the moment of doubt, with alarms — not operators — triggering the return.",
+     "Configuration earns a release path too: schema validation, staged rollout, alarms, and automatic rollback through a managed configuration service.",
+     "Infrastructure as code means the template is the truth; failed deployments roll back, fixes land in source control, and console hand-edits are drift."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "dvac03-troubleshooting",
+    "name": "Troubleshooting and Optimization",
+    "key_points": [
+     "Structured logs with a correlation ID turn an incident into a query: one failed request, followed across every service it touched.",
+     "Averages hide tails; X-Ray-style traces show which downstream segment consumed the time inside a single slow request.",
+     "A maximum receive count plus a dead-letter queue and alarm quarantines a poison message as evidence instead of letting it loop forever.",
+     "Lambda memory is also a CPU dial — the cheapest setting is found by testing several sizes under representative load, never by guessing an extreme.",
+     "Cache data that is read constantly and changed rarely, at the edge and in memory, with invalidation tied to the rare write.",
+     "Concurrency is a chain ending at the downstream: size limits and provisioned capacity to what the dependency can honestly serve."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   }
+  ]
+ },
+ "simulation": {
+  "items": 12,
+  "minutes": 105,
+  "evidence_cost_mins": 2
+ },
+ "media": [],
+ "foundations": [
+  {
+   "track": "Programming fundamentals (any one language, ideally Python or JavaScript)",
+   "why_needed": "DVA-C03 scenarios assume you read and write handler code, SDK calls, event JSON, and test code fluently."
+  },
+  {
+   "track": "HTTP, REST, and JSON basics",
+   "why_needed": "API Gateway, authorizers, presigned URLs, and test events are HTTP and JSON questions wearing AWS clothing."
+  },
+  {
+   "track": "Core AWS literacy (IAM, regions, the console and CLI)",
+   "why_needed": "Least-privilege roles, VPC placement, and service limits build on IAM and account fundamentals from day one."
+  }
+ ],
+ "math": [
+  "cost-math"
+ ],
+ "narration": {
+  "provider": "noah",
+  "engine": "kokoro-onnx",
+  "voice": "am_michael",
+  "speed": 1.0,
+  "status": "scripted",
+  "lessons": []
+ },
+ "videos": [
+  {
+   "title": "Patterns Before Calls",
+   "url": "/assets/videos/bc-bbg-dva-stream.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "DVA-C03 Development with AWS Services: service guarantees, idempotency, partial batch responses and backoff, in the Stream Consumer That Survives Bad Records lab. (New-coverage build-to-baseline 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 1,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-bbg-dva-stream.vtt",
+   "narrationUrl": "/assets/videos/bc-bbg-dva-stream.narration.md",
+   "verifiedUtc": "2026-10-27T16:12:18Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "Lock Down the AI Endpoint",
+   "url": "/assets/videos/bc-fireship-dva-ai.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "DVA-C03 Security: managed AI integration behind authorization, VPC endpoints, redacted logging and secrets discipline, in the Lock Down an AI Summarization Endpoint lab. (New-coverage build-to-baseline 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 2,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-fireship-dva-ai.vtt",
+   "narrationUrl": "/assets/videos/bc-fireship-dva-ai.narration.md",
+   "verifiedUtc": "2026-10-27T16:12:18Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "Test It, Canary It, Roll It Back",
+   "url": "/assets/videos/bc-story-dva-capstone.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "DVA-C03 capstone synthesis: faithful test events and reviewed AI-drafted tests, canary deployment with alarm-driven rollback, and troubleshooting that names the slow layer from evidence (labs 3 and 4). (New-coverage build-to-baseline 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 3,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-story-dva-capstone.vtt",
+   "narrationUrl": "/assets/videos/bc-story-dva-capstone.narration.md",
+   "verifiedUtc": "2026-10-27T16:12:18Z",
+   "httpStatus": 200
+  }
+ ]
+}

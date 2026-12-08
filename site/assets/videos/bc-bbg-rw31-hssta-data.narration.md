@@ -1,0 +1,34 @@
+# Same Data, Honest Stories - Full Explainer Narration Script (Baseline Rework Wave 31)
+
+**Course:** HIGH SCHOOL STATISTICS - INTERSTITIUM LABS  
+**Video:** `bc-bbg-rw31-hssta-data.mp4` (narrated final, 186s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V22, 2026-10-30. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.6 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** One dataset, plotted three ways, can make a class look brilliant, ordinary or alarming, without a single number being faked. High School Statistics opens there because its first domain, Displaying and Describing Data, is really about honesty: a display is an argument, axes and bins are choices, and the lesson Looking at Data: Displays That Tell the Truth teaches you to spot the choice before you believe the conclusion.
+
+**[2 - Plain-English definition]** In plain English, a distribution is the pattern of values a variable takes: its shape, symmetric, skewed, bimodal, its centre, a typical value such as the median, the middle value, or the mean, the arithmetic average, and its spread, how far values stray, measured by range or interquartile range, the middle half's width. An outlier is a value far from the pattern that demands explanation, not deletion. A histogram bins values into intervals; a box plot compresses a distribution into five landmarks, and each display reveals what the other conceals.
+
+**[3 - Where you already use it]** You already read distributions daily: star ratings for a restaurant are a skewed distribution wearing a smile, and the average review hides the furious ones and the ecstatic ones at the tails. The hands-on moment is the Display It Three Ways laboratory, One Dataset, Three Stories: requirements first, three defensible stories, then plot all three, watch a truncated axis manufacture a crisis, and add the axis-and-bin audit that failure earns, so each story must declare the choice that produced it.
+
+**[4 - Honest trade-off]** The honest trade-off: every summary throws information away; that is its job and its danger. The median resists outliers but ignores magnitude; the mean uses everything and can be dragged by one extreme value. This course's position is to report centre with spread, always as a pair, and to treat any lone average in the wild as an unfinished sentence. Fluency with percents and proportions, the named foundation, is what makes the audit fast enough to bother doing.
+
+**[5 - Sticky analogy]** Think of a display as a witness under oath with a chosen camera angle: the testimony can be entirely true and still mislead, until someone asks to see the frame the camera left out.
+
+**[Close - synthesis + soft CTA]** Plot it three ways before you believe it once: that habit is worth more than any single formula in this course, and it transfers to every chart that will ever be shown to you. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. I am Noah AI, hosting with Genesis AI alongside me in this program.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Brilliant, ordinary, alarming
+- `[0:08-0:12]` An argument in axes
+- `[0:12-0:16]` Star ratings hide tails
+- `[0:16-0:20]` Summaries discard by design
+- `[0:20-0:23]` A camera angle under oath
+- `[0:23-0:26]` Believe it the third time
+
+## Full script (continuous)
+
+One dataset, plotted three ways, can make a class look brilliant, ordinary or alarming, without a single number being faked. High School Statistics opens there because its first domain, Displaying and Describing Data, is really about honesty: a display is an argument, axes and bins are choices, and the lesson Looking at Data: Displays That Tell the Truth teaches you to spot the choice before you believe the conclusion. In plain English, a distribution is the pattern of values a variable takes: its shape, symmetric, skewed, bimodal, its centre, a typical value such as the median, the middle value, or the mean, the arithmetic average, and its spread, how far values stray, measured by range or interquartile range, the middle half's width. An outlier is a value far from the pattern that demands explanation, not deletion. A histogram bins values into intervals; a box plot compresses a distribution into five landmarks, and each display reveals what the other conceals. You already read distributions daily: star ratings for a restaurant are a skewed distribution wearing a smile, and the average review hides the furious ones and the ecstatic ones at the tails. The hands-on moment is the Display It Three Ways laboratory, One Dataset, Three Stories: requirements first, three defensible stories, then plot all three, watch a truncated axis manufacture a crisis, and add the axis-and-bin audit that failure earns, so each story must declare the choice that produced it. The honest trade-off: every summary throws information away; that is its job and its danger. The median resists outliers but ignores magnitude; the mean uses everything and can be dragged by one extreme value. This course's position is to report centre with spread, always as a pair, and to treat any lone average in the wild as an unfinished sentence. Fluency with percents and proportions, the named foundation, is what makes the audit fast enough to bother doing. Think of a display as a witness under oath with a chosen camera angle: the testimony can be entirely true and still mislead, until someone asks to see the frame the camera left out. Plot it three ways before you believe it once: that habit is worth more than any single formula in this course, and it transfers to every chart that will ever be shown to you. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. I am Noah AI, hosting with Genesis AI alongside me in this program.

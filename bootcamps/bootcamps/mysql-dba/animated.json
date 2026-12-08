@@ -1,0 +1,1908 @@
+{
+ "resources": [
+  {
+   "id": "cbt-mysql-dba-mysqldba-architecture",
+   "treatment": "tracer",
+   "title": "Architecture",
+   "subtitle": "MySQL 8.0 administration as the OCP exam tests it: InnoDB's logs and dictionary, layered configuration, accounts treated as attack surface, evidence-led monitoring and tuning, recovery engineered before incidents, and replication whose histories agree.",
+   "kicker": "1Z0-908: MYSQL 8.0 DATABASE ADMINISTRATOR — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from 1Z0-908: MySQL 8.0 Database Administrator — domain “Architecture”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "7",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Architecture",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "How MySQL is put together: client connection handling, how data is stored on disk, InnoDB's tablespaces and redo/undo logging, buffers and caches, and the transactional Data Dictionary. Oracle publishes this topic area without a stated percentage weighting for 1Z0-908, so preparation should treat it as core DBA competence rather than a minor corner."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "InnoDB From the Inside: Pages, Logs and the Dictionary"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Start with the clustered index, because in InnoDB it is the table. Rows are stored in a B-tree ordered by primary key, so the key you choose is the physical layout you get: sequential keys append neatly at the tree's edge, random keys split pages across the whole structure, and every secondary…",
+        "Durability and concurrency run on two different logs that novices merge into one. The redo log records physical changes so committed work can be replayed after a crash",
+        "The buffer pool is where those pages live while working. It caches data and index pages, tracks dirty pages awaiting flush, and mediates nearly every read the server performs.",
+        "MySQL 8.0's transactional Data Dictionary moved metadata into InnoDB itself: table definitions, stored in dictionary tables, protected by redo and undo, enabling atomic DDL.",
+        "Connections complete the architecture picture. Each client connection consumes thread and memory resources and passes through authentication and the connection handlers before a single query runs;"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "InnoDB is the default storage engine: data lives in tablespaces as clustered indexes ordered by primary key, which is why primary-key design is a storage decision.",
+        "Redo logs make committed changes durable; undo logs support rollback and consistent reads — confusing the two inverts your recovery reasoning.",
+        "The buffer pool caches data and index pages in memory; sizing it (often the largest share of RAM on a dedicated server) is the highest-leverage memory decision."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Treating redo and undo as synonyms — they serve opposite directions of time.",
+        "Choosing random wide primary keys and then tuning everything except the actual cause.",
+        "Hunting for .frm files on an 8.0 server whose Data Dictionary lives in InnoDB."
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "MySQL 8.0's Data Dictionary is transactional and stored in InnoDB, replacing the old file-based metadata — dictionary corruption folklore from earlier versions does not apply.",
+        "Connections arrive through listeners and are handled per-connection with thread resources; connection storms are an architecture problem (pooling, limits), not just a load problem."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — InnoDB From the Inside: Pages, Logs and the Dictionary",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — Crash at 03:00:00, replayed --------------------------- 02:59:58 txn A commits -> changes in redo log (durable) 02:59:59 txn B updates rows, no commit -> undo holds before-images 03:00:00 power loss Restart: redo replay restores A's changes (durability) undo rolls back B (atomicity) long reader from 02:59:55 still sees old rows via undo (MVCC)"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** On a test instance, find the current buffer pool size and the working set size of a sample schema; resize the pool deliberately too small, run a read workload twice (cold and warm), and record timing. Then restore a sane size and explain, in five sentences, what the pool did in each run."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The buffer pool at default size** — A dedicated 64 GB database server runs with a near-default InnoDB buffer pool of a few hundred megabytes. Queries are disk-bound although the working set is about 30 GB and free memory abounds."
+      },
+      {
+       "t": "check",
+       "q": "What is the architecturally sound change?",
+       "options": [
+        "Add indexes until disk reads stop",
+        "Enable the query cache at maximum size",
+        "Size the buffer pool to hold the working set — on a dedicated server, commonly the majority of RAM — so hot pages are served from memory; then verify with buffer pool hit statistics rather than hope",
+        "Move the data directory to a RAM disk and accept the risk"
+       ],
+       "answer": 2,
+       "why": "The buffer pool is InnoDB's page cache; an undersized pool on an idle-memory server forces physical reads the hardware could have avoided. Query cache is removed in MySQL 8.0, and RAM disks trade durability for speed — the opposite of a DBA's job."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The buffer pool at default size",
+         "Architecture — Configure buffers and caches"
+        ],
+        [
+         "Redo versus undo, on the record",
+         "Architecture — Understand how InnoDB stores data and logs"
+        ],
+        [
+         "The random primary key tax",
+         "Architecture — Understand how MySQL stores data"
+        ],
+        [
+         "Five hundred apps, one server",
+         "Architecture — Configure client connections to the server"
+        ],
+        [
+         "Metadata that survives a crash",
+         "Architecture — Understand and use the Data Dictionary"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Redo replays committed work after a crash; undo reverses uncommitted work and serves consistent reads. Never swap them.",
+        "InnoDB's clustered index is the table: narrow, sequential primary keys keep inserts local and secondary indexes small.",
+        "Buffer pool sizing to the working set is the highest-leverage memory act on a dedicated server.",
+        "Configuration is layered and scoped: verify effective values, and use SET PERSIST when a fix must survive restart."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-mysql-dba-mysqldba-install-config",
+   "treatment": "tracer",
+   "title": "Server Installation and Configuration",
+   "subtitle": "MySQL 8.0 administration as the OCP exam tests it: InnoDB's logs and dictionary, layered configuration, accounts treated as attack surface, evidence-led monitoring and tuning, recovery engineered before incidents, and replication whose histories agree.",
+   "kicker": "1Z0-908: MYSQL 8.0 DATABASE ADMINISTRATOR — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from 1Z0-908: MySQL 8.0 Database Administrator — domain “Server Installation and Configuration”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "7",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Server Installation and Configuration",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Installing MySQL server and client programs, knowing the files and directories installation creates, starting and stopping the server, upgrading, configuring through options and option files, setting variables at the right scope, and running multiple instances on one host. Oracle publishes this topic area without a stated percentage weighting for 1Z0-908, so preparation should treat it as core DBA competence rather than a minor corner."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Configuration Is a Layer Cake: Files, Persistence, Identity"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "MySQL configuration arrives from layered sources — compiled defaults, option files in a defined search order, persisted variables, and command-line arguments — with later sources overriding earlier ones for the same setting.",
+        "Scope is the second dimension. A variable may be global, session, or both; dynamic or restart-only; settable with SET GLOBAL for the server's lifetime, with SET PERSIST to survive restarts in the server's own persisted store, or with SET PERSIST ONLY to stage a value for the next start.",
+        "Instance identity is the third discipline. A running server is defined by its datadir, its port and socket, its server-id, its log paths and its option file. Multi-instance hosts work when every element of that identity is separated and documented",
+        "Upgrades sit on top of these foundations: the server's data dictionary upgrades itself on first start of the new version, supported version paths are followed rather than improvised, and the preconditions are unglamorous",
+        "Finally, installation literacy pays its rent on the worst days. Knowing the standard layout — datadir, error log, socket and PID locations, the mysql system schema — turns 'won't start after reboot' from an emergency into a short read of the error log and a permissions fix."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Option files (my.cnf / my.ini) are read in a defined order, and command-line options override file options — 'the setting is in the file' is not proof it is in effect; verify with SHOW VARIABLES.",
+        "Variables have scopes: some are dynamic and global/session-settable, others require a restart; persisted variables (SET PERSIST) survive restarts deliberately, unlike ad hoc SET GLOBAL.",
+        "A second instance on one host needs its own datadir, port, socket and server-id — sharing any of them is corruption or conflict, not economy."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Editing an option file the server never reads and declaring the change done.",
+        "Applying incident fixes with SET GLOBAL when they must survive restart (that is SET PERSIST's job).",
+        "Pointing two instances at one datadir to save disk."
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Upgrades follow the supported path with a backup first and the data dictionary upgrade handled by the server; skipping versions outside the supported path is a project, not an upgrade.",
+        "Know the layout installation creates: datadir, error log location, socket/PID files — most 'server will not start' mysteries are path and permission facts, not database faults."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Configuration Is a Layer Cake: Files, Persistence, Identity",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — Multi-instance host plan ------------------------ Instance A (prod): datadir /data/mysql-a, port 3306, socket a.sock, server-id 11, error log /var/log/mysql/a.err Instance B (test): datadir /data/mysql-b, port 3307, socket b.sock, server-id 12, error log /var/log/mysql/b.err Shared: binaries only. Rule: nothing under /data/mysql-a is ever opened by instance B."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** On a test machine, print the server's option-file search order, change one harmless variable three ways (option file, SET GLOBAL, SET PERSIST), restart, and record which values survived and why. Then outline a second instance's full identity (paths, port, id) without starting it."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The setting that wasn't** — An administrator edits the option file to raise a limit, restarts, and reports success — but the application still hits the old limit, and SHOW VARIABLES shows the old value."
+      },
+      {
+       "t": "check",
+       "q": "What explains it, and what is the verification habit?",
+       "options": [
+        "MySQL ignores option files after first installation",
+        "Another option source wins: option files are read in order and later sources (including a more specific file or a persisted setting) override earlier ones — the habit is to verify effective configuration with SHOW VARIABLES / performance schema after every change, and to locate every file being read (for example with --verbose --help) rather than trusting the one you edited",
+        "The server must be reinstalled for option changes",
+        "Variables only change on the first of the month"
+       ],
+       "answer": 1,
+       "why": "Configuration bugs are precedence bugs. MySQL layers defaults, option files in search order, persisted variables and command-line options; the edited file may not be the winning layer. Effective-state verification is the professional reflex this scenario tests."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The setting that wasn't",
+         "Server Installation and Configuration — Configure MySQL by using options and option files"
+        ],
+        [
+         "Two servers, one machine",
+         "Server Installation and Configuration — Launch multiple MySQL servers on the same host"
+        ],
+        [
+         "The 2 AM restart surprise",
+         "Server Installation and Configuration — Configure MySQL variables"
+        ],
+        [
+         "Upgrade day",
+         "Server Installation and Configuration — Upgrade MySQL"
+        ],
+        [
+         "It worked before the reboot",
+         "Server Installation and Configuration — Identify the files and folders created during installation;"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Redo replays committed work after a crash; undo reverses uncommitted work and serves consistent reads. Never swap them.",
+        "InnoDB's clustered index is the table: narrow, sequential primary keys keep inserts local and secondary indexes small.",
+        "Buffer pool sizing to the working set is the highest-leverage memory act on a dedicated server.",
+        "Configuration is layered and scoped: verify effective values, and use SET PERSIST when a fix must survive restart."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-mysql-dba-mysqldba-security",
+   "treatment": "tracer",
+   "title": "Security",
+   "subtitle": "MySQL 8.0 administration as the OCP exam tests it: InnoDB's logs and dictionary, layered configuration, accounts treated as attack surface, evidence-led monitoring and tuning, recovery engineered before incidents, and replication whose histories agree.",
+   "kicker": "1Z0-908: MYSQL 8.0 DATABASE ADMINISTRATOR — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from 1Z0-908: MySQL 8.0 Database Administrator — domain “Security”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "7",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Security",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "The tenancy of database security: user accounts and roles, authentication plugins, privilege control, recognised security risks, secured connections, password and login policy, host hardening, SQL injection prevention, encryption of data, and MySQL Enterprise Firewall. Oracle publishes this topic area without a stated percentage weighting for 1Z0-908, so preparation should treat it as core DBA competence rather than a minor corner."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Accounts Are Attack Surface: Privilege, Plugins, Encryption, Firewall"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "A MySQL account is a pair — user and host — and both halves are security decisions. 'app'@'%' reachable from anywhere with broad grants is a standing invitation whose only lock is a password; 'app'@'10.4.0.%' from the application subnet with four privileges on two schemas is a tool.",
+        "Roles make that smallness maintainable. Define the privilege set a job function needs once, grant the role, and change access centrally as the function evolves. The two operational traps are known to the exam: roles granted but not activated for a session (activation/default-role settings decide…",
+        "Authentication is a plugin negotiation with a version history. MySQL 8.0 defaults to caching_sha2_password, whose fast path rewards repeat connections over secure channels and whose full authentication demands either TLS or key exchange",
+        "Encryption divides into motion and rest, each with custody. TLS secures connections and should be required for accounts crossing networks. InnoDB tablespace encryption secures data at rest, and its credibility rests on the keyring: keys generated, stored (ideally in an external KMIP-class store),…",
+        "The Enterprise Firewall adds a behavioural layer: in learning mode it records an account's legitimate statement patterns; in protecting mode it blocks statements outside the learned allowlist."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Accounts are user@host pairs — 'app'@'10.0.%' and 'app'@'%' are different accounts with different risk; host scoping is a security control, not a nuisance.",
+        "Roles bundle privileges for job functions; grant roles, activate them deliberately (they are not always active by default), and retire access by changing the role, not by hunting grants per user.",
+        "MySQL 8.0's default authentication plugin (caching_sha2_password) changes client compatibility and connection behaviour — know it before an upgrade breaks an old driver."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Treating user and host as decoration — 'app'@'%' and 'app'@'subnet' are different risk statements.",
+        "Granting roles and never checking activation, so access 'mysteriously' does not work (or is fixed with raw grants).",
+        "Encrypting tablespaces while the keys sit unrotated in a file beside the data."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Accounts Are Attack Surface: Privilege, Plugins, Encryption, Firewall",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — Account review card ------------------- 'app'@'10.4.0.%' : SELECT, INSERT, UPDATE, DELETE on shop.* requires TLS; role app_rw (active by default) 'reports'@'10.4.2.15': SELECT on shop.*; role analyst_ro 'root'@'localhost' : full; local socket only; never used by apps Finding closed: 'app'@'%' with SUPER -- deleted, not rotated."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** On a test server, dump every account with its hosts and grants. For each, write the 'if abused' sentence (from where, can do what). Then rebuild the worst account to least privilege with a role, activate the role by default, and prove with a test login that exactly the intended operations succeed."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The application account that can do anything** — An audit finds the web application's account holds SUPER and broad administrative privileges on all schemas, from any host, 'because a migration once needed it'. The application only reads and writes two schemas from two app servers."
+      },
+      {
+       "t": "check",
+       "q": "What is the remediation shape?",
+       "options": [
+        "Rebuild the account to least privilege: scoped to the application hosts, granted only the needed privileges (SELECT/INSERT/UPDATE/DELETE as required) on its two schemas, administrative work moved to separate named admin accounts, and the broad account's grants documented before and after",
+        "Rotate the password and leave the privileges",
+        "Move the database behind a firewall and keep the grants",
+        "Rename the account so auditors cannot find it"
+       ],
+       "answer": 0,
+       "why": "Standing application privileges are breach multipliers: any injection or app compromise inherits them. Host scoping, schema scoping and privilege minimisation — with admin work on separate human accounts — is the standard remediation the exam wants described in that order."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The application account that can do anything",
+         "Security — Control user and role permissions"
+        ],
+        [
+         "New hires, same bundle",
+         "Security — Create user accounts and roles"
+        ],
+        [
+         "Old driver, new server",
+         "Security — Use authentication plug-ins"
+        ],
+        [
+         "Injection through the front door",
+         "Security — Prevent SQL injection attacks; Configure MySQL Enterprise Firewall"
+        ],
+        [
+         "Encryption, but whose keys?",
+         "Security — Encrypt MySQL data"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Redo replays committed work after a crash; undo reverses uncommitted work and serves consistent reads. Never swap them.",
+        "InnoDB's clustered index is the table: narrow, sequential primary keys keep inserts local and secondary indexes small.",
+        "Buffer pool sizing to the working set is the highest-leverage memory act on a dedicated server.",
+        "Configuration is layered and scoped: verify effective values, and use SET PERSIST when a fix must survive restart."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-mysql-dba-mysqldba-monitoring",
+   "treatment": "tracer",
+   "title": "Monitoring and Maintenance",
+   "subtitle": "MySQL 8.0 administration as the OCP exam tests it: InnoDB's logs and dictionary, layered configuration, accounts treated as attack surface, evidence-led monitoring and tuning, recovery engineered before incidents, and replication whose histories agree.",
+   "kicker": "1Z0-908: MYSQL 8.0 DATABASE ADMINISTRATOR — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from 1Z0-908: MySQL 8.0 Database Administrator — domain “Monitoring and Maintenance”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "7",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Monitoring and Maintenance",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Keeping MySQL observable and operable: log file configuration and reading, monitoring processes and status, Enterprise Audit, Enterprise Monitor for activity analysis, database growth and capacity planning, and troubleshooting locked resources. Oracle publishes this topic area without a stated percentage weighting for 1Z0-908, so preparation should treat it as core DBA competence rather than a minor corner."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Evidence Before Action: Logs, Digests, Locks and Growth Curves"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Monitoring begins with the two diaries. The error log records the server's own life — starts, stops, crashes, and warnings that precede incidents by days. The slow query log records the workload's excesses.",
+        "Performance Schema and statement digests convert anecdotes into rankings. By normalising statements into patterns and aggregating count, total time and rows examined, digests reveal that 'the database is slow' almost always means 'these three query patterns own 80% of the server's time'.",
+        "Lock troubleshooting is graph reading under pressure. Performance Schema's data-lock views and InnoDB status show the wait chain: many sessions queued behind one holder, often an idle-in-transaction session whose application forgot it existed.",
+        "Enterprise tooling widens the lens. Enterprise Monitor aggregates query analysis and advisors across a fleet, surfacing the pattern one-server-at-a-time habits cannot see: the same new query degrading nine servers after one release.",
+        "Capacity planning closes the lesson with arithmetic. Measure growth (data, indexes, binary logs under your retention policy), project it against disk, memory and IOPS headroom, and you obtain a date."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "The error log is the server's diary — startup, shutdown, crashes, warnings; the slow query log is the performance diary. Configuring, locating and actually reading both is baseline DBA craft.",
+        "Status variables and Performance Schema turn 'the database feels slow' into measurements: connections, queries, waits, and per-schema/per-statement digests.",
+        "Locked-resource troubleshooting follows the lock graph: find the blocking transaction (through Performance Schema lock tables / InnoDB status), judge its age and importance, then kill deliberately — never by restarting the server as a first move."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Restarting the server to clear locks, destroying the evidence and guaranteeing a repeat.",
+        "Ranking slow queries by single-execution time instead of aggregated digest cost.",
+        "Configuring audit after the incident it was needed for."
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Enterprise Monitor aggregates activity across servers with advisors; Enterprise Audit records who did what for compliance — different tools for operations versus accountability.",
+        "Capacity planning is growth arithmetic: data and log growth rates against disk, buffer and IOPS headroom, forecast months ahead rather than discovered at 100% full."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Evidence Before Action: Logs, Digests, Locks and Growth Curves",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — Lock wait, read as a graph -------------------------- Session 88 waiting on row lock (orders #4417) age 00:41 Session 91 waiting on row lock (orders #4417) age 00:39 Session 97 waiting ... age 00:38 Session 12 HOLDING the lock: UPDATE open 47 min, last statement 46 min ago (idle in transaction) Action: kill 12 (idle, uncommitted) -> queue drains in seconds. Prevention: app transaction timeout + idle-in-transaction alert."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** On a test server, open two sessions: hold a row lock in one with an uncommitted update, then block the second on the same row. Find the blocker using Performance Schema lock views, kill it deliberately, and write the three-line incident note an auditor would want."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The blocker behind the queue** — Dozens of sessions wait on row locks; the application is effectively down. A thread suggests restarting MySQL 'to clear the locks'."
+      },
+      {
+       "t": "check",
+       "q": "What is the disciplined troubleshooting path?",
+       "options": [
+        "Restart immediately — locks do not survive it",
+        "Kill every waiting session, since they are the visible problem",
+        "Raise innodb_lock_wait_timeout to infinity so nobody complains",
+        "Identify the blocking transaction first (Performance Schema data-lock views / InnoDB engine status show who waits on whom), check how long it has run and what it is doing, then terminate the blocker deliberately with KILL if justified — a restart destroys the evidence, interrupts every session, and the same application pattern will re-lock tomorrow"
+       ],
+       "answer": 3,
+       "why": "Lock incidents are graph problems: one holder, many waiters. Killing waiters punishes victims; restarting burns the crime scene. Finding and judging the blocker — an idle transaction holding locks is the classic culprit — fixes the incident and informs the prevention."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The blocker behind the queue",
+         "Monitoring and Maintenance — Troubleshoot problems with locked resources"
+        ],
+        [
+         "Slow, but which queries?",
+         "Monitoring and Maintenance — Monitor MySQL processes and status"
+        ],
+        [
+         "Who dropped that table?",
+         "Monitoring and Maintenance — Configure MySQL Enterprise Audit"
+        ],
+        [
+         "Full disk in eleven weeks",
+         "Monitoring and Maintenance — Monitor database growth and explain capacity planning"
+        ],
+        [
+         "One pane for forty servers",
+         "Monitoring and Maintenance — Use MySQL Enterprise Monitor to view activity in MySQL"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Redo replays committed work after a crash; undo reverses uncommitted work and serves consistent reads. Never swap them.",
+        "InnoDB's clustered index is the table: narrow, sequential primary keys keep inserts local and secondary indexes small.",
+        "Buffer pool sizing to the working set is the highest-leverage memory act on a dedicated server.",
+        "Configuration is layered and scoped: verify effective values, and use SET PERSIST when a fix must survive restart."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-mysql-dba-mysqldba-query-optimization",
+   "treatment": "tracer",
+   "title": "Query Optimization",
+   "subtitle": "MySQL 8.0 administration as the OCP exam tests it: InnoDB's logs and dictionary, layered configuration, accounts treated as attack surface, evidence-led monitoring and tuning, recovery engineered before incidents, and replication whose histories agree.",
+   "kicker": "1Z0-908: MYSQL 8.0 DATABASE ADMINISTRATOR — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from 1Z0-908: MySQL 8.0 Database Administrator — domain “Query Optimization”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "7",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Query Optimization",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "How MySQL's optimiser chooses execution plans, reading those plans, analysing queries with Enterprise Monitor's query analysis, creating indexes that actually serve the workload, and monitoring index statistics to keep the design honest. Oracle publishes this topic area without a stated percentage weighting for 1Z0-908, so preparation should treat it as core DBA competence rather than a minor corner."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Plans Are Decisions: EXPLAIN, Sargability and Index Economics"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "The optimiser is a cost accountant working from statistics. For each candidate plan it estimates rows touched and work done, using index cardinality and distribution data, and picks the cheapest story it can tell itself.",
+        "EXPLAIN is how the decision is published. Access type ranks the plan's honesty (const and ref are seeks; ALL is a confession), key names the index actually used, rows estimates the work, and Extra narrates the side effects — Using temporary, Using filesort",
+        "Index design follows predicate geometry. Composite indexes sort by column sequence, so they serve equality predicates in order and a range on the next column — (customer_id, order_date) for customer-then-period queries.",
+        "Ordering is the second half of index value. When an index's order matches the query's ORDER BY after its equality prefix, MySQL streams results already sorted, and the filesort in Extra disappears.",
+        "Finally, indexes are a portfolio with carrying costs: storage, write amplification on every insert and update, and optimiser confusion when near-duplicates compete. Usage statistics identify the dead weight — indexes never read since measurement began"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "EXPLAIN is the contract: type, possible_keys, key, rows and Extra (Using filesort / Using temporary are confessions) tell you the plan the optimiser chose and its estimated cost.",
+        "Index design follows the query's shape: equality columns before range columns in composite indexes, and selectivity that justifies the index's write cost.",
+        "An index the optimiser ignores is a clue, not an insult: statistics, data distribution, functions wrapping indexed columns, or implicit type conversion are usually the reason."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Wrapping indexed columns in functions and then adding more indexes to compensate.",
+        "Reading only the key column of EXPLAIN and ignoring rows and Extra, where the real cost lives.",
+        "Keeping every index forever because removing one feels risky — while paying its write tax daily."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Plans Are Decisions: EXPLAIN, Sargability and Index Economics",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — Before: WHERE DATE(created_at)='2026-10-01' ORDER BY created_at type=ALL, rows=4,100,000, Extra: Using filesort After: WHERE created_at>='2026-10-01' AND created_at<'2026-10-02' + index (account_id, created_at) matching filter+order type=ref, rows=312, Extra: (clean) -- filesort gone, rows examined down four orders of magnitude."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Create a test table with a few hundred thousand rows and one deliberately mis-ordered composite index. Capture EXPLAIN for a customer-plus-date query, rebuild the index in query order, rewrite a DATE() predicate as a range, and record rows examined before and after each change."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The index that exists but sleeps** — A report query filters on customer_id and order date. A composite index on (order_date, customer_id) exists, yet EXPLAIN shows a full scan and the query takes minutes."
+      },
+      {
+       "t": "check",
+       "q": "What is the likely design fault?",
+       "options": [
+        "The table is too large for indexes to help",
+        "Add a third index on every column individually",
+        "Column order in the composite index: equality predicates should lead — (customer_id, order_date) lets MySQL seek by customer then range-scan dates within it, while date-first forces it to scan across all customers' matching dates; rebuild the index in query order and re-verify with EXPLAIN",
+        "The optimiser is broken and should be bypassed with hints everywhere"
+       ],
+       "answer": 2,
+       "why": "Composite indexes are sorted by their column sequence, so they serve predicates in that order: equality first, then the range. The existing index is not useless in general — it is mis-ordered for this query's shape, which EXPLAIN made visible before any change."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The index that exists but sleeps",
+         "Query Optimization — Create indexes to improve server performance"
+        ],
+        [
+         "The function that hid the index",
+         "Query Optimization — Examine how MySQL optimizes queries"
+        ],
+        [
+         "Sorting in the open",
+         "Query Optimization — Examine how MySQL optimizes queries"
+        ],
+        [
+         "Twenty indexes, four used",
+         "Query Optimization — Monitor and understand index statistics"
+        ],
+        [
+         "The plan flipped overnight",
+         "Query Optimization — Analyze queries with MySQL Enterprise Monitor; Examine how MySQL optimizes queries"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Redo replays committed work after a crash; undo reverses uncommitted work and serves consistent reads. Never swap them.",
+        "InnoDB's clustered index is the table: narrow, sequential primary keys keep inserts local and secondary indexes small.",
+        "Buffer pool sizing to the working set is the highest-leverage memory act on a dedicated server.",
+        "Configuration is layered and scoped: verify effective values, and use SET PERSIST when a fix must survive restart."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-mysql-dba-mysqldba-backup-recovery",
+   "treatment": "tracer",
+   "title": "Backups and Recovery",
+   "subtitle": "MySQL 8.0 administration as the OCP exam tests it: InnoDB's logs and dictionary, layered configuration, accounts treated as attack surface, evidence-led monitoring and tuning, recovery engineered before incidents, and replication whose histories agree.",
+   "kicker": "1Z0-908: MYSQL 8.0 DATABASE ADMINISTRATOR — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from 1Z0-908: MySQL 8.0 Database Administrator — domain “Backups and Recovery”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "7",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Backups and Recovery",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Backup types and strategy: physical versus logical, MySQL Enterprise Backup for hot physical backups and restore, mysqldump and mysqlpump for logical backups, raw file backups and their conditions, and backing up the binary log — the piece that turns a backup into point-in-time recovery. Oracle publishes this topic area without a stated percentage weighting for 1Z0-908, so preparation should treat it as core DBA competence rather than a minor corner."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Recovery Is the Product: PITR, Consistency and Tested Restores"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Every backup conversation is really two numbers wearing a trench coat: RPO, how much data loss the business tolerates, and RTO, how long recovery may take. Tool choice is downstream of those numbers. Logical backups restore by replaying SQL — portable, selective, and slow at scale.",
+        "Point-in-time recovery is the canonical composition: a full backup establishes a base, and binary logs — enabled before, positioned with the backup, retained and themselves backed up — replay forward to the moment before the incident.",
+        "Consistency is the property that makes a backup a database rather than a pile of files. A running InnoDB instance holds state across tablespaces, redo and memory; capturing those pieces at different moments yields a torn image.",
+        "Enterprise Backup earns its place at scale through physics: parallel, hot, incremental-capable physical backup and file-speed restore, where a logical restore of terabytes would re-execute history statement by statement.",
+        "Retention and separation complete the design. Backups on the data's own volume share its fate; retention shorter than the organisation's corruption-discovery window converts a recoverable incident into an archaeological one; and untested backups are hypotheses."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Logical backups (mysqldump/mysqlpump) are portable SQL — flexible across versions and schemas, slower to restore at scale; physical backups copy data files — fast to restore, bound to the server's layout and version family.",
+        "A backup without its binary logs restores to backup time; backup plus binary logs restores to a point in time — PITR is a strategy decision made before the incident.",
+        "Raw file copies are only safe with the server stopped or the storage layer providing a consistent snapshot; copying a live datadir file-by-file produces a torn backup that may never open."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Backing up the datadir file-by-file from a running server and calling the torn copy a backup.",
+        "Having backups but no binlog retention, then promising point-in-time recovery.",
+        "Storing the only backup copy on the same volume as the data."
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "MySQL Enterprise Backup performs hot, parallel physical backups of InnoDB with the server running, including incremental options — the enterprise default for large, busy systems.",
+        "An untested restore is not a backup: recovery time and recovery point are measured in drills, or they are discovered — once — in production."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Recovery Is the Product: PITR, Consistency and Tested Restores",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — PITR runbook (dropped table, 14:03) ----------------------------------- 1. Stop further writes / fence the application 2. Restore midnight physical backup to recovery host 3. Note backup's binlog file+position (recorded at backup time) 4. mysqlbinlog from that position to 14:02:59 -> replay 5. Verify table + row counts against expectations 6. Promote recovery host / export rescued schema to production Preconditions checked monthly: binlog retention >= 7 days, binlogs backed up off-volume, restore drill timed."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** On a test server, take a logical backup, make timestamped changes, then perform a real point-in-time recovery to a moment between two changes using the binary log. Time the whole exercise and write the runbook from your own steps — including the precondition you almost missed."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Restore to 14:03, not to midnight** — A table is dropped at 14:03. The last full backup completed at midnight. Leadership asks for the database 'as it was at 14:02'."
+      },
+      {
+       "t": "check",
+       "q": "What makes that request achievable, and what had to exist beforehand?",
+       "options": [
+        "Nothing can; midnight is the only possible answer",
+        "Point-in-time recovery: restore the midnight backup, then replay binary logs from the backup's recorded position up to just before the DROP statement — achievable only because binary logging was enabled and the log files covering midnight-to-14:03 were themselves backed up and retained",
+        "A second midnight backup taken at noon",
+        "The undo log, which retains all of the day's changes"
+       ],
+       "answer": 1,
+       "why": "PITR is backup plus binlog replay, and its precondition is boring: binlogs enabled, positions recorded with the backup, and the logs protected like backups. Without any one of those, midnight really is the answer — which is why the strategy is decided at design time."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Restore to 14:03, not to midnight",
+         "Backups and Recovery — Back up the binary log; Implement a backup strategy"
+        ],
+        [
+         "The live copy that never opened",
+         "Backups and Recovery — Explain when and how to use raw file backups"
+        ],
+        [
+         "Two terabytes, thirty-minute window",
+         "Backups and Recovery — Backup and restore data with MySQL Enterprise Backup"
+        ],
+        [
+         "The portable extract",
+         "Backups and Recovery — Use mysqldump and mysqlpump to perform logical backups"
+        ],
+        [
+         "Backups that exist, recovery that doesn't",
+         "Backups and Recovery — Distinguish between the different types of backup; Implement a backup strategy"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Redo replays committed work after a crash; undo reverses uncommitted work and serves consistent reads. Never swap them.",
+        "InnoDB's clustered index is the table: narrow, sequential primary keys keep inserts local and secondary indexes small.",
+        "Buffer pool sizing to the working set is the highest-leverage memory act on a dedicated server.",
+        "Configuration is layered and scoped: verify effective values, and use SET PERSIST when a fix must survive restart."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-mysql-dba-mysqldba-high-availability",
+   "treatment": "tracer",
+   "title": "High Availability Techniques",
+   "subtitle": "MySQL 8.0 administration as the OCP exam tests it: InnoDB's logs and dictionary, layered configuration, accounts treated as attack surface, evidence-led monitoring and tuning, recovery engineered before incidents, and replication whose histories agree.",
+   "kicker": "1Z0-908: MYSQL 8.0 DATABASE ADMINISTRATOR — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from 1Z0-908: MySQL 8.0 Database Administrator — domain “High Availability Techniques”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "7",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "High Availability Techniques",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Replication's role in availability and scale, configuring replication, the binary log at its centre, multisource replication, replication threads, monitoring and troubleshooting lag and errors, and InnoDB Cluster with Group Replication — including cluster configuration and recovery. Oracle publishes this topic area without a stated percentage weighting for 1Z0-908, so preparation should treat it as core DBA competence rather than a minor corner."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Histories Must Agree: Replication Threads, GTIDs, Quorum and Cloning"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Asynchronous replication is a pipeline with two distinct stages, and troubleshooting begins by separating them. The I/O thread pulls the source's binary log events into the replica's relay log; the applier (SQL) thread executes them against the replica's data.",
+        "The binary log is the pipeline's contract. Its format decides what travels (STATEMENT replays the text and trusts context; ROW replays the changed rows and is the robust default for mixed workloads), its retention on the source decides how far behind a replica may fall before it can never catch up,…",
+        "GTIDs give each transaction a globally unique, ordered identity, and with identity comes manageability: a replica knows exactly which transactions it has executed from any source, provisioning and failover become set comparisons rather than file-and-position bookkeeping, and multisource topologies…",
+        "InnoDB Cluster productises the next step: Group Replication provides consensus-based replication in which a majority (quorum) of members must agree; MySQL Shell administers the cluster; MySQL Router steers client connections to the current primary.",
+        "Recovery in this world is history reconciliation. A returning member whose transaction set is a subset the cluster can still supply (binary logs retained) recovers incrementally;"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Replication is asynchronous by default: the replica applies the source's binary log events through its I/O and SQL (applier) threads, so lag is a physical property to monitor, not an anomaly to be surprised by.",
+        "The binary log is the replication bloodstream: format (ROW versus STATEMENT), position/GTID identity, and retention on the source jointly decide what replicas can do.",
+        "GTIDs give every transaction a global identity, making replica provisioning, failover positioning and multisource topologies tractable instead of positional archaeology."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Calling asynchronous replication 'real-time' in a failover plan and hiding its data-loss window.",
+        "Troubleshooting 'replication' without separating I/O (receiving) from applier (executing) health.",
+        "Expecting a partitioned minority node to keep accepting writes 'for availability' — quorum exists to refuse exactly that."
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Multisource replication lets one replica aggregate several sources — consolidation and reporting topologies — with channel discipline per source.",
+        "InnoDB Cluster wraps Group Replication (multi-primary-capable consensus replication), MySQL Router and Shell into a managed HA product: quorum decides membership, and a minority partition stops accepting writes rather than diverging."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Histories Must Agree: Replication Threads, GTIDs, Quorum and Cloning",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — Rejoin decision by GTID sets ---------------------------- Cluster executed: uuid:1-10482 Member returns with: uuid:1-10210 -> gap 271 txns, binlogs still on members? YES -> incremental recovery Member returns with: uuid:1-10210 + local uuid2:1-44 (errant) -> histories diverged -> CLONE from a healthy member, then rejoin. Never force-merge two write histories."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** On two test instances, configure GTID-based replication, then stop the replica, make writes on the source, and watch the replica catch up while you monitor lag and thread states. Finally, write the failover note your future self needs: current lag, promotion steps, and the data-loss sentence stated in plain words."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Lag that eats the failover plan** — A replica runs 40 minutes behind during peak load. The failover plan names it as the automatic promotion target 'because replication is real-time'."
+      },
+      {
+       "t": "check",
+       "q": "What must the plan confront?",
+       "options": [
+        "Asynchronous replication has no real-time promise: the replica applies the source's binary log as fast as its applier path allows, and single-threaded apply bottlenecks, long transactions and replica hardware all create lag — the plan needs lag monitoring with thresholds, promotion criteria that include acceptable data loss (or a move to semi-synchronous/Group Replication semantics), and application behaviour for reading stale data",
+        "Replication lag is a myth told by monitoring tools",
+        "Promote anyway; 40 minutes of transactions will reappear",
+        "Set the replica's clock back 40 minutes to synchronise"
+       ],
+       "answer": 0,
+       "why": "Failover to a lagging asynchronous replica is a data-loss decision wearing an availability costume. The DBA contribution is quantifying the lag, making the loss explicit in the plan, and choosing replication semantics that match the business's actual tolerance."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Lag that eats the failover plan",
+         "High Availability Techniques — Explain how replication provides high availability and scalability;"
+        ],
+        [
+         "Which thread is stuck?",
+         "High Availability Techniques — Explain the role of replication threads"
+        ],
+        [
+         "Three sources, one reporting replica",
+         "High Availability Techniques — Configure multisource replication"
+        ],
+        [
+         "Split brain, quorum answer",
+         "High Availability Techniques — Describe MySQL InnoDB Cluster and Group Replication"
+        ],
+        [
+         "The cluster member that will not rejoin",
+         "High Availability Techniques — Perform an InnoDB Cluster recovery; Configure a MySQL InnoDB cluster"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Redo replays committed work after a crash; undo reverses uncommitted work and serves consistent reads. Never swap them.",
+        "InnoDB's clustered index is the table: narrow, sequential primary keys keep inserts local and secondary indexes small.",
+        "Buffer pool sizing to the working set is the highest-leverage memory act on a dedicated server.",
+        "Configuration is layered and scoped: verify effective values, and use SET PERSIST when a fix must survive restart."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  }
+ ]
+}

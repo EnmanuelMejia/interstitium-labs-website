@@ -1,0 +1,2029 @@
+{
+  "slug": "midrange-ile-rpg-programming",
+  "title": "Midrange ILE RPG Programming — Interstitium Labs CBT",
+  "tagline": "ILE RPG (RPG IV) on current IBM i, taught independently: free-form language foundations, ILE binding and activation groups, externally described files and embedded SQL, subfile display programming, APIs, pointers, user spaces and XML-INTO, and debugging and modernization with RDi. Original exposition and practice throughout; no IBM courseware reproduced.",
+  "vendor": {
+    "name": "IBM",
+    "certs": [],
+    "docs": [
+      "https://www.ibm.com/training/",
+      "https://www.ibm.com/docs/en/i"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the publicly published structure/documentation of IBM i ILE RPG programming, including the IBM ILE RPG reference documentation and the published IBM Training outline for AS06G. Not affiliated with, endorsed by, or sponsored by IBM. Completion confers no certification, credit, or credential from IBM. All scenarios and lessons are original practice content.",
+  "accent": "#0530ad",
+  "domains": [
+    {
+      "id": "d1",
+      "name": "RPG IV Language Foundations (fixed vs free-form; data types; opcodes & built-in functions)",
+      "summary": "RPG IV is one language in two notations: the column-bound fixed-form specifications (H, F, D, C) inherited from earlier RPG, and the free-form declarations and statements that are the current style. This domain covers what does not change between them — data types, arithmetic and string semantics, indicators and built-in functions — and what does, so a developer can read legacy code accurately and write new code idiomatically.",
+      "key_points": [
+        "Fully free-form source puts **FREE in column 1 and replaces specifications with declarations: ctl-opt, dcl-f, dcl-ds, dcl-s, dcl-c, dcl-pr, dcl-pi and dcl-proc.",
+        "Core types: char, varchar, packed (p), zoned (s), integer (i), unsigned (u), float (f), date, time, timestamp, indicator (n) and pointer (*); packed digits cost (digits + 1) / 2 bytes.",
+        "Built-in functions carry most modern work: %trim, %subst, %len, %dec, %date, %diff, %found, %eof, %error, %status, %elem, %scan and %replace.",
+        "EVAL is not MOVE: assignment in RPG IV follows type, length and alignment rules of the receiving field, while the legacy MOVE family right-adjusts, pads and truncates by its own rules.",
+        "Conditioning indicators still appear in display and printer work and legacy code, but new logic should test named conditions and file status built-ins rather than numbered indicators."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-ile-rpg-programming-sc1",
+          "title": "Converting a program without changing it",
+          "situation": "A fixed-form program with H, F, D and C specifications must be converted to fully free-form as the first step of a maintenance project. A colleague proposes retyping it quickly and fixing whatever the compiler rejects.",
+          "prompt": "What is the sound conversion approach?",
+          "evidence": [],
+          "choices": [
+            "Retype it freely and let the compiler catch every difference, since RPG IV semantics are identical in both notations",
+            "Convert only the C specifications; free-form declarations cannot express the old D specifications, so a hybrid must remain",
+            "Rewrite the program from its output specification instead of converting, to avoid carrying legacy design forward",
+            "Convert declaration by declaration and statement by statement, preserving each field's type, length, decimals and initialization and each operation's semantics, then compile and run the existing test cases against both versions before retiring the fixed-form source"
+          ],
+          "answer": 3,
+          "why": "The two notations describe the same language, so a faithful conversion is mechanical in principle — but only if attributes are carried exactly: a zoned field retyped as packed, or an indicator retyped as character, compiles cleanly and behaves differently. Compiler errors catch syntax, not silent changes in type or initialization. Comparing behaviour on known cases is what proves the conversion changed notation only.",
+          "hint": "What can compile successfully and still be a different program?",
+          "objectives": [
+            "Free-form conversion preserving types and semantics"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc2",
+          "title": "The packed-decimal result that rounded wrong",
+          "situation": "A price extension computes quantity times unit price into a packed field defined with two decimals. For large quantities the totals are occasionally a cent low and sometimes overflow at month end, although the same arithmetic in a calculator is exact.",
+          "prompt": "What is the most likely cause and fix?",
+          "evidence": [],
+          "choices": [
+            "The receiving field and intermediate result precision govern the outcome: define adequate digits and decimals, use %dec or an explicitly sized work field for the multiplication, and decide rounding deliberately (half-adjust where the business rule requires it) instead of accepting default truncation of intermediate results",
+            "Packed decimal cannot multiply accurately; convert everything to float for billing arithmetic",
+            "The calculator is wrong because RPG stores packed fields right-adjusted",
+            "Add one cent whenever the total looks low; the discrepancy is a known RPG quirk"
+          ],
+          "answer": 0,
+          "why": "RPG arithmetic is evaluated with defined intermediate precision and then fitted to the receiver; a receiver that is too small truncates or overflows regardless of the input values. Float introduces binary representation error, which is worse for money, not better. The professional fix is sizing and explicit rounding policy — the arithmetic rules are deterministic once the fields are defined honestly.",
+          "hint": "Where does the value lose its cents — in the multiplication, or when it is stored?",
+          "objectives": [
+            "Packed precision, intermediate results and rounding"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc3",
+          "title": "Comparing dates stored as numbers",
+          "situation": "An order file stores dates as 8-digit numbers in YYYYMMDD form. A selection that worked within one century now mis-sorts and mis-selects records around a century boundary and accepts impossible values such as month 13 in test data.",
+          "prompt": "What should the program do with these values?",
+          "evidence": [],
+          "choices": [
+            "Keep integer arithmetic but add a special case for the century boundary only",
+            "Convert them to true date fields with %date (validating with a monitor block or test operations) and compare, sort and compute durations on date values, using %diff and %adddur/%subdur rather than integer arithmetic on the raw numbers",
+            "Compare the numbers as character strings, which removes all date problems",
+            "Reject the file design and refuse selection until every record is restated"
+          ],
+          "answer": 1,
+          "why": "An 8-digit number has no calendar semantics: nothing validates it, subtraction does not yield days across month ends, and ordering breaks when the encoding changes meaning. True date types validate on conversion and give correct comparison and duration arithmetic. Character comparison happens to sort YYYYMMDD correctly, but it still validates nothing and computes no durations, so it solves only the symptom shown first.",
+          "hint": "What does subtracting 20260101 from 20260201 give in days — as numbers, and as dates?",
+          "objectives": [
+            "Date types, %date, %diff and validation"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc4",
+          "title": "Testing for a record that is not there",
+          "situation": "After a CHAIN to a customer file, a converted program tests a numbered indicator to decide whether the customer exists. Following free-form conversion the indicator is no longer set the way the fixed-form code assumed, and existing customers are reported missing.",
+          "prompt": "What is the reliable test in modern RPG IV?",
+          "evidence": [],
+          "choices": [
+            "Test %eof after CHAIN, since not-found and end-of-file are the same condition",
+            "Read the whole file sequentially and compare keys manually to be safe",
+            "Test %found with the file name immediately after the CHAIN (or use the no-lock form of the operation and check %found / %error as appropriate): %found(file) states whether that operation found a record, without depending on indicator assignments carried over from fixed-form habits",
+            "Assume the record exists when no exception message arrives in the job log"
+          ],
+          "answer": 2,
+          "why": "%found is defined by the file operation itself and is unambiguous when tested immediately and qualified by file. %eof belongs to sequential reads and says nothing about a keyed CHAIN. Indicator behaviour depends on how indicators were assigned in the specifications, which is exactly what the conversion changed, so rebuilding the test on the built-in removes the hidden dependency.",
+          "hint": "Which built-in is set by CHAIN itself, for that specific file?",
+          "objectives": [
+            "%found after CHAIN versus indicator testing"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc5",
+          "title": "Names padded with blanks",
+          "situation": "A search accepts a name in a variable-length field and compares it with a fixed-length char(30) name field from a file. Exact names fail to match when trailing blanks are involved, and a concatenated message shows large gaps.",
+          "prompt": "What explains the behaviour and what is the fix?",
+          "evidence": [],
+          "choices": [
+            "The file data is corrupt and should be rewritten without trailing blanks",
+            "Character comparison in RPG ignores blanks, so the fault must be the search key",
+            "Define all name fields as char(1) arrays to avoid padding entirely",
+            "Fixed-length character fields are blank-padded to their full length: compare like with like by using %trim on the fixed field (or comparing against a varchar value with matching rules), and build display strings with %trim so padding does not leak into output"
+          ],
+          "answer": 3,
+          "why": "Blank padding is a defined property of fixed-length character storage, not corruption: a char(30) value always occupies 30 positions. RPG comparison rules pad the shorter operand, which handles some cases, but concatenation and mixed varchar handling expose the padding directly. %trim states the intent explicitly and makes both the comparison and the output match what the user typed.",
+          "hint": "How many characters does a char(30) field containing 'ADA' actually hold?",
+          "objectives": [
+            "Fixed-length padding, varchar and %trim"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "d2",
+      "name": "ILE Concepts (modules, programs, service programs, binding directories, activation groups)",
+      "summary": "ILE is the compilation and runtime model beneath RPG IV: source compiles to modules, modules bind into programs and service programs, binder language controls what a service program exports, binding directories tell the binder where to look, and activation groups own the resources a running job activates. Most production RPG defects that are not logic errors — stale code, signature violations, state that will not die — are ILE model errors, and this domain teaches the model directly.",
+      "key_points": [
+        "CRTRPGMOD makes a module; CRTPGM binds modules into a program; CRTBNDRPG does both in one step but hides the model. CRTSRVPGM builds a service program from modules.",
+        "Binder language (STRPGMEXP / EXPORT / ENDPGMEXP) lists a service program's exported procedures; appending new exports preserves the signature, reordering or removing exports breaks callers.",
+        "A binding directory (CRTBNDDIR, ADDBNDDIRE) is a compile-time search list of modules and service programs for the binder — it is not a runtime library list.",
+        "Activation groups own open files, static storage and commitment resources: DFTACTGRP, *NEW, *CALLER and named groups behave very differently, and RCLACTGRP ends a named group.",
+        "A service program runs in an activation group (*CALLER by default for its caller context); procedures in it must not rely on *INLR or program-end semantics to clean up."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-ile-rpg-programming-sc6",
+          "title": "State that survives the call",
+          "situation": "A pricing procedure in a service program keeps an open file and static totals between calls, which is intended. After the calling program ends, the next call in the same job still sees the old totals and the old file positioning, and the team calls it activation-group leakage.",
+          "prompt": "What is actually happening, and what is the disciplined response?",
+          "evidence": [],
+          "choices": [
+            "The service program was activated in an activation group that outlives the caller (for example *CALLER into a long-lived group, or a named group nobody reclaims), so its static storage and open data paths persist by design: choose the activation group deliberately, provide an explicit reset/close procedure, and reclaim the group (RCLACTGRP) only where the owning application architecture says the group should end",
+            "Set *INLR on in the procedure before returning; ILE procedures honour it as program end",
+            "The file must be corrupt; close it with CLOFC and reopen it on every call regardless of design",
+            "Recompile the service program with a new signature so the job is forced to reload it"
+          ],
+          "answer": 0,
+          "why": "Persistence is the activation group working as specified, not a leak in the sense of lost memory: resources live until their group ends. *INLR is a main-program cycle concept and does not terminate a called procedure's activation. The design answers are architectural — group choice, explicit lifecycle procedures, and reclaiming at the boundary that owns the group — not per-call workarounds that fight the model.",
+          "hint": "What owns static storage and open files in ILE — the procedure, the program, or the activation group?",
+          "objectives": [
+            "Activation-group lifetime and resource ownership"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc7",
+          "title": "The signature violation after a routine rebuild",
+          "situation": "A developer adds a new exported procedure to a service program, sorts the binder-language export list alphabetically 'for tidiness', rebuilds, and every existing caller now fails with a signature violation at call time.",
+          "prompt": "What caused the failure, and how should exports be added?",
+          "evidence": [],
+          "choices": [
+            "Callers failed because their binding directories are out of date; refresh the directories and the violation disappears",
+            "The service program signature is derived from the export list and its history: reordering existing exports changes the current signature, so existing callers bound against the old signature fail. Add new exports at the end of the current export block, retain the previous signature block (PGM signature *PRIOR) where the binder language requires it, and never reorder or remove exports that callers may use",
+            "Signatures are timestamps; waiting for the next IPL clears the mismatch",
+            "The new procedure name collided with a system export, so rename it to something longer"
+          ],
+          "answer": 1,
+          "why": "Binder language is a compatibility contract, not a cosmetic list. Appending preserves the sequence existing callers were bound to; reordering rewrites it. Binding directories only help the binder find objects at creation time and play no part in the runtime signature check, and no system event quietly repairs a broken contract — the fix is disciplined export management.",
+          "hint": "What does a caller record about a service program when it is bound?",
+          "objectives": [
+            "Binder language, exports and signatures"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc8",
+          "title": "It compiled on the developer's machine only",
+          "situation": "A program compiles for one developer and fails for another with the binder reporting an unresolved procedure reference, although both use the same source and the service program exists on the system.",
+          "prompt": "What should be checked first?",
+          "evidence": [],
+          "choices": [
+            "The second developer's library list at runtime, because binding happens when the program is called",
+            "The service program's activation group, which hides its exports from other jobs",
+            "The binding directory used at compile time: confirm the entry naming the service program (or module) is present in the binding directory named on the create command or control specification for both developers, since the binder resolves procedure references from modules, service programs and binding directories — not from the runtime library list",
+            "Nothing technical: the second developer must recompile until the message clears"
+          ],
+          "answer": 2,
+          "why": "Binding is a creation-time event. The binder searches the objects it is given directly plus those listed in binding directories; an entry present in one developer's default setup and absent in another's explains the difference exactly. Runtime library lists and activation groups govern a different phase and cannot supply a missing compile-time reference.",
+          "hint": "When does binding happen — at compile, or at call?",
+          "objectives": [
+            "Binding directories as compile-time resolution"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc9",
+          "title": "A bound program that cannot use service programs",
+          "situation": "A legacy source member is compiled with CRTBNDRPG defaults inherited from an old standard. The developer adds a call to a procedure in a service program and the create fails or falls back to behaviour consistent with the default activation group.",
+          "prompt": "What setting must change, and why?",
+          "evidence": [],
+          "choices": [
+            "No setting matters; CRTBNDRPG always creates a full ILE program equivalent to CRTPGM output",
+            "The service program must be recompiled into the default activation group to match",
+            "Add the service program to the library list and the default group will find it at runtime",
+            "DFTACTGRP must be *NO with an explicit activation group (ACTGRP parameter or ctl-opt): a program created for the default activation group cannot exploit ILE service-program binding properly, so bound programs specify DFTACTGRP(*NO) and a deliberate group such as a named group or *CALLER as the architecture requires"
+          ],
+          "answer": 3,
+          "why": "The default activation group exists for compatibility with pre-ILE (OPM) behaviour, and the create commands restrict what can be bound and activated there. Moving to DFTACTGRP(*NO) with a chosen activation group is the standard step that makes modules, service programs and ILE semantics available. Recompiling the service program 'down' would spread the limitation instead of removing it.",
+          "hint": "Which activation group exists only for OPM compatibility?",
+          "objectives": [
+            "DFTACTGRP(*NO) and explicit activation groups"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc10",
+          "title": "The counter that would not reset",
+          "situation": "A subprocedure keeps a running count in a local variable. Testers expect the count to restart at zero on each call, but it climbs across calls within the same job, and a reviewer suspects a compiler bug.",
+          "prompt": "What is the correct explanation?",
+          "evidence": [],
+          "choices": [
+            "Variables in a subprocedure are automatic by default and are reinitialized per call — so a climbing count means the variable was defined in the main procedure's global storage, or explicitly with STATIC, or the state lives in the module's static storage: find where the field is actually defined and move or reset it deliberately, because ILE storage lifetime follows the definition, not the tester's expectation",
+            "Subprocedure variables are always static in RPG; the behaviour is unavoidable",
+            "The count climbs because the activation group is *NEW, which preserves variables",
+            "It is a compiler bug; report it and code around it with a global reset flag"
+          ],
+          "answer": 0,
+          "why": "The storage rules are precise: local subprocedure fields are automatic unless STATIC is specified, while global fields persist for the activation. A climbing counter is therefore evidence about where the field lives, and the fix follows from reading the declarations. *NEW gives a fresh activation group per call, which would reset statics — the opposite of the symptom — so it cannot be the cause.",
+          "hint": "Automatic or static — which storage class does a plain local definition get?",
+          "objectives": [
+            "Static versus automatic storage in procedures"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d3",
+      "name": "Files & Database Access (externally described files; embedded SQL in RPG)",
+      "summary": "IBM i stores its database (Db2 for i) inside the operating system, and RPG reaches it two ways that share one file model: native record-level access against externally described physical and logical files, and embedded SQL compiled by the SQL precompiler into the same program. This domain covers keyed and sequential native operations, record locking, commitment control, and writing embedded SQL — cursors, host variables, SQLSTATE and null indicators — with judgement about which access method fits a given job.",
+      "key_points": [
+        "Externally described files carry their record format in the file object (DDS or SQL DDL); the program declares dcl-f with usage (*input, *output, *update, *delete) and keyed access where a key exists.",
+        "Native keyed operations: CHAIN (random read, optionally (n) no-lock), SETLL/SETGT (positioning, %equal), READ/READE/READP (sequential in key order), with %found, %equal, %eof reporting outcomes.",
+        "A record read for update from an update file is locked until it is updated, deleted, or unlocked/read again; long lock holds block other jobs — lock discipline is a design property.",
+        "Embedded SQL: EXEC SQL statements, host variables prefixed with a colon, the SQLCA / SQLSTATE for status, SET OPTION for compile-time choices, and cursors (DECLARE, OPEN, FETCH, CLOSE) for row sets processed procedurally.",
+        "SQL nulls are not RPG values: every nullable column fetched needs a null indicator variable, or the program fails when a genuine null arrives."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-ile-rpg-programming-sc11",
+          "title": "A million-row repricing",
+          "situation": "Month end requires increasing the price of every active item in one category by a percentage — about a million rows in a multi-million-row file. A proposed RPG program loops with native I/O: SETLL, READE, compute, UPDATE, repeat, with a status display every thousand rows.",
+          "prompt": "What is the better design, and why?",
+          "evidence": [],
+          "choices": [
+            "Keep the native loop but run it in batch at night, which makes the row-by-row cost acceptable by definition",
+            "Use one set-based embedded SQL UPDATE with the category and status in its WHERE clause (under commitment control, with SQLSTATE checked afterwards): the database engine applies the set operation without a million individual record locks, round trips through RPG logic, and opportunities for the job to die half-repriced holding a partial result",
+            "Keep the loop and hold each record lock only briefly, which gives the same atomicity as a set update",
+            "Export the file, edit it on a PC spreadsheet, and copy it back, avoiding both engines"
+          ],
+          "answer": 1,
+          "why": "The operation is set-shaped: the same transformation applies to every row matching a predicate, which is exactly what SQL UPDATE expresses and the Db2 engine optimizes. A procedural loop takes and releases a million locks, runs for orders of magnitude longer, and leaves a partially updated set if it fails partway unless the developer hand-builds the transaction the SQL statement gets from commitment control. Batch timing reduces witnesses, not cost or risk.",
+          "hint": "Is this job making a per-row decision, or the same change to a set defined by a predicate?",
+          "objectives": [
+            "Choosing embedded SQL for set-based updates"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc12",
+          "title": "Existence check without the lock",
+          "situation": "An order-entry program must verify that a customer exists before accepting an order. The current code CHAINs to the customer file — which is also opened for update elsewhere in the program — and order entry occasionally waits on, or itself holds, record locks during busy periods.",
+          "prompt": "What is the cleanest native-I/O fix?",
+          "evidence": [],
+          "choices": [
+            "CHAIN is the only existence test in RPG; accept the locking as the price of validation",
+            "Read the customer file sequentially at program start into an array and search the array",
+            "Position instead of reading for update: use SETLL and test %equal(file) to prove a record with that key exists without bringing the record in under an update lock (or CHAIN with the (n) no-lock extender where the data itself is genuinely needed read-only)",
+            "Turn off record locking for the whole file with an override for every job"
+          ],
+          "answer": 2,
+          "why": "SETLL with %equal answers the key-existence question by positioning, taking no record lock and transferring no data — the minimal operation for the question asked. CHAIN on an update-capable file participates in locking whether or not the program intends to update. Disabling locking file-wide would trade a local inefficiency for system-wide integrity risk.",
+          "hint": "Which operation answers 'does this key exist' without fetching the record at all?",
+          "objectives": [
+            "SETLL and %equal for existence checks; no-lock reads"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc13",
+          "title": "The order that froze the warehouse",
+          "situation": "A warehouse enquiry job intermittently hangs for minutes. Investigation shows an interactive update program reads an order record for update, then waits for the user to confirm changes on screen; meanwhile every other job needing that record waits behind the lock.",
+          "prompt": "What design error caused the freeze?",
+          "evidence": [],
+          "choices": [
+            "The warehouse job is too impatient; its wait timeout should be raised so it queues politely",
+            "Record locks are first-come-first-served and cannot be influenced by program design",
+            "The interactive program should lock the entire file at start so partial waits never occur",
+            "Holding a record lock across user think time: the program should read the record without locking (or release it), keep the original image, and only at save time re-read for update, verify the record has not changed since it was displayed, then update — so the lock is held for milliseconds of machine time, not minutes of human time"
+          ],
+          "answer": 3,
+          "why": "An update read locks the record until the program updates, deletes or moves on, and nothing in that contract knows a human is thinking. Optimistic practice — display unlocked, re-read and compare at commit — is the standard pattern for interactive maintenance precisely because it confines locks to the update instant. Raising other jobs' timeouts treats every symptom except the held lock, and file-level locking would freeze more work, faster.",
+          "hint": "How long should a lock live — as long as the user thinks, or as long as the update takes?",
+          "objectives": [
+            "Record-lock scope and optimistic re-read at save"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc14",
+          "title": "The fetch that died on a real null",
+          "situation": "An embedded SQL program fetches customer rows including a nullable email column. It runs for months, then fails when it reaches the first customer whose email is genuinely NULL, although the RPG host variable is a normal character field.",
+          "prompt": "What was missing from the fetch?",
+          "evidence": [],
+          "choices": [
+            "A null indicator: nullable columns must be fetched with an associated indicator variable (a small integer host variable named alongside the column), and the program must test the indicator (negative means null) before using the host variable, whose content is undefined when the value is null",
+            "The data is at fault; run a cleanup so no email is ever NULL and the program will be safe",
+            "Character host variables receive blanks for nulls automatically, so the failure must be elsewhere",
+            "Add COALESCE in RPG after the fetch, since SQL functions cannot run in a SELECT list"
+          ],
+          "answer": 0,
+          "why": "SQL null means 'no value', and RPG fields always hold some value, so the two models meet through indicator variables — that is their defined purpose. Without one, fetching a null raises an error (SQLSTATE class 22 / negative SQLCODE for the indicator-less fetch) instead of delivering a value. Cleaning the data removes today's null and guarantees tomorrow's, because the column is nullable by design.",
+          "hint": "In the SQL-to-RPG handoff, what carries the information 'there was no value'?",
+          "objectives": [
+            "Null indicator variables in embedded SQL"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc15",
+          "title": "Half a transfer, committed",
+          "situation": "A funds-transfer program debits one account with an SQL UPDATE, then credits another. A failure between the two statements leaves the debit committed and the credit missing; the program used no commitment control and each statement committed on its own.",
+          "prompt": "What is the correct transaction design?",
+          "evidence": [],
+          "choices": [
+            "Reorder the statements so the credit runs first; then a failure is harmless",
+            "Run both updates under commitment control (journalled files, an appropriate isolation level via SET OPTION or the connection's commitment definition, STRCMTCTL where required by the environment) and issue COMMIT only after both succeed, with ROLLBACK on any failure — so the pair is atomic and the failure leaves both balances unchanged",
+            "After a failure, run a compensating debit-reversal manually whenever someone notices",
+            "Check both balances at program start; matching totals prove the transfer logic is safe"
+          ],
+          "answer": 1,
+          "why": "Atomicity is a property of the transaction boundary, not of statement order: whichever statement runs first, a mid-pair failure leaves exactly one applied. Commitment control is the platform mechanism that makes the pair succeed or fail together, with rollback restoring the pre-transaction state automatically. Manual compensation depends on a human noticing, which is how half-transfers become permanent.",
+          "hint": "What single mechanism makes two statements succeed or fail as one?",
+          "objectives": [
+            "Commitment control, COMMIT and ROLLBACK"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "name": "Subfiles & Display Programming (inquiry & maintenance subfiles; SFLPAG / SFLSIZ; PageUp/PageDown handling)",
+      "summary": "The subfile is IBM i's native list interface: a display-file construct in which the program fills records into a buffer managed by workstation data management, and the user pages, selects and changes them as a list. This domain covers the DDS keywords that define a subfile and its control record, the load patterns (load-all, expanding, page-at-a-time), relative record numbers, READC change detection with SFLNXTCHG, and who handles paging keys in each pattern.",
+      "key_points": [
+        "DDS structure: a subfile record format (SFL) holds the list rows; its control record format (SFLCTL) carries SFLDSP, SFLDSPCTL, SFLCLR, SFLINZ, SFLSIZ (total capacity) and SFLPAG (rows per page).",
+        "Load patterns: load-all (SFLSIZ comfortably above the result set; the system handles paging), expanding (SFLSIZ = SFLPAG + 1 convention in classic DDS), and page-at-a-time (program handles PageUp/PageDown itself).",
+        "Each subfile row is addressed by its relative record number (RRN); the program writes rows by RRN and reads changed rows with READC, with SFLNXTCHG forcing a row to be returned by READC again.",
+        "When the program manages paging, PageUp/PageDown arrive as function keys (roll keys) the program must detect — via the DDS PAGEUP/PAGEDOWN keywords or indicators — and respond to by reloading the right window and repositioning with SFLRCDNBR.",
+        "Maintenance subfiles never trust the screen copy: at save time the program re-reads the database record, applies the changes under lock, and handles records changed or deleted since display."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-ile-rpg-programming-sc16",
+          "title": "The subfile that loses PageUp",
+          "situation": "A page-at-a-time inquiry loads one page of customers at a time. PageDown works, but after pressing PageUp the list jumps back to the very first page, and after a refresh it also forgets which page the user was viewing.",
+          "prompt": "What state is the program failing to keep?",
+          "evidence": [],
+          "choices": [
+            "PageUp is a system function; if it returns to the top, the display file's SFLSIZ is simply too small",
+            "The user should use PageDown repeatedly to wrap around to earlier pages",
+            "The anchor for the current window: the key (or RRN / starting key) of the first record of the page being displayed. PageUp must reposition to the page before the current anchor — reading backwards or repositioning by the saved start key — and redisplay with SFLRCDNBR set to that page; a program that reloads from the file start on every roll request can only ever show page one",
+            "Set SFLPAG equal to SFLSIZ and the roll keys will start working, with no program change"
+          ],
+          "answer": 2,
+          "why": "In page-at-a-time design the program owns paging, so it must own the bookkeeping: where the current window starts, in key terms that survive a reload. Losing that anchor and repositioning at the file's beginning produces exactly the reported symptom. Enlarging the subfile changes the pattern itself (toward load-all) rather than fixing the paging logic the program signed up for.",
+          "hint": "To show the previous page, what must the program remember about the current one?",
+          "objectives": [
+            "Page-at-a-time paging state and SFLRCDNBR"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc17",
+          "title": "Nine thousand rows at sign-on",
+          "situation": "A customer inquiry uses a load-all subfile with SFLSIZ 9999 against a file that has grown to several hundred thousand records. The screen takes most of a minute to appear and the job spends its time writing subfile rows nobody will page through.",
+          "prompt": "What is the right response to the growth?",
+          "evidence": [],
+          "choices": [
+            "Raise SFLSIZ so the whole file fits; the delay is a one-time cost per inquiry",
+            "Keep load-all but load in a background job overnight so the rows are ready in the morning",
+            "Sort the file descending so the newest records load first and users stop waiting",
+            "Change the load pattern, not just the size: move to page-at-a-time (or expanding) loading that fills one page per request and handles PageUp/PageDown in the program, and add a selection prompt so the list starts from a meaningful key — load-all is only sound when the result set is genuinely small and bounded"
+          ],
+          "answer": 3,
+          "why": "Load-all cost is proportional to the whole result set on every inquiry, because the program writes every row before the first page can display. Page-at-a-time bounds the work to a page per roll, which is why the pattern exists. Pre-loading cannot work — a subfile belongs to a job's display session — and sort order does not reduce the number of rows written.",
+          "hint": "How much work does load-all do before the user sees a single row?",
+          "objectives": [
+            "Load-all limits versus page-at-a-time loading"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc18",
+          "title": "Changed rows the program never sees",
+          "situation": "In a maintenance subfile, users type option numbers against rows and press Enter. The program reads changed rows with READC, but rows it flagged with an error and redisplayed are not returned by READC on the next Enter, even though the user corrected them.",
+          "prompt": "What did the program omit when it redisplayed the error rows?",
+          "evidence": [],
+          "choices": [
+            "SFLNXTCHG: when the program itself updates a subfile row (to show the error) it must set the SFLNXTCHG indicator/keyword for that row so workstation data management marks it as changed and READC returns it on the next pass; without it, a row the program touched loses its changed status from the program's point of view",
+            "READC is unreliable for options; the program should read every subfile row by RRN on every Enter",
+            "The users must retype the whole row, not just correct the field, for READC to notice",
+            "The display file needs SFLMSG removed so errors stop interfering with change detection"
+          ],
+          "answer": 0,
+          "why": "READC returns rows flagged as modified. User keying sets the flag; a program UPDATE to the subfile row can clear the effect unless SFLNXTCHG is set to keep the row marked changed. That keyword exists for exactly this redisplay-with-error cycle. Reading all rows every time discards the mechanism rather than using it, and error messaging is unrelated to change detection.",
+          "hint": "Which DDS keyword tells the system 'treat this row as changed even though the program updated it'?",
+          "objectives": [
+            "READC and SFLNXTCHG in error redisplay"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc19",
+          "title": "Updating from the screen copy",
+          "situation": "A maintenance subfile lets users change credit limits. The save routine writes the subfile row's values straight to the database record without re-reading it. Twice this month, limits set by another department minutes earlier were silently overwritten by stale screen values.",
+          "prompt": "What save discipline is missing?",
+          "evidence": [],
+          "choices": [
+            "The screen values are the user's intent, so overwriting is correct behaviour by definition",
+            "Re-read before write: at save time CHAIN to the database record for update, compare the fields that matter (or a change timestamp / original image kept hidden in the subfile row) with what was displayed, and only then apply the user's change — reporting a conflict when the record changed or was deleted underneath the display",
+            "Lock the database records when the subfile loads and hold the locks until save",
+            "Refresh the subfile every few seconds so stale values rarely survive"
+          ],
+          "answer": 1,
+          "why": "A subfile row is a snapshot from load time; treating it as current state manufactures lost updates, as the incidents show. The re-read-and-compare at save confines locking to the update moment (Domain 3's optimistic pattern applied to subfiles) and turns silent overwrites into reported conflicts. Holding locks from load to save would freeze other departments for the length of a user's coffee break.",
+          "hint": "How old is the data in a subfile row at the moment of save — and what should check its freshness?",
+          "objectives": [
+            "Maintenance subfiles: re-read, compare, then update"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc20",
+          "title": "Jumping to the page that holds a record",
+          "situation": "After processing a selected row deep in a long load-all subfile, the program redisplays the list from page one. Users complain they lose their place every time they act on a row and must page forward again to continue working the list.",
+          "prompt": "What display control solves this?",
+          "evidence": [],
+          "choices": [
+            "Reload the subfile starting from the processed row so the list itself begins there",
+            "Nothing can be done: a redisplay always starts at the first page of a subfile",
+            "Set SFLRCDNBR in the control record to the relative record number of a row on the page that should be shown (typically the row just processed, or the top row of that page) before the EXFMT/write of the control format, so the redisplay opens on the page containing that record",
+            "Tell users to note the page number before pressing Enter and page back manually"
+          ],
+          "answer": 2,
+          "why": "SFLRCDNBR exists precisely to choose which page of a subfile is displayed, by naming a record on that page. Reloading from the processed row would destroy the list's earlier rows and the user's context in the other direction. The complaint is a display-positioning problem with a keyword-sized answer, not a data problem.",
+          "hint": "Which control-record field names the record whose page should appear?",
+          "objectives": [
+            "SFLRCDNBR for redisplay positioning"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "d5",
+      "name": "Advanced Techniques (system APIs; pointers & user spaces; XML-INTO; C library functions; condition handlers)",
+      "summary": "Beyond files and screens, RPG programs reach the system through IBM i APIs, reach memory through pointers and user spaces, reach the outside world through XML-INTO, and reach the C runtime through prototypes and the QC2LE binding directory. Each step outward replaces a compiler-checked call with a contract — error-code structures, basing pointers, option strings, null termination — that the programmer must honour exactly. This domain teaches those contracts.",
+      "key_points": [
+        "Most IBM i APIs report errors through an error-code parameter structure: set its bytes-provided field to the size of the structure you allocated before the call; on return, a non-zero bytes-available and an exception ID tell you what failed.",
+        "User spaces (*USRSPC) are byte-addressable objects used by list APIs: create with QUSCRTUS, obtain a basing pointer with QUSPTRUS, walk entries with offsets from the space header — and re-obtain the pointer rather than assuming it survives.",
+        "Pointers in RPG base data structures and arrays (BASED keyword); memory from %alloc must be managed with %realloc and dealloc — ILE RPG has no garbage collector.",
+        "XML-INTO parses an XML document or file into a data structure using the %xml built-in and options such as path, case, trim, allowextra, allowmissing and count — options are how you state the tolerance the document requires.",
+        "C functions are prototyped calls bound via the QC2LE binding directory: respect C conventions — null-terminated strings via %str and options(*string), parameters by value where C expects values, and integer return codes checked by the caller."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-ile-rpg-programming-sc21",
+          "title": "The API that failed silently",
+          "situation": "A program calls a list API passing an error-code data structure whose bytes-provided field was never initialized — it contains zeros and blanks from storage. The API call fails, but no exception reaches the program and no error information is filled in; the program proceeds as if an empty list were a true result.",
+          "prompt": "What is the mistake in the error structure, and what is the correct protocol?",
+          "evidence": [],
+          "choices": [
+            "APIs always send an escape message on failure, so the program would have died if anything were wrong",
+            "Initialize the whole structure to *ALL '0' characters, which the API reads as maximum size",
+            "The program should ignore the error structure and check the job log after each API call instead",
+            "Bytes-provided tells the API how much error storage the caller supplied: it must be set to the actual size of the error structure before the call (at least the fixed header size; 16 bytes is the common minimum pattern, or a larger structure to receive message text). With bytes provided at zero the API is being told 'no error structure', so errors surface as exceptions or are effectively unexaminable — set the field, then after each call check bytes-available and the exception ID before trusting any output"
+          ],
+          "answer": 3,
+          "why": "The error-code structure is a negotiated contract: bytes provided in, bytes available and exception ID out. Leaving the input field uninitialized makes the negotiation meaningless, and many APIs then either throw (crashing a program that expected quiet returns) or return partial results the caller cannot distinguish from success. Checking the structure after every call is the discipline that makes API programming debuggable.",
+          "hint": "Before the call, which field tells the API how much error information you can receive?",
+          "objectives": [
+            "API error-code structure: bytes provided/available, exception ID"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc22",
+          "title": "XML that grew a new element",
+          "situation": "A supplier adds an optional element to an XML document that an RPG program parses with XML-INTO into a fixed data structure. The first document containing the new element fails the parse, although the program does not need the new data.",
+          "prompt": "What option states the program's real requirement?",
+          "evidence": [],
+          "choices": [
+            "allowextra in the XML-INTO options (with case=any or the appropriate case handling if element-name case also varies): the program declares that document elements with no matching RPG field are acceptable, so additions by the sender stop being fatal — while genuinely required missing fields still fail unless allowmissing is also deliberately chosen",
+            "Refuse the documents until the supplier removes the element; XML-INTO requires an exact structural match by design",
+            "Add allowmissing as well by default so no document can ever fail parsing",
+            "Pre-process the XML with a string scan that deletes any element the program does not know"
+          ],
+          "answer": 0,
+          "why": "XML-INTO's options are a tolerance policy, and allowextra is the clause for sender-side growth — a routine event in real document exchanges. allowmissing is a different and riskier tolerance (your own required data absent) and should not be bundled in casually. String surgery on XML breaks on nesting, namespaces and encoding, which is why the parser's own options exist.",
+          "hint": "Which tolerance is about the sender having MORE than you need, and which about having LESS?",
+          "objectives": [
+            "XML-INTO options: allowextra, allowmissing, case, path"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc23",
+          "title": "The pointer that pointed at the old space",
+          "situation": "A program retrieves a pointer to a user space with the pointer API, stores it, and later — after the space has been extended and the job has done other work — writes through the stored pointer. Entries land in the wrong place and neighbouring data is corrupted.",
+          "prompt": "What pointer discipline was violated?",
+          "evidence": [],
+          "choices": [
+            "Pointers on IBM i are permanent once retrieved; the corruption must come from the offsets alone",
+            "A user-space pointer must be re-obtained with QUSPTRUS when the program needs it again rather than assumed stable across operations that can move or resize the space: base the working data structure on a freshly retrieved pointer, validate offsets against the space's size and entry counts from its header, and never treat a saved pointer as a permanent address",
+            "Store the pointer in a file so other programs can share the same address",
+            "Allocate the user space larger and the pointer problem disappears"
+          ],
+          "answer": 1,
+          "why": "A pointer is an address valid for a context and a moment, not a durable reference; resizing and re-creation can change what an old address means, and writing through it corrupts whatever now lives there. The list-API pattern is explicit — retrieve the pointer, read the header's offsets and counts, walk entries within those bounds. Pointers are also job-scoped values; persisting one to a file hands another job a meaningless (or dangerous) address.",
+          "hint": "What should you ask the system for again each time you return to a user space?",
+          "objectives": [
+            "User spaces: QUSCRTUS, QUSPTRUS, header offsets, pointer lifetime"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc24",
+          "title": "A C function that reads past the name",
+          "situation": "An RPG program prototypes a C string function and passes a fixed-length RPG character field directly. The C function returns results as if the names contained long strings of trailing characters, and occasionally behaves as though the string never ends.",
+          "prompt": "What convention mismatch is at work?",
+          "evidence": [],
+          "choices": [
+            "C strings are null-terminated; RPG fixed character fields are blank-padded and unterminated. The prototype must bridge the conventions — pass the string with options(*string) so the compiler supplies a null-terminated copy, or build the value with %str / in a null-terminated buffer — and define C value parameters by value in the prototype, exactly as the C signature requires",
+            "C functions trim trailing blanks automatically when called from RPG",
+            "Append a blank to the RPG field; C treats a blank as its terminator",
+            "The prototype is only documentation, so parameter details cannot affect the result"
+          ],
+          "answer": 0,
+          "why": "The prototype is the call's contract, and C's contract for char* is 'bytes up to a zero byte'. A blank-padded field offers bytes up to its full length and beyond, from C's point of view, because no zero byte terminates it. options(*string) and %str exist to perform exactly this conversion, and by-value versus by-reference mistakes in the same prototype corrupt the call in the same silent way.",
+          "hint": "In C, what marks the end of a string — and does an RPG char field have one?",
+          "objectives": [
+            "Calling C functions: null termination, %str, options(*string), QC2LE"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc25",
+          "title": "The handler that swallowed everything",
+          "situation": "A long-running program registers an ILE condition handler to survive bad input records. After deployment the handler resumes after every condition — including storage errors and a damaged-object failure — leaving files half-updated while the job log shows a job that 'never fails'.",
+          "prompt": "What is wrong with this use of condition handling?",
+          "evidence": [],
+          "choices": [
+            "Condition handlers should resume after every condition; that is what resilience means",
+            "A condition handler (registered, for example, with CEERTX) must discriminate: it should handle the conditions it was designed for (a defined class of record-level errors, with cleanup and a counted skip), and percolate or re-signal everything else so serious conditions still end the program visibly. Resuming after unknown conditions converts diagnosable failures into silent data corruption",
+            "The job log is the wrong place to look; a job that never fails is proof the handler works",
+            "Remove the handler and let the first bad record end the job; handling is never appropriate in batch"
+          ],
+          "answer": 1,
+          "why": "Condition handling is policy, not armour. The handler sees the condition token and can act, percolate or resume; choosing resume unconditionally asserts that every possible failure is survivable, which storage and object-damage conditions plainly are not. Equally, refusing all handling throws away a legitimate tool for record-level tolerance — the engineering lies in the discrimination and in recording what was skipped.",
+          "hint": "Handle, percolate, or resume — who decides, and on the basis of which information?",
+          "objectives": [
+            "Condition handlers: discrimination, percolation, cleanup"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d6",
+      "name": "Debugging, Error Handling & Modernization (the ILE debugger; error handling; RDi; free-form migration)",
+      "summary": "Modern RPG work is mostly work on other people's programs: debugging them under the ILE source debugger or RDi, hardening them with structured error handling instead of function-check surprises, and migrating fixed-form code to free-form without behaviour change. This domain covers DBGVIEW and debug sessions (including service entry points for jobs you do not start), MONITOR / ON-ERROR and the program status data structure, *PSSR and INFSR subroutines, and the semantic traps — above all MOVE versus EVAL — that make migration an engineering task rather than a formatting one.",
+      "key_points": [
+        "Debug data is a compile choice: DBGVIEW(*SOURCE, *LIST or *ALL) embeds the view the ILE debugger (STRDBG) needs; a program compiled with *NONE cannot be source-debugged after the fact.",
+        "RDi debugging uses service entry points (SEPs): set a SEP on a program/procedure for a user, and the next call by that user — interactive, batch or web — stops in the debugger; end the SEP when done.",
+        "Structured handling: MONITOR / ON-ERROR / ENDMON captures the failing statement with %status and %error; ON-EXCP extends the model to messages in current releases. The PSDS (program status data structure) supplies status, procedure, statement and exception data.",
+        "*PSSR (program exception/error subroutine) and file INFSR subroutines are the legacy catch-alls: useful as safety nets that log PSDS detail and end cleanly, harmful when they mask the original error and return as if nothing happened.",
+        "Migration trap: MOVE, MOVEL and MOVEA have right/left-adjust, padding and truncation semantics that EVAL does not reproduce automatically — each must be translated deliberately and tested, not find-and-replaced."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-ile-rpg-programming-sc26",
+          "title": "MOVE became EVAL, totals changed",
+          "situation": "During free-form migration, every MOVE of a numeric field was replaced with an equivalent-looking EVAL assignment. Afterwards, some results differ: values that MOVE truncated or right-adjusted into short receivers now round, overflow, or align differently, and month-end totals moved by small amounts.",
+          "prompt": "What went wrong in the migration method?",
+          "evidence": [],
+          "choices": [
+            "EVAL is the documented replacement for MOVE, so differing results prove the old program was buggy and the new totals should be accepted",
+            "Recompile with a different rounding option and the MOVE semantics return globally",
+            "MOVE is not assignment: the MOVE family moves characters/numerics with its own adjustment, padding and truncation rules into the receiver, while EVAL follows assignment semantics for the receiver's type. Each MOVE site had to be classified — plain copy, right-adjust, truncate-to-fit, date/character reshaping — and translated to the construct that reproduces that behaviour (assignment, %subst/%trim handling, explicit sizing), then proven with before/after test cases on boundary values",
+            "Only character MOVEs differ; numeric MOVE and EVAL are always identical"
+          ],
+          "answer": 2,
+          "why": "This is the canonical migration failure: a syntactically smooth substitution across a semantic boundary. Some old results were indeed accidental — but 'accidental' values fed downstream files and totals for years, and changing them silently is a business decision disguised as a refactor. Classification plus boundary tests is what separates migration from rewriting by stealth.",
+          "hint": "If two operations were truly identical, why does the language keep both?",
+          "objectives": [
+            "MOVE-family semantics versus EVAL in migration"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc27",
+          "title": "Debugging a job you did not start",
+          "situation": "A pricing error occurs only when a service program is called from a submitted batch job under a production user profile. Developers cannot reproduce it interactively, and the batch job finishes before anyone can hold and debug it.",
+          "prompt": "What debugging approach fits this situation?",
+          "evidence": [],
+          "choices": [
+            "Add display statements to the production program and recompile it during the day",
+            "Debug the program interactively with made-up data until a similar error appears by chance",
+            "Hold the submitted job and use STRSRVJOB/STRDBG, which works only if you catch it before the failing call — plan to be lucky at month end",
+            "Set a service entry point in RDi (or via the debugger's SEP support) on the program/procedure for that user, then submit the batch job: when the call occurs under the named profile, execution stops at the SEP in the developer's debug session, with the job's real data and environment — and the SEP is removed when the investigation ends"
+          ],
+          "answer": 3,
+          "why": "SEPs were built for exactly this gap between who runs the code and who must debug it: the breakpoint attaches to program + user, not to a job you control. STRSRVJOB debugging of a live job is legitimate but races the failure, and instrumenting production code with displays changes the system under investigation. The SEP leaves production source untouched and catches the real invocation.",
+          "hint": "Which debug mechanism keys on the user profile rather than on a job you start?",
+          "objectives": [
+            "Service entry points for batch and server jobs in RDi"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc28",
+          "title": "The subroutine that hid the fire",
+          "situation": "A program has a *PSSR subroutine that catches every program exception, writes 'ERROR' to a log, and returns control so the main procedure ends 'normally'. Operations discovers weeks of silently failed updates because jobs always end with a success code.",
+          "prompt": "What should the error subroutine do instead?",
+          "evidence": [],
+          "choices": [
+            "Act as a safety net, not a silencer: capture the PSDS detail (status, exception type/number, procedure and statement), log or send that full context, perform defined cleanup (rollback under commitment control, close what must be closed), and then end the program in failure — or re-signal — so job status and schedulers report the truth",
+            "Keep returning normally; a program that recovers from everything is more available",
+            "Delete *PSSR entirely; any program-level handler is an anti-pattern",
+            "Have *PSSR retry the whole program from the top until it succeeds"
+          ],
+          "answer": 0,
+          "why": "The defect is not having a catch-all but what it does with the catch: returning as if successful converts an exception into false reporting at every layer above it. A net that logs rich PSDS context, cleans up and still reports failure gives operations both the diagnosis and the alarm. Blind retry loops on state-dependent failures corrupt data enthusiastically.",
+          "hint": "After an exception, what two things does the outside world need — the details, and what verdict?",
+          "objectives": [
+            "*PSSR and PSDS: logging, cleanup, truthful failure"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc29",
+          "title": "Handling the error where it happens",
+          "situation": "A conversion routine receives external data and a bad value currently escapes as an unhandled exception, ending the whole batch program at 2 a.m. for a single malformed record out of a hundred thousand good ones.",
+          "prompt": "What is the proportionate handling design?",
+          "evidence": [],
+          "choices": [
+            "Put the entire program inside one giant MONITOR so no exception can ever end it",
+            "Wrap the per-record conversion in a MONITOR block with ON-ERROR: on error, use %status/%error to identify the failure, write the offending record and the status to an error file for later correction, and continue with the next record — while errors outside the per-record scope (file opens, database failures) still end the job loudly",
+            "Validate the incoming file with a separate eyeball pass by operations staff each night",
+            "Let it keep failing; one bad record should block all processing on principle"
+          ],
+          "answer": 1,
+          "why": "MONITOR/ON-ERROR scopes recovery to the statement group that can meaningfully recover — one record — and the error file preserves the skipped work for repair instead of losing it. A program-wide monitor makes the same claim for failures nobody can recover from locally, recreating the swallowed-error problem. Blocking a hundred thousand good records for one bad one is a business choice, but it should be made deliberately, not inherited from an unhandled exception.",
+          "hint": "What is the smallest scope at which 'skip this one and continue' is true?",
+          "objectives": [
+            "MONITOR / ON-ERROR scoping and %status"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-ile-rpg-programming-sc30",
+          "title": "No source in the debugger",
+          "situation": "A developer starts the ILE debugger on a production program to investigate a fault and gets no source view — only a statement number. The compile listing from the last build is also unavailable, and recompiling in production mid-incident is not an option.",
+          "prompt": "What caused the missing view, and what prevents recurrence?",
+          "evidence": [],
+          "choices": [
+            "The debugger is broken for production libraries; investigate only in the development library",
+            "Copy the source member next to the object and the debugger will pick it up at run time",
+            "The program was compiled without debug data (DBGVIEW(*NONE) or an equivalent default): the debugger can only show what the object carries. The standing fix is a compile standard — DBGVIEW(*SOURCE) or *ALL (with *LIST where copybooks matter) on all creates, optionally with OPTIMIZE balanced against debuggability — so any production object can be source-debugged when needed",
+            "Debug data can be added to an existing object with a change command once the incident starts"
+          ],
+          "answer": 2,
+          "why": "Debug views are embedded at create time; there is no run-time attachment that retrofits them. This makes DBGVIEW a release-engineering decision, not a per-incident one — organizations learn it exactly once, during an incident like this one, and then set the standard. Debugging a development copy instead would investigate a program that may differ from the one that failed.",
+          "hint": "When is the debugger's view of a program decided — at compile, or at STRDBG?",
+          "objectives": [
+            "DBGVIEW compile options and debug readiness"
+          ],
+          "mins": 3
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "d1",
+      "title": "Two Notations, One Language: Reading Fixed-Form, Writing Free-Form",
+      "concepts": [
+        "Fixed-form RPG divides source into specification types by column: H (control), F (file), D (definition), C (calculation), each field at fixed positions. Free-form replaces them with declarations and statements that read top-down: ctl-opt for control, dcl-f for files, dcl-ds / dcl-s / dcl-c for definitions, dcl-pr / dcl-pi for prototypes and interfaces, and procedures bracketed by dcl-proc / end-proc. **FREE in column 1 of the first line makes the whole member free-form. Nothing about the runtime changes: types, operations and built-ins are shared, which is why mixed reading skill matters — a modern developer reads fixed-form in the archive and writes free-form in the present.",
+        "Data definition is where RPG programs declare their honesty. A packed field dcl-s total packed(11:2) states digits and decimals exactly; a zoned field, an int(10), an uns (unsigned), a date with its format, an ind (indicator) — each carries storage and arithmetic consequences. Standalone fields, data structures (including the PSDS and qualified structures), arrays and tables all live in the declarations, and initialization (inz) states starting values explicitly instead of relying on defaults nobody chose.",
+        "Calculation logic is built from structured operations — if/elseif/else/endif, select/when, for, dow, dou — and from built-in functions that have largely replaced the old operation-code zoo: %trim and %subst for strings, %dec/%int for conversion, %date/%timestamp for time, %found/%eof/%error for status. EXSR subroutines (begsr/endsr) survive in legacy code; new work uses subprocedures with local variables and parameters, which is the real dividing line between the eras."
+      ],
+      "example": {
+        "lang": "rpg",
+        "code": "**FREE\n// One customer totalled, both notations' semantics preserved:\nctl-opt dftactgrp(*no) actgrp(*caller);\ndcl-f custfile keyed;\ndcl-s total packed(11:2) inz(0);\ndcl-s custName char(30);\nchain 42 custfile;\nif %found(custfile);\n  total = %dec(quantity * unitPrice : 11 : 2); // sized, explicit\n  custName = %trim(name);                      // padding removed\nendif;\nreturn;"
+      },
+      "pitfalls": [
+        "Retyping a fixed-form field with the 'nearest' free-form type and silently changing storage or decimals.",
+        "Trusting numbered indicators carried over from display files without checking what sets them now.",
+        "Writing EVAL expressions that overflow an undersized receiver and blaming arithmetic instead of sizing."
+      ],
+      "try_it": [
+        "Convert a short fixed-form program (given by your tutor or from your own archive) declaration by declaration, then list every place where you had to make a judgement call rather than a mechanical translation.",
+        "Write one program that prints the same value as packed, zoned and integer, and observe storage length with a debugger or DSPPGMREF-style inspection."
+      ]
+    },
+    {
+      "domain_id": "d2",
+      "title": "The ILE Model: Modules, Binding, Service Programs, Activation Groups",
+      "concepts": [
+        "ILE separates compiling from binding. CRTRPGMOD compiles one source member into a module — code plus its imports (procedures it calls) and exports (procedures it offers). CRTPGM binds modules into a program; CRTSRVPGM binds them into a service program, a shared library of procedures that many programs bind to by reference. CRTBNDRPG compresses both steps for a single module, which is convenient and pedagogically dangerous: developers who only ever use it never see the model their production systems actually use.",
+        "Binder language is the service program's public contract. Between STRPGMEXP and ENDPGMEXP, EXPORT SYMBOL lines name what callers may use, and the system derives a signature from them. Callers record the signature at bind time; if a rebuild changes it incompatibly, callers fail at activation. The contract discipline follows: append new exports, keep prior signature blocks, never reorder or delete — treat the export list like a published API, because it is one.",
+        "Activation groups are the runtime containers. When a program or service program activates, it joins an activation group that owns its static storage, open files and other resources until the group ends. The choices — the default (OPM-compatibility) group, *NEW per call, *CALLER (share the caller's group), or a named group ended by RCLACTGRP — decide how long state lives and who cleans it up. Binding directories complete the picture at compile time: they are the binder's search lists, consulted when the object is created, never at run time."
+      ],
+      "example": {
+        "lang": "rpg",
+        "code": "// Binder language for a service program (member type BND):\n//   STRPGMEXP PGMLVL(*CURRENT)\n//   EXPORT SYMBOL('PRICE_ITEM')\n//   EXPORT SYMBOL('PRICE_ORDER')   <- new exports go at the END\n//   ENDPGMEXP\n// Caller side, in the caller's source:\nctl-opt dftactgrp(*no) actgrp('ORDERS') bnddir('APPLIB/APPBND');\ndcl-pr price_item packed(11:2) extproc('PRICE_ITEM');\n  itemNo packed(7:0) const;\nend-pr;"
+      },
+      "pitfalls": [
+        "Sorting or tidying a binder-language export list and breaking every caller's signature.",
+        "Expecting *INLR or return from a procedure to release a service program's files and static storage.",
+        "Debugging a 'missing procedure' failure in the runtime library list when binding happened at compile time."
+      ],
+      "try_it": [
+        "Build one procedure as a module, bind it into a service program with binder language, and call it from a small bound program; then add a second export correctly and prove old callers still run.",
+        "Run the same stateful procedure under *NEW and under a named activation group and record how its static state differs between calls."
+      ]
+    },
+    {
+      "domain_id": "d3",
+      "title": "Native I/O and Embedded SQL Against the Same Database",
+      "concepts": [
+        "Externally described files move the record definition out of the program and into the file object, created by DDS or by SQL DDL. The RPG program declares the file and its usage; the compiler brings the format in. Native operations then work at record level: CHAIN for a keyed read, SETLL/SETGT to position, READ/READE/READP to walk a key path, WRITE/UPDATE/DELETE to maintain. Every operation reports through built-ins — %found, %equal, %eof, %error with %status — and update reads take record locks whose scope the program controls by how quickly it updates, deletes or moves on.",
+        "Embedded SQL puts the Db2 for i engine inside the same program. Statements begin EXEC SQL and end with a semicolon; host variables carry values in and out, marked with a colon in the SQL text. The precompiler (CRTSQLRPGI) turns the member (source type SQLRPGLE) into ordinary RPG with calls to the SQL runtime. Status arrives in SQLSTATE (and the SQLCA's SQLCODE); a portable program checks SQLSTATE after statements that matter instead of assuming success.",
+        "Row-at-a-time SQL exists too, through cursors: DECLARE CURSOR, OPEN, FETCH in a loop, CLOSE. Cursors suit procedural decisions per row; a plain UPDATE or INSERT with a WHERE clause suits set operations, and choosing between them is the domain's core judgement. Nullable columns always fetch with null indicator variables. Commitment control — journaling, isolation, COMMIT and ROLLBACK — applies to both access methods and is what makes multi-statement changes atomic."
+      ],
+      "example": {
+        "lang": "rpg",
+        "code": "**FREE\nctl-opt dftactgrp(*no) actgrp(*caller);\ndcl-s newPrice packed(9:2);\n// Set-based: one statement, engine does the work.\nexec sql set option commit = *cs;\nexec sql update itemfile\n         set price = price * 1.05\n         where category = 'TOOLS' and status = 'A';\nif sqlstate <> '00000';\n  exec sql rollback;\nelse;\n  exec sql commit;\nendif;\nreturn;"
+      },
+      "pitfalls": [
+        "Writing a procedural loop for a set-shaped update and taking a million record locks to do the engine's job.",
+        "Fetching a nullable column without a null indicator and meeting the first real null in production.",
+        "Holding an update lock across display time and freezing every other job that needs the record."
+      ],
+      "try_it": [
+        "Time the same repricing both ways on a test file — native loop versus one SQL UPDATE — and record elapsed time and lock behaviour for each.",
+        "Write a cursor program that prints nullable columns, deliberately including rows with nulls, until the indicator handling is second nature."
+      ]
+    },
+    {
+      "domain_id": "d4",
+      "title": "Subfiles: The List Interface, Its Keywords and Its Load Patterns",
+      "concepts": [
+        "A subfile is defined in a display file's DDS as two record formats working together. The subfile format (marked SFL) describes one row: its fields, its selection column, its hidden fields for keys or original images. The control format (marked SFLCTL, naming the SFL format) describes the list as a whole: SFLSIZ (how many rows the subfile can hold), SFLPAG (how many show at once), and the operation keywords the program drives — SFLCLR to clear, SFLINZ to initialize, SFLDSP and SFLDSPCTL to display rows and control format, SFLEND to say more rows exist, SFLRCDNBR to choose the displayed page.",
+        "The RPG program's loop follows the pattern. Clear the subfile (SFLCLR, write control), load rows by writing the SFL format once per row with ascending relative record numbers, then set SFLDSP/SFLDSPCTL and EXFMT the control format. On the returned Enter or function key, READC walks the rows the user changed. What happens next depends on the load pattern: in load-all the system pages for you; in expanding and page-at-a-time patterns the program intercepts PageUp/PageDown (roll indicators or the PAGEUP/PAGEDOWN DDS keywords) and loads the neighbouring window itself, remembering the anchor key of the current page.",
+        "Maintenance adds the safety layer from Domain 3: READC gives you intentions, not truth. The save pass re-reads each selected database record for update, compares it with the hidden original image carried in the subfile row, applies the change, and reports conflicts. Rows the program redisplays with errors get SFLNXTCHG set so READC will return them again after correction. Skipping any of these steps produces a subfile that demos beautifully and corrupts data in production."
+      ],
+      "example": {
+        "lang": "rpg",
+        "code": "**FREE\n// Load-all skeleton: clear, load by RRN, display, read changes.\ndcl-f workstn workstn sfile(sflrec:rrn);\n*in(sfclr) = *on;  write sflctl;  *in(sfclr) = *off;\nrrn = 0;\nsetll *loval custfile;\nread custfile;\ndow not %eof(custfile);\n  rrn += 1;\n  sflCust = custno;  sflName = %trim(name);\n  write sflrec;\n  read custfile;\nenddo;\n*in(sfdsp) = *on;  *in(sfdspctl) = *on;\nexfmt sflctl;\ndow %found(workstn);       // after each READC\n  readc sflrec;\n  // ... re-read database record, compare, then update ...\nenddo;"
+      },
+      "pitfalls": [
+        "Loading a load-all subfile from an unbounded file and discovering SFLSIZ the hard way.",
+        "Forgetting SFLNXTCHG on error rows, so corrected rows are never read again.",
+        "Saving screen values without re-reading the database record they claim to change."
+      ],
+      "try_it": [
+        "Build an inquiry subfile load-all, then convert it to page-at-a-time loading with your own PageUp/PageDown handling and an anchor key.",
+        "Deliberately break a maintenance subfile by removing the re-read step, demonstrate the lost update with two sessions, then restore the check."
+      ]
+    },
+    {
+      "domain_id": "d5",
+      "title": "APIs, User Spaces, XML and C: Programming by Contract",
+      "concepts": [
+        "IBM i APIs are procedures and programs with parameter contracts in place of compiler help. The near-universal element is the error-code structure: a data structure whose first field (bytes provided) you set to its length before the call, and whose returned fields (bytes available, exception ID, message data) you inspect after it. List APIs follow a second pattern: they write a list into a user space, and the caller reads the space's generic header for the offset, count and size of entries, then walks them with a basing pointer obtained from the pointer-to-user-space API.",
+        "User spaces are objects (type *USRSPC) created with QUSCRTUS, extendible by the system or by API, and addressed only through pointers — RPG fields and data structures declared BASED on a pointer variable. The discipline is uniform: obtain the pointer fresh, take offsets and counts from the header at run time (never hard-code a layout you were told once), and stay inside the entry count the header reports. Allocated memory follows the same ethic through %alloc/%realloc/dealloc: whoever allocates, frees.",
+        "The outward faces are XML-INTO and C. XML-INTO with %xml maps a document (from a file, a string, or with a handler for repeated elements) onto RPG structures, governed by an options string — path to select the repeating element, case for name matching, trim, allowextra/allowmissing for tolerance, count to name the counter field for arrays. C functions arrive through prototypes bound with the QC2LE binding directory; honour C's contracts — null-terminated strings via options(*string) or %str, parameters by value where C declares values — and check the integer or pointer each function returns. Condition handlers (CEERTX and friends) complete the toolkit: registered per invocation, they must choose handle/percolate/resume deliberately per condition class."
+      ],
+      "example": {
+        "lang": "rpg",
+        "code": "**FREE\n// API error structure: set bytes-provided BEFORE the call.\ndcl-ds errCode qualified;\n  bytesProv int(10) inz(%size(errCode));\n  bytesAvail int(10);\n  excpId char(7);\n  reserved char(1);\n  excpData char(240);\nend-ds;\n// After any API call using errCode:\n//   if errCode.bytesAvail > 0 -> an error occurred;\n//   errCode.excpId names it. Never skip this check.\n// XML tolerance, stated as options:\n//   xml-into items %xml('orders.xml' :\n//        'path=order/item case=any trim=all allowextra');"
+      },
+      "pitfalls": [
+        "Calling an API with an uninitialized error structure and trusting whatever comes back.",
+        "Saving a user-space pointer and reusing it after the space may have been resized or recreated.",
+        "Passing a blank-padded RPG field where a C function expects a null-terminated string."
+      ],
+      "try_it": [
+        "Call a list API into a user space and print its entries using only offsets and counts read from the space header at run time.",
+        "Parse the same XML document twice — once with default options, once with allowextra and case=any — after adding an unknown element, and record which tolerances each failure needed."
+      ]
+    },
+    {
+      "domain_id": "d6",
+      "title": "Debugging, Structured Errors and Safe Modernization",
+      "concepts": [
+        "The ILE source debugger works on what the object carries: compile with DBGVIEW(*SOURCE) for the source view, *LIST for the listing view (which resolves copybook code), or *ALL — and STRDBG then gives breakpoints, watch variables and step control over programs and service programs. For jobs you do not own, the service-job pair (STRSRVJOB/STRDBG) and RDi's service entry points change the game: a SEP set on a program and user profile stops the next invocation under that profile, whether it arrives interactively, in batch, or from a web server job, in the developer's own debug session.",
+        "Error handling has three layers, and a sound program uses each where it belongs. Locally, MONITOR/ON-ERROR catches the failure of a statement group, with %error and %status identifying it and the PSDS giving program-level context — exception data, procedure, source statement. At file level, an INFSR subroutine can log and steer file errors. At program level, *PSSR is the last-resort net: log the PSDS verbatim, roll back, and end in failure. The anti-pattern linking most production horror stories is a layer pretending the error did not happen — a *PSSR that returns quietly, or a monitor block around an entire program.",
+        "Modernization is behaviour-preserving translation, done in the order: inventory, convert notation, translate semantics, prove equivalence. The inventory finds the constructs with semantics of their own — MOVE family, indicator logic, *ENTRY PLIST-era parameter passing, date fields in numeric disguise, overflow assumptions. Notation conversion (fixed to free-form) is the easy half. Semantic translation is per-site engineering: each MOVE becomes the assignment, %subst composition or explicit conversion that reproduces it, and the proof is a regression pack of boundary cases run against both versions — the same discipline Domain 1 demanded, now applied as a project method with RDi's tooling (source view, outline, SEP debugging) supporting each step."
+      ],
+      "example": {
+        "lang": "rpg",
+        "code": "**FREE\n// Scoped handling: one bad record must not kill the batch.\nmonitor;\n  converted = %date(rawDate : *ymd);   // may fail on bad data\n  total += amount;\non-error;\n  errCount += 1;\n  // write raw record + %status() to the error file here\nendmon;\n// PSDS, declared once per program, supplies the context:\n// dcl-ds psds psds qualified; status *status; proc *proc; ..."
+      },
+      "pitfalls": [
+        "A *PSSR that logs one word and returns, converting exceptions into false success.",
+        "One MONITOR around a whole program, claiming every failure is locally recoverable.",
+        "Find-and-replace migration of MOVE to EVAL without classifying each site's semantics."
+      ],
+      "try_it": [
+        "Set a service entry point on a program called by a submitted job and debug the real invocation; remove the SEP afterwards and note the procedure.",
+        "Build a ten-case boundary pack (truncation, padding, century dates, overflow) and run it against a legacy program and its free-form migration until both agree."
+      ]
+    }
+  ],
+  "labs": [
+    {
+      "id": "midrange-ile-rpg-programming-lab1",
+      "domain_id": "d1",
+      "title": "Notation Conversion With an Equivalence Proof",
+      "objective": "Convert a small fixed-form RPG IV program (supplied by your tutor, from your own archive, or written for the occasion) to fully free-form on a training partition or public IBM i access such as a PUB400-style system, and prove behaviour did not change.",
+      "steps": [
+        "Record the program's behaviour first: run it against a fixed set of input records, including boundary values (maximum digits, blank names, century-edge dates), and save the outputs.",
+        "Inventory the source: list every specification type, every field's type/length/decimals, and every MOVE-family or indicator-dependent statement.",
+        "Convert declaration by declaration to ctl-opt, dcl-f, dcl-ds/dcl-s form, preserving every attribute from the inventory exactly.",
+        "Convert calculations to free-form statements; classify each MOVE site and translate it to the construct with matching semantics instead of a blanket EVAL substitution.",
+        "Compile the free-form version alongside (not over) the original, and run the identical input set against both.",
+        "Diff the two output sets; investigate every difference to either a conversion error or a documented, deliberate correction, and record which."
+      ],
+      "checks": [
+        "Both versions produce identical output on the boundary input set, or every difference is documented as a deliberate correction",
+        "The inventory lists field attributes and MOVE sites, and the conversion can be audited against it",
+        "The free-form source compiles with no fixed-form specifications remaining"
+      ]
+    },
+    {
+      "id": "midrange-ile-rpg-programming-lab2",
+      "domain_id": "d3",
+      "title": "Native Loop Versus Set SQL: Measure, Then Judge",
+      "objective": "Implement the same repricing task twice on a test file on a training partition or in a documented walkthrough — once with native SETLL/READE/UPDATE processing and once with a single embedded SQL UPDATE — and compare correctness, locking and elapsed time.",
+      "steps": [
+        "Create a test item file (DDS or SQL DDL) with a few thousand rows across several categories, journalled, with a known expected result computed by hand for a sample.",
+        "Write the native version: SETLL by category, READE loop, compute the new price per record, UPDATE, with %eof ending the loop and a count of records changed.",
+        "Write the embedded SQL version (SQLRPGLE): one UPDATE with the category and status predicate in the WHERE clause, SET OPTION for commitment, SQLSTATE checked, COMMIT on success and ROLLBACK on failure.",
+        "Run both against fresh copies of the test file and verify the results match row for row, including rows the predicate must NOT touch.",
+        "Deliberately interrupt or force an error in each version and observe the state of the file afterwards; record which version left a partial update and why.",
+        "Write the judgement paragraph: which version belongs in production for this task shape, and what task shape would reverse the answer."
+      ],
+      "checks": [
+        "Both versions produce identical final data on the controlled file, verified by comparison not by eye",
+        "The SQL version checks SQLSTATE and demonstrates rollback leaving no partial update",
+        "The judgement paragraph names the deciding factors (set shape, locking, atomicity) rather than a blanket preference"
+      ]
+    },
+    {
+      "id": "midrange-ile-rpg-programming-lab3",
+      "domain_id": "d4",
+      "title": "A Maintenance Subfile That Survives Real Use",
+      "objective": "Build a customer maintenance subfile — load, select, change, save — on a training partition or as a complete documented walkthrough, including PageUp/PageDown handling and protection against stale screen data.",
+      "steps": [
+        "Write the DDS: a SFL format with a selection field and hidden fields for the key and the original credit limit, and a SFLCTL format with SFLSIZ, SFLPAG, SFLDSP, SFLDSPCTL, SFLCLR and SFLRCDNBR.",
+        "Load the subfile page-at-a-time (or expanding) from a keyed customer file, keeping the anchor key of the first row of the displayed page.",
+        "Handle PageDown and PageUp in the program: PageDown loads the window after the current anchor; PageUp reloads the window before it, and SFLRCDNBR positions the redisplay on the intended page.",
+        "On Enter, READC the changed rows; for each, CHAIN to the database record for update, compare the current limit with the hidden original image, and either apply the change or report a conflict on the redisplayed row.",
+        "For any row in error, redisplay it with an error message and SFLNXTCHG set, then prove READC returns the corrected row on the next Enter.",
+        "Test the failure cases deliberately: a record deleted by another session, a record changed by another session, and paging up from page three."
+      ],
+      "checks": [
+        "PageUp from a later page shows the immediately preceding page, not the first page",
+        "A record changed by another session produces a conflict message, not a silent overwrite",
+        "A corrected error row is returned by READC on the following Enter (SFLNXTCHG working)"
+      ]
+    },
+    {
+      "id": "midrange-ile-rpg-programming-lab4",
+      "domain_id": "d5",
+      "title": "List API Into a User Space, Parsed by Its Own Header",
+      "objective": "Call an IBM i list API that writes into a user space on a training partition (or follow the documented command walkthrough), then read the entries back using only the offsets, counts and sizes the space header reports at run time.",
+      "steps": [
+        "Declare the API error-code structure and set its bytes-provided field to its size before any API call is made.",
+        "Create the user space with the create-user-space API (or CRTUSRSPC-equivalent setup in your environment) in a test library, sized to be extendible.",
+        "Call a list API of your choice (for example a job or object list) directing output into the user space, and check bytes-available and the exception ID in the error structure afterwards.",
+        "Retrieve a fresh pointer to the user space, base a header structure on it, and read the list-information area: offset to entries, number of entries, size of each entry.",
+        "Walk exactly that many entries, extracting one or two fields from each using the entry layout, and print them.",
+        "Force an API error (for example a nonexistent library qualifier), capture the exception ID from the error structure, and print it as the program's diagnostic instead of failing generically."
+      ],
+      "checks": [
+        "Entry count and offsets come from the header at run time; no layout constant is hard-coded",
+        "The bytes-provided field is set before calls and bytes-available/exception ID are checked after them",
+        "A deliberately invalid call yields the API's exception ID as a handled diagnostic"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "midrange-ile-rpg-programming-sim-1",
+      "title": "Converting a program without changing it",
+      "kind": "troubleshoot",
+      "domain_id": "d1",
+      "difficulty": 1,
+      "brief": "RPG IV Language Foundations (fixed vs free-form; data types; opcodes & built-in functions) in practice. A fixed-form program with H, F, D and C specifications must be converted to fully free-form as the first step of a maintenance project. A colleague proposes retyping it quickly and fixing whatever the compiler rejects.",
+      "steps": [
+        {
+          "symptom": "A fixed-form program with H, F, D and C specifications must be converted to fully free-form as the first step of a maintenance project. A colleague proposes retyping it quickly and fixing whatever the compiler rejects.",
+          "evidence": [
+            [
+              "Converting a program without changing it",
+              "What is the sound conversion approach?"
+            ],
+            [
+              "hint",
+              "What can compile successfully and still be a different program?"
+            ]
+          ],
+          "options": [
+            "Retype it freely and let the compiler catch every difference, since RPG IV semantics are identical in both notations",
+            "Convert only the C specifications; free-form declarations cannot express the old D specifications, so a hybrid must remain",
+            "Rewrite the program from its output specification instead of converting, to avoid carrying legacy design forward",
+            "Convert declaration by declaration and statement by statement, preserving each field's type, length, decimals and initialization and each operation's semantics, then compile and run the existing test cases against both versions before retiring the fixed-form source"
+          ],
+          "correct": 3,
+          "explain": "The two notations describe the same language, so a faithful conversion is mechanical in principle — but only if attributes are carried exactly: a zoned field retyped as packed, or an indicator retyped as character, compiles cleanly and behaves differently. Compiler errors catch syntax, not silent changes in type or initialization. Comparing behaviour on known cases is what proves the conversion changed notation only."
+        },
+        {
+          "symptom": "A price extension computes quantity times unit price into a packed field defined with two decimals. For large quantities the totals are occasionally a cent low and sometimes overflow at month end, although the same arithmetic in a calculator is exact.",
+          "evidence": [
+            [
+              "The packed-decimal result that rounded wrong",
+              "What is the most likely cause and fix?"
+            ],
+            [
+              "hint",
+              "Where does the value lose its cents — in the multiplication, or when it is stored?"
+            ]
+          ],
+          "options": [
+            "The receiving field and intermediate result precision govern the outcome: define adequate digits and decimals, use %dec or an explicitly sized work field for the multiplication, and decide rounding deliberately (half-adjust where the business rule requires it) instead of accepting default truncation of intermediate results",
+            "Packed decimal cannot multiply accurately; convert everything to float for billing arithmetic",
+            "The calculator is wrong because RPG stores packed fields right-adjusted",
+            "Add one cent whenever the total looks low; the discrepancy is a known RPG quirk"
+          ],
+          "correct": 0,
+          "explain": "RPG arithmetic is evaluated with defined intermediate precision and then fitted to the receiver; a receiver that is too small truncates or overflows regardless of the input values. Float introduces binary representation error, which is worse for money, not better. The professional fix is sizing and explicit rounding policy — the arithmetic rules are deterministic once the fields are defined honestly."
+        },
+        {
+          "symptom": "An order file stores dates as 8-digit numbers in YYYYMMDD form. A selection that worked within one century now mis-sorts and mis-selects records around a century boundary and accepts impossible values such as month 13 in test data.",
+          "evidence": [
+            [
+              "Comparing dates stored as numbers",
+              "What should the program do with these values?"
+            ],
+            [
+              "hint",
+              "What does subtracting 20260101 from 20260201 give in days — as numbers, and as dates?"
+            ]
+          ],
+          "options": [
+            "Keep integer arithmetic but add a special case for the century boundary only",
+            "Convert them to true date fields with %date (validating with a monitor block or test operations) and compare, sort and compute durations on date values, using %diff and %adddur/%subdur rather than integer arithmetic on the raw numbers",
+            "Compare the numbers as character strings, which removes all date problems",
+            "Reject the file design and refuse selection until every record is restated"
+          ],
+          "correct": 1,
+          "explain": "An 8-digit number has no calendar semantics: nothing validates it, subtraction does not yield days across month ends, and ordering breaks when the encoding changes meaning. True date types validate on conversion and give correct comparison and duration arithmetic. Character comparison happens to sort YYYYMMDD correctly, but it still validates nothing and computes no durations, so it solves only the symptom shown first."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: The two notations describe the same language, so a faithful conversion is mechanical in principle — but only if attributes are carried exactly: a zoned field retyped as packed, or an indicator retyped as character, compiles cleanly and behaves differently.",
+      "points": 30
+    },
+    {
+      "id": "midrange-ile-rpg-programming-sim-2",
+      "title": "State that survives the call",
+      "kind": "troubleshoot",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "ILE Concepts (modules, programs, service programs, binding directories, activation groups) in practice. A pricing procedure in a service program keeps an open file and static totals between calls, which is intended. After the calling program ends, the next call in the same job still sees the old totals and the old file pos",
+      "steps": [
+        {
+          "symptom": "A pricing procedure in a service program keeps an open file and static totals between calls, which is intended. After the calling program ends, the next call in the same job still sees the old totals and the old file positioning, and the team calls it activation-group leakage.",
+          "evidence": [
+            [
+              "State that survives the call",
+              "What is actually happening, and what is the disciplined response?"
+            ],
+            [
+              "hint",
+              "What owns static storage and open files in ILE — the procedure, the program, or the activation group?"
+            ]
+          ],
+          "options": [
+            "The service program was activated in an activation group that outlives the caller (for example *CALLER into a long-lived group, or a named group nobody reclaims), so its static storage and open data paths persist by design: choose the activation group deliberately, provide an explicit reset/close procedure, and reclaim the group (RCLACTGRP) only where the owning application architecture says the group should end",
+            "Set *INLR on in the procedure before returning; ILE procedures honour it as program end",
+            "The file must be corrupt; close it with CLOFC and reopen it on every call regardless of design",
+            "Recompile the service program with a new signature so the job is forced to reload it"
+          ],
+          "correct": 0,
+          "explain": "Persistence is the activation group working as specified, not a leak in the sense of lost memory: resources live until their group ends. *INLR is a main-program cycle concept and does not terminate a called procedure's activation. The design answers are architectural — group choice, explicit lifecycle procedures, and reclaiming at the boundary that owns the group — not per-call workarounds that fight the model."
+        },
+        {
+          "symptom": "A developer adds a new exported procedure to a service program, sorts the binder-language export list alphabetically 'for tidiness', rebuilds, and every existing caller now fails with a signature violation at call time.",
+          "evidence": [
+            [
+              "The signature violation after a routine rebuild",
+              "What caused the failure, and how should exports be added?"
+            ],
+            [
+              "hint",
+              "What does a caller record about a service program when it is bound?"
+            ]
+          ],
+          "options": [
+            "Callers failed because their binding directories are out of date; refresh the directories and the violation disappears",
+            "The service program signature is derived from the export list and its history: reordering existing exports changes the current signature, so existing callers bound against the old signature fail. Add new exports at the end of the current export block, retain the previous signature block (PGM signature *PRIOR) where the binder language requires it, and never reorder or remove exports that callers may use",
+            "Signatures are timestamps; waiting for the next IPL clears the mismatch",
+            "The new procedure name collided with a system export, so rename it to something longer"
+          ],
+          "correct": 1,
+          "explain": "Binder language is a compatibility contract, not a cosmetic list. Appending preserves the sequence existing callers were bound to; reordering rewrites it. Binding directories only help the binder find objects at creation time and play no part in the runtime signature check, and no system event quietly repairs a broken contract — the fix is disciplined export management."
+        },
+        {
+          "symptom": "A program compiles for one developer and fails for another with the binder reporting an unresolved procedure reference, although both use the same source and the service program exists on the system.",
+          "evidence": [
+            [
+              "It compiled on the developer's machine only",
+              "What should be checked first?"
+            ],
+            [
+              "hint",
+              "When does binding happen — at compile, or at call?"
+            ]
+          ],
+          "options": [
+            "The second developer's library list at runtime, because binding happens when the program is called",
+            "The service program's activation group, which hides its exports from other jobs",
+            "The binding directory used at compile time: confirm the entry naming the service program (or module) is present in the binding directory named on the create command or control specification for both developers, since the binder resolves procedure references from modules, service programs and binding directories — not from the runtime library list",
+            "Nothing technical: the second developer must recompile until the message clears"
+          ],
+          "correct": 2,
+          "explain": "Binding is a creation-time event. The binder searches the objects it is given directly plus those listed in binding directories; an entry present in one developer's default setup and absent in another's explains the difference exactly. Runtime library lists and activation groups govern a different phase and cannot supply a missing compile-time reference."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Persistence is the activation group working as specified, not a leak in the sense of lost memory: resources live until their group ends.",
+      "points": 30
+    },
+    {
+      "id": "midrange-ile-rpg-programming-sim-3",
+      "title": "A million-row repricing",
+      "kind": "troubleshoot",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "Files & Database Access (externally described files; embedded SQL in RPG) in practice. Month end requires increasing the price of every active item in one category by a percentage — about a million rows in a multi-million-row file. A proposed RPG program loops with native I/O: SETLL, READE, compute, UPDATE",
+      "steps": [
+        {
+          "symptom": "Month end requires increasing the price of every active item in one category by a percentage — about a million rows in a multi-million-row file. A proposed RPG program loops with native I/O: SETLL, READE, compute, UPDATE, repeat, with a status display every thousand rows.",
+          "evidence": [
+            [
+              "A million-row repricing",
+              "What is the better design, and why?"
+            ],
+            [
+              "hint",
+              "Is this job making a per-row decision, or the same change to a set defined by a predicate?"
+            ]
+          ],
+          "options": [
+            "Keep the native loop but run it in batch at night, which makes the row-by-row cost acceptable by definition",
+            "Use one set-based embedded SQL UPDATE with the category and status in its WHERE clause (under commitment control, with SQLSTATE checked afterwards): the database engine applies the set operation without a million individual record locks, round trips through RPG logic, and opportunities for the job to die half-repriced holding a partial result",
+            "Keep the loop and hold each record lock only briefly, which gives the same atomicity as a set update",
+            "Export the file, edit it on a PC spreadsheet, and copy it back, avoiding both engines"
+          ],
+          "correct": 1,
+          "explain": "The operation is set-shaped: the same transformation applies to every row matching a predicate, which is exactly what SQL UPDATE expresses and the Db2 engine optimizes. A procedural loop takes and releases a million locks, runs for orders of magnitude longer, and leaves a partially updated set if it fails partway unless the developer hand-builds the transaction the SQL statement gets from commitment control. Batch timing reduces witnesses, not cost or risk."
+        },
+        {
+          "symptom": "An order-entry program must verify that a customer exists before accepting an order. The current code CHAINs to the customer file — which is also opened for update elsewhere in the program — and order entry occasionally waits on, or itself holds, record locks during busy periods.",
+          "evidence": [
+            [
+              "Existence check without the lock",
+              "What is the cleanest native-I/O fix?"
+            ],
+            [
+              "hint",
+              "Which operation answers 'does this key exist' without fetching the record at all?"
+            ]
+          ],
+          "options": [
+            "CHAIN is the only existence test in RPG; accept the locking as the price of validation",
+            "Read the customer file sequentially at program start into an array and search the array",
+            "Position instead of reading for update: use SETLL and test %equal(file) to prove a record with that key exists without bringing the record in under an update lock (or CHAIN with the (n) no-lock extender where the data itself is genuinely needed read-only)",
+            "Turn off record locking for the whole file with an override for every job"
+          ],
+          "correct": 2,
+          "explain": "SETLL with %equal answers the key-existence question by positioning, taking no record lock and transferring no data — the minimal operation for the question asked. CHAIN on an update-capable file participates in locking whether or not the program intends to update. Disabling locking file-wide would trade a local inefficiency for system-wide integrity risk."
+        },
+        {
+          "symptom": "A warehouse enquiry job intermittently hangs for minutes. Investigation shows an interactive update program reads an order record for update, then waits for the user to confirm changes on screen; meanwhile every other job needing that record waits behind the lock.",
+          "evidence": [
+            [
+              "The order that froze the warehouse",
+              "What design error caused the freeze?"
+            ],
+            [
+              "hint",
+              "How long should a lock live — as long as the user thinks, or as long as the update takes?"
+            ]
+          ],
+          "options": [
+            "The warehouse job is too impatient; its wait timeout should be raised so it queues politely",
+            "Record locks are first-come-first-served and cannot be influenced by program design",
+            "The interactive program should lock the entire file at start so partial waits never occur",
+            "Holding a record lock across user think time: the program should read the record without locking (or release it), keep the original image, and only at save time re-read for update, verify the record has not changed since it was displayed, then update — so the lock is held for milliseconds of machine time, not minutes of human time"
+          ],
+          "correct": 3,
+          "explain": "An update read locks the record until the program updates, deletes or moves on, and nothing in that contract knows a human is thinking. Optimistic practice — display unlocked, re-read and compare at commit — is the standard pattern for interactive maintenance precisely because it confines locks to the update instant. Raising other jobs' timeouts treats every symptom except the held lock, and file-level locking would freeze more work, faster."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: The operation is set-shaped: the same transformation applies to every row matching a predicate, which is exactly what SQL UPDATE expresses and the Db2 engine optimizes.",
+      "points": 30
+    },
+    {
+      "id": "midrange-ile-rpg-programming-sim-4",
+      "title": "The subfile that loses PageUp",
+      "kind": "troubleshoot",
+      "domain_id": "d4",
+      "difficulty": 3,
+      "brief": "Subfiles & Display Programming (inquiry & maintenance subfiles; SFLPAG / SFLSIZ; PageUp/PageDown handling) in practice. A page-at-a-time inquiry loads one page of customers at a time. PageDown works, but after pressing PageUp the list jumps back to the very first page, and after a refresh it also forgets which page the user was viewing.",
+      "steps": [
+        {
+          "symptom": "A page-at-a-time inquiry loads one page of customers at a time. PageDown works, but after pressing PageUp the list jumps back to the very first page, and after a refresh it also forgets which page the user was viewing.",
+          "evidence": [
+            [
+              "The subfile that loses PageUp",
+              "What state is the program failing to keep?"
+            ],
+            [
+              "hint",
+              "To show the previous page, what must the program remember about the current one?"
+            ]
+          ],
+          "options": [
+            "PageUp is a system function; if it returns to the top, the display file's SFLSIZ is simply too small",
+            "The user should use PageDown repeatedly to wrap around to earlier pages",
+            "The anchor for the current window: the key (or RRN / starting key) of the first record of the page being displayed. PageUp must reposition to the page before the current anchor — reading backwards or repositioning by the saved start key — and redisplay with SFLRCDNBR set to that page; a program that reloads from the file start on every roll request can only ever show page one",
+            "Set SFLPAG equal to SFLSIZ and the roll keys will start working, with no program change"
+          ],
+          "correct": 2,
+          "explain": "In page-at-a-time design the program owns paging, so it must own the bookkeeping: where the current window starts, in key terms that survive a reload. Losing that anchor and repositioning at the file's beginning produces exactly the reported symptom. Enlarging the subfile changes the pattern itself (toward load-all) rather than fixing the paging logic the program signed up for."
+        },
+        {
+          "symptom": "A customer inquiry uses a load-all subfile with SFLSIZ 9999 against a file that has grown to several hundred thousand records. The screen takes most of a minute to appear and the job spends its time writing subfile rows nobody will page through.",
+          "evidence": [
+            [
+              "Nine thousand rows at sign-on",
+              "What is the right response to the growth?"
+            ],
+            [
+              "hint",
+              "How much work does load-all do before the user sees a single row?"
+            ]
+          ],
+          "options": [
+            "Raise SFLSIZ so the whole file fits; the delay is a one-time cost per inquiry",
+            "Keep load-all but load in a background job overnight so the rows are ready in the morning",
+            "Sort the file descending so the newest records load first and users stop waiting",
+            "Change the load pattern, not just the size: move to page-at-a-time (or expanding) loading that fills one page per request and handles PageUp/PageDown in the program, and add a selection prompt so the list starts from a meaningful key — load-all is only sound when the result set is genuinely small and bounded"
+          ],
+          "correct": 3,
+          "explain": "Load-all cost is proportional to the whole result set on every inquiry, because the program writes every row before the first page can display. Page-at-a-time bounds the work to a page per roll, which is why the pattern exists. Pre-loading cannot work — a subfile belongs to a job's display session — and sort order does not reduce the number of rows written."
+        },
+        {
+          "symptom": "In a maintenance subfile, users type option numbers against rows and press Enter. The program reads changed rows with READC, but rows it flagged with an error and redisplayed are not returned by READC on the next Enter, even though the user corrected them.",
+          "evidence": [
+            [
+              "Changed rows the program never sees",
+              "What did the program omit when it redisplayed the error rows?"
+            ],
+            [
+              "hint",
+              "Which DDS keyword tells the system 'treat this row as changed even though the program updated it'?"
+            ]
+          ],
+          "options": [
+            "SFLNXTCHG: when the program itself updates a subfile row (to show the error) it must set the SFLNXTCHG indicator/keyword for that row so workstation data management marks it as changed and READC returns it on the next pass; without it, a row the program touched loses its changed status from the program's point of view",
+            "READC is unreliable for options; the program should read every subfile row by RRN on every Enter",
+            "The users must retype the whole row, not just correct the field, for READC to notice",
+            "The display file needs SFLMSG removed so errors stop interfering with change detection"
+          ],
+          "correct": 0,
+          "explain": "READC returns rows flagged as modified. User keying sets the flag; a program UPDATE to the subfile row can clear the effect unless SFLNXTCHG is set to keep the row marked changed. That keyword exists for exactly this redisplay-with-error cycle. Reading all rows every time discards the mechanism rather than using it, and error messaging is unrelated to change detection."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: In page-at-a-time design the program owns paging, so it must own the bookkeeping: where the current window starts, in key terms that survive a reload.",
+      "points": 30
+    },
+    {
+      "id": "midrange-ile-rpg-programming-sim-5",
+      "title": "The API that failed silently",
+      "kind": "troubleshoot",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "Advanced Techniques (system APIs; pointers & user spaces; XML-INTO; C library functions; condition handlers) in practice. A program calls a list API passing an error-code data structure whose bytes-provided field was never initialized — it contains zeros and blanks from storage. The API call fails, but no exception reaches the program and n",
+      "steps": [
+        {
+          "symptom": "A program calls a list API passing an error-code data structure whose bytes-provided field was never initialized — it contains zeros and blanks from storage. The API call fails, but no exception reaches the program and no error information is filled in; the program proceeds as if an empty list were a true result.",
+          "evidence": [
+            [
+              "The API that failed silently",
+              "What is the mistake in the error structure, and what is the correct protocol?"
+            ],
+            [
+              "hint",
+              "Before the call, which field tells the API how much error information you can receive?"
+            ]
+          ],
+          "options": [
+            "APIs always send an escape message on failure, so the program would have died if anything were wrong",
+            "Initialize the whole structure to *ALL '0' characters, which the API reads as maximum size",
+            "The program should ignore the error structure and check the job log after each API call instead",
+            "Bytes-provided tells the API how much error storage the caller supplied: it must be set to the actual size of the error structure before the call (at least the fixed header size; 16 bytes is the common minimum pattern, or a larger structure to receive message text). With bytes provided at zero the API is being told 'no error structure', so errors surface as exceptions or are effectively unexaminable — set the field, then after each call check bytes-available and the exception ID before trusting any output"
+          ],
+          "correct": 3,
+          "explain": "The error-code structure is a negotiated contract: bytes provided in, bytes available and exception ID out. Leaving the input field uninitialized makes the negotiation meaningless, and many APIs then either throw (crashing a program that expected quiet returns) or return partial results the caller cannot distinguish from success. Checking the structure after every call is the discipline that makes API programming debuggable."
+        },
+        {
+          "symptom": "A supplier adds an optional element to an XML document that an RPG program parses with XML-INTO into a fixed data structure. The first document containing the new element fails the parse, although the program does not need the new data.",
+          "evidence": [
+            [
+              "XML that grew a new element",
+              "What option states the program's real requirement?"
+            ],
+            [
+              "hint",
+              "Which tolerance is about the sender having MORE than you need, and which about having LESS?"
+            ]
+          ],
+          "options": [
+            "allowextra in the XML-INTO options (with case=any or the appropriate case handling if element-name case also varies): the program declares that document elements with no matching RPG field are acceptable, so additions by the sender stop being fatal — while genuinely required missing fields still fail unless allowmissing is also deliberately chosen",
+            "Refuse the documents until the supplier removes the element; XML-INTO requires an exact structural match by design",
+            "Add allowmissing as well by default so no document can ever fail parsing",
+            "Pre-process the XML with a string scan that deletes any element the program does not know"
+          ],
+          "correct": 0,
+          "explain": "XML-INTO's options are a tolerance policy, and allowextra is the clause for sender-side growth — a routine event in real document exchanges. allowmissing is a different and riskier tolerance (your own required data absent) and should not be bundled in casually. String surgery on XML breaks on nesting, namespaces and encoding, which is why the parser's own options exist."
+        },
+        {
+          "symptom": "A program retrieves a pointer to a user space with the pointer API, stores it, and later — after the space has been extended and the job has done other work — writes through the stored pointer. Entries land in the wrong place and neighbouring data is corrupted.",
+          "evidence": [
+            [
+              "The pointer that pointed at the old space",
+              "What pointer discipline was violated?"
+            ],
+            [
+              "hint",
+              "What should you ask the system for again each time you return to a user space?"
+            ]
+          ],
+          "options": [
+            "Pointers on IBM i are permanent once retrieved; the corruption must come from the offsets alone",
+            "A user-space pointer must be re-obtained with QUSPTRUS when the program needs it again rather than assumed stable across operations that can move or resize the space: base the working data structure on a freshly retrieved pointer, validate offsets against the space's size and entry counts from its header, and never treat a saved pointer as a permanent address",
+            "Store the pointer in a file so other programs can share the same address",
+            "Allocate the user space larger and the pointer problem disappears"
+          ],
+          "correct": 1,
+          "explain": "A pointer is an address valid for a context and a moment, not a durable reference; resizing and re-creation can change what an old address means, and writing through it corrupts whatever now lives there. The list-API pattern is explicit — retrieve the pointer, read the header's offsets and counts, walk entries within those bounds. Pointers are also job-scoped values; persisting one to a file hands another job a meaningless (or dangerous) address."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: The error-code structure is a negotiated contract: bytes provided in, bytes available and exception ID out.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "midrange-ile-rpg-programming-csim-1",
+      "title": "Set the debug view record",
+      "console": "generic-web",
+      "domain_id": "d6",
+      "difficulty": 2,
+      "brief": "In the build console, set the debug view field for the recompile: a program built with DBGVIEW of *NONE cannot be debugged with STRDBG later, so the view is a compile-time decision.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set the 'dbgview' field to *ALL.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "dbgview",
+              "value": "*ALL"
+            }
+          },
+          "hint": "Set field dbgview to *ALL."
+        },
+        {
+          "id": "t2",
+          "instruction": "Submit the form.",
+          "validate": {
+            "action": "submit-form",
+            "params": {}
+          },
+          "hint": "Click submit on the form."
+        }
+      ],
+      "debrief": "Debug data is chosen at compile time, not wished for at incident time. Record the choice where the build happens."
+    },
+    {
+      "id": "midrange-ile-rpg-programming-csim-t2-git-1",
+      "title": "Review the Subfiles & Display Programming (inquiry & maintenance subfil pull request",
+      "console": "git-host",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "The Subfiles & Display Programming (inquiry & maintenance subfil worked examples go through review like everything else. Branch them and open the pull request into main.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a branch named feat/midrange-ile-rpg-programming-examples.",
+          "validate": {
+            "action": "create-branch",
+            "params": {
+              "name": "feat/midrange-ile-rpg-programming-examples"
+            }
+          },
+          "hint": "Open Branches and create: NAME=feat/midrange-ile-rpg-programming-examples."
+        },
+        {
+          "id": "t2",
+          "instruction": "Open a pull request titled 'Subfiles & Display Programming (inquiry & maintenance subfil worked examples' from feat/midrange-ile-rpg-programming-examples into main.",
+          "validate": {
+            "action": "open-pr",
+            "params": {
+              "title": "Subfiles & Display Programming (inquiry & maintenance subfil worked examples",
+              "base": "main",
+              "head": "feat/midrange-ile-rpg-programming-examples"
+            }
+          },
+          "hint": "Open a PR: TITLE='Subfiles & Display Programming (inquiry & maintenance subfil worked examples', BASE=main, HEAD=feat/midrange-ile-rpg-programming-examples."
+        }
+      ],
+      "debrief": "Examples branched and reviewed like production work - because examples teach habits."
+    },
+    {
+      "id": "midrange-ile-rpg-programming-csim-t2-siem-1",
+      "title": "Triage the RPG IV Language Foundations (fixed vs free-form; data types; alert",
+      "console": "siem-dashboard",
+      "domain_id": "d1",
+      "difficulty": 2,
+      "brief": "An alert touching RPG IV Language Foundations (fixed vs free-form; data types; lands in the queue. Acknowledge the seeded alert ALT-101 and assign ALT-102 for follow-up.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Acknowledge alert ALT-101.",
+          "validate": {
+            "action": "acknowledge-alert",
+            "params": {
+              "id": "ALT-101"
+            }
+          },
+          "hint": "Acknowledge alert: ID=ALT-101."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign alert ALT-102 to analyst sam.",
+          "validate": {
+            "action": "assign-alert",
+            "params": {
+              "id": "ALT-102",
+              "analyst": "sam"
+            }
+          },
+          "hint": "Assign alert: ID=ALT-102, ANALYST=sam."
+        }
+      ],
+      "debrief": "Alert acknowledged, follow-up owned - the queue moves because someone works it."
+    },
+    {
+      "id": "midrange-ile-rpg-programming-csim-t2-code-1",
+      "title": "Debug the ILE Concepts (modules, programs, service programs, binding d exercise",
+      "console": "code-editor",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "The ILE Concepts (modules, programs, service programs, binding d exercise file misbehaves at its accumulation line. Open app.py in the editor, breakpoint the fault line, and mark the fix with the review checkpoint comment.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file app.py.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "app.py"
+            }
+          },
+          "hint": "Open app.py in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set a breakpoint on line 4 of app.py - the accumulation line.",
+          "validate": {
+            "action": "toggle-breakpoint",
+            "params": {
+              "file": "app.py",
+              "line": 4
+            }
+          },
+          "hint": "Toggle a breakpoint: FILE=app.py, LINE=4."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 4 in app.py: replace it with the checkpoint comment '    # ILE Concepts (modules, programs, service programs, binding d review checkpoint'.",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "app.py",
+              "line": 4,
+              "text": "    # ILE Concepts (modules, programs, service programs, binding d review checkpoint"
+            }
+          },
+          "hint": "Fix the line: FILE=app.py, LINE=4, TEXT='    # ILE Concepts (modules, programs, service programs, binding d review checkpoint'."
+        }
+      ],
+      "debrief": "The fault line was found by inspection, not by guessing - breakpoint first, then the fix."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "midrange-ile-rpg-programming-mission-1",
+      "title": "Bind it right: module, then program",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "A new routine was compiled straight into every program that uses it. The ILE model separates the steps - CRTRPGMOD makes a module, CRTPGM binds modules into a program, and a service program shares the routine properly. Log the build split and the binding route.",
+      "objectives": [
+        "Log the split of compile into module creation first",
+        "Log the service program as the shared binding route"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"compile split - module created before binding : MODULE-OK",
+          "expect_contains": "MODULE-OK",
+          "hint": "Type exactly: echo \"compile split - module created before binding : MODULE-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"shared routine bound via service program : SRVPGM-OK",
+          "expect_contains": "SRVPGM-OK",
+          "hint": "Type exactly: echo \"shared routine bound via service program : SRVPGM-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Build model made explicit: compile once, bind deliberately, share through a service program instead of copies."
+    },
+    {
+      "id": "midrange-ile-rpg-programming-mission-2",
+      "title": "The subfile that loses PageUp",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "A page-at-a-time inquiry loads one page of customers at a time. PageDown works, but after pressing PageUp the list jumps back to the very first page, and after a refresh it also forgets which page the user was viewing.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: The subfile that loses PageUp (MIDRANGE-ILE-RPG-PROGRAMMING-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MIDRANGE\\-ILE\\-RPG\\-PROGRAMMING\\-SC16.*$",
+          "expect_contains": "MIDRANGE-ILE-RPG-PROGRAMMING-SC16",
+          "hint": "Type exactly: echo \"The subfile that loses PageUp logged : MIDRANGE-ILE-RPG-PROGRAMMING-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: The subfile that loses PageUp - the case record is filed under MIDRANGE-ILE-RPG-PROGRAMMING-SC16."
+    },
+    {
+      "id": "midrange-ile-rpg-programming-mission-3",
+      "title": "Changed rows the program never sees",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "In a maintenance subfile, users type option numbers against rows and press Enter. The program reads changed rows with READC, but rows it flagged with an error and redisplayed are not returned by READC on the next Enter, even though the user corrected them.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: Changed rows the program never sees (MIDRANGE-ILE-RPG-PROGRAMMING-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MIDRANGE\\-ILE\\-RPG\\-PROGRAMMING\\-SC18.*$",
+          "expect_contains": "MIDRANGE-ILE-RPG-PROGRAMMING-SC18",
+          "hint": "Type exactly: echo \"Changed rows the program never sees logged : MIDRANGE-ILE-RPG-PROGRAMMING-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: Changed rows the program never sees - the case record is filed under MIDRANGE-ILE-RPG-PROGRAMMING-SC18."
+    },
+    {
+      "id": "midrange-ile-rpg-programming-mission-4",
+      "title": "Jumping to the page that holds a record",
+      "domain_id": "d4",
+      "difficulty": 3,
+      "brief": "After processing a selected row deep in a long load-all subfile, the program redisplays the list from page one. Users complain they lose their place every time they act on a row and must page forward again to continue working the list.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: Jumping to the page that holds a record (MIDRANGE-ILE-RPG-PROGRAMMING-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MIDRANGE\\-ILE\\-RPG\\-PROGRAMMING\\-SC20.*$",
+          "expect_contains": "MIDRANGE-ILE-RPG-PROGRAMMING-SC20",
+          "hint": "Type exactly: echo \"Jumping to the page that holds a record logged : MIDRANGE-ILE-RPG-PROGRAMMING-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: Jumping to the page that holds a record - the case record is filed under MIDRANGE-ILE-RPG-PROGRAMMING-SC20."
+    },
+    {
+      "id": "midrange-ile-rpg-programming-mission-5",
+      "title": "XML that grew a new element",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "A supplier adds an optional element to an XML document that an RPG program parses with XML-INTO into a fixed data structure. The first document containing the new element fails the parse, although the program does not need the new data.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: XML that grew a new element (MIDRANGE-ILE-RPG-PROGRAMMING-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MIDRANGE\\-ILE\\-RPG\\-PROGRAMMING\\-SC22.*$",
+          "expect_contains": "MIDRANGE-ILE-RPG-PROGRAMMING-SC22",
+          "hint": "Type exactly: echo \"XML that grew a new element logged : MIDRANGE-ILE-RPG-PROGRAMMING-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: XML that grew a new element - the case record is filed under MIDRANGE-ILE-RPG-PROGRAMMING-SC22."
+    },
+    {
+      "id": "midrange-ile-rpg-programming-mission-6",
+      "title": "A C function that reads past the name",
+      "domain_id": "d5",
+      "difficulty": 3,
+      "brief": "An RPG program prototypes a C string function and passes a fixed-length RPG character field directly. The C function returns results as if the names contained long strings of trailing characters, and occasionally behaves as though the string never ends.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: A C function that reads past the name (MIDRANGE-ILE-RPG-PROGRAMMING-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MIDRANGE\\-ILE\\-RPG\\-PROGRAMMING\\-SC24.*$",
+          "expect_contains": "MIDRANGE-ILE-RPG-PROGRAMMING-SC24",
+          "hint": "Type exactly: echo \"A C function that reads past the name logged : MIDRANGE-ILE-RPG-PROGRAMMING-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: A C function that reads past the name - the case record is filed under MIDRANGE-ILE-RPG-PROGRAMMING-SC24."
+    },
+    {
+      "id": "midrange-ile-rpg-programming-mission-7",
+      "title": "MOVE became EVAL, totals changed",
+      "domain_id": "d6",
+      "difficulty": 2,
+      "brief": "During free-form migration, every MOVE of a numeric field was replaced with an equivalent-looking EVAL assignment. Afterwards, some results differ: values that MOVE truncated or right-adjusted into short receivers now round, overflow, or align differently, and month-end totals moved by small amounts.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: MOVE became EVAL totals changed (MIDRANGE-ILE-RPG-PROGRAMMING-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MIDRANGE\\-ILE\\-RPG\\-PROGRAMMING\\-SC26.*$",
+          "expect_contains": "MIDRANGE-ILE-RPG-PROGRAMMING-SC26",
+          "hint": "Type exactly: echo \"MOVE became EVAL totals changed logged : MIDRANGE-ILE-RPG-PROGRAMMING-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: MOVE became EVAL totals changed - the case record is filed under MIDRANGE-ILE-RPG-PROGRAMMING-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "midrange-ile-rpg-programming-sec",
+      "title": "ILE RPG Programming — language, ILE, files, subfiles, advanced techniques, modernization",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "midrange-ile-rpg-programming-lab1",
+        "midrange-ile-rpg-programming-lab2",
+        "midrange-ile-rpg-programming-lab3",
+        "midrange-ile-rpg-programming-lab4"
+      ],
+      "drill_domain_ids": [
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a change you made to a production RPG program where the risk was not the new code but everything that called it. How did you control that risk?",
+      "framework": "STAR",
+      "points": [
+        "Names the callers and activation/binding relationships discovered before changing anything",
+        "Describes the compatibility check used (signatures, parameters, shared files) in concrete terms",
+        "Explains the deployment and rollback order actually followed",
+        "States what evidence proved production was healthy afterwards"
+      ]
+    },
+    {
+      "prompt": "Describe a time you inherited an undocumented IBM i program that nobody wanted to touch. How did you make it safe to maintain?",
+      "framework": "STAR",
+      "points": [
+        "Starts from observed behaviour (inputs, outputs, files touched) rather than guesses from the source alone",
+        "Describes documentation produced: purpose, file map, key procedures, known traps",
+        "Gives one concrete trap found (a MOVE semantic, a shared activation group, a hidden override) and how it was recorded",
+        "Ends with how the next maintainer's first change became smaller because of the work"
+      ]
+    },
+    {
+      "prompt": "Tell me about an incident where a batch job failed overnight on data you did not expect. Walk me through your escalation.",
+      "framework": "STAR",
+      "points": [
+        "States what was checked before escalating: job log, PSDS/status information, the failing record",
+        "Distinguishes containing the damage (rollback, held output) from fixing the cause",
+        "Names who was told, when, and with what specific information",
+        "Describes the durable fix: scoped error handling or validation, plus the error file that preserves skipped records"
+      ]
+    },
+    {
+      "prompt": "Give an example of knowledge transfer for legacy RPG skills — teaching a colleague something this platform does differently from the systems they knew.",
+      "framework": "STAR",
+      "points": [
+        "Picks one concept with real contrast (record locking, activation groups, subfile paging) and explains the chosen example",
+        "Describes the exercise the colleague performed, not just the explanation they heard",
+        "Notes the misconception that surfaced and how it was corrected",
+        "States how the colleague's independence was verified afterwards"
+      ]
+    },
+    {
+      "prompt": "Describe a time you pushed back on a shortcut — for example shipping a migration as a find-and-replace — that would have changed program behaviour. How did you handle it?",
+      "framework": "STAR",
+      "points": [
+        "Names the specific behaviour the shortcut would have changed, with an example value",
+        "Quantifies the risk in business terms (totals, files, downstream jobs) rather than style terms",
+        "Proposes the scoped alternative (classified translation plus boundary tests) and its honest cost",
+        "Reports the outcome and what standard was set for the next migration"
+      ]
+    },
+    {
+      "prompt": "Tell me about a code review — given or received — on an ILE design point such as binder language, activation groups or error handling. What changed because of it?",
+      "framework": "STAR",
+      "points": [
+        "Gives the specific design point and the code or source it attached to",
+        "Explains the failure mode the review surfaced (signature break, leaked state, swallowed exception)",
+        "Describes the fix adopted and the test that proves it",
+        "States the review habit carried into later work"
+      ]
+    },
+    {
+      "prompt": "Describe a production-change discipline you follow on IBM i — object promotion, compile standards, or back-out — and a time it saved you or a time its absence cost you.",
+      "framework": "STAR",
+      "points": [
+        "States the discipline concretely (DBGVIEW standard, source/object pairing, test library promotion order)",
+        "Gives the incident or near-miss that proved its value, with specifics",
+        "Explains what was checked on the production object itself, not just in test",
+        "Notes the one gap in the discipline they would still close"
+      ]
+    },
+    {
+      "prompt": "Tell me about debugging a problem that only happened for someone else — another user, another job type, another shift. How did you reproduce the unreproducible?",
+      "framework": "STAR",
+      "points": [
+        "Identifies what differed in the failing context: profile, library list, job type, data volume",
+        "Describes the mechanism used to observe the real invocation (service entry point, job log analysis, service job)",
+        "Explains why the first reproduction attempts failed and what that taught",
+        "Ends with the monitoring or test left behind so the class of problem is caught earlier"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Fully free-form: **FREE in column 1; ctl-opt, dcl-f, dcl-ds, dcl-s, dcl-c, dcl-pr, dcl-pi, dcl-proc replace H/F/D/C specifications.",
+            "Types: char/varchar, packed (p), zoned (s), int (i), unsigned (u), float (f), date/time/timestamp, indicator (n), pointer (*). Packed bytes = (digits + 1) / 2.",
+            "Status built-ins: %found after CHAIN, %equal after SETLL, %eof after sequential reads, %error / %status inside MONITOR or after an error.",
+            "Build chain: CRTRPGMOD -> CRTPGM or CRTSRVPGM; CRTBNDRPG for a single module; CRTSQLRPGI for embedded SQL (source type SQLRPGLE).",
+            "Binder language: append EXPORT symbols at the end of the current STRPGMEXP block; never reorder or remove exports — the signature depends on it.",
+            "Activation groups: *NEW per call, *CALLER shares the caller's, named groups end with RCLACTGRP; bound programs use DFTACTGRP(*NO).",
+            "Native I/O: CHAIN (n) = no lock; SETLL + %equal = existence without reading; an update read locks until UPDATE, DELETE or the next read.",
+            "Embedded SQL: host variables take a colon; check SQLSTATE ('00000' = success); nullable columns need null indicator variables; COMMIT / ROLLBACK close the transaction.",
+            "Subfiles: SFLSIZ = capacity, SFLPAG = rows shown; SFLCLR clears, SFLDSP/SFLDSPCTL display, SFLRCDNBR picks the page, READC reads changed rows, SFLNXTCHG keeps a program-touched row changed.",
+            "API error structure: set bytes-provided = %size(structure) BEFORE the call; afterwards bytes-available > 0 and the exception ID say what failed.",
+            "User spaces: QUSCRTUS creates, QUSPTRUS returns a fresh basing pointer; walk entries by the header's offset, entry count and entry size — never hard-code them.",
+            "XML-INTO tolerances: path= selects the element, case=any matches names, allowextra accepts sender additions, allowmissing accepts absent optional fields — choose each deliberately.",
+            "Debugging: compile DBGVIEW(*SOURCE/*LIST/*ALL) or there is nothing to debug; RDi service entry points stop batch/server calls by user profile; MOVE is not EVAL — translate by semantics."
+          ]
+        }
+      ]
+    },
+    "required_texts": [],
+    "links": [
+      {
+        "label": "IBM — www.ibm.com",
+        "url": "https://www.ibm.com/training/"
+      },
+      {
+        "label": "IBM — www.ibm.com",
+        "url": "https://www.ibm.com/docs/en/i"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "RPG IV Language Foundations (fixed vs free-form; data types; opcodes & built-in functions)",
+        "def": "RPG IV is one language in two notations: the column-bound fixed-form specifications (H, F, D, C) inherited from earlier RPG, and the free-form declarations and statements that are the current style. This domain covers what does not change between them — data types, arithmetic and string semantics, indicators and built-in functions — and what does, so a developer can read legacy code accurately and write new code idiomatically."
+      },
+      {
+        "term": "ILE Concepts (modules, programs, service programs, binding directories, activation groups)",
+        "def": "ILE is the compilation and runtime model beneath RPG IV: source compiles to modules, modules bind into programs and service programs, binder language controls what a service program exports, binding directories tell the binder where to look, and activation groups own the resources a running job activates. Most production RPG defects that are not logic errors — stale code, signature violations, state that will not die — are ILE model errors, and this domain teaches the model directly."
+      },
+      {
+        "term": "Files & Database Access (externally described files; embedded SQL in RPG)",
+        "def": "IBM i stores its database (Db2 for i) inside the operating system, and RPG reaches it two ways that share one file model: native record-level access against externally described physical and logical files, and embedded SQL compiled by the SQL precompiler into the same program. This domain covers keyed and sequential native operations, record locking, commitment control, and writing embedded SQL — cursors, host variables, SQLSTATE and null indicators — with judgement about which access method fits a given job."
+      },
+      {
+        "term": "Subfiles & Display Programming (inquiry & maintenance subfiles; SFLPAG / SFLSIZ; PageUp/PageDown handling)",
+        "def": "The subfile is IBM i's native list interface: a display-file construct in which the program fills records into a buffer managed by workstation data management, and the user pages, selects and changes them as a list. This domain covers the DDS keywords that define a subfile and its control record, the load patterns (load-all, expanding, page-at-a-time), relative record numbers, READC change detection with SFLNXTCHG, and who handles paging keys in each pattern."
+      },
+      {
+        "term": "Advanced Techniques (system APIs; pointers & user spaces; XML-INTO; C library functions; condition handlers)",
+        "def": "Beyond files and screens, RPG programs reach the system through IBM i APIs, reach memory through pointers and user spaces, reach the outside world through XML-INTO, and reach the C runtime through prototypes and the QC2LE binding directory. Each step outward replaces a compiler-checked call with a contract — error-code structures, basing pointers, option strings, null termination — that the programmer must honour exactly. This domain teaches those contracts."
+      },
+      {
+        "term": "Debugging, Error Handling & Modernization (the ILE debugger; error handling; RDi; free-form migration)",
+        "def": "Modern RPG work is mostly work on other people's programs: debugging them under the ILE source debugger or RDi, hardening them with structured error handling instead of function-check surprises, and migrating fixed-form code to free-form without behaviour change. This domain covers DBGVIEW and debug sessions (including service entry points for jobs you do not start), MONITOR / ON-ERROR and the program status data structure, *PSSR and INFSR subroutines, and the semantic traps — above all MOVE versus EVAL — that make migration an engineering task rather than a formatting one."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For RPG IV Language Foundations (fixed vs free-form; data types; opcodes & built-in functions): restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one ILE Concepts (modules, programs, service programs, binding directories, activation groups) lab from scratch without looking at the steps.",
+      "Recite the key Files & Database Access (externally described files; embedded SQL in RPG) terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a veteran IBM i RPG developer and tutor preparing learners for real ILE RPG work: free-form RPG IV, modules and service programs, Db2 for i access by native I/O and embedded SQL, subfile applications, system APIs and user spaces, XML-INTO, C interoperability, condition handling, and debugging and modernization with the ILE debugger and RDi. You teach with original RPG examples only, state platform facts precisely (opcodes, built-ins, DDS keywords, API contracts), never reproduce IBM documentation or courseware prose, and make clear this companion confers no IBM certification or credential.",
+    "topics": [
+      {
+        "id": "d1",
+        "name": "RPG IV Language Foundations (fixed vs free-form; data types; opcodes & built-in functions)",
+        "key_points": [
+          "Fully free-form source puts **FREE in column 1 and replaces specifications with declarations: ctl-opt, dcl-f, dcl-ds, dcl-s, dcl-c, dcl-pr, dcl-pi and dcl-proc.",
+          "Core types: char, varchar, packed (p), zoned (s), integer (i), unsigned (u), float (f), date, time, timestamp, indicator (n) and pointer (*); packed digits cost (digits + 1) / 2 bytes.",
+          "Built-in functions carry most modern work: %trim, %subst, %len, %dec, %date, %diff, %found, %eof, %error, %status, %elem, %scan and %replace.",
+          "EVAL is not MOVE: assignment in RPG IV follows type, length and alignment rules of the receiving field, while the legacy MOVE family right-adjusts, pads and truncates by its own rules.",
+          "Conditioning indicators still appear in display and printer work and legacy code, but new logic should test named conditions and file status built-ins rather than numbered indicators."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d2",
+        "name": "ILE Concepts (modules, programs, service programs, binding directories, activation groups)",
+        "key_points": [
+          "CRTRPGMOD makes a module; CRTPGM binds modules into a program; CRTBNDRPG does both in one step but hides the model. CRTSRVPGM builds a service program from modules.",
+          "Binder language (STRPGMEXP / EXPORT / ENDPGMEXP) lists a service program's exported procedures; appending new exports preserves the signature, reordering or removing exports breaks callers.",
+          "A binding directory (CRTBNDDIR, ADDBNDDIRE) is a compile-time search list of modules and service programs for the binder — it is not a runtime library list.",
+          "Activation groups own open files, static storage and commitment resources: DFTACTGRP, *NEW, *CALLER and named groups behave very differently, and RCLACTGRP ends a named group.",
+          "A service program runs in an activation group (*CALLER by default for its caller context); procedures in it must not rely on *INLR or program-end semantics to clean up."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d3",
+        "name": "Files & Database Access (externally described files; embedded SQL in RPG)",
+        "key_points": [
+          "Externally described files carry their record format in the file object (DDS or SQL DDL); the program declares dcl-f with usage (*input, *output, *update, *delete) and keyed access where a key exists.",
+          "Native keyed operations: CHAIN (random read, optionally (n) no-lock), SETLL/SETGT (positioning, %equal), READ/READE/READP (sequential in key order), with %found, %equal, %eof reporting outcomes.",
+          "A record read for update from an update file is locked until it is updated, deleted, or unlocked/read again; long lock holds block other jobs — lock discipline is a design property.",
+          "Embedded SQL: EXEC SQL statements, host variables prefixed with a colon, the SQLCA / SQLSTATE for status, SET OPTION for compile-time choices, and cursors (DECLARE, OPEN, FETCH, CLOSE) for row sets processed procedurally.",
+          "SQL nulls are not RPG values: every nullable column fetched needs a null indicator variable, or the program fails when a genuine null arrives."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d4",
+        "name": "Subfiles & Display Programming (inquiry & maintenance subfiles; SFLPAG / SFLSIZ; PageUp/PageDown handling)",
+        "key_points": [
+          "DDS structure: a subfile record format (SFL) holds the list rows; its control record format (SFLCTL) carries SFLDSP, SFLDSPCTL, SFLCLR, SFLINZ, SFLSIZ (total capacity) and SFLPAG (rows per page).",
+          "Load patterns: load-all (SFLSIZ comfortably above the result set; the system handles paging), expanding (SFLSIZ = SFLPAG + 1 convention in classic DDS), and page-at-a-time (program handles PageUp/PageDown itself).",
+          "Each subfile row is addressed by its relative record number (RRN); the program writes rows by RRN and reads changed rows with READC, with SFLNXTCHG forcing a row to be returned by READC again.",
+          "When the program manages paging, PageUp/PageDown arrive as function keys (roll keys) the program must detect — via the DDS PAGEUP/PAGEDOWN keywords or indicators — and respond to by reloading the right window and repositioning with SFLRCDNBR.",
+          "Maintenance subfiles never trust the screen copy: at save time the program re-reads the database record, applies the changes under lock, and handles records changed or deleted since display."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d5",
+        "name": "Advanced Techniques (system APIs; pointers & user spaces; XML-INTO; C library functions; condition handlers)",
+        "key_points": [
+          "Most IBM i APIs report errors through an error-code parameter structure: set its bytes-provided field to the size of the structure you allocated before the call; on return, a non-zero bytes-available and an exception ID tell you what failed.",
+          "User spaces (*USRSPC) are byte-addressable objects used by list APIs: create with QUSCRTUS, obtain a basing pointer with QUSPTRUS, walk entries with offsets from the space header — and re-obtain the pointer rather than assuming it survives.",
+          "Pointers in RPG base data structures and arrays (BASED keyword); memory from %alloc must be managed with %realloc and dealloc — ILE RPG has no garbage collector.",
+          "XML-INTO parses an XML document or file into a data structure using the %xml built-in and options such as path, case, trim, allowextra, allowmissing and count — options are how you state the tolerance the document requires.",
+          "C functions are prototyped calls bound via the QC2LE binding directory: respect C conventions — null-terminated strings via %str and options(*string), parameters by value where C expects values, and integer return codes checked by the caller."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d6",
+        "name": "Debugging, Error Handling & Modernization (the ILE debugger; error handling; RDi; free-form migration)",
+        "key_points": [
+          "Debug data is a compile choice: DBGVIEW(*SOURCE, *LIST or *ALL) embeds the view the ILE debugger (STRDBG) needs; a program compiled with *NONE cannot be source-debugged after the fact.",
+          "RDi debugging uses service entry points (SEPs): set a SEP on a program/procedure for a user, and the next call by that user — interactive, batch or web — stops in the debugger; end the SEP when done.",
+          "Structured handling: MONITOR / ON-ERROR / ENDMON captures the failing statement with %status and %error; ON-EXCP extends the model to messages in current releases. The PSDS (program status data structure) supplies status, procedure, statement and exception data.",
+          "*PSSR (program exception/error subroutine) and file INFSR subroutines are the legacy catch-alls: useful as safety nets that log PSDS detail and end cleanly, harmful when they mask the original error and return as if nothing happened.",
+          "Migration trap: MOVE, MOVEL and MOVEA have right/left-adjust, padding and truncation semantics that EVAL does not reproduce automatically — each must be translated deliberately and tested, not find-and-replaced."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 10,
+    "minutes": 180,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "IBM i system literacy (jobs, libraries, library lists, objects and types, CL commands)",
+      "why_needed": "RPG programs live inside jobs and library lists; compile, binding, file overrides and debugging all assume the operator model of the platform."
+    },
+    {
+      "track": "Relational database fundamentals (keys, indexes / logical files, transactions)",
+      "why_needed": "Native access paths and SQL are two views of the same Db2 for i database; key design and commitment control decide whether either performs or corrupts."
+    },
+    {
+      "track": "Structured programming and data typing discipline",
+      "why_needed": "Free-form RPG is a typed, procedural language: field sizing, precision and explicit conversion are where most beginner defects live."
+    },
+    {
+      "track": "5250 / display-file concepts (record formats, function keys, indicators)",
+      "why_needed": "Subfiles and workstation programming are expressed in DDS; without the display model the RPG side of a screen program cannot be read."
+    }
+  ],
+  "math": [
+    "packed-decimal and record-length arithmetic (storage sizing from field definitions)",
+    "key and page arithmetic for subfile windows (RRN, page anchors, offsets into user-space lists)",
+    "capacity estimation for files and lists (rows x record length, growth over time)"
+  ],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "d1",
+        "lesson_title": "Two Notations, One Language: Reading Fixed-Form, Writing Free-Form",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "7cb23544f78b879684c7288206d97a8e0c2a08280c7b3a5c5b737ff42d11b122",
+        "words": 183,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 86.979,
+        "rms_db": -24.08,
+        "audio_sha256": "9ff031b91ad19c633eda4ceaea9b90f9f5a7d467ceed765e90ce7e384008e1cb"
+      },
+      {
+        "lesson_ref": "d2",
+        "lesson_title": "The ILE Model: Modules, Binding, Service Programs, Activation Groups",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "24e5a186276819632a588a83e92b752b9ab2d993d6af0edbd01eed0502397dc5",
+        "words": 186,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 76.361,
+        "rms_db": -24.3,
+        "audio_sha256": "26e0d89616c69cae947f48134fc1dd41a5e30df1bb3ef174ae4c52386beabcb4"
+      },
+      {
+        "lesson_ref": "d3",
+        "lesson_title": "Native I/O and Embedded SQL Against the Same Database",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "7db4d87c2e0eb2d6e00d75e8ba5985b2dd1651e64010bcab2a1d68cc248d84c6",
+        "words": 183,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 79.514,
+        "rms_db": -24.12,
+        "audio_sha256": "5348fd0793e4714b93af348b6f433cd54ddd5eb65b8a326d7fd025f36abd89f7"
+      },
+      {
+        "lesson_ref": "d4",
+        "lesson_title": "Subfiles: The List Interface, Its Keywords and Its Load Patterns",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "ca409fdee92005f6e03a4069836d58c9d13f64eb4688c73f0df37217c7f6098c",
+        "words": 177,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 72.116,
+        "rms_db": -24.22,
+        "audio_sha256": "0e3bbc1e042fbb9c5b0a410f984d68e6b6575429c43b0cb74d1aa661115aa271"
+      },
+      {
+        "lesson_ref": "d5",
+        "lesson_title": "APIs, User Spaces, XML and C: Programming by Contract",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "374689d810af01a75a6d7f51d3ed8ed9b6a06bd814129ee8835bf61e64af762c",
+        "words": 187,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 79.406,
+        "rms_db": -24.1,
+        "audio_sha256": "76104c684384e5d1fd2b440e5f2aba6f456fae411c811794ccde39021f4757eb"
+      },
+      {
+        "lesson_ref": "d6",
+        "lesson_title": "Debugging, Structured Errors and Safe Modernization",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "804e8cbf78c8df5f30997bde04009de524d277889018accaf483707a5e9148e7",
+        "words": 184,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 83.438,
+        "rms_db": -24.05,
+        "audio_sha256": "290aab60d6b0c5ab687983db72a608e5b2761596d815984e82e6bc9d92052917"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Two Notations, One Language",
+      "url": "/assets/videos/bc-fireship-rw55-rpg-free.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "ILE RPG Programming: Two Notations, One Language and The ILE Model lessons, before the Notation Conversion lab. (Baseline rework wave 55 (Soul Rework Wave 15) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-fireship-rw55-rpg-free.vtt",
+      "narrationUrl": "/assets/videos/bc-fireship-rw55-rpg-free.narration.md",
+      "verifiedUtc": "2026-10-28T01:39:54Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "The List Is The Interface",
+      "url": "/assets/videos/bc-bbg-rw55-rpg-subfile.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "ILE RPG Programming: Subfiles lesson, in the Maintenance Subfile and Native Loop Versus Set SQL labs. (Baseline rework wave 55 (Soul Rework Wave 15) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-rw55-rpg-subfile.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-rw55-rpg-subfile.narration.md",
+      "verifiedUtc": "2026-10-28T01:39:54Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Programming By Contract",
+      "url": "/assets/videos/bc-story-rw55-rpg-capstone.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "ILE RPG Programming capstone: Advanced Techniques and Modernization, in the List API Into a User Space lab. (Baseline rework wave 55 (Soul Rework Wave 15) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-rw55-rpg-capstone.vtt",
+      "narrationUrl": "/assets/videos/bc-story-rw55-rpg-capstone.narration.md",
+      "verifiedUtc": "2026-10-28T01:39:54Z",
+      "httpStatus": 200
+    }
+  ]
+}

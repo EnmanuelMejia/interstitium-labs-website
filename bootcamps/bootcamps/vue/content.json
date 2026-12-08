@@ -1,0 +1,2043 @@
+{
+  "slug": "vue",
+  "title": "Vue.js",
+  "tagline": "Build Vue applications the Vue 3.5 way — Composition API with <script setup> as the primary style, fine-grained reactivity with ref, reactive, computed, and watch, single-file components, Vue Router, Pinia state management, and Vite tooling.",
+  "vendor": {
+    "name": "Vue.js",
+    "certs": [],
+    "docs": [
+      "https://vuejs.org/guide/introduction.html"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public documentation of Vue.js. Not affiliated with, endorsed by, or sponsored by Vue.js. Confers no certificate. All scenarios and lessons are original practice content.",
+  "accent": "#3aa876",
+  "domains": [
+    {
+      "id": "vue-reactivity",
+      "name": "Reactivity Fundamentals & Template Syntax",
+      "summary": "How Vue 3.5 tracks state: ref() for values read and written through .value in script (auto-unwrapped in templates), reactive() for objects, computed() for cached derivations, and watch/watchEffect for side effects — plus the template syntax that renders it all: interpolation, bindings, directives, event modifiers, and keyed v-for lists. This domain follows the vuejs.org Guide's Essentials: reactivity fundamentals, computed properties, conditional and list rendering, and form bindings.",
+      "key_points": [
+        "ref() wraps a value in a reactive object: read and write .value in script; templates unwrap refs automatically. Primitives must use ref — reactive() only works on objects.",
+        "reactive() makes an object's properties deeply reactive, but destructuring it (or passing a property to a function) disconnects that property from the reactive object — use toRef/toRefs to keep the link.",
+        "computed() is cached by dependency: it re-evaluates only when a reactive dependency changes, unlike a method call which re-runs on every render; writable computed adds a setter for v-model-style derivations.",
+        "watch(source, cb) is lazy and gives old and new values for explicit sources; watchEffect runs immediately and tracks whatever it touches — and async watcher callbacks should use onCleanup to cancel stale work.",
+        "v-for lists need a :key bound to a stable item identity so Vue can patch DOM by identity; using the index as key on reorderable lists recreates the state-migration bug keys exist to prevent."
+      ],
+      "scenarios": [
+        {
+          "id": "vue-sc1",
+          "title": "Destructured and disconnected",
+          "situation": "A component does const { count } = reactive({ count: 0 }) and binds count in the template. Clicking the increment button mutates state.count, but the displayed count never changes. The reactive object itself is updating correctly.",
+          "prompt": "What went wrong, and what preserves the connection?",
+          "evidence": [],
+          "choices": [
+            "Destructuring a reactive object yields plain values disconnected from the proxy — wrap with toRefs(state) (or read state.count in the template) so each property stays a ref linked to the source",
+            "reactive() objects cannot be used in templates; convert the state to ref()",
+            "The template caches the first render; force updates with a changing :key on the root element",
+            "count must be declared with let instead of const for reactivity to apply"
+          ],
+          "answer": 0,
+          "why": "Reactivity in Vue 3 lives in the proxy: property access through the reactive object is tracked, but a destructured primitive is just a number copied out — no tracking, no trigger. toRefs converts each property into a ref that reads and writes through to the source object, which is the sanctioned bridge between reactive objects and destructured code.",
+          "hint": "Is the template reading through the reactive proxy, or holding a copy?",
+          "objectives": [
+            "Reactivity — reactive() and toRefs"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc2",
+          "title": "The filter that runs on every render",
+          "situation": "A product list filters 5,000 items through a method called in the template: {{ filteredProducts().length }} and a v-for over filteredProducts(). Profiling shows the full filter executing on every render — including renders caused by an unrelated modal opening. The filter inputs (query, category) are refs.",
+          "prompt": "What is the correct refactoring?",
+          "evidence": [],
+          "choices": [
+            "Memoize the method by hand with a module-level cache keyed on the query string",
+            "Move the derivation into a computed() — it caches on its reactive dependencies (query, category, products) and only re-runs the filter when one of them actually changes",
+            "Debounce the modal so its renders happen less often",
+            "Move the filter into a watcher that stores results in a second ref"
+          ],
+          "answer": 1,
+          "why": "Computed properties exist for derivations: dependency-tracked, cached, and consistent during render. A template method is opaque to the reactivity system, so every render pays full price. A watcher-maintained copy reintroduces synchronization bugs (the derivation can lag or miss an input) that computed makes structurally impossible.",
+          "hint": "Should a derivation be recomputed by schedule (every render) or by invalidation (dependency change)?",
+          "objectives": [
+            "Reactivity — computed() caching versus methods"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc3",
+          "title": "Search results from the past",
+          "situation": "A watcher on a search query fires an async fetch per keystroke. Slow responses land out of order: results for 'vu' overwrite the newer results for 'vue', and the UI confidently shows matches for text no longer in the box.",
+          "prompt": "What is the standard watcher discipline?",
+          "evidence": [],
+          "choices": [
+            "Await each fetch inside the watcher and queue keystrokes until it resolves",
+            "Sort responses by their length before applying them, since longer queries return fewer results",
+            "Use the watch callback's onCleanup to invalidate or abort the in-flight work — register a cleanup that marks the request stale (or aborts an AbortController) so only the latest query's response is applied",
+            "Move the fetch into a computed so caching prevents older responses from applying"
+          ],
+          "answer": 2,
+          "why": "Watch callbacks receive onCleanup precisely for async races: Vue runs the registered cleanup before the callback's next invocation, giving each request a chance to cancel itself. Without it, completion order — not request order — decides what renders. Computeds are synchronous derivations and cannot own a fetch lifecycle at all.",
+          "hint": "When the effect re-runs, what happens to the work its previous run started?",
+          "objectives": [
+            "Reactivity — watch, onCleanup, and async races"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "vue-sc4",
+          "title": "Two-way binding to a derivation",
+          "situation": "A temperature component stores Celsius in a ref and displays an editable Fahrenheit field. Binding v-model directly to a computed that converts Celsius fails: edits to the Fahrenheit field have nowhere to write, and Vue warns the computed is readonly.",
+          "prompt": "What makes the Fahrenheit field editable?",
+          "evidence": [],
+          "choices": [
+            "Bind v-model to the Celsius ref and format the display with a filter",
+            "Store both units as separate refs and sync them with two watchers",
+            "Use a method for Fahrenheit and update it on the input event with $event parsing",
+            "Give the computed a setter — a writable computed({ get, set }) whose set converts Fahrenheit back into the Celsius ref, making the derivation a legitimate v-model target"
+          ],
+          "answer": 3,
+          "why": "A writable computed is a two-way derivation: get projects the source, set folds edits back into it, and the single source of truth (Celsius) is never duplicated. Two synced refs recreate the classic bidirectional-sync bug farm (loops, drift); a one-way display binding makes the field read-only by construction, which is what the warning reported.",
+          "hint": "One source of truth, two editable views — which primitive expresses a reversible derivation?",
+          "objectives": [
+            "Reactivity — writable computed properties"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc5",
+          "title": "Rows that keep the wrong state",
+          "situation": "A list of expandable rows is rendered with v-for and :key set to the loop index. After sorting the list, expanded state and text typed into row inputs stick to positions instead of following the items — row 1's draft now labels a different product.",
+          "prompt": "What is the fix?",
+          "evidence": [],
+          "choices": [
+            "Bind :key to a stable item identity (:key=\"item.id\") — Vue patches lists by key, so DOM and component state travel with the data item rather than the slot",
+            "Sort a copy of the array so the rendered list's order never actually changes",
+            "Remove :key entirely; Vue's default patching preserves state better without keys",
+            "Store expansion and drafts in the item objects themselves so position no longer matters"
+          ],
+          "answer": 0,
+          "why": "Keys are identity declarations. Index keys assert 'position n is the same thing forever', so Vue correctly (per that assertion) reuses position n's DOM and state for whatever data lands there. Stable ids make identity follow the data through sorts and filters. Moving state into the data model is a separate design choice and unnecessary once keys tell the truth.",
+          "hint": "When the array reorders, what should 'the same row' mean?",
+          "objectives": [
+            "Template syntax — v-for keys and identity"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "vue-components",
+      "name": "Components — Props, Events, Slots & Provide/Inject",
+      "summary": "Component communication in Vue 3.5: one-way props down (read-only by design), events up with defineEmits, v-model contracts via defineModel, slots for content distribution — default, named, and scoped — and provide/inject for values that must cross many layers. This domain follows the vuejs.org Guide's Components section, with <script setup> macros (defineProps, defineEmits, defineModel, defineExpose) as the authoring surface.",
+      "key_points": [
+        "Props are one-way and read-only: a child that needs to change a prop's value emits an event (or uses a model) and lets the parent — the owner — perform the update.",
+        "defineModel() (stable since 3.4) declares a v-model contract in the child: it returns a writable ref-like the child may update, and the parent binds with v-model (named models for multiple bindings).",
+        "Slots distribute content: default slots for a single outlet, named slots for multiple regions, and scoped slots where the child passes slot props up so the parent renders with child data.",
+        "provide/inject passes a value down an entire subtree without prop drilling; keys should be Symbols in shared code, and the provider should expose readonly state plus explicit updater functions to keep mutation authority in one place.",
+        "Attributes not declared as props (class, style, listeners) fall through to the component's root element; multi-root components and wrappers need defineOptions({ inheritAttrs: false }) and explicit v-bind=\"$attrs\" placement."
+      ],
+      "scenarios": [
+        {
+          "id": "vue-sc6",
+          "title": "The child that edited its prop",
+          "situation": "A quantity stepper receives a qty prop and implements its +/- buttons by mutating props.qty directly. Vue warns that props are readonly, and in the parent the value desynchronizes because the mutation never flowed through the parent's state. The parent owns the cart state and wants the final say.",
+          "prompt": "What is the correct contract?",
+          "evidence": [],
+          "choices": [
+            "Suppress the readonly warning by declaring the prop inside a reactive() wrapper in the child",
+            "Emit an event (update intent) and let the parent change its state — or declare the binding with defineModel so updates are an explicit, sanctioned channel; a child never writes a prop directly",
+            "Clone the prop into local state and never reconcile it with the parent again",
+            "Have the parent pass the whole cart object so deep mutation bypasses the readonly check"
+          ],
+          "answer": 1,
+          "why": "One-way data flow is Vue's core component contract: props down, events up. Mutating props (or sneaking around it with deep object mutation) hides state changes from the owner and desynchronizes copies. defineModel formalizes the two-way case when that is genuinely the design; otherwise an emit keeps the parent's authority explicit.",
+          "hint": "Who owns this value — and what is the child's legitimate way to ask for a change?",
+          "objectives": [
+            "Components — props are read-only, events go up"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc7",
+          "title": "Two v-models on one component",
+          "situation": "A date-range picker component needs two independent two-way bindings from its parent: the start date and the end date. A single default v-model cannot carry both, and the team is inventing paired props-plus-events by hand.",
+          "prompt": "What does Vue provide for exactly this?",
+          "evidence": [],
+          "choices": [
+            "One v-model holding an object the child replaces wholesale on either change",
+            "A single model for start and a plain prop plus emit pair for end, mixed deliberately",
+            "Named models: defineModel('start') and defineModel('end') in the child, bound in the parent as v-model:start and v-model:end — each is its own two-way contract",
+            "defineModel cannot repeat; use a Pinia store for the range instead"
+          ],
+          "answer": 2,
+          "why": "defineModel supports named instances precisely so a component can expose several model contracts with clean parent syntax. Collapsing both dates into one object model forces whole-object replacement semantics and muddles which side changed; mixing patterns for the two ends makes the component's API inconsistent for no benefit.",
+          "hint": "How many independent two-way contracts does this component actually offer?",
+          "objectives": [
+            "Components — defineModel and named v-models"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "vue-sc8",
+          "title": "The list that renders its items' way",
+          "situation": "A DataList component fetches and paginates rows, but every consuming page needs different row markup (cards here, table rows there, compact lines elsewhere). Copying the component per page duplicates the data logic; hard-coding markup makes it single-purpose.",
+          "prompt": "What pattern separates data logic from row presentation?",
+          "evidence": [],
+          "choices": [
+            "Emit each row as an event and let the parent accumulate and render them elsewhere",
+            "Pass a render function as a prop typed as any, abandoning template authoring",
+            "Use a global component registry keyed by a 'variant' string prop",
+            "A scoped slot: DataList exposes each row through <slot :item=\"row\" :index=\"i\">, and parents supply their own row template that receives the slot props — the child owns data, the parent owns rendering"
+          ],
+          "answer": 3,
+          "why": "Scoped slots are Vue's render-prop mechanism in template form: the child provides data and behavior (fetching, pagination, row scope), the parent provides presentation that consumes the slot props. Events are for occurrences, not for continuous rendering contracts; render-function props work but leave the template world (and its tooling) behind.",
+          "hint": "Who owns the data, who owns the markup — and what mechanism lets them meet?",
+          "objectives": [
+            "Components — scoped slots and slot props"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc9",
+          "title": "Theme without the drilling",
+          "situation": "A theme object (palette + toggle function) is needed by components six levels deep. Passing it as props through four intermediate components that never use it has made every intermediate signature brittle, and a refactor of the tree keeps breaking the chain.",
+          "prompt": "What is the Vue mechanism, applied safely?",
+          "evidence": [],
+          "choices": [
+            "provide('theme', ...) at the subtree root and inject() where needed — with a Symbol key, readonly state, and the toggle function provided alongside so mutations stay centralized in the provider",
+            "Move the theme into a module-level exported reactive object imported by all six components",
+            "Emit the theme upward once at startup and cache it in each component's data",
+            "Use $parent chains in the deep components to reach the ancestor holding the theme"
+          ],
+          "answer": 0,
+          "why": "provide/inject is the designed answer to prop drilling across a subtree, but it needs discipline: Symbol keys avoid collisions, readonly prevents deep components from rewriting shared state ad hoc, and exposing an updater keeps mutation policy in the provider. Module-level singletons escape the component tree entirely (breaking multiple app instances and SSR isolation); $parent chains couple children to an exact ancestor layout.",
+          "hint": "The value must cross layers that do not use it — plumbing, or a subtree channel with rules?",
+          "objectives": [
+            "Components — provide/inject with readonly discipline"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc10",
+          "title": "The class that landed on the wrong element",
+          "situation": "A wrapper component renders a <section> containing an inner <button>. Parents pass class=\"primary-action\" expecting it on the button, but it lands on the section (the fallthrough root), breaking styling. The wrapper must also forward click listeners to the button.",
+          "prompt": "What configuration fixes fallthrough deliberately?",
+          "evidence": [],
+          "choices": [
+            "Move the class into a prop named btnClass and bind it manually alongside attrs",
+            "Set defineOptions({ inheritAttrs: false }) on the wrapper and bind v-bind=\"$attrs\" explicitly on the button — disabling automatic fallthrough and placing attrs (class and listeners alike) where they belong",
+            "Make the section the component's only root by deleting the button's wrapper markup",
+            "Tell parents to style the section instead; fallthrough behavior cannot be redirected"
+          ],
+          "answer": 1,
+          "why": "$attrs contains every non-prop attribute including class, style, and event listeners; inheritAttrs: false stops the default root placement so the component can forward the whole bundle to the semantically correct element. Ad-hoc class props handle one attribute and still leave listeners stranded on the section.",
+          "hint": "Automatic fallthrough chose the outer element — what makes placement an explicit decision?",
+          "objectives": [
+            "Components — fallthrough attributes and $attrs forwarding"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "vue-composition",
+      "name": "Composition API, Lifecycle & Composables",
+      "summary": "Organizing logic with the Composition API: <script setup> as the standard authoring form, composables (useX functions) as the unit of reuse, lifecycle hooks registered in setup, and the rules that make composition safe — call hooks and composables unconditionally at the top level, clean up side effects in onUnmounted, and expose only what's intended via defineExpose. This domain follows the vuejs.org Guide's Composition API and Reusability sections.",
+      "key_points": [
+        "Composables are functions that use composition APIs to encapsulate stateful logic (useFetch, useMouse, useEventListener); they must be called at the top level of setup/<script setup>, never inside conditions, loops, or nested callbacks.",
+        "Lifecycle hooks in Composition API are registration functions (onMounted, onUpdated, onUnmounted) called during setup; DOM access belongs in onMounted because the template is not rendered before it.",
+        "Side effects with external lifetimes (timers, listeners, subscriptions, sockets) must be cleaned up in onUnmounted — or encapsulated in a composable that cleans up after itself, like VueUse's useEventListener.",
+        "<script setup> components are closed by default: a parent using a template ref can only reach what the child exposes with defineExpose.",
+        "An async <script setup> (top-level await) makes the component async: it renders only inside a <Suspense> boundary, which provides the fallback and error surfaces for the pending subtree."
+      ],
+      "scenarios": [
+        {
+          "id": "vue-sc11",
+          "title": "The composable called conditionally",
+          "situation": "A component calls usePermissions() only inside an if (user.isAdmin) block in setup. For non-admin users the hook count differs between renders of the setup logic, and state from the composable misaligns after the user role changes without a remount. The composable itself is correct.",
+          "prompt": "What rule was broken, and what is the fix?",
+          "evidence": [],
+          "choices": [
+            "Wrap the conditional call in nextTick so it runs after setup completes",
+            "Move the composable call into onMounted, where conditionals are permitted",
+            "Composables (like lifecycle hooks) must be called unconditionally at the top level of setup — call usePermissions() always and let it internally react to the role, so registration order never depends on data",
+            "Key the component by role from the parent so each role gets a fresh instance — as the permanent architecture"
+          ],
+          "answer": 2,
+          "why": "Composition relies on a stable call order during setup: refs, effects, and hook registrations are wired in sequence. Conditional calls make that sequence data-dependent, so a changed condition reshuffles registrations against state created for a different shape. The composable should accept the condition as reactive input and gate its internals. (Parent keying is a legitimate reset technique, but as a workaround here it hides the rule violation rather than fixing it.)",
+          "hint": "What must stay constant across a component's life — the data, or the shape of its setup?",
+          "objectives": [
+            "Composition API — unconditional top-level calls"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc12",
+          "title": "The listener that outlived its component",
+          "situation": "A dashboard widget adds a window resize listener and a 1-second interval in setup. After navigating away and back a dozen times, the page slows: a dozen intervals are running and detached widgets keep updating state they no longer render. No cleanup exists.",
+          "prompt": "What is the lifecycle-correct fix?",
+          "evidence": [],
+          "choices": [
+            "Guard the callbacks with an isMounted flag checked on every tick",
+            "Create the listener and interval at module scope so there is only ever one of each",
+            "Accept the accumulation; browsers reclaim component resources on navigation",
+            "Register cleanup in onUnmounted (clearInterval, removeEventListener) — or encapsulate both in a composable that owns its own teardown — so every external effect created in setup dies with the component"
+          ],
+          "answer": 3,
+          "why": "Setup runs per component instance, so per-instance effects need per-instance teardown; onUnmounted is the matching hook. Flags reduce damage but leave dead timers burning cycles forever; module scope breaks with multiple simultaneous instances of the widget. The cleanest code often hides the pairing entirely: a useInterval/useEventListener composable that registers its own cleanup makes the leak impossible for consumers to write.",
+          "hint": "Every effect created in setup needs what counterpart, registered where?",
+          "objectives": [
+            "Lifecycle — onUnmounted cleanup and composable encapsulation"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc13",
+          "title": "Reading the DOM too early",
+          "situation": "Code in <script setup> immediately queries a template element via a template ref and measures its width to size a chart. The ref is null at that point and the measurement code throws; moving the same code later 'fixes' it in one test but the timing is fragile.",
+          "prompt": "Where does DOM access belong?",
+          "evidence": [],
+          "choices": [
+            "In onMounted (and onUpdated for post-change measurements) — during setup the component has not rendered, so template refs are unset until the mounted phase",
+            "In a watcher with flush: 'pre' so it runs just before mount",
+            "Inside computed(), which Vue evaluates during the first render",
+            "At module top level, where the DOM from the previous page still exists"
+          ],
+          "answer": 0,
+          "why": "The lifecycle is a contract: setup composes state, render produces DOM, mounted is the first moment refs point at real elements. Measuring earlier measures nothing; measuring in watchers or computeds couples layout reads to reactive churn instead of to the render commits. Chart sizing that must respond to changes repeats the measurement in onUpdated or observes resizes explicitly.",
+          "hint": "At which lifecycle point does the template first exist as DOM?",
+          "objectives": [
+            "Lifecycle — onMounted and template refs"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "vue-sc14",
+          "title": "The parent that cannot reach the method",
+          "situation": "A parent holds a template ref to a child form component written with <script setup> and calls childRef.value.validate() before submit. validate exists in the child, but the call fails: the parent receives an object without that method.",
+          "prompt": "What governs access here?",
+          "evidence": [],
+          "choices": [
+            "The parent must access the method through childRef.value.$refs instead",
+            "<script setup> components are closed by default — the child must explicitly publish validate with defineExpose({ validate }); nothing else in its setup scope is reachable through a template ref",
+            "Mark the method with export inside <script setup> to expose it",
+            "Switch the child to the Options API, where all methods are public by default"
+          ],
+          "answer": 1,
+          "why": "Closed-by-default is deliberate encapsulation: a <script setup> component's ref surface is its defineExpose list and nothing more, so internal helpers can be refactored freely. Options API components expose everything, which is precisely the coupling the Composition API's default avoids. The fix is a one-line publication of the intended API.",
+          "hint": "What is a <script setup> component's public surface through a template ref — everything, or a list?",
+          "objectives": [
+            "Composition API — defineExpose and closed components"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc15",
+          "title": "The component that needs a boundary",
+          "situation": "A profile component's <script setup> uses a top-level await to load its data before first render. Mounted without preparation, the app throws a warning and the component never renders; the team wants the pending state to show a skeleton.",
+          "prompt": "What does an async setup component require?",
+          "evidence": [],
+          "choices": [
+            "Wrap the await in onMounted so the component is synchronous again",
+            "Convert the fetch to a watcher and accept an empty first render as the design",
+            "A <Suspense> ancestor that renders its #fallback (the skeleton) while the async subtree resolves, and surfaces errors from the boundary — async components are incomplete until their setup promise settles",
+            "Add a global loading spinner in the app shell keyed on route changes"
+          ],
+          "answer": 2,
+          "why": "Top-level await turns setup into an async dependency; Suspense is the coordination primitive that gives the pending period a UI (fallback slot) and the failure a home (error handling on the boundary/app). Moving the fetch to onMounted is a different design (render-then-fill) that may be right elsewhere, but if the intent is data-before-render, the boundary is mandatory, not optional.",
+          "hint": "Who owns the UI while an async component's setup is still pending?",
+          "objectives": [
+            "Composition API — async setup and <Suspense>"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "vue-router",
+      "name": "Vue Router — Routes, Guards & Data Fetching",
+      "summary": "Navigation with Vue Router 4 (the router of the Vue 3.5 era): route records with dynamic segments and nested children, navigation guards (global, per-route, in-component) with the return-value protocol, lazy routes via dynamic import, scroll behavior, and data-fetching placement — in guards, in components on route change, or in response to param updates when a component is reused. This domain follows the vuejs.org Guide's routing material and the Vue Router documentation.",
+      "key_points": [
+        "Route params live on route.params; navigating between two URLs of the same route record (e.g. /users/1 → /users/2) reuses the component instance, so setup does not re-run — react with a watcher on the param or onBeforeRouteUpdate.",
+        "Guards speak by return value: return false to cancel, a route location (string or object) to redirect, nothing/true to allow; throwing (or returning an Error) aborts with an error for onError handlers.",
+        "Guard order is fixed: global beforeEach, per-route beforeEnter, in-component onBeforeRouteEnter/Leave/Update, then global beforeResolve and afterEach (which cannot affect navigation).",
+        "Lazy routes use dynamic import components: () => import('./views/Admin.vue') — the bundler splits them into chunks loaded on first navigation to the route.",
+        "HTML5 history mode (createWebHistory) produces clean URLs but requires the server to rewrite unknown paths to index.html; without that fallback, deep links and refreshes return the server's 404 instead of the app."
+      ],
+      "scenarios": [
+        {
+          "id": "vue-sc16",
+          "title": "The profile page stuck on user 1",
+          "situation": "Routes define /users/:id to a Profile component that loads its user in setup from route.params.id. Clicking a link from user 1's page to user 2's changes the URL, but the page keeps showing user 1 — no reload occurs and setup never runs again.",
+          "prompt": "What is happening, and what are the sanctioned reactions?",
+          "evidence": [],
+          "choices": [
+            "Add a keydown listener for navigation keys to force a manual reload",
+            "The router caches components permanently; only a full page reload can show user 2",
+            "Declare the route with props: true so params automatically reload the component",
+            "The component instance is reused between same-record navigations — react to the change by watching () => route.params.id (refetch on change) or handling onBeforeRouteUpdate, rather than expecting setup to re-run"
+          ],
+          "answer": 3,
+          "why": "Route-record reuse is deliberate: the router swaps params, not instances, which preserves component state and layout across sibling navigations. Data that depends on the param must therefore be param-reactive — a watcher or the update guard. (Forcing remount with a :key on <router-view> is the blunt alternative; it discards all instance state and should be a conscious trade, not a reflex.)",
+          "hint": "Does navigating /users/1 → /users/2 create a new component, or re-parameterize the existing one?",
+          "objectives": [
+            "Vue Router — component reuse and param changes"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc17",
+          "title": "The auth guard that returns its feelings",
+          "situation": "A global beforeEach guard for protected routes does: if (!loggedIn) { next('/login') } while also, on some paths, both calling next() earlier and returning a value. Navigation behaves erratically — double navigations and warnings about next being deprecated in the new style. The guard is being modernized to the return-value protocol.",
+          "prompt": "What is the clean modern form?",
+          "evidence": [],
+          "choices": [
+            "A guard that returns its decision: return '/login' (or a location object) to redirect, return false to cancel, and return nothing/true to allow — one style, one decision per navigation, no next() calls mixed in",
+            "Keep next() but ensure it is called exactly twice on redirect paths",
+            "Throw a special RedirectError that the router catches as a navigation",
+            "Perform router.push('/login') inside the guard and return false to stop the original"
+          ],
+          "answer": 0,
+          "why": "Vue Router 4's guards accept return values as the decision channel; mixing next() with returns lets two signals describe one navigation, which is where double-navigation bugs live. Returning the target location lets the router run the full guard pipeline for the redirect as a fresh navigation — including this same guard, which must therefore not redirect /login itself (the classic loop the meta.public flag prevents).",
+          "hint": "One navigation, one decision — through how many channels should it be expressed?",
+          "objectives": [
+            "Vue Router — guard return values versus next()"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc18",
+          "title": "Deep link, server 404",
+          "situation": "The SPA uses createWebHistory. In-app navigation works, but refreshing on /orders/42 or sharing that link returns the hosting server's 404 page. Development never showed this because the dev server handles it.",
+          "prompt": "What is missing in production?",
+          "evidence": [],
+          "choices": [
+            "Switch to createWebHashHistory permanently; clean URLs are unsupported for SPAs",
+            "A server-side history fallback: the host must rewrite unknown non-file paths to index.html (SPA fallback) so the client router can resolve /orders/42 — clean URLs delegate routing to the client, and the server has to agree",
+            "Pre-render every order page at deploy time so each URL exists as a file",
+            "The router base is wrong; setting base to '/orders' fixes refreshes on all routes"
+          ],
+          "answer": 1,
+          "why": "History mode's bargain: the server sees real paths on first load and refresh, so it must hand any app-owned path to the SPA. Every static host documents this rewrite (Netlify redirects, Nginx try_files, Vite preview's built-in fallback — which is why dev hid it). Hash history avoids the requirement at the cost of # URLs; prerendering is an SSG architecture, not a routing fix.",
+          "hint": "On a refresh, who receives the URL first — the router, or the web server?",
+          "objectives": [
+            "Vue Router — history mode and server fallback"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "vue-sc19",
+          "title": "The admin chunk in the entry bundle",
+          "situation": "The admin view is imported statically at the top of the router file, so its 300 kB ships in the entry chunk for every visitor, though most users never open it. The route record references the imported component directly.",
+          "prompt": "What is the router-level fix?",
+          "evidence": [],
+          "choices": [
+            "Move the static import to the bottom of the router file so it loads last",
+            "Register the admin route only after a user clicks the admin link",
+            "Make the route lazy: component: () => import('../views/AdminView.vue') — a dynamic-import component definition that the bundler splits into a chunk fetched on first navigation to that route",
+            "Wrap AdminView in a defineAsyncComponent at its current import site"
+          ],
+          "answer": 2,
+          "why": "Route-level code splitting in Vue Router is expressed in the route record itself: a function returning a dynamic import. The bundler sees the import() boundary and emits a separate chunk; the router awaits it during navigation. Import placement in a module does not change bundling, and deferring route registration breaks deep links to the admin area — the URL must resolve before anyone clicks anything.",
+          "hint": "What syntax turns a route into a chunk boundary?",
+          "objectives": [
+            "Vue Router — lazy loading routes"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc20",
+          "title": "Where the detail data loads",
+          "situation": "An order detail route must show a loading state, fetch the order, and handle 'not found' by routing to a 404 view. The team debates fetching in beforeEnter versus inside the component. The deciding requirement: the loading spinner must be visible during the fetch, and the component is also reused across order ids.",
+          "prompt": "Which placement fits those requirements, and why?",
+          "evidence": [],
+          "choices": [
+            "Fetch in the global afterEach hook, which runs once data is needed",
+            "Fetch in beforeEnter; blocked navigation with no feedback is acceptable for data routes",
+            "Fetch in the click handler of every link that leads to the detail page",
+            "Fetch inside the component, keyed reactively to the route param (watch on mount and on param change): navigation completes immediately so the spinner renders, and param reuse is handled by the same watcher — guard-based fetching would block navigation (no spinner) and does not re-run on param-only changes the same way"
+          ],
+          "answer": 3,
+          "why": "Placement is a UX decision. Guard fetching delays the navigation commit until data arrives — no spinner, no URL update, and a blank wait users read as a hang; it suits small must-resolve data. In-component fetching commits navigation instantly, renders the loading state, and — because the fetch is param-reactive — handles the reuse case that guard-only designs fumble. afterEach cannot fetch for a navigation that has already completed rendering.",
+          "hint": "Must the user see a loading state during the fetch, and does the component outlive its param?",
+          "objectives": [
+            "Vue Router — data fetching placement"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "vue-state",
+      "name": "State Management with Pinia",
+      "summary": "Application state with Pinia, Vue's official store library: setup-style stores (ref state, computed getters, function actions) as the modern default, storeToRefs for reactive destructuring, $patch and $reset mechanics, cross-store composition inside actions, and plugins for cross-cutting concerns like persistence. This domain follows the Pinia documentation as linked from the vuejs.org Guide's state-management material.",
+      "key_points": [
+        "A setup store mirrors a composable's shape: ref()s become state, computed()s become getters, plain functions become actions — and it must return every state property for Pinia to track and devtool it.",
+        "Destructuring a store breaks reactivity for state and getters (they are extracted as plain values); storeToRefs(store) converts them to refs while actions, being functions, may be destructured directly.",
+        "Stores are singletons per active pinia instance, created on first useStore() call; tests isolate state by creating a fresh pinia (createPinia / setActivePinia) per test.",
+        "Actions may use other stores (call useOtherStore() inside the action) and may be async freely; state changes for DevTools history should go through actions or $patch rather than scattered direct mutation.",
+        "Subscriptions and plugins extend stores declaratively: store.$subscribe observes mutations, and a Pinia plugin (e.g. persistence to localStorage) is a function applied to every store with opt-in flags."
+      ],
+      "scenarios": [
+        {
+          "id": "vue-sc21",
+          "title": "Destructured store, frozen UI",
+          "situation": "A component does const { count, doubleCount } = useCounterStore() and renders both. Actions mutate the store's count, but the component's display never updates — the values it holds are snapshots from destructure time. Direct template use of store.count works fine in a sibling component.",
+          "prompt": "What restores the reactive link?",
+          "evidence": [],
+          "choices": [
+            "Destructure through storeToRefs(store) — it turns state and getters into refs that stay bound to the store; actions can be destructured from the store directly because functions do not need wrapping",
+            "Convert the setup store to an option store, whose properties destructure reactively",
+            "Wrap the destructured values in computed() manually in every consuming component",
+            "Make count a plain object property and mutate its fields instead of replacing the value"
+          ],
+          "answer": 0,
+          "why": "Pinia state lives behind the store's reactive object; destructuring copies the current values out (the same disconnection as destructuring reactive()). storeToRefs is the official bridge — one call at the consumption site, refs stay live. Option stores suffer the identical issue (the bridge is storeToRefs there too), so switching store styles treats nothing.",
+          "hint": "What does plain destructuring do to any reactive source's properties?",
+          "objectives": [
+            "Pinia — storeToRefs and reactive destructuring"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc22",
+          "title": "The action that needs another store",
+          "situation": "A checkout action in the cart store must read the user's tier from the auth store to apply discounts, and clear a notifications store queue on success. The author imported both store instances at module top level (const auth = useAuthStore() at file scope) and hit 'no active Pinia' errors during setup ordering edge cases.",
+          "prompt": "Where should cross-store access happen?",
+          "evidence": [],
+          "choices": [
+            "In the cart store's state initializer, capturing the other stores' values once at creation",
+            "Inside the action body — call useAuthStore() and useNotificationsStore() within the action, where an active Pinia is guaranteed because the action itself was invoked on a live store",
+            "Through provide/inject, passing the auth store down as a component-level value",
+            "By merging all three stores into one mega-store so cross-access disappears"
+          ],
+          "answer": 1,
+          "why": "Pinia's own guidance is explicit: instantiate other stores inside actions (or getters) — never at module scope or in setup-store top level, where call order can precede Pinia's activation and where circular store references deadlock. Inside an action, the active instance exists by construction. Merging stores destroys the domain boundaries that made the state navigable.",
+          "hint": "When is 'an active Pinia exists' guaranteed — at import time, or at action time?",
+          "objectives": [
+            "Pinia — using other stores inside actions"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc23",
+          "title": "Resetting the wizard",
+          "situation": "A multi-step checkout wizard store accumulates state across steps. On completion (or abandonment) the flow must return every field to its initial value. The store is a setup-style store written by the team, and a hand-written reset() that reassigns each field has already drifted out of sync twice when new fields were added.",
+          "prompt": "What is the robust approach?",
+          "evidence": [],
+          "choices": [
+            "Call location.reload() after checkout so all stores rebuild from scratch",
+            "Keep the hand-written reset but add a code review checklist item to update it",
+            "For setup stores, define reset deliberately: capture the initial state by building state through a factory (createInitialState()) that both initialization and a $reset/reset action use — one source of truth for 'initial', so new fields reset automatically (option stores get $reset built in)",
+            "Store the initial state as JSON and deep-assign it on reset"
+          ],
+          "answer": 2,
+          "why": "The drift is structural: two places know the initial shape. A factory function collapses them into one definition, so reset correctness follows from construction correctness. (Pinia provides $reset natively for option stores precisely because their state is already a factory; setup stores must opt into the same discipline.) A page reload 'works' the way demolishing a house fixes a door.",
+          "hint": "How many definitions of 'initial state' should exist?",
+          "objectives": [
+            "Pinia — $reset and initial-state factories"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "vue-sc24",
+          "title": "Tests leaking state into each other",
+          "situation": "Store unit tests pass individually but fail in sequence: a test that adds items to the cart makes the next test's 'starts empty' assertion fail. The tests import the store singleton from the app's shared Pinia instance.",
+          "prompt": "What is the standard test isolation?",
+          "evidence": [],
+          "choices": [
+            "Run test files in separate processes with a CI matrix to avoid shared memory",
+            "Add a global afterEach that manually empties every store's state fields",
+            "Export a __resetForTests function from each store and call them all in setup",
+            "Give each test a fresh Pinia — beforeEach(() => setActivePinia(createPinia())) — so every test's useStore() builds clean store instances against an isolated registry (with createTestingPinia when component mounting needs stubbed actions)"
+          ],
+          "answer": 3,
+          "why": "Stores are singletons per Pinia instance — that is the feature leaking here. Pinia's test utilities exist for exactly this: a fresh active pinia per test is cheap, total isolation, and createTestingPinia additionally stubs actions by default for component tests. Manual emptying re-implements isolation field by field (the reset-drift bug again, now in tests).",
+          "hint": "A singleton per what scope — and how do you get a fresh scope per test?",
+          "objectives": [
+            "Pinia — testing with fresh Pinia instances"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc25",
+          "title": "Persistence without the boilerplate",
+          "situation": "Five stores each hand-roll localStorage persistence inside their actions: serialize on every mutation, rehydrate at creation, each slightly different, one corrupting state on a schema change. The team wants one mechanism, applied consistently, that stores can opt into.",
+          "prompt": "What is the Pinia-native architecture?",
+          "evidence": [],
+          "choices": [
+            "A Pinia plugin: a function registered with pinia.use(...) that runs for every store, checks an opt-in flag (e.g. options or a store property), subscribes to mutations ($subscribe) to persist, and rehydrates on creation — cross-cutting behavior in one audited place",
+            "A shared base class all stores extend, carrying the persistence methods",
+            "A watcher in the root App component enumerating all five stores",
+            "Keep hand-rolled persistence but generate it from a shared template file"
+          ],
+          "answer": 0,
+          "why": "Plugins are Pinia's extension point for cross-store concerns: they receive each store as it is created, can add properties, wrap actions, and subscribe to state changes centrally. Persistence, logging, and analytics all fit the shape. Base classes contradict Pinia's composition model (setup stores are functions, not classes), and a root watcher centralizes the code but not the opt-in semantics per store.",
+          "hint": "A concern that touches every store identically belongs in components, classes — or the store system's own extension point?",
+          "objectives": [
+            "Pinia — plugins and $subscribe"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "vue-tooling",
+      "name": "Single-File Components, Vite Tooling & Testing",
+      "summary": "Producing and proving Vue 3.5 applications: single-file components (.vue) with <script setup>, <template>, and scoped <style>; Vite as the dev server and bundler (create-vue scaffolding, import.meta.env configuration, build chunking); component testing with Vitest and Vue Test Utils; and the built-ins that polish apps — defineAsyncComponent for lazy pieces, <Transition>, <Teleport>, and <KeepAlive>. This domain follows the vuejs.org Guide's Scaling Up and Built-ins material.",
+      "key_points": [
+        "An SFC co-locates a component's logic, template, and styles in one .vue file; <style scoped> rewrites selectors with a per-component attribute so styles cannot leak — child roots are styled via the parent's scope, deep internals need :deep().",
+        "Vite serves source modules natively in development (near-instant cold start, HMR) and bundles with Rollup for production; only env variables prefixed VITE_ are exposed to client code via import.meta.env — anything else stays server-side, and anything prefixed is public.",
+        "defineAsyncComponent wraps a dynamic import as a component with loading and error states, making code splitting available below the route level (dialogs, heavy editors, charts).",
+        "Vitest plus Vue Test Utils is the standard unit/component stack: mount or shallowMount a component, set props, trigger events, and assert on emitted events and rendered output — behavior, not internals.",
+        "With type-based defineProps, defaults come from destructuring (Vue 3.5 reactive props destructure) or withDefaults in earlier style; vue-tsc type-checks templates and props usage as part of a serious build (vite build alone transpiles without type checking)."
+      ],
+      "scenarios": [
+        {
+          "id": "vue-sc26",
+          "title": "Scoped style that styles nothing",
+          "situation": "A parent component's <style scoped> targets .card p to style paragraphs inside a child Card component's markup. Only the Card's root element picks up any of the parent's scoped styles; the inner <p> is unaffected, though the same selector works when the markup is inline in the parent.",
+          "prompt": "What explains it, and what is the sanctioned reach?",
+          "evidence": [],
+          "choices": [
+            "Scoped styles are broken for nested components; switch the parent to unscoped global styles",
+            "Scoped styles apply to the component's own template and a child component's root element only — reaching into a child's internals requires the :deep() pseudo-class (used sparingly, by agreement with the child's design) or exposing styling hooks (props/CSS variables) on the child",
+            "Add !important to the parent's selector to pierce the child's scope",
+            "Move the <p> styling into the parent's <script> as inline style bindings computed per render"
+          ],
+          "answer": 1,
+          "why": "Scoping is an encapsulation boundary with a deliberate crack: the child's root belongs to both layouts, so both parents' and child's scoped styles reach it; internals belong to the child alone. :deep() is the documented override for genuine cases (styling third-party or child-rendered HTML like v-html content), and CSS variables are the cooperative long-term API. !important escalates specificity without crossing the attribute boundary and global styles abandon the encapsulation wholesale.",
+          "hint": "Where does a component's style jurisdiction end — its root, or its whole subtree?",
+          "objectives": [
+            "Tooling — <style scoped> and :deep()"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc27",
+          "title": "The secret in the client bundle",
+          "situation": "A developer puts the payments API secret in an .env file as VITE_PAYMENTS_SECRET so the checkout component can read it via import.meta.env. The value appears verbatim in the shipped JavaScript bundle, readable by anyone.",
+          "prompt": "What is the rule they violated?",
+          "evidence": [],
+          "choices": [
+            "Rename it without the VITE_ prefix and read it through a Vite plugin that inlines it at runtime",
+            "Base64-encode the secret in the env file so it is not readable in the bundle",
+            "Every VITE_-prefixed variable is embedded into client code at build time and is therefore public — secrets must never carry the prefix nor reach the browser at all; the secret belongs on a server the client calls, which alone holds the credential",
+            "Move the secret into a .env.production file, which Vite excludes from the bundle"
+          ],
+          "answer": 2,
+          "why": "The prefix is an exposure declaration, not a namespace: Vite inlines VITE_* values into the client bundle by design (for public configuration like API base URLs and feature flags). Encoding is not encryption to the reader of the bundle, and env file variants change which values ship, not who can read shipped values. Anything a browser receives is public — the only fix is architectural: the credential stays server-side.",
+          "hint": "Who can read every byte of a shipped bundle — and therefore every 'client-side secret'?",
+          "objectives": [
+            "Tooling — Vite env variables and the VITE_ exposure rule"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc28",
+          "title": "The dialog in the entry chunk",
+          "situation": "A rarely opened rich-text editor dialog (250 kB with its dependencies) is statically imported by a settings page, so it loads for every visitor of that page. The team wants it fetched only when first opened, with a loading indicator and an error state if the chunk fails.",
+          "prompt": "What is the Vue mechanism?",
+          "evidence": [],
+          "choices": [
+            "v-if the dialog with a dynamic import executed in the click handler, assigning the module to a ref",
+            "Register the editor as a lazy route and navigate to it as a modal route",
+            "Preload the editor chunk on idle with requestIdleCallback so opening feels instant",
+            "defineAsyncComponent(() => import('./EditorDialog.vue')) with loadingComponent and errorComponent options (and a sensible delay/timeout) — component-level code splitting with built-in pending and failure surfaces"
+          ],
+          "answer": 3,
+          "why": "defineAsyncComponent is the sanctioned wrapper for lazy components: it owns the import promise, renders the loading component after the configured delay, swaps in the error component on failure or timeout, and integrates with Suspense. Hand-rolled handler imports re-implement exactly this (usually minus the error path); idle preloading optimizes after laziness exists, not instead of it.",
+          "hint": "A component not needed until an interaction — which wrapper owns its fetch, spinner, and failure?",
+          "objectives": [
+            "Tooling — defineAsyncComponent and lazy components"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "vue-sc29",
+          "title": "Testing what the user sees",
+          "situation": "A component test for a Counter mounts the component, reaches into wrapper.vm to read the internal count ref, calls an internal increment method by name, and asserts the ref's value. The test passes while a broken template (button not wired) ships. The team wants tests that catch user-visible failures.",
+          "prompt": "What is the testing discipline?",
+          "evidence": [],
+          "choices": [
+            "Test through the rendered surface with Vue Test Utils: find the button, await trigger('click'), and assert on the emitted events and the rendered text — behavior a user can observe, not private state",
+            "Keep vm assertions but add one snapshot test of the whole component HTML",
+            "Stub the button with a plain div so clicks can be simulated directly on the component instance",
+            "Assert on the ref and also on the method's source code length to catch rewiring"
+          ],
+          "answer": 0,
+          "why": "Component tests earn their keep at the boundary: props in, DOM and emits out. Reaching into vm couples the suite to internals (every refactor breaks tests that should pass) while missing the actual defect class here — an unwired template. Snapshot tests record output without judging it; the click-through-the-DOM test fails exactly when the user's button does nothing, which is the point.",
+          "hint": "If the template broke tomorrow, which of these tests would notice?",
+          "objectives": [
+            "Tooling — Vue Test Utils behavior testing"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "vue-sc30",
+          "title": "Types that pass the build but not the check",
+          "situation": "A project's build script runs vite build, which succeeds even though a component is passed a number where its defineProps declares a string — the mismatch surfaces only at runtime in the browser console as a prop warning. The team believed the production build type-checked their SFCs.",
+          "prompt": "What is missing from the build?",
+          "evidence": [],
+          "choices": [
+            "Enable Vite's esbuild typeChecking option in vite.config.ts",
+            "A type-check step: vite build transpiles without type checking — run vue-tsc (e.g. \"build\": \"vue-tsc -b && vite build\", as create-vue scaffolds) so template and props type errors fail the build",
+            "Add // @ts-check to each .vue file's script block manually",
+            "Switch defineProps to runtime declarations, which validate types in the browser"
+          ],
+          "answer": 1,
+          "why": "Transpile-only is Vite's deliberate speed trade: esbuild strips types without verifying them, for .vue files as for .ts. create-vue's default scripts encode the pairing — vue-tsc for correctness, vite build for bundling — and dropping the first half silently voids the type safety defineProps promised. Runtime prop declarations warn in development consoles, which is a debugging aid, not a build gate.",
+          "hint": "Which tool in the scaffold actually reads the types — the bundler, or the checker beside it?",
+          "objectives": [
+            "Tooling — vue-tsc and type-checked builds"
+          ],
+          "mins": 2
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "vue-reactivity",
+      "title": "Reactivity Is a Graph, Not a Refresh Button",
+      "concepts": [
+        "Vue's reactivity is dependency tracking: when a ref or reactive property is read inside a render or a computed/watchEffect, that reader subscribes to it; when it is written, only its subscribers re-run. ref() is the universal container — in script you read and write .value, in templates the top-level refs unwrap automatically, which is why the same state looks different in the two places and why passing a ref into a function preserves the link while passing ref.value severs it. reactive() builds the same tracking over an object's properties via proxies, ideal for grouping related state you always access as state.x.",
+        "The disconnection traps all share one shape: a reactive value escapes its tracking container. Destructuring a reactive object copies primitives out. Returning a plain value from a composable instead of a ref freezes it at setup time. Vue's answers are toRef and toRefs, which manufacture refs that read and write through to the source property. Vue 3.5's reactive props destructure applies the same lesson to props: destructured props declared with defineProps keep reactivity (with defaults via plain JS default values) because the compiler rewrites the accesses.",
+        "computed() is where derivations live: lazily evaluated, cached until a dependency changes, and read-only unless you supply a setter. Its caching is the performance story of large templates — an expensive filter inside a computed runs when inputs change, not when renders happen. Writable computeds complete the pattern for two-way derivations (full name split into first/last, Celsius/Fahrenheit), keeping one source of truth while presenting an editable projection.",
+        "watch and watchEffect divide the side-effect world. watchEffect runs immediately and tracks everything it touches — convenient, and opaque about what triggers it. watch takes explicit sources (a ref, a getter, an array), is lazy by default, and hands callbacks the new and old values plus onCleanup. For async work — the search-as-you-type fetch — onCleanup is not optional: it is the hook where the previous run's AbortController gets aborted, and skipping it guarantees out-of-order responses eventually overwriting fresh state.",
+        "Templates render this graph. Interpolation and bindings read through the tracking, directives (v-if/v-else-if chains, v-show for frequent toggles, v-for with mandatory stable :key) structure the output, and modifiers (.prevent, .stop, .once, key modifiers) declaratively tune events. The judgment across the whole domain: keep state in refs/reactive at the top, derivations in computed, effects in watch with cleanup, and identity in keys — and most 'Vue is not updating' bugs turn out to be one of those four placements violated."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "<script setup>\nimport { ref, computed, watch } from 'vue'\nconst query = ref('')\nconst products = ref([{ id: 1, name: 'Desk' }, { id: 2, name: 'Lamp' }])\nconst filtered = computed(() =>\n  products.value.filter(p => p.name.toLowerCase().includes(query.value.toLowerCase())))\nwatch(query, async (q, _prev, onCleanup) => {\n  const ctrl = new AbortController()\n  onCleanup(() => ctrl.abort())\n  /* fetch suggestions for q with ctrl.signal */\n})\n</script>\n<template><input v-model=\"query\">\n<li v-for=\"p in filtered\" :key=\"p.id\">{{ p.name }}</li></template>"
+      },
+      "pitfalls": [
+        "Destructuring reactive() or props without toRefs/destructured-props support, silently disconnecting state.",
+        "Putting derivations in methods or watcher-maintained copies instead of computed(), paying full recompute or sync bugs.",
+        "Async watchers without onCleanup, letting stale responses overwrite fresh state."
+      ],
+      "try_it": "Build a searchable list: products in a ref, query in a ref, results as a computed, and a watcher that 'fetches' suggestions (setTimeout-simulated) with an AbortController registered via onCleanup. Type fast and prove only the last query's suggestions can render; then destructure a reactive state object with and without toRefs and observe the difference."
+    },
+    {
+      "domain_id": "vue-components",
+      "title": "Down With Props, Up With Events, Across With Slots",
+      "concepts": [
+        "Component contracts in Vue are directional. Props flow down and are readonly in the child — not as a courtesy but as the mechanism that keeps state ownership unambiguous: the parent can always answer 'where did this value change?' by looking at its own code. A child that needs a change requests it: an emitted event for discrete intents (remove, select, submit), or defineModel when the child's whole job is editing a value the parent lends it. Vue 3.5's defineModel (with named models for pickers and ranges) makes the two-way case a declared contract instead of the old prop-plus-'update:'-event handshake re-implemented by hand.",
+        "Emits deserve the same typing care as props. defineEmits with a call-signature interface documents payloads (e.g. (e: 'save', draft: Draft): void) and gives template users autocomplete and errors; runtime array syntax is fine for trivial cases. Event naming follows DOM conventions (kebab-case in templates), and validation hooks on emits exist for development warnings. A component whose emits are undocumented is a component whose contract must be reverse-engineered from its source — a review failure in this curriculum.",
+        "Slots invert composition: the parent supplies content, the child supplies placement and (with scoped slots) data. Named slots carve a layout into regions (header, body, footer of a card); scoped slots turn a component into a behavior provider — a list that fetches and paginates while each parent renders rows its own way. Dynamic component (<component :is>) and KeepAlive sit beside slots in the same toolbox: switch implementations by value, and preserve a switched-away component's state when the UX expects to return to it as-was.",
+        "provide/inject handles the third direction: across. It suits subtree-wide concerns (theme, form context, a stepper's state machine) where intermediate components are layout, not participants. The discipline that keeps it safe: Symbol keys exported from a shared module, provide readonly state, and co-provide explicit action functions so the provider remains the single mutation authority. Without that discipline inject becomes invisible global state with extra steps; with it, it is a scoped context system the tree shape itself documents.",
+        "Finally, the fallthrough system: undeclared attributes land on the root element, which is a feature (class and listeners compose onto simple components for free) until a wrapper's root is not the element users mean. inheritAttrs: false plus v-bind=\"$attrs\" converts an accident into a placement decision. Knowing that $attrs includes listeners — so a forwarded click handler keeps working — is the difference between wrappers that compose and wrappers that silently swallow interactivity."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "<script setup>\nconst model = defineModel<string>()\nconst props = defineProps<{ label: string; disabled?: boolean }>()\nconst emit = defineEmits<{ (e: 'submit', value: string): void }>()\n</script>\n<template>\n  <label>{{ label }}\n    <input v-model=\"model\" :disabled=\"disabled\">\n    <button @click=\"emit('submit', model ?? '')\">Save</button>\n  </label>\n  <slot name=\"hint\" :empty=\"!model\"><p>No hint provided.</p></slot>\n</template>"
+      },
+      "pitfalls": [
+        "Mutating a prop directly (or via a shared object to dodge readonly), desynchronizing child and owner.",
+        "Providing mutable state through inject with string keys and no updater discipline — invisible global state.",
+        "Leaving fallthrough attrs to chance in wrapper components, so classes and listeners land on the wrong element."
+      ],
+      "try_it": "Build a small form kit: a LabeledField component (props, defineModel, a named hint slot), a wrapper that forwards $attrs to its inner input with inheritAttrs: false, and a parent form that provides a Symbol-keyed, readonly validation context consumed three levels down. Demonstrate each contract in a demo page."
+    },
+    {
+      "domain_id": "vue-composition",
+      "title": "Composables Are the Unit of Reuse",
+      "concepts": [
+        "The Composition API reorganizes a component around concerns instead of option types: all the state, derivations, watchers, and lifecycle for one feature live together in one stretch of setup code — or, extracted, in a composable. A composable (useCart, useFetch, useOnlineStatus) is an ordinary function that calls composition APIs and returns refs and functions; components consume several per view. The extraction test is cohesion: if a block of setup logic has its own state and its own cleanup, it is a composable waiting to be named, and naming it makes it testable in isolation with a plain effect scope or a host component.",
+        "The rules of composition are few and strict. Call composables and lifecycle hooks unconditionally at setup's top level, because Vue wires reactivity and registrations by call order. Accept inputs as refs or getters (MaybeRefOrGetter with toValue()) when a composable should react to changing arguments; accepting a raw value freezes the input at call time — the subtlest composable bug, visible only when a parent's prop changes and the composable does not. Return refs (not unwrapped values) so destructuring consumers keep reactivity.",
+        "Lifecycle hooks map the Options API's stages onto registrations: onBeforeMount, onMounted (first DOM access), onBeforeUpdate/onUpdated, onBeforeUnmount/onUnmounted (teardown), plus onActivated/onDeactivated for KeepAlive-cached components and onErrorCaptured for subtree errors. <script setup> adds compile-time macros in the same breath — defineProps, defineEmits, defineModel, defineExpose (the component's published ref surface), withDefaults' successor in 3.5 being plain destructured defaults for reactive props.",
+        "Cleanup is half the lifecycle story. Anything setup attaches to the outside world — listeners, intervals, observers, sockets, library instances — must be detached in onUnmounted, and well-built composables hide that pairing from consumers entirely (useEventListener removes its own listener). The pattern scales: a composable that cannot clean up after itself leaks per component instance, so 'does it own its teardown?' belongs in every composable code review.",
+        "Async composition completes the picture: a <script setup> may await at the top level, making the component an async dependency that requires a <Suspense> boundary to render its fallback and coordinate errors. Used deliberately (route-level data components behind a skeleton boundary), it simplifies data-before-render code; used casually in leaf components, it sprinkles boundaries everywhere. The judgment, as throughout this domain, is placement: composition gives you the pieces — top-level order, reactive inputs, owned cleanup, explicit exposure — and expertise is arranging them so the next reader can see the whole lifecycle at a glance."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "<script setup>\nimport { ref, onMounted, onUnmounted } from 'vue'\nfunction useClock(stepMs = 1000) {\n  const now = ref(new Date())\n  let id\n  onMounted(() => { id = setInterval(() => { now.value = new Date() }, stepMs) })\n  onUnmounted(() => clearInterval(id))\n  return { now }   // return the ref, not now.value\n}\nconst { now } = useClock()\ndefineExpose({ now })\n</script>"
+      },
+      "pitfalls": [
+        "Calling composables conditionally or in callbacks, breaking setup's registration order.",
+        "Composables that accept raw values where a ref/getter is needed, freezing at call time.",
+        "Setup-created listeners, timers, and subscriptions with no onUnmounted teardown."
+      ],
+      "try_it": "Extract a composable from a component you have: pick one concern (mouse position, a polling fetch, a media query), move it into useX with reactive inputs via toValue, self-owned cleanup, and refs returned. Use it from two different components to prove the reuse is real."
+    },
+    {
+      "domain_id": "vue-router",
+      "title": "Navigation Is a State Machine With Rules",
+      "concepts": [
+        "Vue Router treats navigation as a guarded transition, not a page swap. A route record maps a path pattern (static segments, :params, repeatable and optional params, catch-all /:pathMatch(.*)*) to components, possibly nested: child records render inside the parent's <router-view>, which is how layouts (a dashboard shell with swapping panels) are built. Named routes and named views, route meta fields for policy flags, and props modes that pass params as props round out the record vocabulary — fluency here is reading a route table as the app's map.",
+        "The guard protocol is the router's rulebook, executed in a fixed order for every navigation: global beforeEach, the leaving component's onBeforeRouteLeave, global and per-route beforeEnter, the entering component's onBeforeRouteEnter, beforeResolve, then confirmation, then afterEach (observation only). Decisions are expressed by return value — nothing/true allows, false cancels, a location redirects, an Error aborts to onError. The redirect case has a famous corollary: a guard that redirects to /login must exempt the login route itself (typically via meta: { public: true }) or it builds an infinite redirect loop out of perfectly reasonable code.",
+        "Component reuse is the behavior newcomers trip over and experts exploit: navigating within the same record keeps the instance, so setup runs once while route.params change underneath. The sanctioned reactions are watching the param (or the whole route) for data refetch, onBeforeRouteUpdate for guard logic, and — when a full reset is genuinely the product requirement — keying <router-view> by route.fullPath as a conscious trade of all preserved state. Links and programmatic navigation (router.push with named routes and params objects) should prefer names over string paths so refactors of the URL scheme do not silently break call sites.",
+        "Loading strategy is a routing decision: dynamic-import route components split chunks per route, scrollBehavior restores or resets scroll deliberately per navigation type, and history mode sets the deployment contract (the server must fall back to index.html for app paths). Transitions between views, keep-alive around router-view for stateful tabs, and lazy everything beyond the entry route complete the standard toolkit.",
+        "Data fetching placement ties the domain together: fetch in guards when navigation must not commit without data (and accept the no-spinner wait), fetch in components when loading states and param-reactivity matter (the common case), and let a data layer like Pinia Colada or a query composable own caching once multiple routes need the same entities. The wrong answer is fetching in click handlers and link components — navigation must work identically from a deep link, a refresh, and a back button, and only router-level or component-level placement guarantees that."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "const routes = [\n  { path: '/', component: HomeView },\n  { path: '/users/:id', name: 'user', component: UserView, props: true },\n  { path: '/admin', component: () => import('./AdminView.vue'),\n    meta: { requiresAdmin: true } },\n  { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundView },\n]\nrouter.beforeEach((to) => {\n  if (to.meta.requiresAdmin && !auth.isAdmin()) return { name: 'login' }\n  // returning nothing allows the navigation\n})"
+      },
+      "pitfalls": [
+        "Guard code that both calls next() and returns a value — two decision channels for one navigation.",
+        "Expecting setup to re-run on param-only navigation; the instance is reused and the param must be watched.",
+        "Shipping history mode without the server's SPA fallback, so refreshes and deep links 404 in production."
+      ],
+      "try_it": "Build a routed mini-app: nested dashboard routes (shell + two children), a param route /items/:id whose component refetches on param change via a watcher, a canEnter-style guard protecting an admin route with a login redirect that cannot loop, lazy admin chunk, and a catch-all 404. Deploy-preview it and test a hard refresh on a deep link."
+    },
+    {
+      "domain_id": "vue-state",
+      "title": "Pinia: Composables With an Address",
+      "concepts": [
+        "A Pinia setup store is a composable that the framework gives an identity: defineStore('cart', () => { ... }) with refs as state, computeds as getters, and functions as actions. Because it is registered under an id in the active Pinia instance, every component that calls useCartStore() receives the same store — shared state without prop chains or provide plumbing, plus DevTools timelines, hot-module replacement, and SSR serialization handled by the library. The option-store form (state/getters/actions objects) expresses the same model for those who prefer it; the setup form wins in this curriculum because it reuses everything the Composition API already taught you.",
+        "The reactivity rules follow from the model. State and getters destructured directly off the store disconnect, exactly like destructuring reactive() — storeToRefs is the bridge, and actions (stable functions) destructure freely. Mutations are best funneled through actions or $patch so the DevTools history reads as intent ('checkout/applyDiscount') rather than as scattered field writes; direct state writes are legal and occasionally right for trivial toggles, but a codebase where anything mutates anything has given up the audit trail the store exists to provide.",
+        "Composition across stores happens late: inside actions and getters, where useOtherStore() calls are guaranteed an active Pinia and circular references resolve at call time instead of at module load. The same lateness principle governs plugins — they run per store at creation, receive the store and its options, and can subscribe ($subscribe for mutations, $onAction for action lifecycles) to implement persistence, logging, or undo centrally with per-store opt-in flags.",
+        "Testing and lifecycle discipline complete the domain: stores are singletons per Pinia instance, so tests create a fresh pinia per case (setActivePinia(createPinia())) or use createTestingPinia for component tests with stubbed actions. Reset semantics deserve a factory: an initial-state function shared by creation and reset keeps 'empty' defined in exactly one place. And state shape is an API decision — normalize entities in stores (byId maps) when multiple views update the same records, because duplicated denormalized copies across stores are tomorrow's synchronization bugs."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "// stores/cart.ts — setup store\nimport { defineStore } from 'pinia'\nimport { ref, computed } from 'vue'\nexport const useCartStore = defineStore('cart', () => {\n  const items = ref([])\n  const total = computed(() => items.value.reduce((s, i) => s + i.price, 0))\n  function add(item) { items.value.push(item) }\n  function reset() { items.value = [] }\n  return { items, total, add, reset }  // return ALL state/getters/actions\n})\n// component: const { items, total } = storeToRefs(useCartStore())"
+      },
+      "pitfalls": [
+        "Destructuring state/getters without storeToRefs, freezing components on stale snapshots.",
+        "Calling useOtherStore() at module scope or setup top level instead of inside actions/getters.",
+        "Returning a state ref from a setup store is mandatory — forgetting to return one makes it invisible to Pinia and DevTools."
+      ],
+      "try_it": "Convert a provide/inject-shared cart into a Pinia setup store: state, a computed total, add/remove/reset actions (reset via an initial-state factory). Consume it from two sibling components using storeToRefs, add a persistence plugin that opts in via a store flag, and write store tests that run against a fresh Pinia per case."
+    },
+    {
+      "domain_id": "vue-tooling",
+      "title": "From .vue File to Verified Bundle",
+      "concepts": [
+        "The single-file component is Vue's authoring unit: <script setup> for logic, <template> for structure, <style> (usually scoped) for presentation, co-located so a component can be read, moved, and deleted as one artifact. Scoped styles rewrite selectors with a data-attribute unique to the component, giving local reasoning about CSS: a parent's styles reach its own markup and child roots, :deep() reaches deliberately into child-rendered content (v-html, library components), and global styles retreat to a dedicated stylesheet for resets and design tokens. Custom blocks and src attributes exist for teams with other pipelines, but the co-located default is what tooling (linters, vue-tsc, IDEs) understands best.",
+        "Vite is the environment that makes SFCs feel instant: native ESM in development (no bundle to rebuild per change, HMR that preserves component state where possible) and a Rollup production build with automatic chunking around dynamic imports — which is why lazy routes and defineAsyncComponent translate directly into smaller entry bundles. Configuration literacy matters more than configuration volume: the Vue plugin, path aliases (@/ for src), env handling (only VITE_* reaches the client, and it is public by construction), and build targets are the four things every Vue developer should be able to find in vite.config.ts blindfolded.",
+        "create-vue is the sanctioned scaffold (npm create vue@latest): it wires TypeScript, vue-tsc type checking into the build script, Vitest, Vue Router, and Pinia options coherently — versions chosen to work together. Hand-assembling the same stack is a fine learning exercise and a poor production habit, because the scaffold also encodes the community's current answers (e.g. build = vue-tsc -b && vite build) that individual projects otherwise rediscover by shipping a type error.",
+        "Testing with Vitest and Vue Test Utils follows the behavior rule: mount the component (shallowMount when children are irrelevant noise), drive it with setProps and trigger, and assert on rendered text, classes, and emitted payloads. Async updates need awaits (trigger returns a promise; nextTick after direct state changes). Composables get tested by mounting a tiny harness component or using an effect scope — a pattern worth standardizing early, because composables are where a Vue 3.5 codebase keeps its logic and therefore where its bugs concentrate.",
+        "The built-ins finish the production picture: <Teleport> moves modals and toasts to a DOM location outside the component's layout ancestors (escaping overflow and stacking contexts), <Transition> and <TransitionGroup> animate enter/leave with class hooks tied to the render lifecycle, <KeepAlive> caches toggled components (with include/exclude and max) for tab-like interfaces, and <Suspense> coordinates async subtrees. None of these are exotic extras; they are the standard answers to the standard 'how do I...' questions of a shipped Vue application."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "<!-- Counter.vue -->\n<script setup lang=\"ts\">\nimport { ref } from 'vue'\nconst props = defineProps<{ start?: number }>()\nconst { start = 0 } = props  // Vue 3.5 reactive props destructure\nconst count = ref(start)\n</script>\n<template><button @click=\"count++\">Count: {{ count }}</button></template>\n<style scoped>button { font-weight: 600; }</style>\n// build: \"vue-tsc -b && vite build\"  |  test: Vitest + @vue/test-utils"
+      },
+      "pitfalls": [
+        "Assuming vite build type-checks — it transpiles only; vue-tsc is the gate.",
+        "Putting secrets in VITE_-prefixed env vars; the prefix means 'embed in the public bundle'.",
+        "Testing component internals through wrapper.vm instead of the rendered, user-visible behavior."
+      ],
+      "try_it": "Scaffold a fresh app with create-vue (TypeScript, Router, Pinia, Vitest). Add one lazy component via defineAsyncComponent with loading and error components, style it with scoped CSS plus one deliberate :deep() rule, and write Vue Test Utils tests that click through the DOM. Finish with the full build (vue-tsc && vite build) green and report the entry chunk size before and after laziness."
+    }
+  ],
+  "labs": [
+    {
+      "id": "vue-lab1",
+      "domain_id": "vue-reactivity",
+      "title": "Reactivity Lab: Computed, Watch, and Cleanup",
+      "objective": "Build a live search explorer that demonstrates ref/reactive state, a cached computed derivation, and a watcher whose async work is cancellation-safe.",
+      "steps": [
+        "Scaffold a Vite + Vue app (create-vue, no router/store needed) with one SearchExplorer component in <script setup>.",
+        "Hold a local dataset in a ref and the query + category in refs; derive results with a computed and log (in dev) how rarely it re-runs versus a method equivalent.",
+        "Add a watcher on the query that simulates a suggestion fetch with setTimeout; register an AbortController-style cancellation via onCleanup and prove stale results cannot render.",
+        "Render results with v-for keyed by item id; add a shuffle button and show row state (an expanded flag per row component) follows items, not positions.",
+        "Destructure a reactive() filters object once without toRefs (observe the freeze) and once with toRefs (observe live updates), keeping the correct version."
+      ],
+      "checks": [
+        "Rapid typing never displays suggestions for an older query.",
+        "The computed re-runs only when query, category, or dataset changes — not on unrelated renders.",
+        "Row expansion follows items through shuffles because keys are stable ids."
+      ]
+    },
+    {
+      "id": "vue-lab2",
+      "domain_id": "vue-components",
+      "title": "Component Contracts: Models, Slots, and Provide/Inject",
+      "objective": "Assemble a small form kit exercising defineModel (including a named model), scoped slots, and a disciplined provide/inject context.",
+      "steps": [
+        "Create a DateRangePicker with defineModel('start') and defineModel('end') and use both named models from a parent.",
+        "Create a DataList that fetches/paginates an in-memory dataset and exposes rows via a scoped slot; render it two ways (cards and table rows) from two parents without changing DataList.",
+        "Provide a Symbol-keyed form context (readonly errors object + a registerValidator action) from a FormShell and inject it in a field three levels deep.",
+        "Add a wrapper InputShell with inheritAttrs: false that forwards $attrs to its inner input; verify a class and a click listener from the parent land on the input.",
+        "Write component tests for the picker's emitted model updates and the DataList slot rendering."
+      ],
+      "checks": [
+        "Both named models round-trip: child edits appear in the parent and vice versa.",
+        "One DataList implementation serves both row presentations via scoped slots.",
+        "Injected context mutations are possible only through the provided action (readonly holds)."
+      ]
+    },
+    {
+      "id": "vue-lab3",
+      "domain_id": "vue-state",
+      "title": "Routed Storefront with Pinia and Lazy Routes",
+      "objective": "Build a mini storefront: Vue Router with guards and lazy routes, a Pinia setup store for the cart, and behavior tests for both.",
+      "steps": [
+        "Scaffold with create-vue including Router and Pinia; define routes: home, catalog, item detail /items/:id, admin (lazy, guarded), and a catch-all 404.",
+        "Make the item detail refetch on param change with a watcher (verify /items/1 → /items/2 without a remount).",
+        "Write a global guard that returns a login location for the admin route when logged out, with a public-meta exemption so the redirect cannot loop.",
+        "Implement the cart as a Pinia setup store (items state, total getter, add/remove/reset actions with an initial-state factory) consumed via storeToRefs in two components.",
+        "Add a persistence plugin (opt-in flag) that rehydrates the cart from localStorage.",
+        "Write tests: store tests against a fresh Pinia per case, and a component test that clicks through add-to-cart and asserts the rendered total."
+      ],
+      "checks": [
+        "Deep-linking and refreshing an item URL works under the preview server's history fallback.",
+        "The admin chunk is absent from the entry bundle and loads only on first navigation there.",
+        "Store tests are order-independent (fresh Pinia per test) and the cart survives a reload via the plugin."
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "vue-sim-1",
+      "title": "Destructured and disconnected",
+      "kind": "troubleshoot",
+      "domain_id": "vue-reactivity",
+      "difficulty": 1,
+      "brief": "Reactivity Fundamentals & Template Syntax in practice. A component does const { count } = reactive({ count: 0 }) and binds count in the template. Clicking the increment button mutates state.count, but the displayed count never changes. The reactive object itself is updating correctly.",
+      "steps": [
+        {
+          "symptom": "A component does const { count } = reactive({ count: 0 }) and binds count in the template. Clicking the increment button mutates state.count, but the displayed count never changes. The reactive object itself is updating correctly.",
+          "evidence": [
+            [
+              "Destructured and disconnected",
+              "What went wrong, and what preserves the connection?"
+            ],
+            [
+              "hint",
+              "Is the template reading through the reactive proxy, or holding a copy?"
+            ]
+          ],
+          "options": [
+            "Destructuring a reactive object yields plain values disconnected from the proxy — wrap with toRefs(state) (or read state.count in the template) so each property stays a ref linked to the source",
+            "reactive() objects cannot be used in templates; convert the state to ref()",
+            "The template caches the first render; force updates with a changing :key on the root element",
+            "count must be declared with let instead of const for reactivity to apply"
+          ],
+          "correct": 0,
+          "explain": "Reactivity in Vue 3 lives in the proxy: property access through the reactive object is tracked, but a destructured primitive is just a number copied out — no tracking, no trigger. toRefs converts each property into a ref that reads and writes through to the source object, which is the sanctioned bridge between reactive objects and destructured code."
+        },
+        {
+          "symptom": "A product list filters 5,000 items through a method called in the template: {{ filteredProducts().length }} and a v-for over filteredProducts(). Profiling shows the full filter executing on every render — including renders caused by an unrelated modal opening. The filter inputs (query, category) are refs.",
+          "evidence": [
+            [
+              "The filter that runs on every render",
+              "What is the correct refactoring?"
+            ],
+            [
+              "hint",
+              "Should a derivation be recomputed by schedule (every render) or by invalidation (dependency change)?"
+            ]
+          ],
+          "options": [
+            "Memoize the method by hand with a module-level cache keyed on the query string",
+            "Move the derivation into a computed() — it caches on its reactive dependencies (query, category, products) and only re-runs the filter when one of them actually changes",
+            "Debounce the modal so its renders happen less often",
+            "Move the filter into a watcher that stores results in a second ref"
+          ],
+          "correct": 1,
+          "explain": "Computed properties exist for derivations: dependency-tracked, cached, and consistent during render. A template method is opaque to the reactivity system, so every render pays full price. A watcher-maintained copy reintroduces synchronization bugs (the derivation can lag or miss an input) that computed makes structurally impossible."
+        },
+        {
+          "symptom": "A watcher on a search query fires an async fetch per keystroke. Slow responses land out of order: results for 'vu' overwrite the newer results for 'vue', and the UI confidently shows matches for text no longer in the box.",
+          "evidence": [
+            [
+              "Search results from the past",
+              "What is the standard watcher discipline?"
+            ],
+            [
+              "hint",
+              "When the effect re-runs, what happens to the work its previous run started?"
+            ]
+          ],
+          "options": [
+            "Await each fetch inside the watcher and queue keystrokes until it resolves",
+            "Sort responses by their length before applying them, since longer queries return fewer results",
+            "Use the watch callback's onCleanup to invalidate or abort the in-flight work — register a cleanup that marks the request stale (or aborts an AbortController) so only the latest query's response is applied",
+            "Move the fetch into a computed so caching prevents older responses from applying"
+          ],
+          "correct": 2,
+          "explain": "Watch callbacks receive onCleanup precisely for async races: Vue runs the registered cleanup before the callback's next invocation, giving each request a chance to cancel itself. Without it, completion order — not request order — decides what renders. Computeds are synchronous derivations and cannot own a fetch lifecycle at all."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Reactivity in Vue 3 lives in the proxy: property access through the reactive object is tracked, but a destructured primitive is just a number copied out — no tracking, no trigger.",
+      "points": 30
+    },
+    {
+      "id": "vue-sim-2",
+      "title": "The child that edited its prop",
+      "kind": "troubleshoot",
+      "domain_id": "vue-components",
+      "difficulty": 2,
+      "brief": "Components — Props, Events, Slots & Provide/Inject in practice. A quantity stepper receives a qty prop and implements its +/- buttons by mutating props.qty directly. Vue warns that props are readonly, and in the parent the value desynchronizes because the mutation never flowed through the parent's state. The parent owns the cart state and wants the final say.",
+      "steps": [
+        {
+          "symptom": "A quantity stepper receives a qty prop and implements its +/- buttons by mutating props.qty directly. Vue warns that props are readonly, and in the parent the value desynchronizes because the mutation never flowed through the parent's state. The parent owns the cart state and wants the final say.",
+          "evidence": [
+            [
+              "The child that edited its prop",
+              "What is the correct contract?"
+            ],
+            [
+              "hint",
+              "Who owns this value — and what is the child's legitimate way to ask for a change?"
+            ]
+          ],
+          "options": [
+            "Suppress the readonly warning by declaring the prop inside a reactive() wrapper in the child",
+            "Emit an event (update intent) and let the parent change its state — or declare the binding with defineModel so updates are an explicit, sanctioned channel; a child never writes a prop directly",
+            "Clone the prop into local state and never reconcile it with the parent again",
+            "Have the parent pass the whole cart object so deep mutation bypasses the readonly check"
+          ],
+          "correct": 1,
+          "explain": "One-way data flow is Vue's core component contract: props down, events up. Mutating props (or sneaking around it with deep object mutation) hides state changes from the owner and desynchronizes copies. defineModel formalizes the two-way case when that is genuinely the design; otherwise an emit keeps the parent's authority explicit."
+        },
+        {
+          "symptom": "A date-range picker component needs two independent two-way bindings from its parent: the start date and the end date. A single default v-model cannot carry both, and the team is inventing paired props-plus-events by hand.",
+          "evidence": [
+            [
+              "Two v-models on one component",
+              "What does Vue provide for exactly this?"
+            ],
+            [
+              "hint",
+              "How many independent two-way contracts does this component actually offer?"
+            ]
+          ],
+          "options": [
+            "One v-model holding an object the child replaces wholesale on either change",
+            "A single model for start and a plain prop plus emit pair for end, mixed deliberately",
+            "Named models: defineModel('start') and defineModel('end') in the child, bound in the parent as v-model:start and v-model:end — each is its own two-way contract",
+            "defineModel cannot repeat; use a Pinia store for the range instead"
+          ],
+          "correct": 2,
+          "explain": "defineModel supports named instances precisely so a component can expose several model contracts with clean parent syntax. Collapsing both dates into one object model forces whole-object replacement semantics and muddles which side changed; mixing patterns for the two ends makes the component's API inconsistent for no benefit."
+        },
+        {
+          "symptom": "A DataList component fetches and paginates rows, but every consuming page needs different row markup (cards here, table rows there, compact lines elsewhere). Copying the component per page duplicates the data logic; hard-coding markup makes it single-purpose.",
+          "evidence": [
+            [
+              "The list that renders its items' way",
+              "What pattern separates data logic from row presentation?"
+            ],
+            [
+              "hint",
+              "Who owns the data, who owns the markup — and what mechanism lets them meet?"
+            ]
+          ],
+          "options": [
+            "Emit each row as an event and let the parent accumulate and render them elsewhere",
+            "Pass a render function as a prop typed as any, abandoning template authoring",
+            "Use a global component registry keyed by a 'variant' string prop",
+            "A scoped slot: DataList exposes each row through <slot :item=\"row\" :index=\"i\">, and parents supply their own row template that receives the slot props — the child owns data, the parent owns rendering"
+          ],
+          "correct": 3,
+          "explain": "Scoped slots are Vue's render-prop mechanism in template form: the child provides data and behavior (fetching, pagination, row scope), the parent provides presentation that consumes the slot props. Events are for occurrences, not for continuous rendering contracts; render-function props work but leave the template world (and its tooling) behind."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: One-way data flow is Vue's core component contract: props down, events up.",
+      "points": 30
+    },
+    {
+      "id": "vue-sim-3",
+      "title": "The composable called conditionally",
+      "kind": "troubleshoot",
+      "domain_id": "vue-composition",
+      "difficulty": 2,
+      "brief": "Composition API, Lifecycle & Composables in practice. A component calls usePermissions() only inside an if (user.isAdmin) block in setup. For non-admin users the hook count differs between renders of the setup logic, and state from the composable misaligns after the user role changes without a remount. The composable itself is correct.",
+      "steps": [
+        {
+          "symptom": "A component calls usePermissions() only inside an if (user.isAdmin) block in setup. For non-admin users the hook count differs between renders of the setup logic, and state from the composable misaligns after the user role changes without a remount. The composable itself is correct.",
+          "evidence": [
+            [
+              "The composable called conditionally",
+              "What rule was broken, and what is the fix?"
+            ],
+            [
+              "hint",
+              "What must stay constant across a component's life — the data, or the shape of its setup?"
+            ]
+          ],
+          "options": [
+            "Wrap the conditional call in nextTick so it runs after setup completes",
+            "Move the composable call into onMounted, where conditionals are permitted",
+            "Composables (like lifecycle hooks) must be called unconditionally at the top level of setup — call usePermissions() always and let it internally react to the role, so registration order never depends on data",
+            "Key the component by role from the parent so each role gets a fresh instance — as the permanent architecture"
+          ],
+          "correct": 2,
+          "explain": "Composition relies on a stable call order during setup: refs, effects, and hook registrations are wired in sequence. Conditional calls make that sequence data-dependent, so a changed condition reshuffles registrations against state created for a different shape. The composable should accept the condition as reactive input and gate its internals. (Parent keying is a legitimate reset technique, but as a workaround here it hides the rule violation rather than fixing it.)"
+        },
+        {
+          "symptom": "A dashboard widget adds a window resize listener and a 1-second interval in setup. After navigating away and back a dozen times, the page slows: a dozen intervals are running and detached widgets keep updating state they no longer render. No cleanup exists.",
+          "evidence": [
+            [
+              "The listener that outlived its component",
+              "What is the lifecycle-correct fix?"
+            ],
+            [
+              "hint",
+              "Every effect created in setup needs what counterpart, registered where?"
+            ]
+          ],
+          "options": [
+            "Guard the callbacks with an isMounted flag checked on every tick",
+            "Create the listener and interval at module scope so there is only ever one of each",
+            "Accept the accumulation; browsers reclaim component resources on navigation",
+            "Register cleanup in onUnmounted (clearInterval, removeEventListener) — or encapsulate both in a composable that owns its own teardown — so every external effect created in setup dies with the component"
+          ],
+          "correct": 3,
+          "explain": "Setup runs per component instance, so per-instance effects need per-instance teardown; onUnmounted is the matching hook. Flags reduce damage but leave dead timers burning cycles forever; module scope breaks with multiple simultaneous instances of the widget. The cleanest code often hides the pairing entirely: a useInterval/useEventListener composable that registers its own cleanup makes the leak impossible for consumers to write."
+        },
+        {
+          "symptom": "Code in <script setup> immediately queries a template element via a template ref and measures its width to size a chart. The ref is null at that point and the measurement code throws; moving the same code later 'fixes' it in one test but the timing is fragile.",
+          "evidence": [
+            [
+              "Reading the DOM too early",
+              "Where does DOM access belong?"
+            ],
+            [
+              "hint",
+              "At which lifecycle point does the template first exist as DOM?"
+            ]
+          ],
+          "options": [
+            "In onMounted (and onUpdated for post-change measurements) — during setup the component has not rendered, so template refs are unset until the mounted phase",
+            "In a watcher with flush: 'pre' so it runs just before mount",
+            "Inside computed(), which Vue evaluates during the first render",
+            "At module top level, where the DOM from the previous page still exists"
+          ],
+          "correct": 0,
+          "explain": "The lifecycle is a contract: setup composes state, render produces DOM, mounted is the first moment refs point at real elements. Measuring earlier measures nothing; measuring in watchers or computeds couples layout reads to reactive churn instead of to the render commits. Chart sizing that must respond to changes repeats the measurement in onUpdated or observes resizes explicitly."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Composition relies on a stable call order during setup: refs, effects, and hook registrations are wired in sequence.",
+      "points": 30
+    },
+    {
+      "id": "vue-sim-4",
+      "title": "The profile page stuck on user 1",
+      "kind": "troubleshoot",
+      "domain_id": "vue-router",
+      "difficulty": 3,
+      "brief": "Vue Router — Routes, Guards & Data Fetching in practice. Routes define /users/:id to a Profile component that loads its user in setup from route.params.id. Clicking a link from user 1's page to user 2's changes the URL, but the page keeps showing user 1 — no reload occurs and setup never runs again.",
+      "steps": [
+        {
+          "symptom": "Routes define /users/:id to a Profile component that loads its user in setup from route.params.id. Clicking a link from user 1's page to user 2's changes the URL, but the page keeps showing user 1 — no reload occurs and setup never runs again.",
+          "evidence": [
+            [
+              "The profile page stuck on user 1",
+              "What is happening, and what are the sanctioned reactions?"
+            ],
+            [
+              "hint",
+              "Does navigating /users/1 → /users/2 create a new component, or re-parameterize the existing one?"
+            ]
+          ],
+          "options": [
+            "Add a keydown listener for navigation keys to force a manual reload",
+            "The router caches components permanently; only a full page reload can show user 2",
+            "Declare the route with props: true so params automatically reload the component",
+            "The component instance is reused between same-record navigations — react to the change by watching () => route.params.id (refetch on change) or handling onBeforeRouteUpdate, rather than expecting setup to re-run"
+          ],
+          "correct": 3,
+          "explain": "Route-record reuse is deliberate: the router swaps params, not instances, which preserves component state and layout across sibling navigations. Data that depends on the param must therefore be param-reactive — a watcher or the update guard. (Forcing remount with a :key on <router-view> is the blunt alternative; it discards all instance state and should be a conscious trade, not a reflex.)"
+        },
+        {
+          "symptom": "A global beforeEach guard for protected routes does: if (!loggedIn) { next('/login') } while also, on some paths, both calling next() earlier and returning a value. Navigation behaves erratically — double navigations and warnings about next being deprecated in the new style. The guard is being modernized to the return-value protocol.",
+          "evidence": [
+            [
+              "The auth guard that returns its feelings",
+              "What is the clean modern form?"
+            ],
+            [
+              "hint",
+              "One navigation, one decision — through how many channels should it be expressed?"
+            ]
+          ],
+          "options": [
+            "A guard that returns its decision: return '/login' (or a location object) to redirect, return false to cancel, and return nothing/true to allow — one style, one decision per navigation, no next() calls mixed in",
+            "Keep next() but ensure it is called exactly twice on redirect paths",
+            "Throw a special RedirectError that the router catches as a navigation",
+            "Perform router.push('/login') inside the guard and return false to stop the original"
+          ],
+          "correct": 0,
+          "explain": "Vue Router 4's guards accept return values as the decision channel; mixing next() with returns lets two signals describe one navigation, which is where double-navigation bugs live. Returning the target location lets the router run the full guard pipeline for the redirect as a fresh navigation — including this same guard, which must therefore not redirect /login itself (the classic loop the meta.public flag prevents)."
+        },
+        {
+          "symptom": "The SPA uses createWebHistory. In-app navigation works, but refreshing on /orders/42 or sharing that link returns the hosting server's 404 page. Development never showed this because the dev server handles it.",
+          "evidence": [
+            [
+              "Deep link, server 404",
+              "What is missing in production?"
+            ],
+            [
+              "hint",
+              "On a refresh, who receives the URL first — the router, or the web server?"
+            ]
+          ],
+          "options": [
+            "Switch to createWebHashHistory permanently; clean URLs are unsupported for SPAs",
+            "A server-side history fallback: the host must rewrite unknown non-file paths to index.html (SPA fallback) so the client router can resolve /orders/42 — clean URLs delegate routing to the client, and the server has to agree",
+            "Pre-render every order page at deploy time so each URL exists as a file",
+            "The router base is wrong; setting base to '/orders' fixes refreshes on all routes"
+          ],
+          "correct": 1,
+          "explain": "History mode's bargain: the server sees real paths on first load and refresh, so it must hand any app-owned path to the SPA. Every static host documents this rewrite (Netlify redirects, Nginx try_files, Vite preview's built-in fallback — which is why dev hid it). Hash history avoids the requirement at the cost of # URLs; prerendering is an SSG architecture, not a routing fix."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Route-record reuse is deliberate: the router swaps params, not instances, which preserves component state and layout across sibling navigations.",
+      "points": 30
+    },
+    {
+      "id": "vue-sim-5",
+      "title": "Destructured store, frozen UI",
+      "kind": "troubleshoot",
+      "domain_id": "vue-state",
+      "difficulty": 2,
+      "brief": "State Management with Pinia in practice. A component does const { count, doubleCount } = useCounterStore() and renders both. Actions mutate the store's count, but the component's display never updates — the values it holds are snapshots from destructure time. Direct template use of store.count works fine in a sibling component.",
+      "steps": [
+        {
+          "symptom": "A component does const { count, doubleCount } = useCounterStore() and renders both. Actions mutate the store's count, but the component's display never updates — the values it holds are snapshots from destructure time. Direct template use of store.count works fine in a sibling component.",
+          "evidence": [
+            [
+              "Destructured store, frozen UI",
+              "What restores the reactive link?"
+            ],
+            [
+              "hint",
+              "What does plain destructuring do to any reactive source's properties?"
+            ]
+          ],
+          "options": [
+            "Destructure through storeToRefs(store) — it turns state and getters into refs that stay bound to the store; actions can be destructured from the store directly because functions do not need wrapping",
+            "Convert the setup store to an option store, whose properties destructure reactively",
+            "Wrap the destructured values in computed() manually in every consuming component",
+            "Make count a plain object property and mutate its fields instead of replacing the value"
+          ],
+          "correct": 0,
+          "explain": "Pinia state lives behind the store's reactive object; destructuring copies the current values out (the same disconnection as destructuring reactive()). storeToRefs is the official bridge — one call at the consumption site, refs stay live. Option stores suffer the identical issue (the bridge is storeToRefs there too), so switching store styles treats nothing."
+        },
+        {
+          "symptom": "A checkout action in the cart store must read the user's tier from the auth store to apply discounts, and clear a notifications store queue on success. The author imported both store instances at module top level (const auth = useAuthStore() at file scope) and hit 'no active Pinia' errors during setup ordering edge cases.",
+          "evidence": [
+            [
+              "The action that needs another store",
+              "Where should cross-store access happen?"
+            ],
+            [
+              "hint",
+              "When is 'an active Pinia exists' guaranteed — at import time, or at action time?"
+            ]
+          ],
+          "options": [
+            "In the cart store's state initializer, capturing the other stores' values once at creation",
+            "Inside the action body — call useAuthStore() and useNotificationsStore() within the action, where an active Pinia is guaranteed because the action itself was invoked on a live store",
+            "Through provide/inject, passing the auth store down as a component-level value",
+            "By merging all three stores into one mega-store so cross-access disappears"
+          ],
+          "correct": 1,
+          "explain": "Pinia's own guidance is explicit: instantiate other stores inside actions (or getters) — never at module scope or in setup-store top level, where call order can precede Pinia's activation and where circular store references deadlock. Inside an action, the active instance exists by construction. Merging stores destroys the domain boundaries that made the state navigable."
+        },
+        {
+          "symptom": "A multi-step checkout wizard store accumulates state across steps. On completion (or abandonment) the flow must return every field to its initial value. The store is a setup-style store written by the team, and a hand-written reset() that reassigns each field has already drifted out of sync twice when new fields were added.",
+          "evidence": [
+            [
+              "Resetting the wizard",
+              "What is the robust approach?"
+            ],
+            [
+              "hint",
+              "How many definitions of 'initial state' should exist?"
+            ]
+          ],
+          "options": [
+            "Call location.reload() after checkout so all stores rebuild from scratch",
+            "Keep the hand-written reset but add a code review checklist item to update it",
+            "For setup stores, define reset deliberately: capture the initial state by building state through a factory (createInitialState()) that both initialization and a $reset/reset action use — one source of truth for 'initial', so new fields reset automatically (option stores get $reset built in)",
+            "Store the initial state as JSON and deep-assign it on reset"
+          ],
+          "correct": 2,
+          "explain": "The drift is structural: two places know the initial shape. A factory function collapses them into one definition, so reset correctness follows from construction correctness. (Pinia provides $reset natively for option stores precisely because their state is already a factory; setup stores must opt into the same discipline.) A page reload 'works' the way demolishing a house fixes a door."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Pinia state lives behind the store's reactive object; destructuring copies the current values out (the same disconnection as destructuring reactive()).",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "vue-csim-1",
+      "title": "Write the emit declaration",
+      "console": "code-editor",
+      "domain_id": "vue-components",
+      "difficulty": 1,
+      "debrief": "Declare the event, let the owner decide: that single habit prevents an entire class of sync bugs.",
+      "brief": "The counter child mutates the prop it received and parent and child drift out of sync. Debug Counter.vue: run to the component's event surface and fix the declaration so the child declares the change event it emits instead of mutating its prop — declare the event, let the owner decide, and an entire class of sync bugs never happens.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file Counter.vue.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "Counter.vue"
+            }
+          },
+          "hint": "Open Counter.vue in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Run the code to the breakpoint so execution pauses at the faulty line in Counter.vue.",
+          "validate": {
+            "action": "run-to-breakpoint",
+            "params": {}
+          },
+          "hint": "Run to breakpoint and observe the state at the faulty line."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 7 in Counter.vue: the child mutates its prop instead of declaring the change event it emits. Replace the line with: const emit = defineEmits(['change'])",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "Counter.vue",
+              "line": 7,
+              "text": "const emit = defineEmits(['change'])"
+            }
+          },
+          "hint": "Fix the line: FILE=Counter.vue, LINE=7, TEXT=const emit = defineEmits(['change'])"
+        }
+      ]
+    },
+    {
+      "id": "vue-csim-t2firewall1",
+      "title": "Lock down the Components lab segment",
+      "console": "firewall",
+      "domain_id": "vue-components",
+      "difficulty": 1,
+      "brief": "The lab segment used for Components — Props, Events, Slots & Provide/Inject still accepts inbound remote access from anywhere. Drop inbound RDP from any source, then set the segment to default-deny.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Add an INPUT rule dropping TCP port 3389 (RDP) from any source.",
+          "validate": {
+            "action": "add-rule",
+            "params": {
+              "chain": "INPUT",
+              "protocol": "tcp",
+              "port": 3389,
+              "source": "any",
+              "action": "DROP"
+            }
+          },
+          "hint": "Add INPUT rule: TCP 3389 from any -> DROP."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the INPUT chain default policy to DROP.",
+          "validate": {
+            "action": "set-default-policy",
+            "params": {
+              "chain": "INPUT",
+              "policy": "DROP"
+            }
+          },
+          "hint": "Set INPUT default policy to DROP."
+        }
+      ],
+      "debrief": "Remote access is now explicit-only on the Components lab segment - default-deny keeps reach from erasing judgment."
+    },
+    {
+      "id": "vue-csim-t2linuxdesktop2",
+      "title": "Stage the Composition API, Lifecycle & Composables evidence bundle",
+      "console": "linux-desktop",
+      "domain_id": "vue-composition",
+      "difficulty": 2,
+      "brief": "Evidence for the Composition API, Lifecycle & Composables review gets its own holding area. Create the quarantine folder and its README, then restrict the README to owner-only read.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create the directory /quarantine/review.",
+          "validate": {
+            "action": "create-dir",
+            "params": {
+              "path": "/quarantine/review"
+            }
+          },
+          "hint": "Create directory: PATH=/quarantine/review."
+        },
+        {
+          "id": "t2",
+          "instruction": "Create the file /home/user/backups/README.",
+          "validate": {
+            "action": "create-file",
+            "params": {
+              "path": "/home/user/backups/README"
+            }
+          },
+          "hint": "Create file: PATH=/home/user/backups/README."
+        },
+        {
+          "id": "t3",
+          "instruction": "Change /home/user/backups/README permissions to 600.",
+          "validate": {
+            "action": "chmod",
+            "params": {
+              "path": "/home/user/backups/README",
+              "mode": "600"
+            }
+          },
+          "hint": "chmod the file: PATH=/home/user/backups/README, MODE=600."
+        }
+      ],
+      "debrief": "Evidence staged in its own folder, with the README readable only by its owner."
+    },
+    {
+      "id": "vue-csim-t2ticketing3",
+      "title": "Track the Vue Router review",
+      "console": "ticketing",
+      "domain_id": "vue-router",
+      "difficulty": 2,
+      "brief": "Work on Vue Router — Routes, Guards & Data Fetching starts as tracked work. Raise the review ticket, take ownership of the seeded ticket INC-9001, and log the evidence pass.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a ticket titled 'Vue Router - review and remediation' with priority P2.",
+          "validate": {
+            "action": "create-ticket",
+            "params": {
+              "title": "Vue Router - review and remediation",
+              "priority": "P2"
+            }
+          },
+          "hint": "Open New ticket: TITLE='Vue Router - review and remediation', PRIORITY=P2."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign ticket INC-9001 to candidate.",
+          "validate": {
+            "action": "assign-ticket",
+            "params": {
+              "id": "INC-9001",
+              "assignee": "candidate"
+            }
+          },
+          "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+        },
+        {
+          "id": "t3",
+          "instruction": "Add a note to INC-9001: 'Vue Router: evidence reviewed and logged.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "Vue Router: evidence reviewed and logged."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        }
+      ],
+      "debrief": "The Vue Router review is now tracked, owned and evidenced - not a hallway conversation."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "vue-mission-1",
+      "title": "Props flow down, events flow up",
+      "domain_id": "vue-reactivity",
+      "difficulty": 1,
+      "brief": "A child component mutates its prop and the parent drifts out of sync. Props are one-way and read-only: a child that needs a change emits an event and lets the parent - the owner - perform it. Log the contract fix and the ref rule checked alongside it.",
+      "objectives": [
+        "Log the prop mutation replaced with an emitted event",
+        "Log the primitive state wrapped with ref and value access"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"prop mutation replaced by emitted event : EMIT-OK",
+          "expect_contains": "EMIT-OK",
+          "hint": "Type exactly: echo \"prop mutation replaced by emitted event : EMIT-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"primitive wrapped in ref - value in script : REF-OK",
+          "expect_contains": "REF-OK",
+          "hint": "Type exactly: echo \"primitive wrapped in ref - value in script : REF-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Data flow made honest again: down as props, up as events, and reactivity declared where the value lives."
+    },
+    {
+      "id": "vue-mission-2",
+      "title": "The profile page stuck on user 1",
+      "domain_id": "vue-router",
+      "difficulty": 2,
+      "brief": "Routes define /users/:id to a Profile component that loads its user in setup from route.params.id. Clicking a link from user 1's page to user 2's changes the URL, but the page keeps showing user 1 — no reload occurs and setup never runs again.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: The profile page stuck on user 1 (VUE-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*VUE\\-SC16.*$",
+          "expect_contains": "VUE-SC16",
+          "hint": "Type exactly: echo \"The profile page stuck on user 1 logged : VUE-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: The profile page stuck on user 1 - the case record is filed under VUE-SC16."
+    },
+    {
+      "id": "vue-mission-3",
+      "title": "Deep link, server 404",
+      "domain_id": "vue-router",
+      "difficulty": 2,
+      "brief": "The SPA uses createWebHistory. In-app navigation works, but refreshing on /orders/42 or sharing that link returns the hosting server's 404 page. Development never showed this because the dev server handles it.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: Deep link server 404 (VUE-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*VUE\\-SC18.*$",
+          "expect_contains": "VUE-SC18",
+          "hint": "Type exactly: echo \"Deep link server 404 logged : VUE-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: Deep link server 404 - the case record is filed under VUE-SC18."
+    },
+    {
+      "id": "vue-mission-4",
+      "title": "Where the detail data loads",
+      "domain_id": "vue-router",
+      "difficulty": 3,
+      "brief": "An order detail route must show a loading state, fetch the order, and handle 'not found' by routing to a 404 view. The team debates fetching in beforeEnter versus inside the component. The deciding requirement: the loading spinner must be visible during the fetch, and the component is also reused across order ids.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: Where the detail data loads (VUE-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*VUE\\-SC20.*$",
+          "expect_contains": "VUE-SC20",
+          "hint": "Type exactly: echo \"Where the detail data loads logged : VUE-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: Where the detail data loads - the case record is filed under VUE-SC20."
+    },
+    {
+      "id": "vue-mission-5",
+      "title": "The action that needs another store",
+      "domain_id": "vue-state",
+      "difficulty": 2,
+      "brief": "A checkout action in the cart store must read the user's tier from the auth store to apply discounts, and clear a notifications store queue on success. The author imported both store instances at module top level (const auth = useAuthStore() at file scope) and hit 'no active Pinia' errors during setup ordering edge cases.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: The action that needs another store (VUE-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*VUE\\-SC22.*$",
+          "expect_contains": "VUE-SC22",
+          "hint": "Type exactly: echo \"The action that needs another store logged : VUE-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: The action that needs another store - the case record is filed under VUE-SC22."
+    },
+    {
+      "id": "vue-mission-6",
+      "title": "Tests leaking state into each other",
+      "domain_id": "vue-state",
+      "difficulty": 3,
+      "brief": "Store unit tests pass individually but fail in sequence: a test that adds items to the cart makes the next test's 'starts empty' assertion fail. The tests import the store singleton from the app's shared Pinia instance.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: Tests leaking state into each other (VUE-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*VUE\\-SC24.*$",
+          "expect_contains": "VUE-SC24",
+          "hint": "Type exactly: echo \"Tests leaking state into each other logged : VUE-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: Tests leaking state into each other - the case record is filed under VUE-SC24."
+    },
+    {
+      "id": "vue-mission-7",
+      "title": "Scoped style that styles nothing",
+      "domain_id": "vue-tooling",
+      "difficulty": 2,
+      "brief": "A parent component's <style scoped> targets .card p to style paragraphs inside a child Card component's markup. Only the Card's root element picks up any of the parent's scoped styles; the inner <p> is unaffected, though the same selector works when the markup is inline in the parent.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: Scoped style that styles nothing (VUE-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*VUE\\-SC26.*$",
+          "expect_contains": "VUE-SC26",
+          "hint": "Type exactly: echo \"Scoped style that styles nothing logged : VUE-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: Scoped style that styles nothing - the case record is filed under VUE-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "vue-sec",
+      "title": "Vue.js — core path",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "vue-lab1",
+        "vue-lab2",
+        "vue-lab3"
+      ],
+      "drill_domain_ids": [
+        "vue-reactivity",
+        "vue-components",
+        "vue-composition",
+        "vue-router",
+        "vue-state",
+        "vue-tooling"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a time Vue's reactivity surprised you — something did not update, or updated when it should not have.",
+      "framework": "STAR",
+      "points": [
+        "The exact code shape (destructuring, mutation, prop passing) and the symptom",
+        "How you traced it to the tracking model (proxy, ref, dependency)",
+        "The idiomatic fix: toRefs, computed, a watcher with cleanup",
+        "The rule of thumb you now apply by default"
+      ],
+      "pitfalls": [
+        "Fixing it with forceUpdate or a key-changing hack permanently",
+        "No model of why it happened, only that the fix 'worked'"
+      ]
+    },
+    {
+      "prompt": "Describe moving a Vue codebase from the Options API to the Composition API. How did you approach it?",
+      "framework": "STAR",
+      "points": [
+        "Why the move was worth it (reuse, TypeScript, organization by concern)",
+        "The incremental strategy: new code composition-first, touched code migrated, untouched code left",
+        "A composable you extracted and the reuse it unlocked",
+        "How you kept behavior identical and proved it with tests"
+      ],
+      "pitfalls": [
+        "A flag-day rewrite of the whole codebase",
+        "Claiming one API is universally superior without context"
+      ]
+    },
+    {
+      "prompt": "Tell me about a prop-drilling or shared-state problem and how you chose between props, provide/inject, and Pinia.",
+      "framework": "STAR",
+      "points": [
+        "The shape of the sharing (depth, breadth, lifetime) that drove the decision",
+        "Why the rejected options fit worse (drilling cost, inject invisibility, store overhead)",
+        "The discipline added (readonly provide, store actions as the only mutations)",
+        "What changed when requirements later grew or shrank"
+      ],
+      "pitfalls": [
+        "Reaching for a global store for two-component sharing",
+        "provide/inject with mutable state and string keys"
+      ]
+    },
+    {
+      "prompt": "Walk me through a navigation bug: a guard loop, a stale param page, or a production 404 on refresh.",
+      "framework": "STAR",
+      "points": [
+        "The user-visible symptom and how it was reproduced",
+        "The router mechanism responsible (guard protocol, component reuse, history fallback)",
+        "The fix and why it addresses the mechanism, not the symptom",
+        "The regression test or deployment check added"
+      ],
+      "pitfalls": [
+        "Blaming the router for documented reuse behavior",
+        "Fixing deep links by switching to hash history without discussion"
+      ]
+    },
+    {
+      "prompt": "Describe a component API you designed that other developers praised or cursed. What made the difference?",
+      "framework": "STAR",
+      "points": [
+        "The props/emits/models/slots surface and the reasoning per element",
+        "A misuse the API allowed, and how you later designed it out (required props, defineModel, typed emits)",
+        "Documentation or examples you shipped with it",
+        "Evidence of adoption or friction afterwards"
+      ],
+      "pitfalls": [
+        "An API that required reading the component's source to use",
+        "Treating slot design as an afterthought"
+      ]
+    },
+    {
+      "prompt": "Tell me about a performance problem in a Vue app: a slow list, a heavy bundle, a janky update.",
+      "framework": "STAR",
+      "points": [
+        "How you measured (devtools, bundle analysis, render counts)",
+        "The root cause in framework terms (keys, computed vs method, eager imports, deep reactivity where shallowRef fit)",
+        "The fix and the measured improvement",
+        "The guard left behind: budget, lint rule, or test"
+      ],
+      "pitfalls": [
+        "Optimizing before measuring",
+        "Reaching for virtualization before checking keys and derivations"
+      ]
+    },
+    {
+      "prompt": "Describe a state-management decision you reversed. What did the first design get wrong?",
+      "framework": "STAR",
+      "points": [
+        "The original placement (component state, a store, a composable) and its failure mode",
+        "The signal that forced the rethink (duplication, sync bugs, test pain)",
+        "The migration path and how state stayed consistent during it",
+        "The placement heuristic you use now"
+      ],
+      "pitfalls": [
+        "Defending the first design because migrating was effort",
+        "A reversal with no articulated lesson"
+      ]
+    },
+    {
+      "prompt": "Tell me about testing a Vue component or composable that caught a real bug.",
+      "framework": "STAR",
+      "points": [
+        "What the test drove: props in, DOM/emits out — or the composable's public surface",
+        "The bug it caught and why manual testing had missed it",
+        "How the test was written to survive refactors (behavior assertions, not internals)",
+        "What testing convention the team adopted from it"
+      ],
+      "pitfalls": [
+        "Tests that asserted on internal refs and broke on every refactor",
+        "Coverage claimed with no bug ever caught"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Vue 3.5 primary style: Composition API with <script setup>; state in ref/reactive, derivations in computed.",
+            "In script, refs need .value; templates unwrap them. Passing ref.value somewhere severs the link.",
+            "Destructuring reactive() disconnects — toRef/toRefs (and 3.5's reactive props destructure) keep properties live.",
+            "watch is lazy with old/new values; watchEffect tracks implicitly. Async watchers must register onCleanup.",
+            "Props are readonly: change requests go up via emits or a defineModel contract (named models allowed).",
+            "Scoped slots: the child owns data/behavior, the parent owns row markup via slot props.",
+            "provide/inject for subtree-wide values: Symbol keys, readonly state, updater functions from the provider.",
+            "Router reuse: same-record navigation keeps the instance — watch route.params for param-driven data.",
+            "Guards decide by return value: nothing allows, false cancels, a location redirects — and exempt the login route.",
+            "Pinia setup stores: refs = state, computed = getters, functions = actions; destructure state via storeToRefs.",
+            "Cross-store calls belong inside actions; tests get a fresh Pinia per case.",
+            "Vite: only VITE_* env vars reach the client and they are public; build type-checks only when vue-tsc runs too."
+          ]
+        }
+      ]
+    },
+    "links": [
+      {
+        "label": "Vue.js — vuejs.org",
+        "url": "https://vuejs.org/guide/introduction.html"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Reactivity Fundamentals & Template Syntax",
+        "def": "How Vue 3.5 tracks state: ref() for values read and written through .value in script (auto-unwrapped in templates), reactive() for objects, computed() for cached derivations, and watch/watchEffect for side effects — plus the template syntax that renders it all: interpolation, bindings, directives, event modifiers, and keyed v-for lists. This domain follows the vuejs.org Guide's Essentials: reactivity fundamentals, computed properties, conditional and list rendering, and form bindings."
+      },
+      {
+        "term": "Components — Props, Events, Slots & Provide/Inject",
+        "def": "Component communication in Vue 3.5: one-way props down (read-only by design), events up with defineEmits, v-model contracts via defineModel, slots for content distribution — default, named, and scoped — and provide/inject for values that must cross many layers. This domain follows the vuejs.org Guide's Components section, with <script setup> macros (defineProps, defineEmits, defineModel, defineExpose) as the authoring surface."
+      },
+      {
+        "term": "Composition API, Lifecycle & Composables",
+        "def": "Organizing logic with the Composition API: <script setup> as the standard authoring form, composables (useX functions) as the unit of reuse, lifecycle hooks registered in setup, and the rules that make composition safe — call hooks and composables unconditionally at the top level, clean up side effects in onUnmounted, and expose only what's intended via defineExpose. This domain follows the vuejs.org Guide's Composition API and Reusability sections."
+      },
+      {
+        "term": "Vue Router — Routes, Guards & Data Fetching",
+        "def": "Navigation with Vue Router 4 (the router of the Vue 3.5 era): route records with dynamic segments and nested children, navigation guards (global, per-route, in-component) with the return-value protocol, lazy routes via dynamic import, scroll behavior, and data-fetching placement — in guards, in components on route change, or in response to param updates when a component is reused. This domain follows the vuejs.org Guide's routing material and the Vue Router documentation."
+      },
+      {
+        "term": "State Management with Pinia",
+        "def": "Application state with Pinia, Vue's official store library: setup-style stores (ref state, computed getters, function actions) as the modern default, storeToRefs for reactive destructuring, $patch and $reset mechanics, cross-store composition inside actions, and plugins for cross-cutting concerns like persistence. This domain follows the Pinia documentation as linked from the vuejs.org Guide's state-management material."
+      },
+      {
+        "term": "Single-File Components, Vite Tooling & Testing",
+        "def": "Producing and proving Vue 3.5 applications: single-file components (.vue) with <script setup>, <template>, and scoped <style>; Vite as the dev server and bundler (create-vue scaffolding, import.meta.env configuration, build chunking); component testing with Vitest and Vue Test Utils; and the built-ins that polish apps — defineAsyncComponent for lazy pieces, <Transition>, <Teleport>, and <KeepAlive>. This domain follows the vuejs.org Guide's Scaling Up and Built-ins material."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Reactivity Fundamentals & Template Syntax: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Components — Props, Events, Slots & Provide/Inject lab from scratch without looking at the steps.",
+      "Recite the key Composition API, Lifecycle & Composables terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging Vue coach preparing the learner for frontend engineering with Vue 3.5. Ask one focused question at a time, grounded in reactivity, components, composables, routing, or Pinia as the topic demands, and probe the reasoning: what tracks this, who owns this state, where does this effect get cleaned up? Correct Options-API-era and global-state habits with the Composition-API idiom and a short contrast, keep every example original, and stay on Vue topics.",
+    "topics": [
+      {
+        "id": "vue-reactivity",
+        "name": "Reactivity Fundamentals & Template Syntax",
+        "key_points": [
+          "ref() wraps a value in a reactive object: read and write .value in script; templates unwrap refs automatically. Primitives must use ref — reactive() only works on objects.",
+          "reactive() makes an object's properties deeply reactive, but destructuring it (or passing a property to a function) disconnects that property from the reactive object — use toRef/toRefs to keep the link.",
+          "computed() is cached by dependency: it re-evaluates only when a reactive dependency changes, unlike a method call which re-runs on every render; writable computed adds a setter for v-model-style derivations.",
+          "watch(source, cb) is lazy and gives old and new values for explicit sources; watchEffect runs immediately and tracks whatever it touches — and async watcher callbacks should use onCleanup to cancel stale work.",
+          "v-for lists need a :key bound to a stable item identity so Vue can patch DOM by identity; using the index as key on reorderable lists recreates the state-migration bug keys exist to prevent."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "vue-components",
+        "name": "Components — Props, Events, Slots & Provide/Inject",
+        "key_points": [
+          "Props are one-way and read-only: a child that needs to change a prop's value emits an event (or uses a model) and lets the parent — the owner — perform the update.",
+          "defineModel() (stable since 3.4) declares a v-model contract in the child: it returns a writable ref-like the child may update, and the parent binds with v-model (named models for multiple bindings).",
+          "Slots distribute content: default slots for a single outlet, named slots for multiple regions, and scoped slots where the child passes slot props up so the parent renders with child data.",
+          "provide/inject passes a value down an entire subtree without prop drilling; keys should be Symbols in shared code, and the provider should expose readonly state plus explicit updater functions to keep mutation authority in one place.",
+          "Attributes not declared as props (class, style, listeners) fall through to the component's root element; multi-root components and wrappers need defineOptions({ inheritAttrs: false }) and explicit v-bind=\"$attrs\" placement."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "vue-composition",
+        "name": "Composition API, Lifecycle & Composables",
+        "key_points": [
+          "Composables are functions that use composition APIs to encapsulate stateful logic (useFetch, useMouse, useEventListener); they must be called at the top level of setup/<script setup>, never inside conditions, loops, or nested callbacks.",
+          "Lifecycle hooks in Composition API are registration functions (onMounted, onUpdated, onUnmounted) called during setup; DOM access belongs in onMounted because the template is not rendered before it.",
+          "Side effects with external lifetimes (timers, listeners, subscriptions, sockets) must be cleaned up in onUnmounted — or encapsulated in a composable that cleans up after itself, like VueUse's useEventListener.",
+          "<script setup> components are closed by default: a parent using a template ref can only reach what the child exposes with defineExpose.",
+          "An async <script setup> (top-level await) makes the component async: it renders only inside a <Suspense> boundary, which provides the fallback and error surfaces for the pending subtree."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "vue-router",
+        "name": "Vue Router — Routes, Guards & Data Fetching",
+        "key_points": [
+          "Route params live on route.params; navigating between two URLs of the same route record (e.g. /users/1 → /users/2) reuses the component instance, so setup does not re-run — react with a watcher on the param or onBeforeRouteUpdate.",
+          "Guards speak by return value: return false to cancel, a route location (string or object) to redirect, nothing/true to allow; throwing (or returning an Error) aborts with an error for onError handlers.",
+          "Guard order is fixed: global beforeEach, per-route beforeEnter, in-component onBeforeRouteEnter/Leave/Update, then global beforeResolve and afterEach (which cannot affect navigation).",
+          "Lazy routes use dynamic import components: () => import('./views/Admin.vue') — the bundler splits them into chunks loaded on first navigation to the route.",
+          "HTML5 history mode (createWebHistory) produces clean URLs but requires the server to rewrite unknown paths to index.html; without that fallback, deep links and refreshes return the server's 404 instead of the app."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "vue-state",
+        "name": "State Management with Pinia",
+        "key_points": [
+          "A setup store mirrors a composable's shape: ref()s become state, computed()s become getters, plain functions become actions — and it must return every state property for Pinia to track and devtool it.",
+          "Destructuring a store breaks reactivity for state and getters (they are extracted as plain values); storeToRefs(store) converts them to refs while actions, being functions, may be destructured directly.",
+          "Stores are singletons per active pinia instance, created on first useStore() call; tests isolate state by creating a fresh pinia (createPinia / setActivePinia) per test.",
+          "Actions may use other stores (call useOtherStore() inside the action) and may be async freely; state changes for DevTools history should go through actions or $patch rather than scattered direct mutation.",
+          "Subscriptions and plugins extend stores declaratively: store.$subscribe observes mutations, and a Pinia plugin (e.g. persistence to localStorage) is a function applied to every store with opt-in flags."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "vue-tooling",
+        "name": "Single-File Components, Vite Tooling & Testing",
+        "key_points": [
+          "An SFC co-locates a component's logic, template, and styles in one .vue file; <style scoped> rewrites selectors with a per-component attribute so styles cannot leak — child roots are styled via the parent's scope, deep internals need :deep().",
+          "Vite serves source modules natively in development (near-instant cold start, HMR) and bundles with Rollup for production; only env variables prefixed VITE_ are exposed to client code via import.meta.env — anything else stays server-side, and anything prefixed is public.",
+          "defineAsyncComponent wraps a dynamic import as a component with loading and error states, making code splitting available below the route level (dialogs, heavy editors, charts).",
+          "Vitest plus Vue Test Utils is the standard unit/component stack: mount or shallowMount a component, set props, trigger events, and assert on emitted events and rendered output — behavior, not internals.",
+          "With type-based defineProps, defaults come from destructuring (Vue 3.5 reactive props destructure) or withDefaults in earlier style; vue-tsc type-checks templates and props usage as part of a serious build (vite build alone transpiles without type checking)."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 12,
+    "minutes": 90,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "Modern JavaScript (ES modules, destructuring, proxies)",
+      "why_needed": "Vue's reactivity is built on proxies and its authoring style on module-scoped functions; JS fluency is the substrate."
+    },
+    {
+      "track": "HTML/CSS and component thinking",
+      "why_needed": "SFCs co-locate template, logic, and scoped styles — you need markup and CSS judgment, not just script skill."
+    },
+    {
+      "track": "TypeScript basics",
+      "why_needed": "Type-based defineProps, typed emits, and vue-tsc-checked builds are the professional Vue workflow."
+    }
+  ],
+  "math": [],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "vue-reactivity",
+        "lesson_title": "Reactivity Is a Graph, Not a Refresh Button",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "fd544f1c3bdd19be730d4eb3e0cc5094f4a08568745f45efa1d95aa12dcf2b63",
+        "words": 189,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 75.593,
+        "rms_db": -24.45,
+        "audio_sha256": "04dc7b7127acf9f19550460a9765dba7c3f04826ceff5f10c048626df647771e"
+      },
+      {
+        "lesson_ref": "vue-components",
+        "lesson_title": "Down With Props, Up With Events, Across With Slots",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "af9cbc557e2d997b524f153f032d796a154e8428eafa0d6cdfbaf8d23744317f",
+        "words": 189,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 72.777,
+        "rms_db": -24.5,
+        "audio_sha256": "46251c691c26dfff24132ba0f9040432654a6495c80eca5c3c7849d74cb9d884"
+      },
+      {
+        "lesson_ref": "vue-composition",
+        "lesson_title": "Composables Are the Unit of Reuse",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "cd123c1af7022edcb87e90823981ece71e184b66e7a28296c1d39cc0b0005b1d",
+        "words": 187,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 78.943,
+        "rms_db": -24.32,
+        "audio_sha256": "2cdd20592a5c6d47fa58cb95f4dc2eba487e40e3ae6636165f5ce1ae29a3a4ce"
+      },
+      {
+        "lesson_ref": "vue-router",
+        "lesson_title": "Navigation Is a State Machine With Rules",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "dfb9618cb5e48361dfb6bf5a57fe78aa3dc29f629477772ae4e02ba4c3c482a6",
+        "words": 189,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 78.452,
+        "rms_db": -24.43,
+        "audio_sha256": "aa1efd926c1a4cac37b9116ce76b38296d7c6a810572564a8a2a83b0cb98abef"
+      },
+      {
+        "lesson_ref": "vue-state",
+        "lesson_title": "Pinia: Composables With an Address",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "a0045edf8e5dfc34a3c826539d7e5e26a9ef7a193855784d58f02b967cc1314d",
+        "words": 186,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 75.849,
+        "rms_db": -24.38,
+        "audio_sha256": "b2684449eac49f437eefb122efe39367c8413b9c4577ebde11bd373afc01db64"
+      },
+      {
+        "lesson_ref": "vue-tooling",
+        "lesson_title": "From .vue File to Verified Bundle",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "58750e2a783c1adfe59b8669854e48a8ee3974183b1139895c1fa3f43d3a0410",
+        "words": 189,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 79.257,
+        "rms_db": -24.46,
+        "audio_sha256": "b337fef1d9df790920cebd2ef4b2bd8a883e51217a56e0144fc117497fbf8ea7"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Reactivity Is a Graph",
+      "url": "/assets/videos/bc-3b1b-b57-vue-graph.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Reactivity from the program record (Vue.js): Reactivity Is a Graph, Not a Refresh Button - Vue 3.5 Composition API with ref, reactive, computed, and watch, the simulation 'Destructured and disconnected', and the Reactivity Lab. (Build-to-baseline Batch B57 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-3b1b-b57-vue-graph.vtt",
+      "narrationUrl": "/assets/videos/bc-3b1b-b57-vue-graph.narration.md",
+      "verifiedUtc": "2026-10-26T03:22:13Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Down With Props, Up With Events",
+      "url": "/assets/videos/bc-bbg-b57-vue-contracts.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Components from the program record: Down With Props, Up With Events, Across With Slots, the simulation 'The child that edited its prop', and the Component Contracts lab. (Build-to-baseline Batch B57 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-b57-vue-contracts.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-b57-vue-contracts.narration.md",
+      "verifiedUtc": "2026-10-26T03:22:13Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "From .vue File to Verified Bundle",
+      "url": "/assets/videos/bc-primer-b57-vue-bundle.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Routing, state, and tooling from the program record: Navigation Is a State Machine With Rules, Pinia: Composables With an Address, From .vue File to Verified Bundle, the simulation 'The profile page stuck on user 1', and the Routed Storefront lab. (Build-to-baseline Batch B57 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-primer-b57-vue-bundle.vtt",
+      "narrationUrl": "/assets/videos/bc-primer-b57-vue-bundle.narration.md",
+      "verifiedUtc": "2026-10-26T03:22:13Z",
+      "httpStatus": 200
+    }
+  ]
+}

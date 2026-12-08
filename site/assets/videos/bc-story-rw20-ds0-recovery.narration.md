@@ -1,0 +1,34 @@
+# Recovery Points, Recovery Times, Chains That Hold - Full Explainer Narration Script (Baseline Rework Wave 20)
+
+**Course:** COMPTIA DATASYS+ (DS0-002) - INTERSTITIUM LABS  
+**Video:** `bc-story-rw20-ds0-recovery.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The backups ran green for eleven months. In month twelve the restore was attempted for the first time, and the chain had a gap in month three that nobody's dashboard had ever surfaced, because success had been defined as jobs completing rather than data returning. The organisation did not have a backup strategy. It had a backup ritual, and the difference was discovered at the worst possible tuition rate.
+
+**[2 - Plain-English definition]** In plain English, continuity is two numbers and a chain. The recovery point objective asks how much data loss the business can absorb - an hour of transactions, a day, none - and the recovery time objective asks how long it can be down; together they price every design decision in the discipline, because tighter numbers cost real money and looser ones cost real risk. The chain is the mechanism: backups, logs and replicas linked so a restore can actually travel from a base copy to the recovery point - and DS0-002's standard is that a chain is proven by restoring, on a schedule, before an incident volunteers to test it for you. Integration extends the same honesty across systems: pipelines move data under contracts - written agreements about shape and meaning - with change capture feeding them incrementally instead of by full reload. And the modern clause: AI extraction, pulling structured truth from documents and text, is admitted into the pipeline only as checked AI - sampled, validated, reconciled - because a model that extracts confidently and wrongly is just a faster way to be wrong at scale. The laboratory Change Capture, a Broken Contract, and Checked AI Extraction runs the whole arc as one build: capture the change, break the contract on purpose to learn its enforcement, and check the extraction before it earns trust.
+
+**[3 - Where you already use it]** You already know RPO and RTO from a house: how much you would lose in a fire is the safe and the copies; how long until you can sleep there again is the insurance and the builder - two different numbers, both decided before the smoke.
+
+**[4 - Honest trade-off]** The honest trade-off: tested restores consume time and storage, contracts slow pipeline changes, and checking AI output feels like paying twice. The program prices the alternatives from the incident reports: untested, uncontracted and unchecked are the three most expensive words in data operations.
+
+**[5 - Sticky analogy]** Think of a backup chain as a parachute you pack yourself: the only inspection that counts is the one done before the jump, by jumping in practice.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: structures that refuse, operations that measure, recovery that is proven. That is DataSys+ the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by graduating administrators whose data is honest, secured and restorable. Take the next program on your path, and bring the restore log with you.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Green for eleven months
+- `[0:08-0:12]` Point, time, chain, contract
+- `[0:12-0:16]` Two numbers before the smoke
+- `[0:16-0:20]` The three expensive words
+- `[0:20-0:23]` Packed and practice-jumped
+- `[0:23-0:26]` Synthesis: refuse, measure, restore
+
+## Full script (continuous)
+
+The backups ran green for eleven months. In month twelve the restore was attempted for the first time, and the chain had a gap in month three that nobody's dashboard had ever surfaced, because success had been defined as jobs completing rather than data returning. The organisation did not have a backup strategy. It had a backup ritual, and the difference was discovered at the worst possible tuition rate. In plain English, continuity is two numbers and a chain. The recovery point objective asks how much data loss the business can absorb - an hour of transactions, a day, none - and the recovery time objective asks how long it can be down; together they price every design decision in the discipline, because tighter numbers cost real money and looser ones cost real risk. The chain is the mechanism: backups, logs and replicas linked so a restore can actually travel from a base copy to the recovery point - and DS0-002's standard is that a chain is proven by restoring, on a schedule, before an incident volunteers to test it for you. Integration extends the same honesty across systems: pipelines move data under contracts - written agreements about shape and meaning - with change capture feeding them incrementally instead of by full reload. And the modern clause: AI extraction, pulling structured truth from documents and text, is admitted into the pipeline only as checked AI - sampled, validated, reconciled - because a model that extracts confidently and wrongly is just a faster way to be wrong at scale. The laboratory Change Capture, a Broken Contract, and Checked AI Extraction runs the whole arc as one build: capture the change, break the contract on purpose to learn its enforcement, and check the extraction before it earns trust. You already know RPO and RTO from a house: how much you would lose in a fire is the safe and the copies; how long until you can sleep there again is the insurance and the builder - two different numbers, both decided before the smoke. The honest trade-off: tested restores consume time and storage, contracts slow pipeline changes, and checking AI output feels like paying twice. The program prices the alternatives from the incident reports: untested, uncontracted and unchecked are the three most expensive words in data operations. Think of a backup chain as a parachute you pack yourself: the only inspection that counts is the one done before the jump, by jumping in practice. So the synthesis, from both of us - Noah and Genesis: structures that refuse, operations that measure, recovery that is proven. That is DataSys+ the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by graduating administrators whose data is honest, secured and restorable. Take the next program on your path, and bring the restore log with you.

@@ -1,0 +1,123 @@
+{
+ "id": "frontier-seed-switch-moe",
+ "title": "Switch Transformers: One Expert per Token and the Fourth Scaling Axis",
+ "seed": "switch-transformer-moe-fedus",
+ "source_url": "https://arxiv.org/abs/2101.03961",
+ "as_of": "2026-11-14",
+ "license_note": "One public research paper is linked and credited, not reproduced: Fedus, Zoph & Shazeer, Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity (arXiv:2101.03961, 2021, v3 2022). This module restates its method and results in original prose.",
+ "notes": "Frontier-core module for IL-23: sparse mixture of experts. Fedus et al. simplify MoE routing to a single expert per token, hold it together with fixed expert capacity, a differentiable load-balancing loss, selective router precision and reduced initialisation, and scale to 395B and 1.6T-parameter models at constant FLOPs per token. Paper-era results (2021, v3 2022) against the paper's own T5/MoE baselines on TPUv3 only; token dropping, Switch-XXL instability and incomplete downstream translation are taught as part of the result, and no later MoE design is characterised.",
+ "objectives": [
+  "Distinguish dense and MoE parameter use and name the three adoption barriers the paper addresses",
+  "Describe classic top-k MoE routing and the k>1 conjecture it inherited",
+  "State Switch routing (k=1, gate-weighted output) and its three claimed benefits",
+  "Define expert capacity, the capacity factor, and dropped tokens",
+  "Explain the f.P load-balancing loss and its alpha=1e-2 setting",
+  "Explain selective precision with the Table 2 bfloat16 divergence figures",
+  "State the initialisation-scale and expert-dropout techniques with their table evidence",
+  "State the Table 1 Switch vs MoE vs T5 comparison at matched FLOPs",
+  "Summarise the expert-scaling studies on step and time bases, including the fourth-axis framing",
+  "State the fine-tuning gains and the ARC exceptions",
+  "State what distillation preserves (~30%) and the multilingual result (101 languages)",
+  "Contrast Switch-XXL and Switch-C and the paper's unresolved fine-tuning translation problem"
+ ],
+ "cards": [
+  {
+   "term": "Dense vs mixture of experts",
+   "definition": "Dense models reuse the same parameters for all inputs. A mixture-of-experts model selects different parameters for each incoming example, producing a sparsely activated model with a very large total parameter count but roughly constant computational cost per token. Fedus et al. argue MoE adoption was hindered by complexity, communication costs and training instability - the three problems the Switch Transformer addresses."
+  },
+  {
+   "term": "Classic MoE routing (top-k)",
+   "definition": "A router W_r gives logits h(x)=W_r.x, softmaxed over N experts to gate values p_i(x). Classic MoE (Shazeer et al. 2017) routes each token to its top-k experts and outputs the gate-weighted sum of their computations. Shazeer et al. conjectured k>1 was necessary so the router could compare at least two experts and receive non-trivial gradients."
+  },
+  {
+   "term": "Switch routing: k=1",
+   "definition": "Switch routing sends each token to exactly one expert - its highest-probability expert - and multiplies that expert's output by the gate value, keeping the router differentiable. The paper reports preserved quality with three benefits: less router computation, at least halved expert capacity (each token visits one expert, not k), and simpler implementation with lower communication cost. The dense FFN in a Transformer block is replaced by this Switch FFN layer."
+  },
+  {
+   "term": "Expert capacity and dropped tokens",
+   "definition": "Accelerators need static shapes while routing is dynamic, so each expert has fixed capacity = (tokens per batch / number of experts) x capacity factor. A factor above 1.0 buffers uneven dispatch. Tokens routed beyond capacity are dropped: their expert computation is skipped and the representation passes on through the residual connection. Higher capacity wastes compute and memory on padding. With load balancing, dropped tokens are typically under 1% in the paper."
+  },
+  {
+   "term": "The load-balancing loss",
+   "definition": "Each Switch layer adds an auxiliary loss alpha . N . sum_i f_i . P_i, where f_i is the fraction of tokens dispatched to expert i (argmax fraction, not differentiable) and P_i is the fraction of router probability allocated to expert i over the batch (differentiable). Uniform routing minimises it, with both vectors at 1/N. The paper uses alpha=1e-2, swept from 1e-1 to 1e-5, large enough to balance load without overwhelming the cross-entropy objective."
+  },
+  {
+   "term": "Selective precision",
+   "definition": "Full bfloat16 training diverges in the paper's early test (negative log perplexity -3.780) while float32 is stable but slower (-1.718 at 1,160 examples/sec). Selective precision casts only the router's local computations to float32 and recasts dispatch/combine tensors to bfloat16 before communication: -1.716 at 1,390 examples/sec - float32-like stability at bfloat16 speed, and the first bfloat16 training of large sparse models in the paper's account."
+  },
+  {
+   "term": "Initialisation and expert dropout",
+   "definition": "Reducing the initialisation scale 10x (s=0.1) improves early quality and cuts variance (32 experts at 3.5k steps: -2.72 +/- 0.01 vs -3.60 +/- 0.68), from 223M baselines to trillion-parameter models. For fine-tuning, sparse models overfit small tasks: keeping dropout 0.1 at non-expert layers and raising expert dropout to 0.4 beats raising dropout everywhere (GLUE 85.2 vs 84.7 for the 0.1-everywhere Switch baseline in Table 4)."
+  },
+  {
+   "term": "Switch vs MoE vs T5 (Table 1)",
+   "definition": "With 128 experts on 32 TPUv3 cores, FLOP-matched to T5-Base per token: at capacity factor 1.0 Switch-Base scores -1.561 negative log perplexity at 100k steps at 1,000 examples/sec, vs MoE-Base -1.572 at 860 and T5-Base -1.731 at 1,600. Switch reaches the -1.50 threshold in 65.0 hours at capacity 1.25 vs MoE's 80.7; T5-Base does not reach it in 100k steps. Switch is better at lower capacity factors - the scarce-memory regime."
+  },
+  {
+   "term": "Scaling in experts, steps and time",
+   "definition": "Doubling experts from 2 to 256 (223M to 14.7B parameters) at fixed FLOPs per token improves test loss consistently; the 64-expert Switch-Base reaches at step 60k what T5-Base reaches at step 450k (7.5x step-basis). On wall clock the 64-expert model reaches T5-Base quality in one-seventh the time, and Switch-Base still beats the larger dense T5-Large (3.5x its FLOPs per token) with a 2.5x speedup. Parameter count is framed as a fourth scaling axis beside size, data and compute."
+  },
+  {
+   "term": "Downstream fine-tuning (Table 5)",
+   "definition": "After pre-training on 576B tokens of revised C4, FLOP-matched Switch models beat T5 baselines on most validation tasks: Switch-Base vs T5-Base - GLUE 86.7 vs 84.3, SQuAD 87.2 vs 85.5, SuperGLUE 79.5 vs 75.1, Winogrande XL 73.3 vs 66.6. Switch-Large vs T5-Large - GLUE 88.5 vs 87.8, SuperGLUE 84.7 vs 82.7, Winogrande 83.0 vs 79.1. The stated exceptions are the ARC sets, where each baseline wins one of Easy/Challenge."
+  },
+  {
+   "term": "Distillation and multilingual results",
+   "definition": "Distilling a sparse teacher into a 223M dense student - initialising from the teacher's non-expert weights and mixing 0.25 teacher probabilities with 0.75 ground-truth labels - preserves about 30% of the quality gain, including 28% when a 14.7B teacher is compressed 99%. Multilingually, a FLOP-matched Switch model improves over mT5-Base on all 101 languages after 1M steps, with mean 5x step speedup and at least 4x for 91% of languages."
+  },
+  {
+   "term": "Trillion-parameter models and their caveat",
+   "definition": "Switch-XXL: 395B parameters, 64 experts, FLOP-matched to T5-XXL, perplexity -1.008 at 500k steps vs T5-XXL -1.095, but with sporadic instability and no full 1M-step run. Switch-C: 1,571B parameters, 2,048 experts, expert parallelism only, 4x faster to fixed perplexity than T5-XXL with no observed instability. The paper states upstream gains had not yet fully translated downstream - Switch-C scores SQuAD 87.7 vs Switch-XXL 89.6 despite far more parameters - and names the FLOPs-per-token vs parameter-count dependence as poorly understood."
+  }
+ ],
+ "quiz": [
+  {
+   "question": "What distinguishes an MoE model from a dense model, and what blocked MoE adoption?",
+   "answer": "A dense model reuses the same parameters for every input; an MoE model selects different parameters per example, so total parameters can be very large while per-token compute stays roughly constant. The paper names complexity, communication costs and training instability as the barriers its Switch design addresses."
+  },
+  {
+   "question": "How does classic top-k MoE routing work?",
+   "answer": "The router softmaxes logits over N experts to gate values, routes the token to its top-k experts, and outputs the gate-weighted sum of those experts' computations. The inherited conjecture was that k>1 was needed for the router to compare experts and learn."
+  },
+  {
+   "question": "What is Switch routing, and what three benefits does the paper claim?",
+   "answer": "Routing each token to a single expert (k=1), with the expert's output multiplied by its gate value so the router stays differentiable. Benefits: reduced router computation, at least halved expert capacity since each token visits one expert, and simplified implementation with reduced communication cost - with model quality preserved in the paper's comparisons."
+  },
+  {
+   "question": "Define expert capacity and explain dropped tokens.",
+   "answer": "Expert capacity = (tokens per batch / number of experts) x capacity factor - the fixed number of tokens each expert processes, required because shapes are static while routing is dynamic. Tokens routed to an already-full expert are dropped: the expert computation is skipped and the representation passes through the residual connection. Capacity factor trades overflow against padded waste."
+  },
+  {
+   "question": "How does the load-balancing loss work, and what coefficient is used?",
+   "answer": "Loss = alpha . N . sum of f_i . P_i per Switch layer, where f_i is the dispatched-token fraction and P_i the router-probability fraction for expert i. It is minimised by uniform routing (both at 1/N). The paper uses alpha=1e-2 after sweeping 1e-1 to 1e-5, balancing load without overwhelming the main objective; dropped tokens stay typically under 1%."
+  },
+  {
+   "question": "What is selective precision and what does Table 2 show?",
+   "answer": "Casting only the router's local computations to float32 while keeping bfloat16 elsewhere and for communication. Pure bfloat16 diverges (-3.780); float32 gives -1.718 at 1,160 examples/sec; selective precision gives -1.716 at 1,390 examples/sec - stability at full bfloat16 speed."
+  },
+  {
+   "question": "What two stability/regularisation techniques does the paper add beyond routing?",
+   "answer": "A 10x smaller initialisation scale, which improves early quality and sharply reduces variance across runs at all scales; and expert dropout for fine-tuning - 0.1 dropout at non-expert layers with 0.4 inside experts - which beats uniformly raising dropout, because sparse models overfit small downstream tasks more than dense baselines."
+  },
+  {
+   "question": "State the Table 1 comparison at capacity factor 1.0.",
+   "answer": "Switch-Base: -1.561 negative log perplexity at 100k steps, 1,000 examples/sec. MoE-Base: -1.572 at 860. T5-Base: -1.731 at 1,600 and does not reach the -1.50 threshold within 100k steps. All sparse models use 128 experts and are FLOP-matched to T5-Base per token on the same 32 TPUv3 cores."
+  },
+  {
+   "question": "What scaling results support parameter count as a separate axis?",
+   "answer": "At fixed FLOPs per token, doubling experts from 2 to 256 improves loss consistently; the 64-expert Switch-Base matches T5-Base's step-450k quality at step 60k and reaches its quality in one-seventh the wall-clock time, and still outpaces T5-Large despite that model's 3.5x FLOPs per token. More parameters at constant compute help - the axis is parameter count itself."
+  },
+  {
+   "question": "Do pre-training gains translate downstream? Give the fine-tuning evidence.",
+   "answer": "Mostly yes in the FLOP-matched studies: Switch-Base beats T5-Base by 2.4 points on GLUE, 4.4 on SuperGLUE and 6.7 on Winogrande XL, with similar Switch-Large gains, and improves on all 101 multilingual languages. The stated exceptions are the ARC sets, and the trillion-parameter section separately warns translation is incomplete there."
+  },
+  {
+   "question": "What does distillation preserve, and how?",
+   "answer": "About 30% of the sparse model's quality gain in a 223M dense student, using non-expert-weight initialisation from the teacher plus a loss mixing 0.25 teacher probabilities with 0.75 ground-truth labels. Even at 99% compression (14.7B teacher) 28% of the gain survives - most of the advantage is lost, which the paper states plainly."
+  },
+  {
+   "question": "Contrast Switch-XXL and Switch-C, including the open problem.",
+   "answer": "Switch-XXL (395B, 64 experts, FLOP-matched to T5-XXL) has better perplexity but sporadic instability and no full run. Switch-C (1,571B, 2,048 experts, expert parallelism only, far smaller FLOPs per sequence) is stable and 4x faster to fixed perplexity. Yet Switch-C fine-tunes worse on SQuAD (87.7 vs 89.6), so the paper names the dependence of fine-tuning quality on FLOPs per token versus parameter count as poorly understood future work."
+  }
+ ]
+}

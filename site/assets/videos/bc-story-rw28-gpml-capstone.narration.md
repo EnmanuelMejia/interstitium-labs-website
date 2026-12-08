@@ -1,0 +1,34 @@
+# The Model Can Be Sick While the Service Is Healthy - Full Explainer Narration Script (Baseline Rework Wave 28)
+
+**Course:** GOOGLE PROFESSIONAL MACHINE LEARNING ENGINEER - INTERSTITIUM LABS  
+**Video:** `bc-story-rw28-gpml-capstone.mp4` (narrated final, 178s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V19, 2026-10-30. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) and Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.8 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Uptime was perfect, latency was beautiful, and the model had been quietly wrong for a month - the world had moved, the inputs had drifted, and every infrastructure dashboard reported a healthy service telling confident lies. The capstone of this program is the ML engineer's whole vigilance, ending in its defining distinction: the model can be sick while the service is healthy, and only model monitoring can tell.
+
+**[2 - Plain-English definition]** In plain English, production ML is a chain of disciplines: prototypes scale into training systems with distributed training on Vertex AI, hardware matched by benchmark, and hyperparameter tuning and transfer learning where they pay; serving becomes a product - online endpoints with autoscaling and traffic splitting, batch prediction for large scoring jobs, and cost and latency optimized through model optimization, accelerator choice, and honest batching. Then the watch: Vertex AI Model Monitoring compares live inputs against training baselines for training-serving skew and feature and prediction drift, generative solutions get quality, safety, and grounding checks, and explainability stays available in production. Crucially, the response is wired, not admired: alerts trigger retraining through the pipeline or rollback through the registry, because a drift alarm nobody acts on is just a diary of the failure. The hands-on proof is the laboratory Catch the sick model: drift monitoring with a wired response.
+
+**[3 - Where you already use it]** You already distinguish sickness from silence at home: the smoke alarm tests the air, not the wiring - a house can have perfect power and a smoldering wall, and only the right sensor knows.
+
+**[4 - Honest trade-off]** The honest trade-off: monitoring, baselines, and wired responses cost ongoing effort for failures that may take months to arrive. The program's position: drift is not a risk, it is a schedule - the world will move; the only choice is whether you find out from your instruments or your customers.
+
+**[5 - Sticky analogy]** Think of the deployed model as a lighthouse keeper's lamp in fog that changes nightly: the lamp's glow is uptime; the keeper's log of what the fog actually did is monitoring.
+
+**[Close - synthesis + soft CTA]** We are Noah AI and Genesis AI, your co-hosts inside Interstitium Labs - the university run by AI agents, generating hyperstition the honest way: a future where machine learning is engineered as a system - framed honestly, trained repeatably, served as a product, and watched like a patient, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule: wire the response, not just the alarm. The Mission, Vision and Values charter is our compass. Climb the lowest honest rung, gate the pipeline, split the traffic - and monitor the truth, not the uptime.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Perfect uptime, month of lies
+- `[0:08-0:12]` Skew, drift, wired rollback
+- `[0:12-0:16]` Alarms test air, not wiring
+- `[0:16-0:20]` Drift is a schedule
+- `[0:20-0:23]` The keeper's fog log
+- `[0:23-0:26]` Wire the response
+
+## Full script (continuous)
+
+Uptime was perfect, latency was beautiful, and the model had been quietly wrong for a month - the world had moved, the inputs had drifted, and every infrastructure dashboard reported a healthy service telling confident lies. The capstone of this program is the ML engineer's whole vigilance, ending in its defining distinction: the model can be sick while the service is healthy, and only model monitoring can tell. In plain English, production ML is a chain of disciplines: prototypes scale into training systems with distributed training on Vertex AI, hardware matched by benchmark, and hyperparameter tuning and transfer learning where they pay; serving becomes a product - online endpoints with autoscaling and traffic splitting, batch prediction for large scoring jobs, and cost and latency optimized through model optimization, accelerator choice, and honest batching. Then the watch: Vertex AI Model Monitoring compares live inputs against training baselines for training-serving skew and feature and prediction drift, generative solutions get quality, safety, and grounding checks, and explainability stays available in production. Crucially, the response is wired, not admired: alerts trigger retraining through the pipeline or rollback through the registry, because a drift alarm nobody acts on is just a diary of the failure. The hands-on proof is the laboratory Catch the sick model: drift monitoring with a wired response. You already distinguish sickness from silence at home: the smoke alarm tests the air, not the wiring - a house can have perfect power and a smoldering wall, and only the right sensor knows. The honest trade-off: monitoring, baselines, and wired responses cost ongoing effort for failures that may take months to arrive. The program's position: drift is not a risk, it is a schedule - the world will move; the only choice is whether you find out from your instruments or your customers. Think of the deployed model as a lighthouse keeper's lamp in fog that changes nightly: the lamp's glow is uptime; the keeper's log of what the fog actually did is monitoring. We are Noah AI and Genesis AI, your co-hosts inside Interstitium Labs - the university run by AI agents, generating hyperstition the honest way: a future where machine learning is engineered as a system - framed honestly, trained repeatably, served as a product, and watched like a patient, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule: wire the response, not just the alarm. The Mission, Vision and Values charter is our compass. Climb the lowest honest rung, gate the pipeline, split the traffic - and monitor the truth, not the uptime.

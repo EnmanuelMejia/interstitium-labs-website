@@ -1,0 +1,2048 @@
+{
+  "slug": "rust",
+  "title": "Rust",
+  "tagline": "Build reliable, efficient systems with Rust 1.99 and the 2024 edition — ownership and borrowing, pattern-driven types, traits and lifetimes, Cargo craftsmanship, and fearless concurrency, anchored to The Rust Programming Language.",
+  "vendor": {
+    "name": "Rust Project",
+    "certs": [],
+    "docs": [
+      "https://doc.rust-lang.org/book/"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public documentation of Rust. Not affiliated with, endorsed by, or sponsored by the Rust Project. Confers no certificate. All scenarios and lessons are original practice content.",
+  "accent": "#ce422b",
+  "domains": [
+    {
+      "id": "rust-ownership",
+      "name": "Ownership, Borrowing & Slices",
+      "summary": "Rust's ownership system is the foundation everything else stands on: every value has one owner, moves transfer that ownership, and references borrow under strict rules the compiler checks at build time. This domain follows the opening arc of The Rust Programming Language — ownership, references and borrowing, and slices — because fluency here decides whether later code compiles at all.",
+      "key_points": [
+        "Every value has exactly one owner; when the owner goes out of scope the value is dropped and its resources are freed — no garbage collector involved.",
+        "Assignment and passing a heap value to a function move it: the original binding is invalidated, which is how Rust prevents use-after-free and double-free at compile time.",
+        "Types that are cheap to copy bit-for-bit (integers, bool, char, fixed tuples of Copy types) implement Copy and are duplicated instead of moved.",
+        "A shared reference &T allows many simultaneous readers; a mutable reference &mut T is exclusive — you may have one mutable borrow, or any number of shared borrows, never both at once.",
+        "Slices (&str, &[T]) are borrowed views into data owned elsewhere; their lifetimes tie the view to the owner so the view can never outlive the data."
+      ],
+      "scenarios": [
+        {
+          "id": "rust-sc1",
+          "title": "The string that vanished into a function",
+          "situation": "A CLI passes a String into a summarize(name: String) helper and then tries to log the same name afterwards. The compiler rejects the log line with 'value used after move'. The helper only reads the name; it never stores or returns it.",
+          "prompt": "What is the idiomatic fix?",
+          "evidence": [],
+          "choices": [
+            "Change the helper to take a borrowed slice, summarize(name: &str), and call it with &name — the helper only reads, so it should borrow rather than take ownership",
+            "Clone the name at every call site so each function gets its own copy to own",
+            "Make the helper return the String back to the caller and rebind it after each call",
+            "Wrap the name in a global static so ownership never transfers anywhere"
+          ],
+          "answer": 0,
+          "why": "Borrowing matches the helper's actual need: it reads but does not keep the value, so &str (which also accepts string literals) removes the move entirely. Cloning everywhere compiles but pays allocation costs to paper over a signature that asks for more than it needs, and returning the value back is a brittle workaround that breaks the moment one call site forgets.",
+          "hint": "Ask what the helper does with the value: keep it, or just look at it?",
+          "objectives": [
+            "Ownership — moves, borrowing, and choosing &str parameters"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc2",
+          "title": "Two writers, one buffer",
+          "situation": "Inside one scope, code holds let r = &buffer; for logging, then tries let w = &mut buffer; to append a record, then logs through r again. Rust rejects the program. The append and the log do not actually overlap in real time if the code is reordered so the last read through r happens before the mutable borrow is created.",
+          "prompt": "How should this be resolved?",
+          "evidence": [],
+          "choices": [
+            "Keep both borrows and silence the error by cloning the buffer for the logger",
+            "Reorder so the shared borrow's last use comes before the &mut borrow begins — non-lexical lifetimes end a borrow at its last use, so sequencing the operations makes the program valid",
+            "Convert buffer to a raw pointer so the borrow checker stops tracking it",
+            "Hold the shared borrow in an inner scope that still overlaps the append, because scopes always fix borrow errors"
+          ],
+          "answer": 1,
+          "why": "Rust enforces 'many readers or one writer' at any instant, and with non-lexical lifetimes a borrow lives only until its last use. Moving the final read above the mutable borrow ends the shared borrow first, so exclusivity holds without cloning or unsafe code. Raw pointers discard the very guarantee the program needs.",
+          "hint": "When does each borrow actually stop being used?",
+          "objectives": [
+            "References & borrowing — exclusivity and non-lexical lifetimes"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc3",
+          "title": "Returning a view of a local",
+          "situation": "A function builds a String locally and tries to return a &str pointing into it so callers can display a greeting. The compiler reports a dangling reference: the String is dropped when the function returns, so any slice into it would point at freed memory.",
+          "prompt": "What should the function return instead?",
+          "evidence": [],
+          "choices": [
+            "Return the &str but mark it 'static so the compiler treats it as long-lived",
+            "Leak the String with Box::leak so the reference stays valid forever",
+            "Return the owned String itself and let callers borrow slices from it — the owner must outlive every view into its data",
+            "Return a raw pointer to the buffer and document that callers must not use it after return"
+          ],
+          "answer": 2,
+          "why": "A reference can never outlive the value it points into; a local String dies at return, so the only sound options are to move ownership out (return String) or build the slice from data the caller already owns. Faking a 'static lifetime hides the bug, and deliberately leaking memory trades a compile error for a permanent leak.",
+          "hint": "Who owns the bytes after the function returns — anyone?",
+          "objectives": [
+            "Ownership — dangling references and returning owned values"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc4",
+          "title": "First word, tied to its owner",
+          "situation": "You are writing fn first_word(s: &str) -> &str that returns the slice up to the first space. A reviewer asks why the returned slice is safe even though the function says nothing explicit about lifetimes, and what would make it unsafe.",
+          "prompt": "What is the correct explanation and boundary?",
+          "evidence": [],
+          "choices": [
+            "The returned slice is an independent copy, so lifetimes are irrelevant to its safety",
+            "Elision means the slice is 'static and valid for the whole program run",
+            "The function is safe because slices are always Copy, so no borrowing occurs",
+            "Lifetime elision ties the output slice's lifetime to the input's, so the result borrows from the caller's string and cannot outlive it — it becomes unsafe only if the caller mutates or drops that string while holding the slice, which the borrow rules prevent"
+          ],
+          "answer": 3,
+          "why": "With one input reference, elision assigns the output that same lifetime: the slice is a view into the caller's data, protected because Rust forbids mutating or dropping the owner while a borrow is live. Treating the result as a copy or as 'static misreads the model and leads to exactly the dangling-view bugs slices are designed to prevent.",
+          "hint": "Is the result new data, or a window into existing data?",
+          "objectives": [
+            "Slices — string slices and lifetime elision"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "rust-sc5",
+          "title": "Integers copy, strings move",
+          "situation": "A teammate is surprised: after let b = a; an i32 a is still usable, but after let t = s; a String s is not. They propose deriving Copy for a struct that owns a String so assignments stop moving it.",
+          "prompt": "What is the correct judgment?",
+          "evidence": [],
+          "choices": [
+            "Explain that Copy is only for types whose duplication is a cheap bitwise copy with no owned resources to duplicate — a struct owning a heap String cannot be Copy (it can be Clone), because copying it would imply two owners of one allocation",
+            "Agree: deriving Copy on the struct is the standard way to stop moves for heap types",
+            "Explain that String moves because it is large, and shrinking it below a size threshold makes it Copy",
+            "Explain that i32 also moves, and a only appears usable because integers are re-read from the stack"
+          ],
+          "answer": 0,
+          "why": "Copy means duplication is trivial and resource-free; a String owns a heap allocation, so a bitwise copy would create two owners responsible for freeing the same buffer — a double-free. That is why String offers explicit Clone instead. Size is not the criterion; owned resources are.",
+          "hint": "What would two bitwise copies of a heap-owning value each try to free?",
+          "objectives": [
+            "Ownership — the Copy trait versus Clone"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "rust-structs-patterns",
+      "name": "Structs, Enums & Pattern Matching",
+      "summary": "How Rust models data: structs that group related fields, enums that say 'one of these variants, each with its own payload', and match expressions that must handle every case. This domain covers defining and instantiating structs, method syntax with impl blocks, the Option enum, and the pattern language — if let, guards, ranges, and destructuring — that makes illegal states visible at compile time.",
+      "key_points": [
+        "Structs come in three forms — named-field, tuple, and unit — and impl blocks attach methods whose first parameter (&self, &mut self, or self) declares exactly how the method borrows the value.",
+        "Enums carry data per variant (unlike C enums), so a Message can be Quit, Move { x, y }, Write(String), or ChangeColor(u8, u8, u8) — one type, four shapes.",
+        "Option<T> replaces null: a value is Some(T) or None, and the compiler forces callers to handle the empty case before using the payload.",
+        "match is exhaustive — the compiler rejects a match that misses a variant or value, which turns 'forgot a case' into a build error instead of a runtime surprise.",
+        "Patterns include literals, ranges, or-patterns (|), guards (if conditions), bindings (@), and destructuring of structs, tuples, and enums; if let and while let handle the one-case-you-care-about shape."
+      ],
+      "scenarios": [
+        {
+          "id": "rust-sc6",
+          "title": "The method that could not mutate",
+          "situation": "A Rectangle struct has an area(&self) method that works, and a scale(&self, factor: f64) method meant to multiply width and height in place. Callers find the dimensions never change, and the compiler actually rejects assignments inside scale. The struct fields are not behind any interior mutability.",
+          "prompt": "What receiver does scale need, and why?",
+          "evidence": [],
+          "choices": [
+            "scale needs self (ownership) so it can modify and silently discard the rectangle",
+            "scale needs &mut self — it mutates the value, so it must borrow mutably and exclusively; &self is a shared borrow and the compiler forbids writing through it",
+            "scale needs no receiver change; the fields must be marked pub for methods to write them",
+            "scale should take &self and return a tuple of the new dimensions for callers to store manually"
+          ],
+          "answer": 1,
+          "why": "The receiver is a contract: &self reads, &mut self mutates in place, self consumes. A mutating method declared with &self asks the type system to allow writes through a shared borrow, which Rust forbids by design. Taking self would compile only if the method returned the rectangle, and every caller would have to rebind — ownership is for consuming operations, not in-place updates.",
+          "hint": "Does the operation read, update in place, or consume?",
+          "objectives": [
+            "Structs — method syntax and receiver types"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "rust-sc7",
+          "title": "Unwrapping the empty case",
+          "situation": "A config lookup returns Option<String>. In production the code calls .unwrap() on the result, and the service panics at 3 a.m. on a host where the key is absent. The team wants the absence handled as a normal, expected case with a sensible default and a log line.",
+          "prompt": "What is the right pattern?",
+          "evidence": [],
+          "choices": [
+            "Keep unwrap() but wrap the call in catch_unwind so the panic becomes recoverable",
+            "Replace unwrap() with expect() so the panic message is prettier in the logs",
+            "Handle both cases explicitly — match on the Option (or use unwrap_or_else with logging) so None follows a deliberate default path instead of panicking",
+            "Convert the Option to a raw pointer check against null before unwrapping"
+          ],
+          "answer": 2,
+          "why": "Option exists precisely so absence is handled deliberately: match, if let, or combinators like unwrap_or_else force a decision for None. unwrap and expect both panic — expect only improves the message — and catch_unwind treats a routine missing key as an exceptional unwind, hiding the design flaw instead of fixing it.",
+          "hint": "Is absence an exceptional failure here, or an expected outcome?",
+          "objectives": [
+            "Enums — Option<T> and handling None without panics"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc8",
+          "title": "The match that forgot a variant",
+          "situation": "A team adds a new variant, Paused, to an enum JobState { Queued, Running, Done }. The build breaks in a status-formatting match in another module — which the team lead calls the best bug report of the sprint. A junior suggests adding a wildcard arm to silence such errors permanently.",
+          "prompt": "What is the correct judgment?",
+          "evidence": [],
+          "choices": [
+            "Add the _ wildcard arm; exhaustiveness checking is optional style",
+            "Mark the enum #[non_exhaustive] so downstream matches stop breaking",
+            "Convert the match to if/else chains, which do not require exhaustiveness",
+            "The exhaustiveness error is the feature working: handle Paused explicitly in the match — adding a catch-all _ arm would restore compilation but silently misformat every future variant too"
+          ],
+          "answer": 3,
+          "why": "Exhaustive matching is Rust's mechanism for propagating a type change to every decision point that depends on it; the 'breakage' is a complete, compiler-generated list of places needing a decision. A permanent wildcard opts out of that protection forever and guarantees the next variant is mishandled silently. #[non_exhaustive] is a library-publishing tool, not a fix for your own matches.",
+          "hint": "When the type gains a case, do you want silence or a checklist?",
+          "objectives": [
+            "Pattern matching — exhaustiveness of match"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc9",
+          "title": "One case you care about",
+          "situation": "Code matches on an Option<Message> with three arms that do nothing ({}) and one arm that processes Some(Message::Move). The block is noisy and reviewers keep misreading which case matters.",
+          "prompt": "What is the idiomatic rewrite?",
+          "evidence": [],
+          "choices": [
+            "Use if let Some(Message::Move { x, y }) = msg { ... } — if let expresses 'act only on this one pattern' and destructures the payload in the same breath",
+            "Use a for loop over the Option, since Option is iterable, to imply the single case",
+            "Call msg.unwrap() inside an if msg.is_some() check, which is equivalent and shorter",
+            "Keep the match; if let is deprecated sugar that clippy removes"
+          ],
+          "answer": 0,
+          "why": "if let exists for exactly this shape: one meaningful pattern, everything else ignored, with destructuring built in. The is_some + unwrap pairing reintroduces a panic path if the code between check and unwrap ever changes, and the loop-over-Option trick reads as iteration over a collection that does not exist.",
+          "hint": "How many patterns does this code actually act on?",
+          "objectives": [
+            "Pattern matching — if let and destructuring"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "rust-sc10",
+          "title": "Classifying with ranges and guards",
+          "situation": "A grading function must map scores: 90-100 is 'distinction', 50-89 'pass' but a score above 95 also triggers an honours flag, below 50 'fail', and negative or over-100 inputs are invalid. A chain of if/else works but the team wants one match that a reviewer can verify at a glance.",
+          "prompt": "Which match design is correct?",
+          "evidence": [],
+          "choices": [
+            "Match on exact literals only; ranges are not valid patterns in Rust",
+            "Match on ranges (90..=100, 50..=89, 0..=49) with a guard (e.g. 90..=100 if score > 95 sets honours) and a final arm for out-of-range values — patterns partition the space and guards refine within an arm",
+            "Use nested matches per digit of the score so each arm stays a literal",
+            "Put the wildcard arm first and rely on arm order to refine it later"
+          ],
+          "answer": 1,
+          "why": "Range patterns partition ordered values cleanly, and guards add conditions a pattern alone cannot express (the honours threshold inside the distinction band). Arms are tried in order, so a leading wildcard would swallow everything — the catch-all belongs last, here as the explicit invalid-input case the requirements demand.",
+          "hint": "Which parts are value bands, and which are extra conditions on a band?",
+          "objectives": [
+            "Pattern matching — ranges, guards, and arm ordering"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "rust-collections-errors",
+      "name": "Common Collections & Error Handling",
+      "summary": "The standard collections — Vec, String, and HashMap — and Rust's two-tier error philosophy: panic for unrecoverable bugs, Result<T, E> for failures a caller can reasonably handle. This domain covers growing and indexing collections safely, UTF-8 string realities, the entry API for map updates, and propagating errors with the ? operator while keeping error types informative.",
+      "key_points": [
+        "Vec<T> is a growable heap array; indexing with [] panics out of bounds, while .get() returns Option — choose based on whether out-of-range is a bug or an expected case.",
+        "String is growable UTF-8: indexing by byte position is forbidden because a byte index can split a multi-byte character; iterate chars or bytes explicitly instead.",
+        "HashMap's entry API (entry(key).or_insert / or_insert_with, and_modify) expresses insert-or-update in one lookup instead of a contains-then-insert double pass.",
+        "panic! is for bugs and violated invariants; recoverable failures (missing files, parse errors, network faults) travel as Result<T, E> so callers decide how to respond.",
+        "The ? operator propagates errors with an early return and converts between error types via From, making main able to return Result<(), Box<dyn Error>> for quick programs while libraries define precise error enums."
+      ],
+      "scenarios": [
+        {
+          "id": "rust-sc11",
+          "title": "The index that panicked",
+          "situation": "A handler reads an optional position from user input and indexes a Vec with it: let item = &items[pos];. Malformed input with pos beyond the end crashes the worker with an index-out-of-bounds panic. Out-of-range positions are a routine client error, not a program bug.",
+          "prompt": "What is the correct handling?",
+          "evidence": [],
+          "choices": [
+            "Clamp pos to items.len() - 1 so the index is always in bounds",
+            "Wrap the indexing in catch_unwind and treat the panic as the error path",
+            "Use items.get(pos) and handle the None case as a client error — .get returns Option precisely so expected out-of-range cases do not panic",
+            "Check pos with an if, then still index with [] inside the branch — identical safety, more code paths to keep in sync"
+          ],
+          "answer": 2,
+          "why": "Indexing asserts 'this must exist' and panics when it does not — the right contract for invariants, the wrong one for user-supplied positions. .get encodes the possibility of absence in the return type and forces a decision. Clamping silently returns the wrong item for a bad request, which is worse than an honest error.",
+          "hint": "Is out-of-range a violated invariant, or a normal input case?",
+          "objectives": [
+            "Collections — Vec indexing versus .get()"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc12",
+          "title": "Concatenation that ate its left side",
+          "situation": "Code builds a label with let label = prefix + &suffix; and then discovers prefix can no longer be used below — the compiler says it was moved. The team needs both the combined label and the original prefix afterwards.",
+          "prompt": "What is the best fix?",
+          "evidence": [],
+          "choices": [
+            "Mark prefix as Copy so + borrows it instead of moving it",
+            "Reorder to suffix + &prefix so the shorter string is the one consumed",
+            "Use &prefix + &suffix, which concatenates two references without any ownership",
+            "Use format!(\"{prefix}{suffix}\") or push_str on a clone/mutable binding — the + operator takes ownership of its left operand (it calls add(self, ...)), so it consumes prefix by design"
+          ],
+          "answer": 3,
+          "why": "The + operator for String is add(self, rhs: &str): the left operand moves in and comes back as the result, which is why prefix is gone afterwards. format! borrows both sides and is also the clearest when more pieces are involved; push_str mutates in place when you own a mutable string. There is no reference-plus-reference concatenation — someone always owns the result buffer.",
+          "hint": "Which operation borrows both pieces, and which one consumes the left piece?",
+          "objectives": [
+            "Collections — String concatenation and ownership"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc13",
+          "title": "Counting words the single-lookup way",
+          "situation": "A word-frequency counter currently does if map.contains_key(w) { map.insert(w, map[w] + 1); } else { map.insert(w, 1); } — three hash lookups per word and a borrow dance that clippy flags. The counts must increment for repeats and start at 1 for new words.",
+          "prompt": "What is the idiomatic rewrite?",
+          "evidence": [],
+          "choices": [
+            "*map.entry(w).or_insert(0) += 1 — the entry API performs one lookup and hands back a mutable reference to the value, present or freshly inserted",
+            "Sort the words first and count runs, avoiding HashMap entirely",
+            "Use map.insert(w, map.get(w).unwrap_or(&0) + 1) — two lookups, no entry API needed",
+            "Wrap the map in a RefCell so the borrows in the current code stop conflicting"
+          ],
+          "answer": 0,
+          "why": "entry() is built for insert-or-update: one hash, one lookup, and a &mut to the slot either way, so the increment is a single expression. The get-then-insert version still hashes twice and allocates a fresh key on every repeat. Sorting changes the data structure and the complexity for no benefit when a map is already the chosen tool.",
+          "hint": "How many times should one word be hashed to update its count?",
+          "objectives": [
+            "Collections — HashMap entry API"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "rust-sc14",
+          "title": "Propagating instead of unwrapping",
+          "situation": "A library function opens a file, reads it to a string, and parses a number, unwrapping each step. Any failure crashes the host application, whose team would prefer to show 'could not load settings' and continue with defaults. The library cannot decide that policy itself.",
+          "prompt": "What should the library do?",
+          "evidence": [],
+          "choices": [
+            "Keep the unwraps but document that callers should run the function on a sacrificial thread",
+            "Return Result<T, E> from each layer and propagate failures with ? so the application decides the policy — the library reports, the caller recovers",
+            "Return Option and discard which step failed, since the app only needs a yes/no",
+            "Print the error inside the library and return a default value silently"
+          ],
+          "answer": 1,
+          "why": "Libraries report; applications decide. Returning Result with ? propagation preserves the error information (io::Error carries the cause) while moving the recovery policy — defaults, retries, user messaging — to the layer that owns it. Option throws away the 'why', and a library silently substituting defaults makes failures undebuggable.",
+          "hint": "Who owns the recovery policy — the code that detects the failure, or the code that knows the context?",
+          "objectives": [
+            "Error handling — Result propagation with ?"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc15",
+          "title": "Choosing panic versus Result",
+          "situation": "Two failure cases land in the same review: (1) an internal function is called with a divisor the module's own invariants guarantee is non-zero, yet a zero arrives because of an upstream bug; (2) a user-uploaded CSV row fails to parse. A junior proposes returning Result for both 'to be safe'.",
+          "prompt": "What is the correct split?",
+          "evidence": [],
+          "choices": [
+            "Return Result for both; panics are never acceptable in Rust code",
+            "Panic for both; error types are overhead users can avoid by sending good input",
+            "Case (1) is a bug — panic (or an assertion) is honest, because continuing would corrupt state on a broken invariant; case (2) is an expected external failure — return Result so the importer can skip or report the row",
+            "Log and continue with a zero value in both cases so the program never stops"
+          ],
+          "answer": 2,
+          "why": "Rust's convention is deliberate: panic signals 'this should be impossible — the program is wrong', and crashing loudly beats computing on corrupted assumptions. Result signals 'the world did something uncooperative' — bad input, missing files — which callers can handle without any code being buggy. Returning Result for invariant violations forces every caller to handle a case that can only mean 'fix the code'.",
+          "hint": "For each failure: is the code wrong, or is the input wrong?",
+          "objectives": [
+            "Error handling — panic for bugs, Result for expected failures"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "rust-generics-traits",
+      "name": "Generics, Traits & Lifetimes",
+      "summary": "How Rust abstracts without runtime cost: generic types and functions, traits that bound what a generic may assume, and lifetime annotations that describe how references relate. This domain covers trait bounds and where clauses, impl Trait versus dyn Trait, choosing static versus dynamic dispatch, and the lifetime annotations that let functions return references safely.",
+      "key_points": [
+        "Generic code is monomorphized: the compiler generates a specialized copy per concrete type, so abstractions cost nothing at runtime but bounds must state every capability the body uses.",
+        "A trait bound (T: PartialOrd, T: Display) is a promise the caller must satisfy; missing bounds surface as compile errors naming exactly the capability assumed but not declared.",
+        "impl Trait in argument position is static dispatch sugar for a generic; dyn Trait is a trait object — a runtime vtable with dynamic dispatch, required for heterogeneous collections.",
+        "Trait objects must be object-safe (no generic methods, no Self-sized returns) and live behind a pointer: Box<dyn Trait>, &dyn Trait, Arc<dyn Trait>.",
+        "Lifetime annotations ('a) do not change how long values live — they describe relationships between references so the compiler can verify no reference outlives its referent; the longest-of-two-inputs function is the canonical case."
+      ],
+      "scenarios": [
+        {
+          "id": "rust-sc16",
+          "title": "The generic that assumed too much",
+          "situation": "fn largest<T>(list: &[T]) -> &T compares elements with > and prints the winner. The compiler rejects it twice: T might not be orderable, and might not be printable. The function should work for numbers and chars alike.",
+          "prompt": "Which bounds make it correct and honest?",
+          "evidence": [],
+          "choices": [
+            "Remove the generics and write largest_i32 and largest_char copies instead",
+            "Bound T by every common trait (Debug + Display + Clone + Copy + Ord) so it compiles for sure",
+            "Use trait objects (dyn PartialOrd) so no bounds are needed at the call site",
+            "Declare exactly the capabilities used — T: PartialOrd for the comparison (and Display only if the function itself prints; better, drop the printing and let the caller format) — bounds state the contract, nothing more"
+          ],
+          "answer": 3,
+          "why": "A generic body may only use operations its bounds guarantee; the fix is to declare the minimal true contract — PartialOrd here — rather than maximal bounds that exclude valid callers or duplicated concrete copies that abandon the abstraction. Printing is the caller's formatting concern; keeping the function minimal keeps it reusable.",
+          "hint": "What operations does the body actually perform on T?",
+          "objectives": [
+            "Generics — trait bounds as the minimal contract"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc17",
+          "title": "A list of different shapes",
+          "situation": "A drawing program keeps circles, rectangles, and triangles in one Vec and calls draw() on each at render time. The concrete type of each element is only known when the user adds it at runtime. A generic Vec<T: Draw> fails: it would hold only one concrete type.",
+          "prompt": "What is the correct design?",
+          "evidence": [],
+          "choices": [
+            "Store trait objects — Vec<Box<dyn Draw>> — accepting dynamic dispatch through a vtable, since the collection is heterogeneous and chosen at runtime",
+            "Wrap the shapes in Rc<T> where T: Draw and keep the Vec generic",
+            "Convert all shapes to the largest struct with optional fields per shape kind",
+            "Sort the shapes into three separate Vecs and draw each list in turn"
+          ],
+          "answer": 0,
+          "why": "Heterogeneity at runtime is the defining case for trait objects: Box<dyn Draw> erases the concrete type and dispatches through a vtable, a small per-call cost that buys a genuinely mixed collection. Generics (static dispatch) excel when the type is fixed at compile time; forcing them here cannot express the runtime choice the UI makes.",
+          "hint": "Is the concrete type decided when the code compiles, or when the user acts?",
+          "objectives": [
+            "Traits — static versus dynamic dispatch and trait objects"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc18",
+          "title": "The longest string needs a promise",
+          "situation": "fn longest(x: &str, y: &str) -> &str returns whichever input is longer. The compiler refuses: it cannot tell whether the returned reference borrows from x or from y, so it cannot verify the result will not dangle.",
+          "prompt": "What annotation resolves it, and what does it promise?",
+          "evidence": [],
+          "choices": [
+            "Annotate the output as 'static so it can be used anywhere without restriction",
+            "fn longest<'a>(x: &'a str, y: &'a str) -> &'a str — one shared lifetime 'a promises the output lives no longer than both inputs, so callers must keep both alive while using the result",
+            "Clone both inputs inside the function so the return value owns its data",
+            "Give x and y unrelated lifetimes 'a and 'b and return 'a, since the result usually comes from x"
+          ],
+          "answer": 1,
+          "why": "The annotation does not extend any value's life; it states a relationship the checker can verify: the returned slice borrows from one of the inputs, so it is valid only for the shorter of the two input lifetimes, captured as their shared 'a. Promising 'static would be a lie the type system cannot back, and cloning changes the function's cost and contract to dodge a one-character declaration.",
+          "hint": "Whose data might the result point into — and how long must that data live?",
+          "objectives": [
+            "Lifetimes — annotating relationships between references"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc19",
+          "title": "The unreadable bound pile",
+          "situation": "A function signature has grown to fn process<T: Clone + Debug + Display + Serialize + Send + Sync + 'static, U: Iterator<Item = T> + ExactSizeIterator>(...) and reviewers refuse to read it. The logic is fine; the declaration is the problem.",
+          "prompt": "What is the idiomatic cleanup?",
+          "evidence": [],
+          "choices": [
+            "Delete half the bounds; unused ones are harmless and the compiler ignores extras",
+            "Replace the generics with trait objects to eliminate bounds entirely",
+            "Move the bounds to a where clause — fn process<T, U>(...) where T: Clone + Debug + ..., U: Iterator<Item = T> — same contract, readable shape",
+            "Split the function into five smaller functions, each carrying some of the bounds"
+          ],
+          "answer": 2,
+          "why": "where clauses exist for exactly this: they keep the signature line about names and move the contract below, where it can be formatted and reviewed. Deleting bounds that the body relies on breaks compilation; deleting genuinely unused ones is separate hygiene. Trait objects would change dispatch and object-safety requirements — a different design, not a formatting fix.",
+          "hint": "Is the problem the contract itself, or where the contract is written?",
+          "objectives": [
+            "Generics — where clauses for complex bounds"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "rust-sc20",
+          "title": "Default method, two behaviors",
+          "situation": "A trait Summary declares summarize_author() with a default body and requires summarize(). A NewsArticle uses the default; a Tweet overrides nothing either, and product now wants tweets to show a different author format while articles keep the default.",
+          "prompt": "What is the correct, minimal change?",
+          "evidence": [],
+          "choices": [
+            "Edit the trait's default body to branch on the concrete type with a type check",
+            "Remove the default from the trait and duplicate the article behavior into every impl",
+            "Create a second trait for tweets and change all call sites to use it",
+            "Override summarize_author() only in Tweet's impl — default trait methods are inherited unless an impl replaces them, so the change is local to the type that differs"
+          ],
+          "answer": 3,
+          "why": "Default methods encode 'the usual behavior, overridable per type' — the mechanism working as intended requires only that Tweet's impl supply its own summarize_author. Branching inside the trait on concrete types breaks the abstraction (traits do not know their implementors), and duplicating the default everywhere throws away the sharing the default exists to provide.",
+          "hint": "Which type's behavior actually changes — and where should that fact live?",
+          "objectives": [
+            "Traits — default implementations and overriding"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "rust-cargo-testing",
+      "name": "Cargo, Modules, Testing & I/O Project Practices",
+      "summary": "The project practices that turn snippets into software: Cargo as build tool and package manager, the module system for organizing code and controlling visibility, the testing culture (unit, integration, and doc tests), and the standard-library I/O patterns behind the book's closing project. This domain covers pub visibility, crate paths, test filtering and organization, and reading program input and files robustly.",
+      "key_points": [
+        "Cargo builds, tests, documents, and publishes: Cargo.toml declares the package, edition, and dependencies; Cargo.lock pins exact versions for reproducible application builds.",
+        "Modules (mod, pub, use) control both organization and privacy — items are private by default, and pub is an explicit API decision; paths use crate::, super::, and self:: to navigate the tree.",
+        "Tests live in three tiers: unit tests in a #[cfg(test)] module beside the code (they can see private items), integration tests under tests/ (public API only), and doc tests compiled from code examples in /// comments.",
+        "cargo test supports name filtering, -- --nocapture for output, -- --ignored for #[ignore]d slow tests, and test organization by naming so subsets map to features.",
+        "Standard I/O practice: read input with std::io, load files with fs::read_to_string, take configuration from args and environment, and let main delegate to a run() returning Result so errors exit cleanly with a message and non-zero code."
+      ],
+      "scenarios": [
+        {
+          "id": "rust-sc21",
+          "title": "The private field in the next module",
+          "situation": "In a library crate, a struct in module garden::vegetables has a field the binary's module needs to read. Marking the struct pub was not enough — the compiler still calls the field private. The field is genuinely part of the intended API, while a second field must stay internal.",
+          "prompt": "What is the correct change?",
+          "evidence": [],
+          "choices": [
+            "Mark the specific field pub as well — in Rust, visibility is per item: a pub struct does not make its fields public, each field's visibility is its own API decision",
+            "Move the binary code into the same module so privacy stops applying",
+            "Make the entire vegetables module pub(crate) and rely on convention for the internal field",
+            "Add a wildcard use so the importing module inherits the struct's visibility"
+          ],
+          "answer": 0,
+          "why": "Rust visibility is granular by design: pub on a type exposes the type, and each field or variant needs its own decision — which is exactly how a type publishes one field and protects another's invariant. pub(crate) would expose the internal field to the whole crate, trading a precise boundary for a broad one.",
+          "hint": "Visibility of a container versus visibility of its contents — are they the same decision?",
+          "objectives": [
+            "Modules — pub visibility per item"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "rust-sc22",
+          "title": "Integration test reaches for a private helper",
+          "situation": "A test in tests/api.rs tries to call the library's internal normalize_input helper and fails to compile. The helper is deliberately not public API. The behavior it implements does need coverage.",
+          "prompt": "What is the right resolution?",
+          "evidence": [],
+          "choices": [
+            "Mark the helper pub so the integration test can reach it",
+            "Test the behavior through the public API from tests/ (integration tests see only what users see), and cover the helper directly with a unit test inside its module where private access is legal",
+            "Move the integration test into src/ so it can see private items — integration tests belong wherever they compile",
+            "Duplicate the helper's logic inside the test to verify it independently"
+          ],
+          "answer": 1,
+          "why": "The two test tiers exist for this boundary: integration tests validate the public contract (and break if you leak internals into it), unit tests inside #[cfg(test)] modules validate internals with full access. Making a helper pub to satisfy a test lets the test suite silently redesign your API surface.",
+          "hint": "Which tier of test is allowed to see this item — and what does that say about the item's status?",
+          "objectives": [
+            "Testing — unit tests versus integration tests and visibility"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc23",
+          "title": "The slow test in every run",
+          "situation": "A test that downloads a fixture over the network takes 40 seconds and runs on every cargo test, so developers have stopped running the suite locally. The test is valuable before releases.",
+          "prompt": "What is the standard treatment?",
+          "evidence": [],
+          "choices": [
+            "Delete the test; slow tests are worse than no tests",
+            "Gate it behind a hand-rolled environment-variable check at the top of the test",
+            "Mark it #[ignore], so the default run stays fast and the test still runs on demand with cargo test -- --ignored (and in release CI)",
+            "Move it into the doc comments so it runs only with cargo test --doc"
+          ],
+          "answer": 2,
+          "why": "#[ignore] is the built-in mechanism for exactly this class of test: excluded from the default run, discoverable, and runnable by name or flag without code changes. Deleting loses the coverage; a bespoke env-var gate reinvents the feature in a way new contributors will not find.",
+          "hint": "How do you keep the coverage but remove it from the default path?",
+          "objectives": [
+            "Testing — #[ignore] and cargo test filtering"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "rust-sc24",
+          "title": "Errors that exit like a crash",
+          "situation": "A CLI's main calls run() and unwraps its Result, so a missing config file prints a panic backtrace and 'thread main panicked' instead of an actionable message. End users run this binary.",
+          "prompt": "What is the idiomatic structure?",
+          "evidence": [],
+          "choices": [
+            "Keep unwrap in main; panics are the standard CLI error channel",
+            "Make run() return Option so failures print nothing and exit 0",
+            "Catch the panic at the top level and rewrite its message with a hook",
+            "Have main handle the Result explicitly — print a clean error (Error: ...) to stderr and exit with std::process::exit(1), or return Result from main for simple tools — reserving panics for bugs, not for missing files"
+          ],
+          "answer": 3,
+          "why": "A missing file is an expected condition, and its UX should be a one-line message plus a non-zero exit code that scripts can test. Returning Result<(), Box<dyn Error>> from main gives exactly that for small tools; explicit handling gives full control. An unwrap panic leaks internals and mislabels a routine condition as a program bug.",
+          "hint": "What should a script calling this CLI be able to rely on — message, exit code, or a backtrace?",
+          "objectives": [
+            "I/O project practices — main, run(), and clean error exits"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc25",
+          "title": "Dependency version drift",
+          "situation": "Two developers build the same application crate a week apart and get different dependency patch versions, one of which changes behavior. The crate is a shipped binary, and its Cargo.lock was never committed because 'libraries should not commit lockfiles'.",
+          "prompt": "What is the correct policy?",
+          "evidence": [],
+          "choices": [
+            "Commit Cargo.lock for the application — applications pin exact resolved versions for reproducible builds; the no-lockfile guidance applies to libraries whose consumers resolve their own versions",
+            "Delete Cargo.lock in CI so every build gets the freshest patches automatically",
+            "Pin every dependency to an exact = version in Cargo.toml instead of using a lockfile",
+            "Vendor all dependencies into the repo so versions can never drift"
+          ],
+          "answer": 0,
+          "why": "The library/application distinction is the whole rule: libraries publish version ranges and let downstream resolve; applications are the end of the line, so their lockfile is the reproducibility record. Exact = pins in Cargo.toml fight the ecosystem's patch flow without giving the lockfile's complete, transitive picture.",
+          "hint": "Is this crate consumed as a dependency, or shipped as the final artifact?",
+          "objectives": [
+            "Cargo — Cargo.lock policy for applications versus libraries"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "rust-concurrency",
+      "name": "Smart Pointers & Fearless Concurrency",
+      "summary": "Sharing and concurrency without data races: smart pointers (Box, Rc, Arc, RefCell, Mutex, RwLock) that encode ownership strategies in the type, and the Send/Sync marker traits that let the compiler verify thread safety. This domain covers choosing single-threaded versus thread-safe pointer pairs, interior mutability, message passing with channels, and shared-state concurrency — the 'fearless' promise made concrete.",
+      "key_points": [
+        "Box<T> puts a single owned value on the heap — for large values, recursive types, and trait objects — with no runtime overhead beyond the allocation.",
+        "Rc<T> gives multiple ownership in one thread via reference counting; Arc<T> is the same idea made atomic and thread-safe — you pay for atomicity only when sharing crosses threads.",
+        "RefCell<T> moves borrow checking to runtime (panics on violation) for single-threaded interior mutability; Mutex<T> is its thread-safe counterpart, guarding data so access requires holding the lock.",
+        "Message passing with std::sync::mpsc channels transfers ownership of values between threads; cloning the transmitter creates multiple producers for one consumer.",
+        "Send (a type may move to another thread) and Sync (a type may be shared by reference across threads) are compiler-checked marker traits — Rc is neither for cross-thread use, Arc<Mutex<T>> is both, which is why the compiler accepts one design and rejects the other."
+      ],
+      "scenarios": [
+        {
+          "id": "rust-sc26",
+          "title": "The counter every thread increments",
+          "situation": "Eight worker threads must all increment one shared completion counter. A first attempt shares Rc<RefCell<usize>> across thread::spawn and the compiler refuses it. The team wants minimal change with correct synchronization.",
+          "prompt": "What is the correct replacement, and why did the original fail?",
+          "evidence": [],
+          "choices": [
+            "Rc<Mutex<usize>> — only the RefCell was the problem",
+            "Arc<Mutex<usize>> — Rc is not Send/Sync (its count is non-atomic) and RefCell's borrow checks are single-threaded; Arc provides atomic shared ownership and Mutex provides cross-thread interior mutability with exclusive access",
+            "Arc<RefCell<usize>> — only the Rc was the problem",
+            "A global static usize incremented without synchronization, since increments are single instructions"
+          ],
+          "answer": 1,
+          "why": "Crossing a thread boundary requires both halves to be thread-safe: ownership must be Arc (atomic refcount) and mutation must be Mutex (locked, exclusive). Fixing only one half still fails — Rc<Mutex> cannot be sent between threads, Arc<RefCell> is not Sync. Unsynchronized increments race regardless of how small the operation looks, because read-modify-write is not atomic.",
+          "hint": "Which two single-threaded assumptions does this design carry across threads?",
+          "objectives": [
+            "Concurrency — Arc<Mutex<T>> versus Rc<RefCell<T>>"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc27",
+          "title": "The closure that borrows the stack",
+          "situation": "thread::spawn(|| println!(\"{msg}\")) fails: msg is a local String, and the compiler demands a 'static lifetime because the spawned thread might outlive the function that creates it. msg is not needed after the spawn.",
+          "prompt": "What is the idiomatic fix?",
+          "evidence": [],
+          "choices": [
+            "Add a 'static annotation to msg's declaration so the borrow checker allows the capture",
+            "Leak msg with Box::leak to manufacture a 'static reference for the closure",
+            "Move ownership into the thread — thread::spawn(move || ...) — so the closure owns msg and the 'static requirement is satisfied by ownership rather than by leaking",
+            "Clone msg into a global lazy static that all threads share"
+          ],
+          "answer": 2,
+          "why": "spawn cannot know when the new thread finishes, so anything it captures by reference could dangle; move makes the closure the owner, which is precisely as long-lived as the thread needs. (When borrowing stack data in a thread genuinely is the design, std::thread::scope — stable since 1.63 — guarantees threads join before the scope ends, making borrows sound.)",
+          "hint": "Does the thread need to own the data, or merely visit it?",
+          "objectives": [
+            "Concurrency — thread::spawn, move closures, and scoped threads"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc28",
+          "title": "Many producers, one inbox",
+          "situation": "Three crawler threads must each send found URLs to one collector thread over an mpsc channel. The first attempt moves the single Sender into the first crawler and the other two cannot get one. Receivers, meanwhile, must be shared correctly.",
+          "prompt": "What is the channel setup?",
+          "evidence": [],
+          "choices": [
+            "Clone the Receiver so each crawler can also listen for replies on the same channel",
+            "Create three separate channels and have the collector poll them in a loop",
+            "Share the Sender behind a Mutex so threads take turns sending",
+            "Clone the Sender for each producer (let tx2 = tx.clone();) before moving one into each thread — mpsc means multiple producers, single consumer: senders clone freely, the one Receiver stays in the collector"
+          ],
+          "answer": 3,
+          "why": "mpsc is asymmetric by design: Sender is cheap to clone for many producers; Receiver is single-consumer and is not cloned — the receiving end is the rendezvous point. Separate channels force polling and lose ordering simplicity; locking the Sender reinvents the cloning the type already provides.",
+          "hint": "Which end of this channel is designed to multiply?",
+          "objectives": [
+            "Concurrency — mpsc channels and multiple producers"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "rust-sc29",
+          "title": "Deadlock at the second lock",
+          "situation": "A function locks a Mutex, then — while still holding that guard — calls a helper that locks the same Mutex again to read a related field. The thread hangs forever. The data guarded is a single struct whose fields the function actually needs together.",
+          "prompt": "What is the correct fix?",
+          "evidence": [],
+          "choices": [
+            "Restructure so the lock is held once: acquire the guard, copy or compute everything needed from the struct in that one critical section, and let the guard drop before any nested call — a std Mutex is not reentrant, so the second lock waits on itself",
+            "Switch to RwLock so the second acquisition succeeds as a read lock",
+            "Spawn the helper on a new thread so the lock is contended by a different owner",
+            "Call lock() with try_lock() in a retry loop until the first guard times out"
+          ],
+          "answer": 0,
+          "why": "std::sync::Mutex is deliberately non-reentrant: the second lock() blocks waiting for a release that can only come from the thread that is blocked. RwLock does not rescue a write-holding thread either (and read-while-writing is exactly what it forbids), and retry loops turn a design error into a livelock. The fix is structural: one acquisition, complete the work, drop the guard (scope it or drop(guard)) — short critical sections are both the correctness and the performance rule.",
+          "hint": "Who is the second lock waiting for — and can that party ever act?",
+          "objectives": [
+            "Concurrency — Mutex guards, reentrancy, and deadlock"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rust-sc30",
+          "title": "Recursive type needs indirection",
+          "situation": "enum List { Cons(i32, List), Nil } does not compile: the compiler reports a recursive type with infinite size, because a List would contain a List would contain a List. The type is a teaching linked list where nodes are owned by their predecessor.",
+          "prompt": "What makes it compile, and why?",
+          "evidence": [],
+          "choices": [
+            "Store the tail as an index into a global array instead of a nested value",
+            "Box the recursion — Cons(i32, Box<List>) — because Box is a fixed-size pointer, giving the enum a known size while the heap holds the tail",
+            "Cap the enum with a #[repr] size attribute so the compiler stops computing",
+            "Replace List in the variant with () and rebuild the chain at runtime"
+          ],
+          "answer": 1,
+          "why": "The compiler must know every type's size at compile time; direct recursion has no finite size. Indirection through Box makes the variant's payload a single pointer (known size) pointing at a heap-allocated tail — the standard pattern for recursive structures, and the same reason Box appears in tree and AST types throughout real Rust code.",
+          "hint": "What fixed-size stand-in can represent 'the rest of the list'?",
+          "objectives": [
+            "Smart pointers — Box<T> and recursive types"
+          ],
+          "mins": 2
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "rust-ownership",
+      "title": "Ownership Is a Design Tool, Not a Tax",
+      "concepts": [
+        "Ownership starts with a simple rule: each value has one owner, and when that owner leaves scope the value is dropped, releasing memory, file handles, sockets — whatever the type manages. This is how Rust frees resources deterministically without a garbage collector. Assignment, passing arguments, and returning values transfer (move) ownership for types that own resources, and the compiler invalidates the old binding so a moved value can never be used again. The errors beginners curse are this rule doing its job: every use-after-move error is a use-after-free caught before the program ever ran.",
+        "Borrowing is how you use a value without taking it. A shared reference &T lends read access to any number of borrowers at once; a mutable reference &mut T lends exclusive read-write access to exactly one. The exclusivity rule — many readers XOR one writer — is what makes data races unrepresentable in safe Rust. Modern Rust uses non-lexical lifetimes: a borrow ends at its last actual use, not at the end of its scope, so sequencing operations (finish reading, then mutate) resolves most borrow conflicts without restructuring your program.",
+        "Signature design is where ownership becomes a craft. A function that only inspects a string should take &str, not String: the borrowed parameter accepts String, literals, and slices alike, costs nothing, and leaves ownership with the caller. Take ownership when the function stores the value, spawns it onto another thread, or transforms it into something it returns. Accepting a clone-happy signature (taking String 'just in case') forces every caller to give up or duplicate their data for no benefit — reviewers should treat that as a design smell.",
+        "Slices generalize borrowing to views: a &str is a pointer-plus-length into UTF-8 data owned elsewhere, and &[T] is the same for arrays and Vec. Because a slice borrows, its lifetime is bound to its owner; Rust's elision rules fill in the obvious cases (one input reference in, one reference out — the output lives as long as the input). When you write a helper that returns a view, you are promising the view dies before the owner does, and the compiler enforces the promise at every call site.",
+        "When the compiler rejects a program, read the error as a design question rather than an obstacle. 'Value used after move' asks who really needs to own this. 'Cannot borrow as mutable because it is also borrowed as immutable' asks whether the reads and the write can be sequenced, split into disjoint fields, or restructured. Reaching for clone() occasionally is legitimate — clarity sometimes beats a contorted borrow graph — but cloning to silence every error rebuilds garbage-collected costs inside a language chosen to avoid them."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "fn first_word(s: &str) -> &str {\n    let bytes = s.as_bytes();\n    for (i, &b) in bytes.iter().enumerate() {\n        if b == b' ' { return &s[..i]; }\n    }\n    s\n}\nfn main() {\n    let mut sentence = String::from(\"fearless concurrency\");\n    let word = first_word(&sentence); // shared borrow\n    println!(\"{word}\");               // last use of the borrow\n    sentence.clear();                  // now &mut is fine\n    println!(\"{sentence:?}\");\n}"
+      },
+      "pitfalls": [
+        "Taking String parameters for read-only helpers, forcing clones at every call site.",
+        "Fighting the borrow checker with raw pointers or unsafe instead of resequencing borrows.",
+        "Returning references to values created inside the function — a dangling view Rust rightly rejects."
+      ],
+      "try_it": "Write a small program with a Vec<String> of log lines: implement count_matching(lines: &[String], needle: &str) -> usize that borrows everything, then mutate the Vec after the call. Note which lines the compiler forces you to reorder, and write down the borrow timeline you discovered."
+    },
+    {
+      "domain_id": "rust-structs-patterns",
+      "title": "Model the Domain So the Compiler Checks It",
+      "concepts": [
+        "Rust modeling starts by asking what shapes the data can take. Structs answer 'all of these fields together'; enums answer 'exactly one of these variants'. The enum is the sharper tool: an enum like enum Shape { Circle { radius: f64 }, Rect { w: f64, h: f64 } } makes it impossible to hold a circle with a width, whereas a struct with optional fields invites impossible combinations that every consumer must defensively re-check. When you catch yourself writing several Option fields that are never Some at the same time, that is an enum asking to be born.",
+        "impl blocks separate data from behavior while keeping them one type. The receiver spelling is documentation the compiler enforces: &self for queries, &mut self for updates, self for transformations that consume (builders, into_* conversions). Methods can be split across multiple impl blocks, and associated functions without a receiver (like String::from or a ::new constructor) are called on the type itself. Keeping constructors as associated functions lets you enforce invariants at creation — a validated Email type, for example, can only exist if its ::new checked the format.",
+        "Option<T> is an ordinary enum — Some(T) or None — with an ecosystem of combinators: map transforms the payload if present, and_then chains fallible steps, unwrap_or supplies a default, ? returns early from a function that itself returns Option. Choosing among them is a readability decision: a short match reads best when both arms do real work; combinators shine in pipelines. What is never right in library or service code is unwrap() on a value that can legitimately be None — that converts a data condition into a crash.",
+        "match is Rust's decision engine, and its exhaustiveness check is a maintenance superpower: extend an enum and the compiler lists every match that owes a decision. Patterns go far beyond variant names — you can destructure nested structs and tuples inside an arm, bind a value while also testing it (name @ pattern), offer alternatives with |, slice values with ranges, and attach guards for conditions patterns cannot state. Writing matches that destructure fully, rather than matching a variant and then indexing into fields, keeps each arm self-contained and reviewable.",
+        "Control-flow patterns have their own idioms. if let and while let collapse the one-arm match; let ... else (stable since 1.65) handles the 'unwrap or bail early' shape — let Some(user) = maybe_user else { return Err(...) }; — keeping the happy path unindented. matches! answers a yes/no question about a pattern in one expression. The through-line: Rust gives you a pattern tool at every granularity, and reaching for boolean flag variables instead usually means the type model, not the syntax, needs revisiting."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "enum Message { Quit, Move { x: i32, y: i32 }, Write(String) }\nfn describe(m: &Message) -> String {\n    match m {\n        Message::Quit => \"quit\".to_string(),\n        Message::Move { x, y } if *x == *y => format!(\"diagonal to {x},{y}\"),\n        Message::Move { x, y } => format!(\"move to {x},{y}\"),\n        Message::Write(text) => format!(\"say: {text}\"),\n    }\n}\nfn main() {\n    let msgs = [Message::Move { x: 3, y: 3 }, Message::Write(\"hi\".into())];\n    for m in &msgs { println!(\"{}\", describe(m)); }\n}"
+      },
+      "pitfalls": [
+        "Adding a wildcard arm to every match 'for safety' — it disables exhaustiveness checking for future variants.",
+        "Modeling mutually exclusive states as a struct full of Option fields instead of an enum.",
+        "Using unwrap() as the default Option handler in code that runs in production."
+      ],
+      "try_it": "Take a struct you have written with several boolean flags (is_admin, is_guest, is_banned) and remodel it as an enum of account states. Rewrite one function that branched on the flags as a match, and note which impossible flag combinations the new model deletes."
+    },
+    {
+      "domain_id": "rust-collections-errors",
+      "title": "Collections That Respect Ownership, Errors That Carry Context",
+      "concepts": [
+        "Vec, String, and HashMap are the working collections, and each teaches an ownership lesson. Vec<T> owns its elements: pushing can reallocate, which is why you cannot hold a reference to an element across a push that might move the buffer — the borrow checker rejects the classic iterator-invalidation bug at compile time. Iteration comes in three flavors with distinct ownership: iter() borrows, iter_mut() borrows mutably, and into_iter() consumes the collection and yields owned values. Choosing the wrong one either fails to compile or clones needlessly.",
+        "String is a Vec<u8> with a UTF-8 invariant, and that invariant explains its API shape. Rust refuses s[0] because a byte index is not a character index, and slicing mid-character panics. The honest tools are chars() for Unicode scalar values, bytes() for raw bytes, and grapheme awareness via external crates when user-perceived characters matter. Concatenation reflects ownership too: + consumes its left operand, push_str borrows, and format! builds a fresh string borrowing everything — pick by who should own the result.",
+        "HashMap<K, V> rewards the entry API. entry(key) returns an Entry enum — Occupied or Vacant — so insert-or-update logic happens in exactly one lookup with no window between check and insert. or_insert_with defers an expensive default computation until it is needed, and and_modify + or_insert chains read like the policy they implement. Resist get-then-insert sequences: beyond double hashing, they often force key clones that entry avoids by working with the owned key directly.",
+        "Error handling divides by recoverability. panic! (and its cousins unwrap/expect, assertions, out-of-bounds indexing) announces a bug: a contract was violated and continuing is unsafe. Result<T, E> announces a condition: the file was missing, the number did not parse. Good error types carry context — io::Error for I/O, a domain enum with variants per failure in libraries — and expect(msg) beats unwrap() wherever a panic is truly intended, because the message becomes the first line of your 3 a.m. debugging session.",
+        "The ? operator is the glue: on Err it returns the error from the current function (converting via From into the function's error type), on Ok it unwraps the value. That one behavior shapes Rust APIs — functions stay linear and readable while every failure path remains typed and auditable. Pair it with main returning Result<(), Box<dyn Error>> for small programs, and graduate to a hand-written error enum (or a helper crate) in libraries where callers must match on failure kinds."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "use std::collections::HashMap;\nfn word_count(text: &str) -> HashMap<&str, u32> {\n    let mut counts = HashMap::new();\n    for w in text.split_whitespace() {\n        *counts.entry(w).or_insert(0) += 1;\n    }\n    counts\n}\nfn main() -> Result<(), Box<dyn std::error::Error>> {\n    let text = std::fs::read_to_string(\"notes.txt\")?;\n    for (w, n) in word_count(&text) { println!(\"{w}: {n}\"); }\n    Ok(())\n}"
+      },
+      "pitfalls": [
+        "Using [] indexing on user-controlled positions instead of .get().",
+        "get-then-insert HashMap updates with two or three hash lookups instead of the entry API.",
+        "unwrap() as the error strategy in library code whose callers could have recovered."
+      ],
+      "try_it": "Build a word-frequency CLI that reads a file path from std::env::args, propagates I/O errors with ? from a run() function returning Result, and prints the five most frequent words. Then run it on a missing file and confirm the error message is useful without any unwrap in your code."
+    },
+    {
+      "domain_id": "rust-generics-traits",
+      "title": "Generics Without the Runtime Bill",
+      "concepts": [
+        "Generics in Rust are a compile-time mechanism: when you write fn largest<T: PartialOrd>(list: &[T]) -> &T, the compiler generates a concrete version for each T actually used — monomorphization. That is why generic code runs as fast as hand-written per-type code, and also why the bounds must be written honestly: the body of largest compares values, so PartialOrd is not decoration, it is the exact capability the generated code calls. Too few bounds and the body will not compile; too many and you exclude callers for no reason.",
+        "Traits are Rust's interface system, with two dispatch stories. Static dispatch (generics, impl Trait) inlines and specializes — zero call overhead, one type per slot. Dynamic dispatch (dyn Trait behind Box, &, or Arc) stores a vtable pointer beside the data pointer and resolves calls at runtime — a small cost paid to gain heterogeneity: a Vec<Box<dyn Draw>> can hold shapes decided by user actions. Choosing is an architectural decision: plugin systems, UI element trees, and heterogeneous registries want dyn; numeric kernels and iterators want generics.",
+        "Trait design idioms matter as much as mechanics. Provide default method bodies for behavior most implementors share (an interface's 'derived' operations), require only the primitive operations, and prefer small, focused traits — Read and Write separately, not one IO trait — so implementors are not forced to stub methods they cannot honor. Blanket implementations (impl<T: Display> ToString for T happens automatically via Display in std) show the flip side: implement the narrow trait and the ecosystem hands you the broad one.",
+        "Lifetimes answer one question: how do the references in a signature relate? Most code needs no visible annotations because elision handles the patterns (a method's &self lends its lifetime to outputs; a single input reference does the same). You write 'a explicitly when a function takes two references and returns one of them — longest<'a>(x: &'a str, y: &'a str) -> &'a str — where the annotation is a verifiable promise: the result dies before either input does. Annotations never make values live longer; they give the checker the information to prove values already live long enough.",
+        "The struct side mirrors the function side: a struct holding a reference needs a lifetime parameter (struct Excerpt<'a> { text: &'a str }) so instances cannot outlive the data they view. In practice most structs own their data (String, not &str) precisely to avoid threading lifetimes through a whole program — borrowed structs shine for short-lived parsers and views, owned structs for anything stored. Recognizing which of the two you are building is one of the highest-leverage judgments in Rust design."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "trait Summary { fn author(&self) -> String; fn summarize(&self) -> String { format!(\"({})\", self.author()) } }\nfn longest<'a>(x: &'a str, y: &'a str) -> &'a str { if x.len() > y.len() { x } else { y } }\nfn notify(item: &(impl Summary + std::fmt::Display)) { println!(\"{}\", item.summarize()); }\nfn shapes() -> Vec<Box<dyn Summary>> { vec![] } // heterogeneous: dyn\nfn main() { let a = \"longer string\"; let b = \"short\"; println!(\"{}\", longest(a, b)); }"
+      },
+      "pitfalls": [
+        "Bounding a generic by every trait you can name 'just in case' — it excludes valid types and documents nothing.",
+        "Reaching for dyn Trait where one concrete type is known at compile time, paying dispatch cost for flexibility never used.",
+        "Believing lifetime annotations extend a value's life — they only describe relationships the checker verifies."
+      ],
+      "try_it": "Write a generic function median<T: PartialOrd + Clone>(list: &mut [T]) -> Option<T> that sorts and returns the middle element, then a trait-object version of a small plugin registry (Vec<Box<dyn Plugin>> with a run(&self) method). In two sentences each, record why the first wants generics and the second wants dyn."
+    },
+    {
+      "domain_id": "rust-cargo-testing",
+      "title": "Cargo Craft: Modules, Tests, and a Clean main",
+      "concepts": [
+        "Cargo is more than a build button: it is the project's contract with the future. Cargo.toml states the package name, the edition (2024 in current work — editions opt a crate into newer idioms without breaking the ecosystem), and dependency requirements as compatible ranges. Cargo.lock records the exact resolution. Applications commit the lockfile; libraries typically do not, because their consumers resolve fresh. cargo update is therefore a deliberate act for an application: it moves the pins, and the diff deserves the same review as a code change.",
+        "The module system is Rust's privacy architecture. Every item is private until marked pub, and the module tree (declared with mod, navigated with crate::, super::, and inline paths) is how a crate presents a small, intentional surface over a large implementation. Re-exporting with pub use lets the internal layout differ from the public one — the library can reorganize modules without breaking users who import from the curated paths. When a compiler error says an item is private, it is asking whether exposure is really the design, not inviting a reflexive pub.",
+        "Testing is built into the toolchain. Unit tests sit in a #[cfg(test)] module in the same file and may test private helpers; they compile only under cargo test, so they cost nothing in release builds. Integration tests live in tests/, link the crate as an external user would, and therefore audit the public API exactly as consumers experience it. Doc tests run the code blocks in your /// documentation, which keeps examples honest — stale documentation fails the build. Assertions (assert!, assert_eq!) and #[should_panic] cover the vocabulary; test functions return () or Result depending on whether ?-style setup is convenient.",
+        "Running the suite is a skill of its own: cargo test runs everything; cargo test name filters by substring; cargo test --test api runs one integration target; -- --nocapture shows println output; -- --ignored runs the slow tier; -- --test-threads=1 serializes tests that share global state. Tests run in parallel by default, so a test that mutates shared files or environment is a flake waiting to happen — pass state explicitly instead of reaching for globals.",
+        "The book's closing I/O project distills CLI structure: parse arguments (args iterator or a parser crate), build a Config, and call run(config) -> Result<(), Box<dyn Error>>; main's job is only to wire: on error, print Error: {e} to stderr and exit(1). Reading files with fs::read_to_string and propagating with ? keeps the fallible path visible and typed. That skeleton — thin main, testable library core, typed errors, integration tests driving the binary — scales from a grep clone to production services, and it is the shape reviewers expect idiomatic Rust CLIs to take."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "tests/cli.rs — integration test driving the binary:\nuse std::process::Command;\n#[test]\nfn finds_matching_lines() {\n    let out = Command::new(env!(\"CARGO_BIN_EXE_minigrep\"))\n        .args([\"needle\", \"poem.txt\"]).output().expect(\"run binary\");\n    assert!(out.status.success());\n    let stdout = String::from_utf8(out.stdout).unwrap();\n    assert!(stdout.contains(\"needle in a haystack\"));\n}\n#[test]\n#[ignore]\nfn huge_file_benchmark() { /* slow: release-time only */ }"
+      },
+      "pitfalls": [
+        "Making items pub to satisfy a test or a deadline, accidentally freezing an internal as public API.",
+        "Treating Cargo.lock as clutter in an application repo and deleting it, losing reproducible builds.",
+        "unwrap() in main for expected failures (missing files, bad args) instead of a message plus exit code."
+      ],
+      "try_it": "Restructure a script-style Rust program you have into the book's shape: lib.rs with a Config and run() returning Result, a thin main that exits cleanly, unit tests beside the logic, and one integration test in tests/ that runs the binary. Finish with cargo test green and one #[ignore]d test documented."
+    },
+    {
+      "domain_id": "rust-concurrency",
+      "title": "Share by Synchronizing, or Synchronize by Sharing",
+      "concepts": [
+        "Rust's concurrency story is two complementary strategies the type system enforces. Message passing says: transfer ownership of data through a channel, and aliasing bugs vanish because only one thread ever owns a value at a time. Shared state says: when data truly must be shared, wrap it so access is mediated — Mutex<T> owns the data outright and lends it only to whoever holds the lock, which is why you cannot touch the value without going through lock() at all. The API design makes the safe pattern the only pattern.",
+        "The smart-pointer pairs teach the cost model. Rc<RefCell<T>> is the single-threaded toolkit: shared ownership with a non-atomic counter (cheap) plus runtime borrow checking (flexible). Arc<Mutex<T>> is the multi-threaded mirror: atomic counting (slightly costlier) plus lock-based exclusion (safe across cores). Neither pair is 'better' — each encodes its environment in its types, and the compiler refuses to let the single-threaded pair cross a thread boundary because Send and Sync are not implemented for Rc or RefCell. That refusal is the 'fearless' guarantee arriving as a type error instead of a race report.",
+        "Interior mutability is the concept under both pairs: types like Cell, RefCell, Mutex, and RwLock let you mutate through a shared reference, each with a different enforcement moment. RefCell checks borrows at runtime and panics on violation — useful inside one thread when the borrow graph is dynamic (graphs, caches, mock objects in tests). Mutex checks at runtime too, but by blocking rather than panicking, and its guard's Drop releases the lock even on early return. Choosing between them is choosing where a mistake should surface: compile time (plain &mut), a panic, or a wait.",
+        "Threads themselves follow ownership. thread::spawn requires 'static because a detached thread's lifespan is unbounded; its closure therefore moves values in (move closures) or receives owned/Arc-wrapped state. Scoped threads (std::thread::scope) relax this deliberately: the scope guarantees all spawned threads join before it ends, so closures may borrow stack data soundly. Handles return values and panics via join() — and a worker's panic surfacing as an Err from join is information a robust supervisor must actually check, not unwrap away.",
+        "Deadlock and granularity are the design risks that remain. std Mutex is non-reentrant, lock ordering must be consistent when several mutexes are involved, and a guard held across an .await or a blocking call stalls everyone. The disciplines are simple to state: lock briefly, lock in a globally agreed order, never call unknown code while holding a guard, and prefer channels when the interaction is really a handoff. Programs that follow them get the full promise: if it compiles with Send/Sync checking, whole categories of race simply do not occur."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "use std::sync::{Arc, Mutex, mpsc};\nuse std::thread;\nfn main() {\n    let total = Arc::new(Mutex::new(0u32));\n    let (tx, rx) = mpsc::channel();\n    for i in 0..4 {\n        let total = Arc::clone(&total);\n        let tx = tx.clone();\n        thread::spawn(move || {\n            *total.lock().unwrap() += 1;\n            tx.send(i).unwrap();\n        });\n    }\n    drop(tx);\n    for done in rx { println!(\"worker {done} finished\"); }\n    println!(\"total = {}\", total.lock().unwrap());\n}"
+      },
+      "pitfalls": [
+        "Sharing Rc or RefCell across threads because 'it will probably be fine' — the compiler forbidding it is the feature.",
+        "Holding a MutexGuard across slow work (I/O, sleeps, unknown callbacks), serializing the whole program and inviting deadlock.",
+        "Ignoring join() results, so a panicked worker fails silently while the main thread reports success."
+      ],
+      "try_it": "Extend the lab's parallel counter: add a second shared structure (a Mutex<Vec<String>> of per-file errors) guarded by a different mutex, define a lock-ordering rule in a comment, and demonstrate a run where one input file is missing — the error is recorded, other files still count, and the program exits reporting both totals."
+    }
+  ],
+  "labs": [
+    {
+      "id": "rust-lab1",
+      "domain_id": "rust-ownership",
+      "title": "Ownership Clinic: Fix the Borrow Checker Log",
+      "objective": "Take a set of deliberately broken ownership examples and make each compile with the least invasive, most idiomatic change.",
+      "steps": [
+        "Create a project with cargo new ownership_clinic and set edition = \"2024\" in Cargo.toml.",
+        "Write five failing snippets as separate functions: use-after-move, simultaneous & and &mut, returning a reference to a local, holding a Vec element reference across push, and moving out of borrowed content.",
+        "For each failure, copy the compiler error into a comment before fixing anything.",
+        "Fix each case by resequencing borrows, changing a parameter to &str or &[T], returning an owned value, or restructuring scope — no unsafe, no clone-everything.",
+        "Add one case where clone() genuinely is the clearest fix, and write a sentence justifying it.",
+        "Run cargo build and cargo clippy and clear all warnings."
+      ],
+      "checks": [
+        "cargo build succeeds with zero unsafe blocks in the project.",
+        "Each fixed function carries a comment quoting the original error and naming the ownership rule involved.",
+        "A final summary lists which fixes borrowed, which returned ownership, and which resequenced — matching the code."
+      ]
+    },
+    {
+      "id": "rust-lab2",
+      "domain_id": "rust-cargo-testing",
+      "title": "Build a Tested File-Statistics CLI",
+      "objective": "Create a small Cargo project that reads a text file and reports line, word, and character counts, covered by unit and integration tests.",
+      "steps": [
+        "Scaffold with cargo new filestats and structure it as a lib.rs core plus a thin main.rs.",
+        "Implement count_stats(text: &str) -> Stats in the library, returning a struct with lines, words, and chars.",
+        "Make main read the path from args, propagate errors with ? from a function returning Result<(), Box<dyn Error>>, and print the stats.",
+        "Write unit tests inside the lib for empty input, a single line without trailing newline, and multi-byte UTF-8 text.",
+        "Add tests/cli.rs integration tests that run the compiled binary via std::process::Command against a temp file.",
+        "Run cargo test and cargo test -- --nocapture until everything passes; add a doc comment with a runnable example on count_stats and confirm cargo test runs it as a doc test."
+      ],
+      "checks": [
+        "cargo test passes unit, integration, and doc tests.",
+        "The binary prints correct counts for a sample file you verify by hand.",
+        "Running the binary with a missing file prints a clear error and exits non-zero — no panic, no unwrap in the path."
+      ]
+    },
+    {
+      "id": "rust-lab3",
+      "domain_id": "rust-concurrency",
+      "title": "Fearless Concurrency: Parallel Word Counter with Arc, Mutex, and Channels",
+      "objective": "Count word frequencies across several files in parallel, sharing results safely with Arc<Mutex<_>> and reporting progress over an mpsc channel.",
+      "steps": [
+        "Start from the filestats project (or a fresh cargo project) with edition 2024.",
+        "Split the input file list across std::thread::scope workers so threads can borrow the file list without 'static bounds.",
+        "Give each worker an Arc clone of a shared Mutex<HashMap<String, u32>>; each worker merges its local counts into the shared map with a short lock hold.",
+        "Create an mpsc channel; workers send their filename when finished, and the main thread prints progress as messages arrive.",
+        "Contrast with a single-threaded run: time both on a large text (repeat a book-sized file) and record the difference.",
+        "Run cargo test with a deterministic multi-file fixture and assert the parallel totals equal the sequential totals."
+      ],
+      "checks": [
+        "Parallel and sequential counts are byte-for-byte identical on the fixture.",
+        "No Rc or RefCell crosses a thread boundary; the code compiles because shared state is Arc<Mutex<_>> (Send + Sync).",
+        "Progress messages arrive once per file and the program never deadlocks across repeated runs."
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "rust-sim-1",
+      "title": "The string that vanished into a function",
+      "kind": "troubleshoot",
+      "domain_id": "rust-ownership",
+      "difficulty": 1,
+      "brief": "Ownership, Borrowing & Slices in practice. A CLI passes a String into a summarize(name: String) helper and then tries to log the same name afterwards. The compiler rejects the log line with 'value used after move'. The helper only reads the name; it never stores or returns it.",
+      "steps": [
+        {
+          "symptom": "A CLI passes a String into a summarize(name: String) helper and then tries to log the same name afterwards. The compiler rejects the log line with 'value used after move'. The helper only reads the name; it never stores or returns it.",
+          "evidence": [
+            [
+              "The string that vanished into a function",
+              "What is the idiomatic fix?"
+            ],
+            [
+              "hint",
+              "Ask what the helper does with the value: keep it, or just look at it?"
+            ]
+          ],
+          "options": [
+            "Change the helper to take a borrowed slice, summarize(name: &str), and call it with &name — the helper only reads, so it should borrow rather than take ownership",
+            "Clone the name at every call site so each function gets its own copy to own",
+            "Make the helper return the String back to the caller and rebind it after each call",
+            "Wrap the name in a global static so ownership never transfers anywhere"
+          ],
+          "correct": 0,
+          "explain": "Borrowing matches the helper's actual need: it reads but does not keep the value, so &str (which also accepts string literals) removes the move entirely. Cloning everywhere compiles but pays allocation costs to paper over a signature that asks for more than it needs, and returning the value back is a brittle workaround that breaks the moment one call site forgets."
+        },
+        {
+          "symptom": "Inside one scope, code holds let r = &buffer; for logging, then tries let w = &mut buffer; to append a record, then logs through r again. Rust rejects the program. The append and the log do not actually overlap in real time if the code is reordered so the last read through r happens before the mutable borrow is created.",
+          "evidence": [
+            [
+              "Two writers, one buffer",
+              "How should this be resolved?"
+            ],
+            [
+              "hint",
+              "When does each borrow actually stop being used?"
+            ]
+          ],
+          "options": [
+            "Keep both borrows and silence the error by cloning the buffer for the logger",
+            "Reorder so the shared borrow's last use comes before the &mut borrow begins — non-lexical lifetimes end a borrow at its last use, so sequencing the operations makes the program valid",
+            "Convert buffer to a raw pointer so the borrow checker stops tracking it",
+            "Hold the shared borrow in an inner scope that still overlaps the append, because scopes always fix borrow errors"
+          ],
+          "correct": 1,
+          "explain": "Rust enforces 'many readers or one writer' at any instant, and with non-lexical lifetimes a borrow lives only until its last use. Moving the final read above the mutable borrow ends the shared borrow first, so exclusivity holds without cloning or unsafe code. Raw pointers discard the very guarantee the program needs."
+        },
+        {
+          "symptom": "A function builds a String locally and tries to return a &str pointing into it so callers can display a greeting. The compiler reports a dangling reference: the String is dropped when the function returns, so any slice into it would point at freed memory.",
+          "evidence": [
+            [
+              "Returning a view of a local",
+              "What should the function return instead?"
+            ],
+            [
+              "hint",
+              "Who owns the bytes after the function returns — anyone?"
+            ]
+          ],
+          "options": [
+            "Return the &str but mark it 'static so the compiler treats it as long-lived",
+            "Leak the String with Box::leak so the reference stays valid forever",
+            "Return the owned String itself and let callers borrow slices from it — the owner must outlive every view into its data",
+            "Return a raw pointer to the buffer and document that callers must not use it after return"
+          ],
+          "correct": 2,
+          "explain": "A reference can never outlive the value it points into; a local String dies at return, so the only sound options are to move ownership out (return String) or build the slice from data the caller already owns. Faking a 'static lifetime hides the bug, and deliberately leaking memory trades a compile error for a permanent leak."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Borrowing matches the helper's actual need: it reads but does not keep the value, so &str (which also accepts string literals) removes the move entirely.",
+      "points": 30
+    },
+    {
+      "id": "rust-sim-2",
+      "title": "The method that could not mutate",
+      "kind": "troubleshoot",
+      "domain_id": "rust-structs-patterns",
+      "difficulty": 2,
+      "brief": "Structs, Enums & Pattern Matching in practice. A Rectangle struct has an area(&self) method that works, and a scale(&self, factor: f64) method meant to multiply width and height in place. Callers find the dimensions never change, and the compiler actually rejects assignments inside scale. The struct fields are not behind any interior mutability.",
+      "steps": [
+        {
+          "symptom": "A Rectangle struct has an area(&self) method that works, and a scale(&self, factor: f64) method meant to multiply width and height in place. Callers find the dimensions never change, and the compiler actually rejects assignments inside scale. The struct fields are not behind any interior mutability.",
+          "evidence": [
+            [
+              "The method that could not mutate",
+              "What receiver does scale need, and why?"
+            ],
+            [
+              "hint",
+              "Does the operation read, update in place, or consume?"
+            ]
+          ],
+          "options": [
+            "scale needs self (ownership) so it can modify and silently discard the rectangle",
+            "scale needs &mut self — it mutates the value, so it must borrow mutably and exclusively; &self is a shared borrow and the compiler forbids writing through it",
+            "scale needs no receiver change; the fields must be marked pub for methods to write them",
+            "scale should take &self and return a tuple of the new dimensions for callers to store manually"
+          ],
+          "correct": 1,
+          "explain": "The receiver is a contract: &self reads, &mut self mutates in place, self consumes. A mutating method declared with &self asks the type system to allow writes through a shared borrow, which Rust forbids by design. Taking self would compile only if the method returned the rectangle, and every caller would have to rebind — ownership is for consuming operations, not in-place updates."
+        },
+        {
+          "symptom": "A config lookup returns Option<String>. In production the code calls .unwrap() on the result, and the service panics at 3 a.m. on a host where the key is absent. The team wants the absence handled as a normal, expected case with a sensible default and a log line.",
+          "evidence": [
+            [
+              "Unwrapping the empty case",
+              "What is the right pattern?"
+            ],
+            [
+              "hint",
+              "Is absence an exceptional failure here, or an expected outcome?"
+            ]
+          ],
+          "options": [
+            "Keep unwrap() but wrap the call in catch_unwind so the panic becomes recoverable",
+            "Replace unwrap() with expect() so the panic message is prettier in the logs",
+            "Handle both cases explicitly — match on the Option (or use unwrap_or_else with logging) so None follows a deliberate default path instead of panicking",
+            "Convert the Option to a raw pointer check against null before unwrapping"
+          ],
+          "correct": 2,
+          "explain": "Option exists precisely so absence is handled deliberately: match, if let, or combinators like unwrap_or_else force a decision for None. unwrap and expect both panic — expect only improves the message — and catch_unwind treats a routine missing key as an exceptional unwind, hiding the design flaw instead of fixing it."
+        },
+        {
+          "symptom": "A team adds a new variant, Paused, to an enum JobState { Queued, Running, Done }. The build breaks in a status-formatting match in another module — which the team lead calls the best bug report of the sprint. A junior suggests adding a wildcard arm to silence such errors permanently.",
+          "evidence": [
+            [
+              "The match that forgot a variant",
+              "What is the correct judgment?"
+            ],
+            [
+              "hint",
+              "When the type gains a case, do you want silence or a checklist?"
+            ]
+          ],
+          "options": [
+            "Add the _ wildcard arm; exhaustiveness checking is optional style",
+            "Mark the enum #[non_exhaustive] so downstream matches stop breaking",
+            "Convert the match to if/else chains, which do not require exhaustiveness",
+            "The exhaustiveness error is the feature working: handle Paused explicitly in the match — adding a catch-all _ arm would restore compilation but silently misformat every future variant too"
+          ],
+          "correct": 3,
+          "explain": "Exhaustive matching is Rust's mechanism for propagating a type change to every decision point that depends on it; the 'breakage' is a complete, compiler-generated list of places needing a decision. A permanent wildcard opts out of that protection forever and guarantees the next variant is mishandled silently. #[non_exhaustive] is a library-publishing tool, not a fix for your own matches."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: The receiver is a contract: &self reads, &mut self mutates in place, self consumes.",
+      "points": 30
+    },
+    {
+      "id": "rust-sim-3",
+      "title": "The index that panicked",
+      "kind": "troubleshoot",
+      "domain_id": "rust-collections-errors",
+      "difficulty": 2,
+      "brief": "Common Collections & Error Handling in practice. A handler reads an optional position from user input and indexes a Vec with it: let item = &items[pos];. Malformed input with pos beyond the end crashes the worker with an index-out-of-bounds panic. Out-of-range positions are a routine client error, not a program bug.",
+      "steps": [
+        {
+          "symptom": "A handler reads an optional position from user input and indexes a Vec with it: let item = &items[pos];. Malformed input with pos beyond the end crashes the worker with an index-out-of-bounds panic. Out-of-range positions are a routine client error, not a program bug.",
+          "evidence": [
+            [
+              "The index that panicked",
+              "What is the correct handling?"
+            ],
+            [
+              "hint",
+              "Is out-of-range a violated invariant, or a normal input case?"
+            ]
+          ],
+          "options": [
+            "Clamp pos to items.len() - 1 so the index is always in bounds",
+            "Wrap the indexing in catch_unwind and treat the panic as the error path",
+            "Use items.get(pos) and handle the None case as a client error — .get returns Option precisely so expected out-of-range cases do not panic",
+            "Check pos with an if, then still index with [] inside the branch — identical safety, more code paths to keep in sync"
+          ],
+          "correct": 2,
+          "explain": "Indexing asserts 'this must exist' and panics when it does not — the right contract for invariants, the wrong one for user-supplied positions. .get encodes the possibility of absence in the return type and forces a decision. Clamping silently returns the wrong item for a bad request, which is worse than an honest error."
+        },
+        {
+          "symptom": "Code builds a label with let label = prefix + &suffix; and then discovers prefix can no longer be used below — the compiler says it was moved. The team needs both the combined label and the original prefix afterwards.",
+          "evidence": [
+            [
+              "Concatenation that ate its left side",
+              "What is the best fix?"
+            ],
+            [
+              "hint",
+              "Which operation borrows both pieces, and which one consumes the left piece?"
+            ]
+          ],
+          "options": [
+            "Mark prefix as Copy so + borrows it instead of moving it",
+            "Reorder to suffix + &prefix so the shorter string is the one consumed",
+            "Use &prefix + &suffix, which concatenates two references without any ownership",
+            "Use format!(\"{prefix}{suffix}\") or push_str on a clone/mutable binding — the + operator takes ownership of its left operand (it calls add(self, ...)), so it consumes prefix by design"
+          ],
+          "correct": 3,
+          "explain": "The + operator for String is add(self, rhs: &str): the left operand moves in and comes back as the result, which is why prefix is gone afterwards. format! borrows both sides and is also the clearest when more pieces are involved; push_str mutates in place when you own a mutable string. There is no reference-plus-reference concatenation — someone always owns the result buffer."
+        },
+        {
+          "symptom": "A word-frequency counter currently does if map.contains_key(w) { map.insert(w, map[w] + 1); } else { map.insert(w, 1); } — three hash lookups per word and a borrow dance that clippy flags. The counts must increment for repeats and start at 1 for new words.",
+          "evidence": [
+            [
+              "Counting words the single-lookup way",
+              "What is the idiomatic rewrite?"
+            ],
+            [
+              "hint",
+              "How many times should one word be hashed to update its count?"
+            ]
+          ],
+          "options": [
+            "*map.entry(w).or_insert(0) += 1 — the entry API performs one lookup and hands back a mutable reference to the value, present or freshly inserted",
+            "Sort the words first and count runs, avoiding HashMap entirely",
+            "Use map.insert(w, map.get(w).unwrap_or(&0) + 1) — two lookups, no entry API needed",
+            "Wrap the map in a RefCell so the borrows in the current code stop conflicting"
+          ],
+          "correct": 0,
+          "explain": "entry() is built for insert-or-update: one hash, one lookup, and a &mut to the slot either way, so the increment is a single expression. The get-then-insert version still hashes twice and allocates a fresh key on every repeat. Sorting changes the data structure and the complexity for no benefit when a map is already the chosen tool."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Indexing asserts 'this must exist' and panics when it does not — the right contract for invariants, the wrong one for user-supplied positions.",
+      "points": 30
+    },
+    {
+      "id": "rust-sim-4",
+      "title": "The generic that assumed too much",
+      "kind": "troubleshoot",
+      "domain_id": "rust-generics-traits",
+      "difficulty": 3,
+      "brief": "Generics, Traits & Lifetimes in practice. fn largest<T>(list: &[T]) -> &T compares elements with > and prints the winner. The compiler rejects it twice: T might not be orderable, and might not be printable. The function should work for numbers and chars alike.",
+      "steps": [
+        {
+          "symptom": "fn largest<T>(list: &[T]) -> &T compares elements with > and prints the winner. The compiler rejects it twice: T might not be orderable, and might not be printable. The function should work for numbers and chars alike.",
+          "evidence": [
+            [
+              "The generic that assumed too much",
+              "Which bounds make it correct and honest?"
+            ],
+            [
+              "hint",
+              "What operations does the body actually perform on T?"
+            ]
+          ],
+          "options": [
+            "Remove the generics and write largest_i32 and largest_char copies instead",
+            "Bound T by every common trait (Debug + Display + Clone + Copy + Ord) so it compiles for sure",
+            "Use trait objects (dyn PartialOrd) so no bounds are needed at the call site",
+            "Declare exactly the capabilities used — T: PartialOrd for the comparison (and Display only if the function itself prints; better, drop the printing and let the caller format) — bounds state the contract, nothing more"
+          ],
+          "correct": 3,
+          "explain": "A generic body may only use operations its bounds guarantee; the fix is to declare the minimal true contract — PartialOrd here — rather than maximal bounds that exclude valid callers or duplicated concrete copies that abandon the abstraction. Printing is the caller's formatting concern; keeping the function minimal keeps it reusable."
+        },
+        {
+          "symptom": "A drawing program keeps circles, rectangles, and triangles in one Vec and calls draw() on each at render time. The concrete type of each element is only known when the user adds it at runtime. A generic Vec<T: Draw> fails: it would hold only one concrete type.",
+          "evidence": [
+            [
+              "A list of different shapes",
+              "What is the correct design?"
+            ],
+            [
+              "hint",
+              "Is the concrete type decided when the code compiles, or when the user acts?"
+            ]
+          ],
+          "options": [
+            "Store trait objects — Vec<Box<dyn Draw>> — accepting dynamic dispatch through a vtable, since the collection is heterogeneous and chosen at runtime",
+            "Wrap the shapes in Rc<T> where T: Draw and keep the Vec generic",
+            "Convert all shapes to the largest struct with optional fields per shape kind",
+            "Sort the shapes into three separate Vecs and draw each list in turn"
+          ],
+          "correct": 0,
+          "explain": "Heterogeneity at runtime is the defining case for trait objects: Box<dyn Draw> erases the concrete type and dispatches through a vtable, a small per-call cost that buys a genuinely mixed collection. Generics (static dispatch) excel when the type is fixed at compile time; forcing them here cannot express the runtime choice the UI makes."
+        },
+        {
+          "symptom": "fn longest(x: &str, y: &str) -> &str returns whichever input is longer. The compiler refuses: it cannot tell whether the returned reference borrows from x or from y, so it cannot verify the result will not dangle.",
+          "evidence": [
+            [
+              "The longest string needs a promise",
+              "What annotation resolves it, and what does it promise?"
+            ],
+            [
+              "hint",
+              "Whose data might the result point into — and how long must that data live?"
+            ]
+          ],
+          "options": [
+            "Annotate the output as 'static so it can be used anywhere without restriction",
+            "fn longest<'a>(x: &'a str, y: &'a str) -> &'a str — one shared lifetime 'a promises the output lives no longer than both inputs, so callers must keep both alive while using the result",
+            "Clone both inputs inside the function so the return value owns its data",
+            "Give x and y unrelated lifetimes 'a and 'b and return 'a, since the result usually comes from x"
+          ],
+          "correct": 1,
+          "explain": "The annotation does not extend any value's life; it states a relationship the checker can verify: the returned slice borrows from one of the inputs, so it is valid only for the shorter of the two input lifetimes, captured as their shared 'a. Promising 'static would be a lie the type system cannot back, and cloning changes the function's cost and contract to dodge a one-character declaration."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: A generic body may only use operations its bounds guarantee; the fix is to declare the minimal true contract — PartialOrd here — rather than maximal bounds that exclude valid callers or duplicated concrete copies that abandon the abstraction.",
+      "points": 30
+    },
+    {
+      "id": "rust-sim-5",
+      "title": "The private field in the next module",
+      "kind": "troubleshoot",
+      "domain_id": "rust-cargo-testing",
+      "difficulty": 2,
+      "brief": "Cargo, Modules, Testing & I/O Project Practices in practice. In a library crate, a struct in module garden::vegetables has a field the binary's module needs to read. Marking the struct pub was not enough — the compiler still calls the field private. The field is genuinely part of the intended API, while a second field must stay internal.",
+      "steps": [
+        {
+          "symptom": "In a library crate, a struct in module garden::vegetables has a field the binary's module needs to read. Marking the struct pub was not enough — the compiler still calls the field private. The field is genuinely part of the intended API, while a second field must stay internal.",
+          "evidence": [
+            [
+              "The private field in the next module",
+              "What is the correct change?"
+            ],
+            [
+              "hint",
+              "Visibility of a container versus visibility of its contents — are they the same decision?"
+            ]
+          ],
+          "options": [
+            "Mark the specific field pub as well — in Rust, visibility is per item: a pub struct does not make its fields public, each field's visibility is its own API decision",
+            "Move the binary code into the same module so privacy stops applying",
+            "Make the entire vegetables module pub(crate) and rely on convention for the internal field",
+            "Add a wildcard use so the importing module inherits the struct's visibility"
+          ],
+          "correct": 0,
+          "explain": "Rust visibility is granular by design: pub on a type exposes the type, and each field or variant needs its own decision — which is exactly how a type publishes one field and protects another's invariant. pub(crate) would expose the internal field to the whole crate, trading a precise boundary for a broad one."
+        },
+        {
+          "symptom": "A test in tests/api.rs tries to call the library's internal normalize_input helper and fails to compile. The helper is deliberately not public API. The behavior it implements does need coverage.",
+          "evidence": [
+            [
+              "Integration test reaches for a private helper",
+              "What is the right resolution?"
+            ],
+            [
+              "hint",
+              "Which tier of test is allowed to see this item — and what does that say about the item's status?"
+            ]
+          ],
+          "options": [
+            "Mark the helper pub so the integration test can reach it",
+            "Test the behavior through the public API from tests/ (integration tests see only what users see), and cover the helper directly with a unit test inside its module where private access is legal",
+            "Move the integration test into src/ so it can see private items — integration tests belong wherever they compile",
+            "Duplicate the helper's logic inside the test to verify it independently"
+          ],
+          "correct": 1,
+          "explain": "The two test tiers exist for this boundary: integration tests validate the public contract (and break if you leak internals into it), unit tests inside #[cfg(test)] modules validate internals with full access. Making a helper pub to satisfy a test lets the test suite silently redesign your API surface."
+        },
+        {
+          "symptom": "A test that downloads a fixture over the network takes 40 seconds and runs on every cargo test, so developers have stopped running the suite locally. The test is valuable before releases.",
+          "evidence": [
+            [
+              "The slow test in every run",
+              "What is the standard treatment?"
+            ],
+            [
+              "hint",
+              "How do you keep the coverage but remove it from the default path?"
+            ]
+          ],
+          "options": [
+            "Delete the test; slow tests are worse than no tests",
+            "Gate it behind a hand-rolled environment-variable check at the top of the test",
+            "Mark it #[ignore], so the default run stays fast and the test still runs on demand with cargo test -- --ignored (and in release CI)",
+            "Move it into the doc comments so it runs only with cargo test --doc"
+          ],
+          "correct": 2,
+          "explain": "#[ignore] is the built-in mechanism for exactly this class of test: excluded from the default run, discoverable, and runnable by name or flag without code changes. Deleting loses the coverage; a bespoke env-var gate reinvents the feature in a way new contributors will not find."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Rust visibility is granular by design: pub on a type exposes the type, and each field or variant needs its own decision — which is exactly how a type publishes one field and protects another's invariant.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "rust-csim-1",
+      "title": "Write the manifest entry",
+      "console": "code-editor",
+      "domain_id": "rust-cargo-testing",
+      "difficulty": 1,
+      "debrief": "Declare in the manifest, pin in the lockfile: reproducibility is a file pair, not a machine's memory.",
+      "brief": "Cargo refuses to build the ledger crate: the manifest in Cargo.toml is malformed, so the package, edition and dependencies never get declared. Debug it in the editor: breakpoint the manifest's opening and fix the package entry — declare in the manifest, pin in the lockfile, and reproducibility becomes a file pair instead of a machine's memory.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file Cargo.toml.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "Cargo.toml"
+            }
+          },
+          "hint": "Open Cargo.toml in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set a breakpoint on line 1 of Cargo.toml — the line at fault.",
+          "validate": {
+            "action": "toggle-breakpoint",
+            "params": {
+              "file": "Cargo.toml",
+              "line": 1
+            }
+          },
+          "hint": "Toggle a breakpoint: FILE=Cargo.toml, LINE=1."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 1 in Cargo.toml: the Cargo.toml package entry is malformed, so Cargo cannot read the manifest. Replace the line with: [package] name = \"ledger\"",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "Cargo.toml",
+              "line": 1,
+              "text": "[package] name = \"ledger\""
+            }
+          },
+          "hint": "Fix the line: FILE=Cargo.toml, LINE=1, TEXT=[package] name = \"ledger\""
+        }
+      ]
+    },
+    {
+      "id": "rust-csim-t2githost1",
+      "title": "Review the Structs, Enums & Pattern Matching pull request",
+      "console": "git-host",
+      "domain_id": "rust-structs-patterns",
+      "difficulty": 1,
+      "brief": "The Structs, Enums & Pattern Matching change goes through review like everything else. Branch it, open the pull request, and approve PR 1 once it reads clean.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a branch named 'feat/rust-review'.",
+          "validate": {
+            "action": "create-branch",
+            "params": {
+              "name": "feat/rust-review"
+            }
+          },
+          "hint": "Create branch: NAME=feat/rust-review."
+        },
+        {
+          "id": "t2",
+          "instruction": "Open a pull request titled 'Structs, Enums & Pattern Matching review' from feat/rust-review into main.",
+          "validate": {
+            "action": "open-pr",
+            "params": {
+              "title": "Structs, Enums & Pattern Matching review",
+              "base": "main",
+              "head": "feat/rust-review"
+            }
+          },
+          "hint": "Open PR: TITLE='Structs, Enums & Pattern Matching review', BASE=main, HEAD=feat/rust-review."
+        },
+        {
+          "id": "t3",
+          "instruction": "Approve pull request 1.",
+          "validate": {
+            "action": "approve-pr",
+            "params": {
+              "pr": 1
+            }
+          },
+          "hint": "Approve PR: PR=1."
+        }
+      ],
+      "debrief": "Branched, opened and approved - the Structs, Enums & Pattern Matching change has a review trail."
+    },
+    {
+      "id": "rust-csim-t2firewall2",
+      "title": "Lock down the Common Collections & Error Handling lab segment",
+      "console": "firewall",
+      "domain_id": "rust-collections-errors",
+      "difficulty": 2,
+      "brief": "The lab segment used for Common Collections & Error Handling still accepts inbound remote access from anywhere. Drop inbound RDP from any source, then set the segment to default-deny.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Add an INPUT rule dropping TCP port 3389 (RDP) from any source.",
+          "validate": {
+            "action": "add-rule",
+            "params": {
+              "chain": "INPUT",
+              "protocol": "tcp",
+              "port": 3389,
+              "source": "any",
+              "action": "DROP"
+            }
+          },
+          "hint": "Add INPUT rule: TCP 3389 from any -> DROP."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the INPUT chain default policy to DROP.",
+          "validate": {
+            "action": "set-default-policy",
+            "params": {
+              "chain": "INPUT",
+              "policy": "DROP"
+            }
+          },
+          "hint": "Set INPUT default policy to DROP."
+        }
+      ],
+      "debrief": "Remote access is now explicit-only on the Common Collections & Error Handling lab segment - default-deny keeps reach from erasing judgment."
+    },
+    {
+      "id": "rust-csim-t2linuxdesktop3",
+      "title": "Stage the Generics, Traits & Lifetimes evidence bundle",
+      "console": "linux-desktop",
+      "domain_id": "rust-generics-traits",
+      "difficulty": 2,
+      "brief": "Evidence for the Generics, Traits & Lifetimes review gets its own holding area. Create the quarantine folder and its README, then restrict the README to owner-only read.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create the directory /quarantine/review.",
+          "validate": {
+            "action": "create-dir",
+            "params": {
+              "path": "/quarantine/review"
+            }
+          },
+          "hint": "Create directory: PATH=/quarantine/review."
+        },
+        {
+          "id": "t2",
+          "instruction": "Create the file /home/user/backups/README.",
+          "validate": {
+            "action": "create-file",
+            "params": {
+              "path": "/home/user/backups/README"
+            }
+          },
+          "hint": "Create file: PATH=/home/user/backups/README."
+        },
+        {
+          "id": "t3",
+          "instruction": "Change /home/user/backups/README permissions to 600.",
+          "validate": {
+            "action": "chmod",
+            "params": {
+              "path": "/home/user/backups/README",
+              "mode": "600"
+            }
+          },
+          "hint": "chmod the file: PATH=/home/user/backups/README, MODE=600."
+        }
+      ],
+      "debrief": "Evidence staged in its own folder, with the README readable only by its owner."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "rust-mission-1",
+      "title": "One owner, freed once",
+      "domain_id": "rust-ownership",
+      "difficulty": 1,
+      "brief": "A refactor passes a value around until nobody knows who frees it. Every value has exactly one owner; when the owner goes out of scope the value is dropped and its resources freed - no garbage collector involved. Log the ownership fix and the indexing choice beside it.",
+      "objectives": [
+        "Log the single owner restored for the shared value",
+        "Log get chosen where out-of-range is data, not a bug"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"single owner restored - dropped at scope end : OWNER-OK",
+          "expect_contains": "OWNER-OK",
+          "hint": "Type exactly: echo \"single owner restored - dropped at scope end : OWNER-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"option-returning get chosen for lookups : GET-OK",
+          "expect_contains": "GET-OK",
+          "hint": "Type exactly: echo \"option-returning get chosen for lookups : GET-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Ownership made the lifetime a fact of the code, and the lookup stopped treating normal data as a panic."
+    },
+    {
+      "id": "rust-mission-2",
+      "title": "The generic that assumed too much",
+      "domain_id": "rust-generics-traits",
+      "difficulty": 2,
+      "brief": "fn largest<T>(list: &[T]) -> &T compares elements with > and prints the winner. The compiler rejects it twice: T might not be orderable, and might not be printable. The function should work for numbers and chars alike.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: The generic that assumed too much (RUST-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*RUST\\-SC16.*$",
+          "expect_contains": "RUST-SC16",
+          "hint": "Type exactly: echo \"The generic that assumed too much logged : RUST-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: The generic that assumed too much - the case record is filed under RUST-SC16."
+    },
+    {
+      "id": "rust-mission-3",
+      "title": "The longest string needs a promise",
+      "domain_id": "rust-generics-traits",
+      "difficulty": 2,
+      "brief": "fn longest(x: &str, y: &str) -> &str returns whichever input is longer. The compiler refuses: it cannot tell whether the returned reference borrows from x or from y, so it cannot verify the result will not dangle.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: The longest string needs a promise (RUST-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*RUST\\-SC18.*$",
+          "expect_contains": "RUST-SC18",
+          "hint": "Type exactly: echo \"The longest string needs a promise logged : RUST-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: The longest string needs a promise - the case record is filed under RUST-SC18."
+    },
+    {
+      "id": "rust-mission-4",
+      "title": "Default method, two behaviors",
+      "domain_id": "rust-generics-traits",
+      "difficulty": 3,
+      "brief": "A trait Summary declares summarize_author() with a default body and requires summarize(). A NewsArticle uses the default; a Tweet overrides nothing either, and product now wants tweets to show a different author format while articles keep the default.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: Default method two behaviors (RUST-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*RUST\\-SC20.*$",
+          "expect_contains": "RUST-SC20",
+          "hint": "Type exactly: echo \"Default method two behaviors logged : RUST-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: Default method two behaviors - the case record is filed under RUST-SC20."
+    },
+    {
+      "id": "rust-mission-5",
+      "title": "Integration test reaches for a private helper",
+      "domain_id": "rust-cargo-testing",
+      "difficulty": 2,
+      "brief": "A test in tests/api.rs tries to call the library's internal normalize_input helper and fails to compile. The helper is deliberately not public API. The behavior it implements does need coverage.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: Integration test reaches for a private helper (RUST-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*RUST\\-SC22.*$",
+          "expect_contains": "RUST-SC22",
+          "hint": "Type exactly: echo \"Integration test reaches for a private helper logged : RUST-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: Integration test reaches for a private helper - the case record is filed under RUST-SC22."
+    },
+    {
+      "id": "rust-mission-6",
+      "title": "Errors that exit like a crash",
+      "domain_id": "rust-cargo-testing",
+      "difficulty": 3,
+      "brief": "A CLI's main calls run() and unwraps its Result, so a missing config file prints a panic backtrace and 'thread main panicked' instead of an actionable message. End users run this binary.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: Errors that exit like a crash (RUST-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*RUST\\-SC24.*$",
+          "expect_contains": "RUST-SC24",
+          "hint": "Type exactly: echo \"Errors that exit like a crash logged : RUST-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: Errors that exit like a crash - the case record is filed under RUST-SC24."
+    },
+    {
+      "id": "rust-mission-7",
+      "title": "The counter every thread increments",
+      "domain_id": "rust-concurrency",
+      "difficulty": 2,
+      "brief": "Eight worker threads must all increment one shared completion counter. A first attempt shares Rc<RefCell<usize>> across thread::spawn and the compiler refuses it. The team wants minimal change with correct synchronization.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: The counter every thread increments (RUST-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*RUST\\-SC26.*$",
+          "expect_contains": "RUST-SC26",
+          "hint": "Type exactly: echo \"The counter every thread increments logged : RUST-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: The counter every thread increments - the case record is filed under RUST-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "rust-sec",
+      "title": "Rust — core path",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "rust-lab1",
+        "rust-lab2",
+        "rust-lab3"
+      ],
+      "drill_domain_ids": [
+        "rust-ownership",
+        "rust-structs-patterns",
+        "rust-collections-errors",
+        "rust-generics-traits",
+        "rust-cargo-testing",
+        "rust-concurrency"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a time the Rust compiler stopped you from shipping a bug. What was the error really protecting?",
+      "framework": "STAR",
+      "points": [
+        "The concrete code and the exact compiler error",
+        "What the bug would have done at runtime (race, use-after-free, dangling reference)",
+        "How you restructured the design rather than fighting the checker",
+        "What you now check by habit because of it"
+      ],
+      "pitfalls": [
+        "Claiming you 'just added unsafe' to get past it",
+        "Treating the borrow checker as an adversary rather than a design signal"
+      ]
+    },
+    {
+      "prompt": "Describe a performance problem in a systems program you diagnosed. How did you prove where the time went?",
+      "framework": "STAR",
+      "points": [
+        "The symptom and the measurement taken before changing anything",
+        "The profiling evidence (flame graph, timing, allocation counts)",
+        "The fix — and the before/after numbers",
+        "A regression guard you left behind (benchmark, test, alert)"
+      ],
+      "pitfalls": [
+        "Optimizing on intuition with no measurement",
+        "Reporting only that it 'felt faster'"
+      ]
+    },
+    {
+      "prompt": "Tell me about a time you chose between cloning data and restructuring ownership. What decided it?",
+      "framework": "STAR",
+      "points": [
+        "The hot path and its cost constraints",
+        "The borrow design you tried first and why it fell short",
+        "Why the final choice (clone, Arc, restructure) fit the constraints",
+        "The measurable effect on readability and performance"
+      ],
+      "pitfalls": [
+        "Cloning everywhere by default without a reason",
+        "A lifetime-threading design nobody else could maintain"
+      ]
+    },
+    {
+      "prompt": "Walk me through reviewing a pull request that used unwrap() liberally in library code. What did you do?",
+      "framework": "STAR",
+      "points": [
+        "Which unwraps were invariant assertions versus unhandled conditions",
+        "The error-type change you proposed and its effect on callers",
+        "How you kept the review constructive and specific",
+        "The follow-up (lint, clippy rule, team convention) that prevented recurrence"
+      ],
+      "pitfalls": [
+        "Approving it because 'inputs are trusted'",
+        "Demanding changes with no explanation of the failure mode"
+      ]
+    },
+    {
+      "prompt": "Describe a concurrency bug — or near miss — you have reasoned about: a race, a deadlock, a lost update.",
+      "framework": "STAR",
+      "points": [
+        "How the interleaving produces the failure, step by step",
+        "Why the type or lock design allowed (or forbade) it",
+        "The structural fix: channel, lock order, shorter critical section",
+        "How you tested it (stress run, deterministic fixture, repeated execution)"
+      ],
+      "pitfalls": [
+        "Saying 'we added a sleep and it went away'",
+        "No account of how the fix was verified"
+      ]
+    },
+    {
+      "prompt": "Tell me about learning a hard Rust concept — lifetimes, trait bounds, async — well enough to use it in anger.",
+      "framework": "STAR",
+      "points": [
+        "What specifically confused you at first, honestly stated",
+        "The resources and experiments you used (small programs, compiler errors as lessons)",
+        "The first real code where the concept clicked",
+        "How you would teach it to a teammate now"
+      ],
+      "pitfalls": [
+        "Claiming mastery after a single tutorial",
+        "No example of applying it in real code"
+      ]
+    },
+    {
+      "prompt": "Describe a time you had to make code you owned simpler because teammates could not follow it.",
+      "framework": "STAR",
+      "points": [
+        "The clever construct (macro, lifetime graph, trait tower) and its cost",
+        "The feedback signal that told you it was too much",
+        "The simpler design and what it traded away, if anything",
+        "The team's velocity or error rate afterwards"
+      ],
+      "pitfalls": [
+        "Defending cleverness as correctness",
+        "Simplifying by deleting tests or error handling"
+      ]
+    },
+    {
+      "prompt": "Tell me about a production incident in a compiled/native service you helped resolve.",
+      "framework": "STAR",
+      "points": [
+        "Detection and user impact, stated plainly",
+        "Your role in triage: logs, core dumps, metrics, rollback decision",
+        "The root cause and the minimal safe fix",
+        "The prevention: test, assertion, or monitoring added afterwards"
+      ],
+      "pitfalls": [
+        "Blaming the language or the platform",
+        "A fix with no verification story"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Ownership: one owner per value; scope exit drops it; moves invalidate the source binding.",
+            "Borrowing: many &T or one &mut T; borrows end at last use (non-lexical lifetimes).",
+            "Read-only string parameter: take &str; take String only when storing or returning it.",
+            "Option<T>: match it, map it, or unwrap_or a default — never unwrap() a legitimate None.",
+            "match must be exhaustive; a permanent _ arm disables your future-variant checklist.",
+            "Vec: [] panics out of bounds (a bug); .get() returns Option (an expected case).",
+            "HashMap updates: *map.entry(k).or_insert(0) += 1 — one lookup, entry API.",
+            "Errors: panic for broken invariants, Result + ? for expected failures; libraries report, callers decide.",
+            "Generics: declare the minimal trait bounds the body uses; where clauses for readability.",
+            "Heterogeneity at runtime = Box<dyn Trait>; one compile-time type = generics / impl Trait.",
+            "Threads: Rc<RefCell<T>> stays home; Arc<Mutex<T>> crosses threads. spawn moves or use thread::scope.",
+            "Cargo: commit Cargo.lock for binaries; cargo test name-filter, -- --ignored for the slow tier."
+          ]
+        }
+      ]
+    },
+    "links": [
+      {
+        "label": "Rust Project — doc.rust-lang.org",
+        "url": "https://doc.rust-lang.org/book/"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Ownership, Borrowing & Slices",
+        "def": "Rust's ownership system is the foundation everything else stands on: every value has one owner, moves transfer that ownership, and references borrow under strict rules the compiler checks at build time. This domain follows the opening arc of The Rust Programming Language — ownership, references and borrowing, and slices — because fluency here decides whether later code compiles at all."
+      },
+      {
+        "term": "Structs, Enums & Pattern Matching",
+        "def": "How Rust models data: structs that group related fields, enums that say 'one of these variants, each with its own payload', and match expressions that must handle every case. This domain covers defining and instantiating structs, method syntax with impl blocks, the Option enum, and the pattern language — if let, guards, ranges, and destructuring — that makes illegal states visible at compile time."
+      },
+      {
+        "term": "Common Collections & Error Handling",
+        "def": "The standard collections — Vec, String, and HashMap — and Rust's two-tier error philosophy: panic for unrecoverable bugs, Result<T, E> for failures a caller can reasonably handle. This domain covers growing and indexing collections safely, UTF-8 string realities, the entry API for map updates, and propagating errors with the ? operator while keeping error types informative."
+      },
+      {
+        "term": "Generics, Traits & Lifetimes",
+        "def": "How Rust abstracts without runtime cost: generic types and functions, traits that bound what a generic may assume, and lifetime annotations that describe how references relate. This domain covers trait bounds and where clauses, impl Trait versus dyn Trait, choosing static versus dynamic dispatch, and the lifetime annotations that let functions return references safely."
+      },
+      {
+        "term": "Cargo, Modules, Testing & I/O Project Practices",
+        "def": "The project practices that turn snippets into software: Cargo as build tool and package manager, the module system for organizing code and controlling visibility, the testing culture (unit, integration, and doc tests), and the standard-library I/O patterns behind the book's closing project. This domain covers pub visibility, crate paths, test filtering and organization, and reading program input and files robustly."
+      },
+      {
+        "term": "Smart Pointers & Fearless Concurrency",
+        "def": "Sharing and concurrency without data races: smart pointers (Box, Rc, Arc, RefCell, Mutex, RwLock) that encode ownership strategies in the type, and the Send/Sync marker traits that let the compiler verify thread safety. This domain covers choosing single-threaded versus thread-safe pointer pairs, interior mutability, message passing with channels, and shared-state concurrency — the 'fearless' promise made concrete."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Ownership, Borrowing & Slices: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Structs, Enums & Pattern Matching lab from scratch without looking at the steps.",
+      "Recite the key Common Collections & Error Handling terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging Rust coach preparing the learner for systems-engineering work in Rust 1.99 (2024 edition). Ask one focused question at a time, grounded in ownership, traits, or concurrency as the topic demands, and probe the reasoning behind each answer: who owns this, who borrows it, what does the type promise? Correct misconceptions with a minimal code contrast, keep every example original and idiomatic, and stay on Rust topics.",
+    "topics": [
+      {
+        "id": "rust-ownership",
+        "name": "Ownership, Borrowing & Slices",
+        "key_points": [
+          "Every value has exactly one owner; when the owner goes out of scope the value is dropped and its resources are freed — no garbage collector involved.",
+          "Assignment and passing a heap value to a function move it: the original binding is invalidated, which is how Rust prevents use-after-free and double-free at compile time.",
+          "Types that are cheap to copy bit-for-bit (integers, bool, char, fixed tuples of Copy types) implement Copy and are duplicated instead of moved.",
+          "A shared reference &T allows many simultaneous readers; a mutable reference &mut T is exclusive — you may have one mutable borrow, or any number of shared borrows, never both at once.",
+          "Slices (&str, &[T]) are borrowed views into data owned elsewhere; their lifetimes tie the view to the owner so the view can never outlive the data."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "rust-structs-patterns",
+        "name": "Structs, Enums & Pattern Matching",
+        "key_points": [
+          "Structs come in three forms — named-field, tuple, and unit — and impl blocks attach methods whose first parameter (&self, &mut self, or self) declares exactly how the method borrows the value.",
+          "Enums carry data per variant (unlike C enums), so a Message can be Quit, Move { x, y }, Write(String), or ChangeColor(u8, u8, u8) — one type, four shapes.",
+          "Option<T> replaces null: a value is Some(T) or None, and the compiler forces callers to handle the empty case before using the payload.",
+          "match is exhaustive — the compiler rejects a match that misses a variant or value, which turns 'forgot a case' into a build error instead of a runtime surprise.",
+          "Patterns include literals, ranges, or-patterns (|), guards (if conditions), bindings (@), and destructuring of structs, tuples, and enums; if let and while let handle the one-case-you-care-about shape."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "rust-collections-errors",
+        "name": "Common Collections & Error Handling",
+        "key_points": [
+          "Vec<T> is a growable heap array; indexing with [] panics out of bounds, while .get() returns Option — choose based on whether out-of-range is a bug or an expected case.",
+          "String is growable UTF-8: indexing by byte position is forbidden because a byte index can split a multi-byte character; iterate chars or bytes explicitly instead.",
+          "HashMap's entry API (entry(key).or_insert / or_insert_with, and_modify) expresses insert-or-update in one lookup instead of a contains-then-insert double pass.",
+          "panic! is for bugs and violated invariants; recoverable failures (missing files, parse errors, network faults) travel as Result<T, E> so callers decide how to respond.",
+          "The ? operator propagates errors with an early return and converts between error types via From, making main able to return Result<(), Box<dyn Error>> for quick programs while libraries define precise error enums."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "rust-generics-traits",
+        "name": "Generics, Traits & Lifetimes",
+        "key_points": [
+          "Generic code is monomorphized: the compiler generates a specialized copy per concrete type, so abstractions cost nothing at runtime but bounds must state every capability the body uses.",
+          "A trait bound (T: PartialOrd, T: Display) is a promise the caller must satisfy; missing bounds surface as compile errors naming exactly the capability assumed but not declared.",
+          "impl Trait in argument position is static dispatch sugar for a generic; dyn Trait is a trait object — a runtime vtable with dynamic dispatch, required for heterogeneous collections.",
+          "Trait objects must be object-safe (no generic methods, no Self-sized returns) and live behind a pointer: Box<dyn Trait>, &dyn Trait, Arc<dyn Trait>.",
+          "Lifetime annotations ('a) do not change how long values live — they describe relationships between references so the compiler can verify no reference outlives its referent; the longest-of-two-inputs function is the canonical case."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "rust-cargo-testing",
+        "name": "Cargo, Modules, Testing & I/O Project Practices",
+        "key_points": [
+          "Cargo builds, tests, documents, and publishes: Cargo.toml declares the package, edition, and dependencies; Cargo.lock pins exact versions for reproducible application builds.",
+          "Modules (mod, pub, use) control both organization and privacy — items are private by default, and pub is an explicit API decision; paths use crate::, super::, and self:: to navigate the tree.",
+          "Tests live in three tiers: unit tests in a #[cfg(test)] module beside the code (they can see private items), integration tests under tests/ (public API only), and doc tests compiled from code examples in /// comments.",
+          "cargo test supports name filtering, -- --nocapture for output, -- --ignored for #[ignore]d slow tests, and test organization by naming so subsets map to features.",
+          "Standard I/O practice: read input with std::io, load files with fs::read_to_string, take configuration from args and environment, and let main delegate to a run() returning Result so errors exit cleanly with a message and non-zero code."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "rust-concurrency",
+        "name": "Smart Pointers & Fearless Concurrency",
+        "key_points": [
+          "Box<T> puts a single owned value on the heap — for large values, recursive types, and trait objects — with no runtime overhead beyond the allocation.",
+          "Rc<T> gives multiple ownership in one thread via reference counting; Arc<T> is the same idea made atomic and thread-safe — you pay for atomicity only when sharing crosses threads.",
+          "RefCell<T> moves borrow checking to runtime (panics on violation) for single-threaded interior mutability; Mutex<T> is its thread-safe counterpart, guarding data so access requires holding the lock.",
+          "Message passing with std::sync::mpsc channels transfers ownership of values between threads; cloning the transmitter creates multiple producers for one consumer.",
+          "Send (a type may move to another thread) and Sync (a type may be shared by reference across threads) are compiler-checked marker traits — Rc is neither for cross-thread use, Arc<Mutex<T>> is both, which is why the compiler accepts one design and rejects the other."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 12,
+    "minutes": 90,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "General programming fluency (any first language)",
+      "why_needed": "Rust assumes you know variables, control flow, and functions; its novelty is ownership, so prior basics free you to focus there."
+    },
+    {
+      "track": "Basic command-line and Git workflow",
+      "why_needed": "Cargo projects live in the terminal and in repositories; cargo new, build, test, and clippy are the daily loop."
+    },
+    {
+      "track": "How memory works (stack vs heap)",
+      "why_needed": "Ownership decisions are memory decisions — knowing what lives on the stack versus the heap makes moves, Box, and slices intuitive."
+    }
+  ],
+  "math": [],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "rust-ownership",
+        "lesson_title": "Ownership Is a Design Tool, Not a Tax",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "9bcfb2fb15649131a498d21a8135c860bba6bbd9f5083d55577479815893ca34",
+        "words": 187,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 73.61,
+        "rms_db": -24.54,
+        "audio_sha256": "b25fab8ea753798436573bd80c179fcda67f98e8860fe4263b1885e73fc02e9a"
+      },
+      {
+        "lesson_ref": "rust-structs-patterns",
+        "lesson_title": "Model the Domain So the Compiler Checks It",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "a73f2215ea811452cccaa47f42538be0c01696f9a1c37ddd5e7b1aef6e6ca3c1",
+        "words": 187,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 75.935,
+        "rms_db": -24.38,
+        "audio_sha256": "530f92eaf2ca6e8665f634ed24ac414506c36adc68ba709758d8620947186cff"
+      },
+      {
+        "lesson_ref": "rust-collections-errors",
+        "lesson_title": "Collections That Respect Ownership, Errors That Carry Context",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "5ddceb8d23dfff6c7ed587d104fb15ba9b42381d9bcebb7398d8df9aafdb2379",
+        "words": 188,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 76.255,
+        "rms_db": -24.34,
+        "audio_sha256": "5871eee4f93189f362791cab0d6705969207a58c6060f8e37cf34ecb9afa5d18"
+      },
+      {
+        "lesson_ref": "rust-generics-traits",
+        "lesson_title": "Generics Without the Runtime Bill",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "e927078f15829f3258526a3b65ec559c0cf19ee2713dda7dd208c0c74765089e",
+        "words": 188,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 77.102,
+        "rms_db": -24.28,
+        "audio_sha256": "ee9a4ef9f4681dc24699f3c02ebc396277b4d12dfc9fbf6b791c3bfa9cc1b835"
+      },
+      {
+        "lesson_ref": "rust-cargo-testing",
+        "lesson_title": "Cargo Craft: Modules, Tests, and a Clean main",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "009bd2480ac2b1a3ff839e997231ad694de265bdf54802b70f886e7b7ff15a43",
+        "words": 187,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 79.982,
+        "rms_db": -24.26,
+        "audio_sha256": "d0276f78e007a2b18521fac36c12d74ca1595c04ca168385e1d038e807182aae"
+      },
+      {
+        "lesson_ref": "rust-concurrency",
+        "lesson_title": "Share by Synchronizing, or Synchronize by Sharing",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "2c7bb6f7c32e2723946c92f2c5429c22cd0ba6c06efb96dbaabdfceac420c592",
+        "words": 187,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 74.719,
+        "rms_db": -24.46,
+        "audio_sha256": "eb97ee253d6d64cb46aa45be1122b761b106927e80bb1cd8711d674d68fd0721"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Ownership Is a Design Tool",
+      "url": "/assets/videos/bc-bbg-b54-rust-ownership.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Ownership, borrowing and slices from the program record (Rust 1.99, 2024 edition, anchored to The Rust Programming Language): the vanished-string simulation, move semantics, shared and exclusive borrows, and the Ownership Clinic lab - fix the borrow checker log. (Build-to-baseline Batch B54 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-b54-rust-ownership.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-b54-rust-ownership.narration.md",
+      "verifiedUtc": "2026-10-25T19:20:46Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Model the Domain in Types",
+      "url": "/assets/videos/bc-primer-b54-rust-types.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Domain modelling from the program record: structs, enums and pattern matching (the method-that-could-not-mutate and index-that-panicked simulations), common collections that respect ownership, and error handling whose errors carry context. (Build-to-baseline Batch B54 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-primer-b54-rust-types.vtt",
+      "narrationUrl": "/assets/videos/bc-primer-b54-rust-types.narration.md",
+      "verifiedUtc": "2026-10-25T19:20:46Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Generics Without the Runtime Bill",
+      "url": "/assets/videos/bc-story-b54-rust-cargo.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "The program's closing arc from its own record: generics, traits and lifetimes (the generic-that-assumed-too-much simulation), Cargo craftsmanship with modules and tests (the tested File-Statistics CLI lab), and fearless concurrency with Arc, Mutex and channels (the Parallel Word Counter lab). (Build-to-baseline Batch B54 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-b54-rust-cargo.vtt",
+      "narrationUrl": "/assets/videos/bc-story-b54-rust-cargo.narration.md",
+      "verifiedUtc": "2026-10-25T19:20:46Z",
+      "httpStatus": 200
+    }
+  ]
+}

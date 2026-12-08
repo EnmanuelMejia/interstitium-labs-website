@@ -1,0 +1,34 @@
+# Sorting, Searching, and the DP Turn - Full Explainer Narration Script (Baseline Rework Wave 20)
+
+**Course:** DATA STRUCTURES & ALGORITHMS - INTERSTITIUM LABS  
+**Video:** `bc-story-rw20-dsa-capstone.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The interview candidate writes a flawless nested loop to check whether any two numbers sum to a target - correct, complete, and quietly quadratic on the whiteboard's growing input sizes. The interviewer does not ask for different code. She asks one question: what would sorting buy you? The candidate's answer to that question is the difference between knowing algorithms and knowing algorithmics.
+
+**[2 - Plain-English definition]** In plain English, this closing arc composes the classics into judgement. Sorting is leverage: pay once to order the data, and searching becomes binary - logarithmic probes halving the space - while two-pointer techniques from the previous video turn pair problems linear; the Sort and scan laboratory makes the composition physical. Counting to 5050, the program's own drill, is the same lesson in arithmetic dress: the closed-form insight that replaces a loop with a pairing argument, Gauss-style - structure over stamina. Recursion divides problems into self-similar pieces, and dynamic programming is the turn recursion takes when its pieces overlap: the naive recursive solution recomputes the same subproblem exponentially many times, and DP simply refuses - memoise the answers in a table, or build them bottom-up, and exponential collapses to polynomial. Recognising overlap is the skill; the table is the easy part. The program closes where it is aimed: the interview-and-exam core, exercised through its simulations - troubleshoot-shaped problems under realistic pressure, where the dashboard timeout, the whiteboard question and the timed drill are one discipline wearing three costumes: read the shape, choose the structure, verify the scaling.
+
+**[3 - Where you already use it]** You already do dynamic programming with a recipe you have costed before: you do not re-derive the price of the sauce from raw ingredients each time - the notebook remembers, and dinner gets faster every year.
+
+**[4 - Honest trade-off]** The honest trade-off: DP tables cost memory and sorting costs a pass, and for small or one-shot problems the naive loop is genuinely the right answer. The program's final judgement is the one it opened with: the professional skill is knowing the size, frequency and pressure at which the simple answer expires - and having the composed answer ready before it does.
+
+**[5 - Sticky analogy]** Think of the whole discipline as a workshop wall: complexity is knowing each tool's weight, structures are the hooks, and this arc is learning to reach without looking - because the problem already told you its shape.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: diagnose the shape, choose by the operation, compose and remember. That is Data Structures and Algorithms the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by graduating engineers whose first answer scales and whose second answer proves it. Take the next program on your path, and bring the notebook with you.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` What would sorting buy you?
+- `[0:08-0:12]` Order, exploit, divide, remember
+- `[0:12-0:16]` The costed recipe
+- `[0:16-0:20]` Ready before it expires
+- `[0:20-0:23]` Reach without looking
+- `[0:23-0:26]` Synthesis: shape, operation, memory
+
+## Full script (continuous)
+
+The interview candidate writes a flawless nested loop to check whether any two numbers sum to a target - correct, complete, and quietly quadratic on the whiteboard's growing input sizes. The interviewer does not ask for different code. She asks one question: what would sorting buy you? The candidate's answer to that question is the difference between knowing algorithms and knowing algorithmics. In plain English, this closing arc composes the classics into judgement. Sorting is leverage: pay once to order the data, and searching becomes binary - logarithmic probes halving the space - while two-pointer techniques from the previous video turn pair problems linear; the Sort and scan laboratory makes the composition physical. Counting to 5050, the program's own drill, is the same lesson in arithmetic dress: the closed-form insight that replaces a loop with a pairing argument, Gauss-style - structure over stamina. Recursion divides problems into self-similar pieces, and dynamic programming is the turn recursion takes when its pieces overlap: the naive recursive solution recomputes the same subproblem exponentially many times, and DP simply refuses - memoise the answers in a table, or build them bottom-up, and exponential collapses to polynomial. Recognising overlap is the skill; the table is the easy part. The program closes where it is aimed: the interview-and-exam core, exercised through its simulations - troubleshoot-shaped problems under realistic pressure, where the dashboard timeout, the whiteboard question and the timed drill are one discipline wearing three costumes: read the shape, choose the structure, verify the scaling. You already do dynamic programming with a recipe you have costed before: you do not re-derive the price of the sauce from raw ingredients each time - the notebook remembers, and dinner gets faster every year. The honest trade-off: DP tables cost memory and sorting costs a pass, and for small or one-shot problems the naive loop is genuinely the right answer. The program's final judgement is the one it opened with: the professional skill is knowing the size, frequency and pressure at which the simple answer expires - and having the composed answer ready before it does. Think of the whole discipline as a workshop wall: complexity is knowing each tool's weight, structures are the hooks, and this arc is learning to reach without looking - because the problem already told you its shape. So the synthesis, from both of us - Noah and Genesis: diagnose the shape, choose by the operation, compose and remember. That is Data Structures and Algorithms the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by graduating engineers whose first answer scales and whose second answer proves it. Take the next program on your path, and bring the notebook with you.

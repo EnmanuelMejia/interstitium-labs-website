@@ -1,0 +1,1606 @@
+{
+ "resources": [
+  {
+   "id": "cbt-embedded-engineering-course-ladder-d1",
+   "treatment": "tracer",
+   "title": "Embedded C Foundations",
+   "subtitle": "Hands-on embedded engineering in the order the FastBit Embedded Brain Academy ladder teaches it: Embedded C, ARM Cortex-M3/M4 internals, register-level MCU driver development (MCU1-MCU3), UML state machines, DMA and bootloaders, FreeRTOS on STM32, and finally embedded Linux, Linux device drivers and embedded Rust — taught independently, with original register-level scenarios throughout.",
+   "kicker": "FASTBIT EMBEDDED BRAIN ACADEMY — EMBEDDED ENGINEERING COURSE LADDER — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Embedded Engineering Course Ladder — Interstitium Labs CBT — domain “Embedded C Foundations”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Embedded C Foundations",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "The first rung of the ladder is C as it behaves on bare metal: memory-mapped registers, volatile objects, bit manipulation, integer promotion and wraparound, structure layout over a register map, and translation-unit discipline. Most beginner firmware bugs are not logic errors at all — they are C semantics the programmer never learned, made visible by hardware that does exactly what the code says."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "C as the Hardware Sees It: Volatile, Bits, Integers and Layout"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Bare-metal C is a negotiation between two readers of your code: the compiler, which reasons about the C abstract machine, and the hardware, which changes memory asynchronously.",
+        "Bit manipulation is a small algebra with three moves that cover nearly all register work: set with OR, clear with AND-NOT of the mask, and toggle with XOR — plus the field idiom that clears a multi-bit field with AND-NOT and then ORs in the shifted new value.",
+        "Integers obey promotion and conversion rules that surprise C programmers raised on 'it works on my PC'. Narrow operands promote to int, signed and unsigned mixtures convert to unsigned, and unsigned arithmetic wraps modulo 2^n by definition",
+        "Finally, layout is a physical claim. A struct over registers must reproduce datasheet offsets exactly, including reserved gaps, and should be pinned with _Static_assert on offsetof."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "A memory-mapped register is an object the hardware changes behind the compiler's back: every access must be volatile, or the compiler is entitled to cache, merge or delete it.",
+        "Read-modify-write on shared or multi-field registers is where bits get lost: clear the field with AND-NOT of its mask first, then OR in the new value — and prefer hardware set/reset registers where they exist.",
+        "Integer behaviour is specified, not intuitive: promotions, unsigned wraparound and conversion ranks decide results long before the peripheral sees them, and elapsed-time arithmetic should exploit wraparound, not fight it."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Omitting volatile on register definitions — works at -O0, hangs at -O2, and gets misdiagnosed as an optimiser bug.",
+        "OR-ing a multi-bit field without clearing it first; invisible until the first reconfiguration at runtime.",
+        "Treating volatile as atomicity: shared counters still race between load and store.",
+        "Defining variables in headers or packing register structs — layout errors that surface as impossible hardware behaviour."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — C as the Hardware Sees It: Volatile, Bits, Integers and Layout",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "c — /* Register access + field idiom + layout assertion, in one place */ #include #include #define USART1_BASE 0x40011000u typedef struct { volatile uint32_t SR; /* 0x00 status */ volatile uint32_t DR; /* 0x04 data */ volatile uint32_t BRR; /* 0x08 baud */ volatile uint32_t CR1; /* 0x0C control */ } usart_regs_t; _Static_assert(offsetof(usart_regs_t, BRR) == 0x08, \"map drifted\"); #define USART1 ((usart_regs_t *)USART1_BASE) /* Clear the 2-bit MODE field, then set it -- never OR alone. */ #define MODE_MASK(pin) (3u MODER = (GPIOx->MODER & ~MODE_MASK(5)) | MODE_OUT(5); */ /* Wraparound-safe deadline: true elapsed time across tick wrap. */ static int deadline_hit(uint32_t start, uint32_t now, uint32_t ms) { return (int32_t)(now - start) >= (int32_t)ms; }"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** ['Compile a polling loop at -O0 and -O2 without volatile, disassemble both, and find the instruction that disappeared.', 'Write the clear-then-set idiom for three different field widths from a real STM32 reference manual and verify each mask by hand in binary.', 'Compute, on paper, the tick values around a 32-bit wrap and prove the subtraction idiom returns the right elapsed time on both sides of the wrap.']"
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The flag that never changes** — Firmware polls a UART status register in a tight loop, waiting for the transmit-empty bit before writing the next byte. Compiled at -O0 it works; at -O2 the loop hangs forever even though a logic analyser shows the hardware setting the bit."
+      },
+      {
+       "t": "check",
+       "q": "What is the defect and the correct fix?",
+       "options": [
+        "The optimiser is buggy at -O2; ship the firmware built at -O0",
+        "Insert a dummy delay function in the loop so the compiler keeps the read",
+        "The UART clock is too slow at higher optimisation; raise the baud rate",
+        "The register pointer is not volatile-qualified, so at -O2 the compiler hoists the read out of the loop — it proved (from the C abstract machine) that nothing in the loop body can change the pointed-to value. Declaring the register access volatile forces a real load on every iteration, which is the semantics memory-mapped I/O requires"
+       ],
+       "answer": 3,
+       "why": "Peripheral registers change asynchronously — by hardware, not by program flow — and volatile is the language mechanism that models exactly that. Without it, the compiler's reasoning is sound within the abstract machine and the generated code is legitimately wrong for hardware. -O0 merely masks the bug by generating naive code, and a dummy delay does not restore the required load either; both leave the defect in place for the next refactor."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The flag that never changes",
+         "['Embedded C — volatile and memory-mapped I/O', 'Optimisation and observable behaviour']"
+        ],
+        [
+         "Setting a mode field, erasing its neighbour",
+         "['Bit manipulation — clear-then-set field idiom', 'Register reconfiguration bugs']"
+        ],
+        [
+         "Tick arithmetic that survives wraparound",
+         "['Unsigned wraparound and elapsed-time idioms', 'Integer conversion rules']"
+        ],
+        [
+         "The register map struct that drifted",
+         "['Structure layout, padding and register maps', 'Compile-time assertions with offsetof']"
+        ],
+        [
+         "One variable, twelve definitions",
+         "['Declaration vs definition, extern and linkage', 'Header design discipline']"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Volatile: for registers and ISR-shared flags — it forces the access, never makes it atomic.",
+        "Field idiom: reg = (reg & ~FIELD_MASK) | FIELD_VALUE — clear first, always; OR-only works only from reset.",
+        "GPIO atomicity: write BSRR to set/reset pins; never read-modify-write ODR where an ISR shares the port.",
+        "Cortex-M priorities: lower number = more urgent. Only implemented bits exist; grouping splits preemption vs subpriority."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-embedded-engineering-course-ladder-d2",
+   "treatment": "tracer",
+   "title": "ARM Cortex-M3/M4 Architecture",
+   "subtitle": "Hands-on embedded engineering in the order the FastBit Embedded Brain Academy ladder teaches it: Embedded C, ARM Cortex-M3/M4 internals, register-level MCU driver development (MCU1-MCU3), UML state machines, DMA and bootloaders, FreeRTOS on STM32, and finally embedded Linux, Linux device drivers and embedded Rust — taught independently, with original register-level scenarios throughout.",
+   "kicker": "FASTBIT EMBEDDED BRAIN ACADEMY — EMBEDDED ENGINEERING COURSE LADDER — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Embedded Engineering Course Ladder — Interstitium Labs CBT — domain “ARM Cortex-M3/M4 Architecture”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "ARM Cortex-M3/M4 Architecture",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "The ladder's second rung goes inside the core the drivers run on: the NVIC and its priority numbering, exception entry and stacking, the system control block, vector-table relocation, the MPU, and the Cortex-M4 FPU. Engineers who understand the exception model debug interrupts by reasoning; engineers who do not, debug them by superstition."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Inside the Core: Exceptions, Priorities, Vector Tables and the MPU"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "The Cortex-M exception model is hardware state machinery. On exception entry the core pushes an eight-word frame (R0-R3, R12, LR, PC, xPSR) onto the current stack, fetches the handler address from the vector table, and on return the exception-return value in LR orchestrates the unstacking.",
+        "Priorities invert the newcomer's instinct: the lower the numeric value, the higher the urgency. Only the implemented bits (often four on STM32-class parts, giving sixteen levels) exist, and the priority-grouping split decides how many of those bits mean preemption priority versus subpriority for…",
+        "Two images, one core: the vector table is located by SCB->VTOR, the initial stack pointer is the table's first word and the reset handler its second. Every bootloader handover, every fault analysis and every 'the application faults before main' mystery reduces to those three facts.",
+        "Protection and floating point complete the picture. The MPU demands power-of-two, size-aligned regions planned together with the linker script, and on the Cortex-M4F, exception frames grow by an extended floating-point frame (space reserved even under lazy stacking) that worst-case stack budgets…"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "On Cortex-M, a numerically lower interrupt priority value means a more urgent interrupt — and only the implemented priority bits count, so values must be reasoned about after the hardware's right-truncation, not before it.",
+        "Exception entry is hardware work: the core stacks eight registers (R0-R3, R12, LR, PC, xPSR), and everything about latency, nesting and tail-chaining follows from that mechanism.",
+        "A bootloader and an application are two vector-table owners: VTOR must point at the running image's table and the main stack pointer must be loaded from that image's first vector word before its reset handler runs."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Reading NVIC priority numbers as 'bigger is more urgent' — the single most common Cortex-M configuration error.",
+        "Branching to an application without setting VTOR and MSP, then blaming the application's code for instant faults.",
+        "Budgeting interrupt stacks with only the eight-word basic frame on an FPU part.",
+        "Requesting MPU regions of arbitrary size and placement that the hardware encoding cannot express."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Inside the Core: Exceptions, Priorities, Vector Tables and the MPU",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "c — /* The bootloader handover sequence, distilled */ #include #define SCB_VTOR (*(volatile uint32_t *)0xE000ED08u) #define SCB_ICSR (*(volatile uint32_t *)0xE000ED04u) typedef void (*entry_t)(void); void jump_to_app(uint32_t app_base) { uint32_t app_msp = *(volatile uint32_t *)(app_base + 0u); uint32_t app_reset = *(volatile uint32_t *)(app_base + 4u); /* 1. Validate what the core will trust blindly */ /* (app_msp in RAM range, app_reset inside app flash, Thumb bit set -- checks omitted here for brevity) if invalid: stay in bootloader / fallback image */ /* 2. Quiesce: stop SysTick, clear pending state, disable interrupts before changing worlds */ __asm volatile (\"cpsid i\" ::: \"memory\"); /* 3. Relocate vectors, adopt the app's stack, branch */ SCB_VTOR = app_base; __asm volatile (\"dsb\" ::: \"memory\"); __asm volatile (\"msr msp, %0\" :: \"r\" (app_msp) : \"memory\"); ((entry_t)app_reset)(); /* never returns */ }"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** ['From a reference manual, list the exception frame contents in stack order and compute total stack cost for three nesting levels with and without the FPU frame.', 'Configure two interrupts, predict preemption from their priority values and grouping, then verify the prediction by toggling GPIOs in each handler and watching a logic analyser (or simulator trace).', \"Deliberately corrupt an application's initial MSP value, observe the fault, and decode the stacked registers by hand.\"]"
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The urgent interrupt that waited** — A motor-control current-loop interrupt must preempt a leisurely USB interrupt. The engineer assigns the current loop priority 15 and USB priority 1, reasoning that 15 is 'higher priority' the way 15 is a higher number — and then measures the current loop being delayed behind USB bursts."
+      },
+      {
+       "t": "check",
+       "q": "What does Cortex-M priority numbering actually say?",
+       "options": [
+        "On Cortex-M the numerically smaller value is the more urgent priority: priority 1 preempts priority 15, so the assignments are exactly inverted from the intent. The current loop should receive the smaller number (subject to how many priority bits the device implements and how preemption priority is grouped)",
+        "Priorities only matter between interrupts of the same peripheral; ordering across peripherals is fixed by IRQ number",
+        "Priority 15 is correct because the NVIC stores priorities inverted internally",
+        "The delay is caused by USB's DMA, so priority values are irrelevant to the measurement"
+       ],
+       "answer": 0,
+       "why": "Cortex-M priority semantics are a classic inversion trap for engineers arriving from architectures where bigger means more urgent. The hardware compares priority values and the lower wins preemption; the engineer configured the opposite of the design and the measurements confirm the hardware obeyed. IRQ number only breaks ties for pending (not preempting) decisions at equal priority, and nothing in the NVIC inverts stored values. DMA traffic can add bus latency, but it cannot explain a preemption relationship that the configured values predict exactly."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The urgent interrupt that waited",
+         "['NVIC priority semantics', 'Preemption and priority grouping']"
+        ],
+        [
+         "Jumping to an application that faults instantly",
+         "['Vector table relocation (VTOR)', 'Bootloader-to-application handover']"
+        ],
+        [
+         "The counter the ISR and the loop both own",
+         "['Atomicity and read-modify-write races', 'BASEPRI and exclusive-access primitives']"
+        ],
+        [
+         "A stack budget blown by the FPU",
+         "['Cortex-M4F exception frames and lazy stacking', 'Stack budgeting under nesting']"
+        ],
+        [
+         "The MPU region that cannot exist",
+         "['MPU region sizing and alignment rules', 'Linker script co-design for protection']"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Volatile: for registers and ISR-shared flags — it forces the access, never makes it atomic.",
+        "Field idiom: reg = (reg & ~FIELD_MASK) | FIELD_VALUE — clear first, always; OR-only works only from reset.",
+        "GPIO atomicity: write BSRR to set/reset pins; never read-modify-write ODR where an ISR shares the port.",
+        "Cortex-M priorities: lower number = more urgent. Only implemented bits exist; grouping splits preemption vs subpriority."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-embedded-engineering-course-ladder-d3",
+   "treatment": "tracer",
+   "title": "MCU Driver Development (MCU1–MCU3)",
+   "subtitle": "Hands-on embedded engineering in the order the FastBit Embedded Brain Academy ladder teaches it: Embedded C, ARM Cortex-M3/M4 internals, register-level MCU driver development (MCU1-MCU3), UML state machines, DMA and bootloaders, FreeRTOS on STM32, and finally embedded Linux, Linux device drivers and embedded Rust — taught independently, with original register-level scenarios throughout.",
+   "kicker": "FASTBIT EMBEDDED BRAIN ACADEMY — EMBEDDED ENGINEERING COURSE LADDER — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Embedded Engineering Course Ladder — Interstitium Labs CBT — domain “MCU Driver Development (MCU1–MCU3)”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "MCU Driver Development (MCU1–MCU3)",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "The MCU1 to MCU3 courses turn architecture knowledge into peripheral drivers written at register level: GPIO, USART, SPI, I2C and timers on STM32-class parts. The recurring judgment is the same in every peripheral — read the datasheet's timing and flag semantics, program the peripheral in the order it demands, and choose the hardware mechanism (atomic set/reset, hardware handshaking, error flags) over software hope."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Register-Level Drivers: GPIO, USART, SPI, I2C and Timers"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "The MCU courses teach one method five times: read the peripheral's chapter in the reference manual, extract its programming sequence (enable the clock, configure mode and timing, clear stale flags, enable last), and write the smallest driver that follows it.",
+        "GPIO is the template: mode, output type, speed and pull configuration per pin, output changes through BSRR for atomicity, input reads through IDR, and alternate-function selection through the AFR registers when a pin belongs to a peripheral.",
+        "SPI and I2C are bus protocols with physical layers. For SPI, the four clock modes, the slave's timing diagram, frame format and the NSS strategy decide correctness; transfers are full-duplex whether the software wants both directions or not, so receive buffers fill even on 'write-only' operations.",
+        "Timers close the set: prescaler and auto-reload arithmetic with its two +1s, update events, output-compare and PWM channels, input capture for measurement, and preload registers that move changes to update-event boundaries."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "GPIO output state changes belong in the BSRR set/reset register when other code shares the port: a single write sets or resets bits atomically, where an ODR read-modify-write can undo an interrupt's change.",
+        "USART baud generation is arithmetic with an error budget: the divider comes from the peripheral clock and oversampling mode, and the resulting percentage error must be checked against what the link partner tolerates.",
+        "SPI has no standard beyond the four CPOL/CPHA modes: master and slave must agree on idle clock level and sampling edge from the slave's datasheet timing diagram, and a one-edge error corrupts every byte while looking almost functional."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Programming configuration bits after enabling the peripheral, when the manual requires them set while it is disabled.",
+        "Copying SPI mode or I2C timing settings from a previous project instead of the target device's datasheet.",
+        "Ignoring status/error flags until they latch — the first mysterious failure is usually an old flag nobody cleared.",
+        "Timer arithmetic without the +1 terms, or ARR changes without preload glitching the output mid-cycle."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Register-Level Drivers: GPIO, USART, SPI, I2C and Timers",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "c — /* USART baud with an honest error term (oversampling by 16) */ #include /* f_ck in Hz, baud target in Hz. Returns actual baud achieved. */ static uint32_t usart_set_baud(volatile uint32_t *brr, uint32_t f_ck, uint32_t baud) { /* USARTDIV = f_ck / (16 * baud); BRR = mantissa ~2% error at 921600 from a slow clock means re-plan the clock tree. */ } /* GPIO via BSRR: no read-modify-write, no race with the ISR. */ /* GPIOA->BSRR = (1u BSRR = (1u << (5 + 16)); reset PA5 */"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** ['Write a GPIO + USART driver with no HAL: blink an LED from a timer tick and echo characters, clearing every error flag path deliberately.', 'Compute BRR for three clock/baud combinations and tabulate the percentage error; find one combination you would refuse to ship.', 'Wedge an I2C bus on purpose (reset mid-transfer) and recover it with the nine-clock bus-clear, logging SDA at each step.']"
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The LED that an interrupt keeps switching off** — Thread code sets an LED by reading GPIOx->ODR, OR-ing the pin bit and writing it back. An ISR sets a different pin on the same port the same way. Occasionally a pin change made by one context vanishes — the other's write restores a stale snapshot of the whole port."
+      },
+      {
+       "t": "check",
+       "q": "What mechanism does this peripheral provide to eliminate the race by construction?",
+       "options": [
+        "Read ODR twice and average the results so stale values are less likely",
+        "The bit set/reset register (BSRR): a write to BSRR sets bits from its low half and resets bits from its high half in a single atomic store, touching only the named pins and requiring no read of ODR at all. Both contexts can use it concurrently because neither ever writes back a stale whole-port value",
+        "Move both pins to different ports; same-port sharing is inherently unsafe",
+        "Protect ODR with a global variable lock that the ISR polls before writing"
+       ],
+       "answer": 1,
+       "why": "The bug is the read-modify-write window again, now at peripheral level — and this peripheral family was designed with the answer built in. BSRR converts set and reset into idempotent single writes against the hardware, so interleavings commute instead of corrupting. Polling a software lock from an ISR invites deadlock and priority problems; moving pins treats a solved problem as a layout constraint. Recognising when hardware already provides atomicity is a core driver-development judgment in the MCU courses."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The LED that an interrupt keeps switching off",
+         "['GPIO BSRR atomic set/reset', 'Read-modify-write races at peripheral level']"
+        ],
+        [
+         "Baud rate off by just enough",
+         "['USART BRR divider computation', 'Baud error budgets and oversampling']"
+        ],
+        [
+         "Every SPI byte shifted by one bit",
+         "['SPI CPOL/CPHA mode selection', 'Datasheet timing diagrams as authority']"
+        ],
+        [
+         "I2C bus wedged after a mid-transfer reset",
+         "['I2C bus-clear procedure', 'Peripheral software reset and BUSY recovery']"
+        ],
+        [
+         "PWM frequency wrong by a stubborn ratio",
+         "['Timer prescaler/period arithmetic', 'Preload (shadow) registers and update events']"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Volatile: for registers and ISR-shared flags — it forces the access, never makes it atomic.",
+        "Field idiom: reg = (reg & ~FIELD_MASK) | FIELD_VALUE — clear first, always; OR-only works only from reset.",
+        "GPIO atomicity: write BSRR to set/reset pins; never read-modify-write ODR where an ISR shares the port.",
+        "Cortex-M priorities: lower number = more urgent. Only implemented bits exist; grouping splits preemption vs subpriority."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-embedded-engineering-course-ladder-d4",
+   "treatment": "tracer",
+   "title": "UML State Machines, DMA & Bootloaders",
+   "subtitle": "Hands-on embedded engineering in the order the FastBit Embedded Brain Academy ladder teaches it: Embedded C, ARM Cortex-M3/M4 internals, register-level MCU driver development (MCU1-MCU3), UML state machines, DMA and bootloaders, FreeRTOS on STM32, and finally embedded Linux, Linux device drivers and embedded Rust — taught independently, with original register-level scenarios throughout.",
+   "kicker": "FASTBIT EMBEDDED BRAIN ACADEMY — EMBEDDED ENGINEERING COURSE LADDER — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Embedded Engineering Course Ladder — Interstitium Labs CBT — domain “UML State Machines, DMA & Bootloaders”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "UML State Machines, DMA & Bootloaders",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "The middle of the ladder changes how firmware is structured and how data moves: event-driven UML state machines replace flag-and-delay spaghetti, DMA moves data without the core, and a bootloader takes responsibility for validating and starting application images. All three reward the same habit — thinking in states, transfers and handover contracts rather than in straight-line code."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Structure and Movement: State Machines, DMA and Bootloaders"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Flag-and-delay firmware collapses under its own state: every boolean flag multiplies the implicit states and none of them are named, so nobody can enumerate what the system can be doing. A UML state machine makes states, events, guards and actions explicit.",
+        "Action placement is exact semantics. Exit actions of the source configuration run innermost-first, then the transition's actions, then entry actions outermost-first; guards are evaluated before any of it.",
+        "DMA is the second structural idea: data movement as a configured transfer, not a loop. The design checklist is unglamorous and total — source and destination widths, increment modes, direction, count, circular versus normal mode, the peripheral's request mapping, and the interrupt watermarks (half,…",
+        "The bootloader is the third: a small, trusted program whose jobs are validation, update and handover. Validation reads the vector table the core will trust (MSP within RAM, reset vector within the image, Thumb bit set), verifies image integrity (CRC or a signature where the threat model needs one),…"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "A UML state machine processes events run-to-completion: a handler that blocks (delay, busy-wait, long loop) stalls every event behind it, so handlers do short work and let state, not the call stack, remember progress.",
+        "Entry and exit actions belong to states, transition actions to transitions: on a transition, exit actions run innermost-out, then the transition action, then entry actions outermost-in — and self-transitions differ from internal transitions precisely in whether exit/entry run.",
+        "DMA circular mode with half-transfer and transfer-complete interrupts turns a peripheral stream into a two-half ping-pong: process the half the DMA is not writing, and derive a stream position from the remaining-transfer counter when events are not enough."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Blocking inside state handlers — the one violation that silently defeats the entire event model.",
+        "Flags sprinkled through code instead of states: unnameable, untestable, and unreviewable state spaces.",
+        "DMA configured by copying a previous channel's setup; width/increment mismatches fail silently and characteristically.",
+        "Bootloaders that write and jump without vector-table validation or a fallback image story."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Structure and Movement: State Machines, DMA and Bootloaders",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "c — /* Run-to-completion in miniature: states, events, NO blocking */ #include typedef enum { EV_START, EV_SETTLED, EV_FAULT, EV_RESET } event_t; typedef enum { ST_IDLE, ST_SETTLING, ST_RUNNING, ST_FAULT } state_t; static state_t state = ST_IDLE; /* Timer ISR posts EV_SETTLED when the one-shot expires; the dispatcher below is the ONLY place events are handled. */ static void dispatch(event_t e) { switch (state) { case ST_IDLE: if (e == EV_START) { drive_enable(); timer_arm_oneshot_ms(300); /* the wait is a STATE */ state = ST_SETTLING; } break; case ST_SETTLING: if (e == EV_SETTLED) state = ST_RUNNING; else if (e == EV_FAULT) state = ST_FAULT; break; case ST_RUNNING: if (e == EV_FAULT) { drive_disable(); state = ST_FAULT; } break; case ST_FAULT: if (e == EV_RESET) { drive_init(); state = ST_IDLE; } break; } } /* A 300 ms delay() inside a handler would break this design; the timer event carries the time instead. */"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** ['Refactor a delay-based sequencer (for example a traffic-light or motor-start sequence) into an explicit state machine with timer events, and count the states before and after.', 'Stream UART receive through circular DMA and log HT/TC processing so each buffer half is consumed exactly once for a minute of continuous traffic.', 'Write the validation half of a bootloader for a dummy image in RAM/flash: accept a good image, reject images with a bad MSP, a bad reset vector and a bad CRC — for three distinct reasons.']"
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The state handler that froze the machine** — An event-driven controller is restructured into a UML-style state machine, but one state's handler still calls a 300 ms blocking delay while 'waiting for the hardware to settle'. During that window, button presses, fault events and a communications timeout are all missed, even though the events were correctly posted to the queue."
+      },
+      {
+       "t": "check",
+       "q": "What state-machine rule did the handler break, and what is the correct pattern?",
+       "options": [
+        "The queue was too small; enlarging it would have let the missed events wait safely",
+        "Events should be processed from interrupt context so a blocked handler cannot delay them",
+        "Run-to-completion: an event handler must finish promptly because the machine cannot dispatch the next event until it returns — a blocking delay inside a handler serialises the whole system behind a wait. The correct pattern is to model the wait as a state: on entry, arm a one-shot timer that posts a 'settled' event, exit the handler immediately, and let the event drive the next transition when it fires",
+        "The delay is fine if it is implemented with a hardware timer busy-wait instead of a software loop"
+       ],
+       "answer": 2,
+       "why": "Run-to-completion is the semantic core of UML state machines: one event is dispatched, its actions execute fully, then the next is taken. Any blocking inside an action — regardless of how the wait is implemented — freezes dispatch, so queue depth is irrelevant (the events were queued; they simply were never reached in time) and moving dispatch into interrupts destroys the model and invites reentrancy chaos. Time in a state machine is represented by timer events and states, the design move this scenario is testing."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The state handler that froze the machine",
+         "['Run-to-completion semantics', 'Timer events instead of blocking delays']"
+        ],
+        [
+         "Entry actions firing that should not",
+         "['Entry/exit action semantics', 'Internal vs external (self) transitions']"
+        ],
+        [
+         "Streaming UART receive without losing bytes",
+         "['DMA circular mode and HT/TC interrupts', 'Deriving stream position from NDTR']"
+        ],
+        [
+         "A thousand ADC samples, one address written",
+         "['DMA increment configuration (MINC/PINC)', 'Systematic DMA setup checklist']"
+        ],
+        [
+         "Accepting an image that cannot run",
+         "['Bootloader image validation (MSP/reset vector/CRC)', 'Safe update and fallback design']"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Volatile: for registers and ISR-shared flags — it forces the access, never makes it atomic.",
+        "Field idiom: reg = (reg & ~FIELD_MASK) | FIELD_VALUE — clear first, always; OR-only works only from reset.",
+        "GPIO atomicity: write BSRR to set/reset pins; never read-modify-write ODR where an ISR shares the port.",
+        "Cortex-M priorities: lower number = more urgent. Only implemented bits exist; grouping splits preemption vs subpriority."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-embedded-engineering-course-ladder-d5",
+   "treatment": "tracer",
+   "title": "FreeRTOS on STM32",
+   "subtitle": "Hands-on embedded engineering in the order the FastBit Embedded Brain Academy ladder teaches it: Embedded C, ARM Cortex-M3/M4 internals, register-level MCU driver development (MCU1-MCU3), UML state machines, DMA and bootloaders, FreeRTOS on STM32, and finally embedded Linux, Linux device drivers and embedded Rust — taught independently, with original register-level scenarios throughout.",
+   "kicker": "FASTBIT EMBEDDED BRAIN ACADEMY — EMBEDDED ENGINEERING COURSE LADDER — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Embedded Engineering Course Ladder — Interstitium Labs CBT — domain “FreeRTOS on STM32”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "FreeRTOS on STM32",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "FreeRTOS reframes the firmware as tasks that block on events instead of loops that poll: priorities and scheduling, queues and synchronisation primitives chosen by semantics, interrupt interaction rules, and stack and timing discipline. The ladder's FreeRTOS course is where the earlier lessons — NVIC priorities, DMA streams, state machines — become one running system, and where most failures are API-contract violations rather than logic errors."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "FreeRTOS: Tasks, Contracts and Time"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "FreeRTOS replaces the super-loop with tasks that block. A task is always running, ready, blocked or suspended, and the scheduler runs the highest-priority ready task (with time-slicing among equals if configured).",
+        "The kernel's contracts are the course's real syllabus. FromISR functions only in interrupt context, with the woken-flag yield at the end of the ISR. Any interrupt that touches the API must sit at or below the syscall priority threshold so kernel critical sections can mask it.",
+        "Time in FreeRTOS is ticks, and periodic work is anchored with vTaskDelayUntil so the cadence is an arithmetic sequence rather than an accumulation of execution times. Software timers run in the timer-service task (their callbacks are not ISRs and may not block for long), event groups synchronise on…",
+        "Resource discipline closes the domain: stacks sized from measured high-water marks with overflow checking on during development, heap scheme chosen deliberately (heap_4's coalescing is the usual default), configASSERT left enabled far longer than feels necessary, and trace/monitoring hooks treated…"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "FreeRTOS task priorities and NVIC interrupt priorities are two different scales that meet at one rule: an interrupt that calls any FreeRTOS API must be configured at or below configMAX_SYSCALL_INTERRUPT_PRIORITY in urgency — numerically at or above that threshold value.",
+        "Interrupt context has its own API family: FromISR functions, a woken flag, and a yield request at the end of the ISR — the task-level functions are illegal in interrupts and the failure is corruption, not a compiler error.",
+        "Periodic work uses vTaskDelayUntil, which anchors to the scheduled wake time; relative vTaskDelay anchors to whenever the task happens to run, so execution time and interference accumulate as drift."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Calling task-level APIs from ISRs, or placing API-using interrupts above the syscall priority threshold.",
+        "Using a binary semaphore as a lock and rediscovering priority inversion in the field.",
+        "Relative delays for periodic work, guaranteeing drift equal to execution time.",
+        "Round-number stack guesses with overflow checking disabled — corruption with no witness."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — FreeRTOS: Tasks, Contracts and Time",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "c — /* Deferred interrupt work + anchored periodic task (FreeRTOS) */ #include \"FreeRTOS.h\" #include \"task.h\" static TaskHandle_t radio_task; /* ISR: the minimum -- notify, yield if a task was woken. */ void DMA_Radio_IRQHandler(void) { BaseType_t woken = pdFALSE; dma_clear_tc_flag(); vTaskNotifyGiveFromISR(radio_task, &woken); portYIELD_FROM_ISR(woken); } /* Periodic sensor task: anchored cadence, measured stack. */ static void sensor_task(void *arg) { (void)arg; TickType_t last = xTaskGetTickCount(); for (;;) { sample_and_publish(); /* Anchored: period stays 10 ms regardless of work time */ vTaskDelayUntil(&last, pdMS_TO_TICKS(10)); } } /* Sizing rule used on real projects: print uxTaskGetStackHighWaterMark(NULL) under stress, ship measured worst case + margin, never a round guess. Interrupts here must sit numerically >= configMAX_SYSCALL_INTERRUPT_PRIORITY to call the API. */"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** ['Build a two-task system where an ISR hands buffers to a handler task via notifications; measure ISR duration before and after deferral.', 'Reproduce priority inversion with a semaphore, bound it by switching to a mutex, and capture both cases in a trace or timing log.', 'Stress every task in a small system and record each high-water mark; resize the stacks from the measurements and state your margin rule.']"
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The ISR that called the wrong API family** — A UART receive interrupt posts each byte to a queue with the ordinary task-level xQueueSend and works in light testing. Under load the system intermittently corrupts kernel structures and crashes in ways that move with optimisation. The interrupt's NVIC priority was also set more urgent than the kernel's syscall threshold."
+      },
+      {
+       "t": "check",
+       "q": "What two contract violations does this interrupt commit?",
+       "options": [
+        "Neither: xQueueSend detects interrupt context automatically and adjusts, and kernel thresholds are advisory",
+        "The only issue is queue length; a longer queue removes the corruption",
+        "The fix is to disable the UART interrupt during queue operations from tasks",
+        "It uses a task-level API from interrupt context — ISRs must use xQueueSendFromISR (and request a context switch via the woken flag / portYIELD_FROM_ISR when it unblocks a higher-priority task) — and its priority is too urgent for any API-calling interrupt: on Cortex-M it must be configured numerically at or above configMAX_SYSCALL_INTERRUPT_PRIORITY so the kernel can mask it in critical sections. Either violation alone can corrupt the system; together they explain load-dependent crashes"
+       ],
+       "answer": 3,
+       "why": "FreeRTOS's API split is a hard contract, not a style guide: task functions manipulate scheduler state assuming they can block and be preempted by design, assumptions that are false inside an ISR. The priority threshold is the other half of the same contract — the kernel masks interrupts at and below the threshold in its critical sections, so an interrupt more urgent than the threshold can enter kernel code the kernel believes is protected, producing exactly the intermittent, load-shaped corruption described."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The ISR that called the wrong API family",
+         "['FromISR API rules', 'configMAX_SYSCALL_INTERRUPT_PRIORITY']"
+        ],
+        [
+         "A control loop that drifts",
+         "['vTaskDelayUntil for periodic tasks', 'Relative vs absolute delay semantics']"
+        ],
+        [
+         "Priority inversion on the shared bus",
+         "['Mutex vs binary semaphore semantics', 'Priority inheritance and bounded inversion']"
+        ],
+        [
+         "Stack sizes by guesswork",
+         "['Stack high-water mark measurement', 'configCHECK_FOR_STACK_OVERFLOW']"
+        ],
+        [
+         "Deferring work out of the receive interrupt",
+         "['Deferred interrupt processing', 'Task notifications from ISRs']"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Volatile: for registers and ISR-shared flags — it forces the access, never makes it atomic.",
+        "Field idiom: reg = (reg & ~FIELD_MASK) | FIELD_VALUE — clear first, always; OR-only works only from reset.",
+        "GPIO atomicity: write BSRR to set/reset pins; never read-modify-write ODR where an ISR shares the port.",
+        "Cortex-M priorities: lower number = more urgent. Only implemented bits exist; grouping splits preemption vs subpriority."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-embedded-engineering-course-ladder-d6",
+   "treatment": "tracer",
+   "title": "Embedded Linux, Device Drivers & Embedded Rust",
+   "subtitle": "Hands-on embedded engineering in the order the FastBit Embedded Brain Academy ladder teaches it: Embedded C, ARM Cortex-M3/M4 internals, register-level MCU driver development (MCU1-MCU3), UML state machines, DMA and bootloaders, FreeRTOS on STM32, and finally embedded Linux, Linux device drivers and embedded Rust — taught independently, with original register-level scenarios throughout.",
+   "kicker": "FASTBIT EMBEDDED BRAIN ACADEMY — EMBEDDED ENGINEERING COURSE LADDER — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Embedded Engineering Course Ladder — Interstitium Labs CBT — domain “Embedded Linux, Device Drivers & Embedded Rust”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Embedded Linux, Device Drivers & Embedded Rust",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "The top of the ladder leaves the single-image microcontroller world: embedded Linux brings a kernel, a device model and a boot flow many layers deep, and embedded Rust brings ownership-based safety to the bare-metal skills from the lower rungs. The judgment common to both: describe hardware separately from code, respect the kernel's execution contexts, and let type systems and frameworks carry guarantees that C firmware enforces by discipline alone."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Up the Ladder: Embedded Linux Drivers and Embedded Rust"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Embedded Linux is a different machine, not a bigger microcontroller. A bootloader chain hands a kernel image and a device tree to Linux; the kernel initialises subsystems, matches drivers to described devices, and starts userspace.",
+        "The driver model is the central idea. Devices are described (device tree, ACPI, board data), drivers register what they can handle (match tables), and the bus binds them: probe() claims resources — register ranges via devm helpers, interrupts, clocks, regulators, GPIOs",
+        "Execution contexts rule driver internals. Process context can sleep; interrupt context cannot — no mutexes, no blocking bus transfers, no unpinned user access. The split is architectural: a minimal top half, then a threaded IRQ or workqueue for the rest.",
+        "Embedded Rust replays the lower rungs of this ladder with a different guarantee engine. no_std code on the PAC/HAL stack treats peripherals as owned singleton values: take them once, move them into drivers, and aliasing two owners of one UART becomes a compile error."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "In the Linux driver model, code and hardware description are separate: the device tree describes the board, a driver's of_match_table matches a node's compatible string, and probe() runs with the matched device's resources (registers, interrupts, clocks) ready to claim.",
+        "Hard IRQ context cannot sleep: no mutexes, no blocking allocations, no long work — the pattern is a minimal top half that acknowledges the device and defers to a threaded IRQ or workqueue bottom half where sleeping is legal.",
+        "User memory is never dereferenced directly from kernel code: copy_from_user and copy_to_user, with their return values checked, are the only lawful bridge, because user pointers can be invalid, paged out or hostile."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Debugging a missing probe everywhere except the compatible strings and node status, where the fault almost always is.",
+        "Sleeping in hard IRQ context — I2C transfers, mutexes and kmalloc(GFP_KERNEL) are all illegal there.",
+        "Touching user memory directly instead of copy_from_user/copy_to_user with checked returns.",
+        "Claiming Rust 'prevents all embedded bugs': ownership kills aliasing classes, not bad timing, wrong register values or deadlocks."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Up the Ladder: Embedded Linux Drivers and Embedded Rust",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "rust — // Embedded Rust: one UART, one owner -- enforced by moves. // // let dp = pac::Peripherals::take().unwrap(); // Some, once only // let mut serial = Serial::new(dp.USART1, pins, &mut clocks); // // 'dp.USART1' was MOVED into 'serial'. A second driver cannot // be built from it -- the value no longer exists to move: // // let other = Serial::new(dp.USART1, ...); // // error[E0382]: use of moved value: `dp.USART1` // // Sharing with an interrupt handler is explicit, too: // // static G_SERIAL: Mutex >> = // Mutex::new(RefCell::new(None)); // // // access only inside a critical section: // // free(|cs| G_SERIAL.borrow(cs).borrow_mut() ... ) // // The Linux side of this domain states the same idea in C: // hardware is described by the device tree, drivers match // 'compatible' strings, and probe() claims the resources. // Both systems replace convention with a checked contract."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** ['Boot a Linux kernel under QEMU, load a trivial platform driver, and make probe() fire by writing its device tree node and matching compatible string yourself.', 'Split a blocking operation out of a hard IRQ handler into a threaded IRQ and verify with ftrace or printk timestamps that the top half shrank.', \"In a Rust crate for a Cortex-M target (or its QEMU board), move a peripheral into a driver and read the compiler's error when you try to move it twice; then share it with an interrupt through a Mutex > in a critical section.\"]"
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The driver that never probes** — A platform driver for a board sensor compiles, loads, and registers cleanly on an embedded Linux target — but probe() is never called. The sensor is wired and powered. The driver has an of_match_table whose compatible string reads 'acme,press-sensor', while the device tree node for the sensor says compatible = 'acme,pressure-sensor' and status = 'okay'."
+      },
+      {
+       "t": "check",
+       "q": "Why does the driver model never reach probe()?",
+       "options": [
+        "probe() runs at module load; if it did not run, the module did not actually load and dmesg would not show registration",
+        "The sensor must be probed manually from userspace by writing to sysfs before the kernel will bind it",
+        "Probing is match-driven: the bus creates a device from the device tree node and binds it to a driver only when a compatible string matches an entry in the driver's of_match_table. With the strings differing, there is no match and probe is never invoked — registration succeeding only proves the driver exists, not that any device claimed it. Fixing the string (or adding both spellings deliberately) is the entire bug",
+        "The node's status should be 'disabled' during driver development so probing is deferred until userspace enables it"
+       ],
+       "answer": 2,
+       "why": "The driver model's separation of description and code makes binding a declarative event: devices exist from the tree (or board files / ACPI), drivers announce what they can handle, and the bus matches them. Every part of the symptom fits a match failure — clean registration, live hardware, silent absence of probe. Checking the compatible strings character by character is the first diagnostic precisely because the failure is total and silent, whereas a resource or clock problem would fail inside probe, noisily."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The driver that never probes",
+         "['Linux driver model and device-tree matching', 'probe() lifecycle']"
+        ],
+        [
+         "Sleeping where sleeping is forbidden",
+         "['Atomic context rules', 'Threaded IRQs and deferred work']"
+        ],
+        [
+         "The helpful memcpy from a user pointer",
+         "['copy_from_user / copy_to_user discipline', 'User/kernel trust boundary']"
+        ],
+        [
+         "Adding a peripheral is a data change",
+         "['Device tree as hardware description', 'Board bring-up workflow']"
+        ],
+        [
+         "Two drivers, one UART, prevented by the compiler",
+         "['PAC peripheral singletons and ownership', 'Compile-time exclusive access in embedded Rust']"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Volatile: for registers and ISR-shared flags — it forces the access, never makes it atomic.",
+        "Field idiom: reg = (reg & ~FIELD_MASK) | FIELD_VALUE — clear first, always; OR-only works only from reset.",
+        "GPIO atomicity: write BSRR to set/reset pins; never read-modify-write ODR where an ISR shares the port.",
+        "Cortex-M priorities: lower number = more urgent. Only implemented bits exist; grouping splits preemption vs subpriority."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  }
+ ]
+}

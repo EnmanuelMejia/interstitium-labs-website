@@ -1,0 +1,1982 @@
+{
+  "slug": "msc-embedded-systems",
+  "title": "MSc Embedded Systems — Interstitium Labs Degree-Map CBT",
+  "tagline": "An independent study companion for the University of Twente MSc Embedded Systems: embedded computer architecture, system validation and formal methods, quantitative evaluation, real-time systems, laboratory and specialisation work, and the preparation and execution of a 30 EC final project — taught through original engineering-judgment scenarios.",
+  "vendor": {
+    "name": "University of Twente — Faculty of Electrical Engineering, Mathematics and Computer Science",
+    "certs": [],
+    "docs": [
+      "https://www.utwente.nl/en/education/master/programmes/embedded-systems/",
+      "https://www.utwente.nl/en/eemcs/education/rules-guidelines/eer-m/eer-m2018/eer-2018-master-emsys.pdf"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the publicly published structure and documentation of the University of Twente MSc Embedded Systems (120 EC). Not affiliated with, endorsed by, or sponsored by the University of Twente or its Faculty of Electrical Engineering, Mathematics and Computer Science. Completion of this companion confers no degree, credit, certification, or credential, and gives no admission advantage. All scenarios and lessons are original practice content.",
+  "accent": "#cf0026",
+  "domains": [
+    {
+      "id": "d1",
+      "name": "Embedded Computer Architecture",
+      "summary": "Embedded architecture is the study of how processors, memories, interconnect and accelerators behave under the constraints that actually bind in the field: deadlines, joules and predictability. This domain treats the memory hierarchy, DMA, multiprocessor organisation and hardware/software partitioning as engineering decisions whose costs must be reasoned about, not features to be listed.",
+      "key_points": [
+        "Predictability is an architectural property: a cache that helps on average can still destroy worst-case timing, which is why scratchpads and locking are embedded tools.",
+        "DMA moves data without the CPU but creates a coherence and synchronisation problem that the programmer, not the hardware marketing sheet, must solve.",
+        "The bottleneck is rarely the core: memory bandwidth, interconnect contention and peripheral throughput usually bound embedded performance first.",
+        "Hardware/software partitioning trades flexibility and time-to-market against performance per watt — and the decision is hard to reverse late.",
+        "Energy is a first-class architectural quantity: data movement often costs more energy than the arithmetic performed on the data."
+      ],
+      "scenarios": [
+        {
+          "id": "msc-embedded-systems-sc1",
+          "title": "Fast on average, late in the worst case",
+          "situation": "A motor-control loop on a cached microcontroller meets its 100 microsecond period in almost every test run, yet a logic analyser occasionally shows a 260 microsecond iteration. The team proposes raising the clock frequency until even the slow runs fit.",
+          "prompt": "What is the soundest architectural diagnosis and response?",
+          "evidence": [],
+          "choices": [
+            "Raise the clock: a faster processor shrinks every iteration proportionally, so the worst case must eventually fit",
+            "The analyser trace is anomalous; occasional outliers in testing can be ignored if the mean is well inside the period",
+            "Remove the cache entirely for the whole application so all code runs at uniform speed",
+            "The spread is a memory-hierarchy effect — cache misses and evictions make execution time data- and history-dependent — so the fix is to make the critical loop's memory behaviour deterministic (pin or lock its code and data, place hot data in tightly coupled memory, or budget the true worst case), not merely to speed up the average"
+          ],
+          "answer": 3,
+          "why": "Raising the clock shrinks typical and worst-case times together but leaves the ratio — the unpredictability — intact, and the outlier scales too. Ignoring measured outliers discards exactly the evidence a hard deadline cares about. Disabling the cache globally sacrifices large amounts of performance where predictability does not matter. The professional move is local determinism: control placement and locking for the critical code so its worst case is analysable, and leave the rest of the system cached.",
+          "hint": "What differs between the fast iterations and the slow one, if the code path is the same?",
+          "objectives": [
+            "Cache behaviour and worst-case execution time",
+            "Memory placement for determinism"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc2",
+          "title": "DMA and the stale buffer",
+          "situation": "A driver uses DMA to fill a receive buffer, then the CPU reads the buffer and intermittently sees data from the previous transfer. The DMA completion interrupt fires correctly, and single-stepping under a debugger makes the fault disappear.",
+          "prompt": "What mechanism best explains the fault, and what must the driver do?",
+          "evidence": [],
+          "choices": [
+            "Cache incoherence: the DMA engine writes main memory while the CPU's data cache still holds older lines for that buffer, so the driver must clean or invalidate the relevant cache lines (or allocate the buffer in non-cacheable memory) in step with each transfer — a timing-sensitive fault that debugging perturbs, which is why it vanishes under single-stepping",
+            "The interrupt is spurious; the driver should simply read the buffer twice and use the second copy",
+            "The DMA channel is defective and should be replaced by programmed I/O for all transfers",
+            "Adding a short delay after the interrupt will let the memory settle and fix the problem permanently"
+          ],
+          "answer": 0,
+          "why": "DMA bypasses the CPU, so it also bypasses the cache: without explicit cache maintenance the processor can read stale lines indefinitely, and neither re-reading nor waiting changes cache contents. Programmed I/O would work but throws away the offload the architecture provides, at full CPU cost. Cache maintenance around DMA — or a non-cacheable buffer for control structures — is the standard, documented discipline on cached embedded cores.",
+          "hint": "Who wrote the memory, and who is holding an older copy of it?",
+          "objectives": [
+            "DMA cache coherence",
+            "Driver-level cache maintenance"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc3",
+          "title": "Two cores, one bus, no speedup",
+          "situation": "A signal-processing application is split across two cores sharing a single memory bus and external RAM. Throughput rises by only 15 percent, and profiling shows both cores stalled a large fraction of the time.",
+          "prompt": "What is the most likely limiting resource, and what follows for the design?",
+          "evidence": [],
+          "choices": [
+            "The cores are too slow; a higher clock on both cores will restore linear scaling",
+            "Shared memory bandwidth: both cores contend for the same bus and RAM, so the workload is bandwidth-bound, not compute-bound — the remedies are to reduce data movement (keep working sets in local memory, tile the computation, compress or restructure transfers), because adding cores to a saturated shared resource adds contention, not capacity",
+            "The operating system scheduler is at fault and should be removed so both cores run bare metal",
+            "The split was uneven, and perfectly balancing the instructions between cores will double throughput"
+          ],
+          "answer": 1,
+          "why": "Amdahl-style reasoning applied to a shared resource explains the measurement: stalls on both cores point at the common path, the bus and memory. Faster clocks increase demand on the same saturated bus. Removing the scheduler does not create bandwidth, and instruction balance is irrelevant when neither core can fetch data. Reducing bytes moved — locality, tiling, local memories — is the architectural lever for a bandwidth-bound design.",
+          "hint": "Both cores are waiting at the same time. What single thing are they both waiting for?",
+          "objectives": [
+            "Memory bandwidth as a shared bottleneck",
+            "Locality and data-movement reduction"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc4",
+          "title": "Accelerator or second core?",
+          "situation": "A product must run a fixed, regular transform on every frame within a strict energy budget. A software version on a general-purpose core meets the deadline but uses most of the energy budget. The team debates a dedicated hardware block versus a second general-purpose core.",
+          "prompt": "Which reasoning is architecturally sound?",
+          "evidence": [],
+          "choices": [
+            "Always choose the second core: general-purpose hardware can never lose, because software can be patched later",
+            "Always choose the accelerator: hardware is by definition faster and lower-power for every workload",
+            "A dedicated block is favoured when the operation is stable, regular and executed very frequently: specialised datapaths remove instruction fetch and generality overheads, typically winning strongly on energy per operation — provided the algorithm is frozen enough to accept hardware's inflexibility, which must be established before committing silicon or FPGA area",
+            "Choose whichever the current prototype happens to use, because measured prototype behaviour settles the question"
+          ],
+          "answer": 2,
+          "why": "Neither universal rule survives contact with a real workload: cores win on flexibility and irregular control, accelerators win on repeated regular computation per joule. The scenario's facts — fixed, regular, every frame, energy-bound — are precisely the accelerator's case, with the freeze risk named as the condition to verify. A prototype built one way measures that way, not the alternative, so it cannot settle the comparison.",
+          "hint": "Which properties of this workload — stability, regularity, frequency, energy — point which way?",
+          "objectives": [
+            "Hardware/software partitioning",
+            "Energy per operation and specialisation"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "msc-embedded-systems-sc5",
+          "title": "The interrupt storm budget",
+          "situation": "A peripheral can raise interrupts at up to 200 kHz in bursts. Each interrupt service routine takes 4 microseconds of CPU time. The main control task needs 60 percent of the CPU to meet its deadlines.",
+          "prompt": "What does the arithmetic say, and what design change resolves it?",
+          "evidence": [],
+          "choices": [
+            "It fits: 4 microseconds is short, so interrupts are effectively free",
+            "Rewrite the ISR in assembly to halve its cost and the design becomes comfortable",
+            "Give the control task the highest priority so it preempts the interrupts and meets its deadlines",
+            "At full burst rate the interrupts alone consume 200,000 x 4 microseconds = 80 percent of the CPU, leaving 20 percent for a task that needs 60 — the design is infeasible as stated, so the interrupt load itself must be cut (peripheral FIFO with watermark interrupts, DMA transfer, coalescing or polling at a controlled rate) rather than the ISR merely being micro-optimised"
+          ],
+          "answer": 3,
+          "why": "The utilisation sum is unforgiving: 0.8 plus 0.6 exceeds 1.0, so no scheduling policy can make the set feasible — priority only decides who misses. Halving the ISR still leaves 0.4 plus 0.6 at exactly saturation with no margin for anything else. Reducing how often the CPU is interrupted — batching data through a FIFO or DMA — attacks the actual term in the equation, the event rate.",
+          "hint": "Multiply rate by cost before reaching for any optimisation. What total do you get?",
+          "objectives": [
+            "Interrupt load budgeting",
+            "FIFO, DMA and interrupt coalescing"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d2",
+      "name": "System Validation & Formal Methods",
+      "summary": "System Validation (course 192140122 in the Twente core) asks how you know a system is right — and teaches formal methods as the disciplined end of that question: modelling behaviour, stating properties in temporal logic, and letting model checking either prove them or hand back a counterexample you can act on. This domain tests the judgment of when proof, when testing, and how to read what each actually establishes.",
+      "key_points": [
+        "A model checker proves a property of a model, not of the world: the fidelity of the model to the implementation is a separate, human responsibility.",
+        "A counterexample is a successful result, not a failure of the tool — it is a concrete, replayable trace showing exactly how the property breaks.",
+        "State explosion is the central practical limit: abstraction, composition and bounded checking exist to keep the state space examinable.",
+        "Liveness and safety are different claims — 'nothing bad happens' versus 'something good eventually happens' — and they need different properties and reasoning.",
+        "Testing and formal verification are complements: proof covers the modelled behaviours exhaustively; testing probes the gap between model and reality."
+      ],
+      "scenarios": [
+        {
+          "id": "msc-embedded-systems-sc6",
+          "title": "The counterexample is the deliverable",
+          "situation": "A student model-checks a mutual-exclusion protocol for two embedded tasks sharing a device. The checker returns a counterexample trace in which both tasks hold the device simultaneously after a specific interleaving involving a preemption.",
+          "prompt": "How should this result be read and used?",
+          "evidence": [],
+          "choices": [
+            "As the verification working exactly as intended: the trace is a concrete, replayable scenario that falsifies the property, so the next step is to replay it against the design, find which assumption or step in the protocol permits that interleaving, and fix the protocol — then re-verify, treating the trace as a regression artefact",
+            "As a tool failure: real systems rarely hit such interleavings, so the property can be considered practically true",
+            "As a modelling artefact only: counterexamples from a checker can be dismissed when the model is known to be approximate",
+            "As proof the protocol is unusable and must be replaced wholesale with a different, unanalysed design"
+          ],
+          "answer": 0,
+          "why": "Model checking's value is precisely that it searches interleavings humans do not imagine, and the counterexample is its evidence. Rarity is irrelevant to a correctness claim — a protocol that can break will, under field conditions and time. Approximate models do demand judgement about fidelity, but that judgement is exercised by examining the trace, not by dismissing it unread. And an unanalysed replacement has unknown faults where the current design now has a known, fixable one.",
+          "hint": "What would you rather receive from verification: an assurance, or the exact trace that breaks you?",
+          "objectives": [
+            "Reading model-checker output",
+            "Counterexample-driven debugging"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc7",
+          "title": "State explosion on a real protocol",
+          "situation": "A team's formal model of a communication protocol includes two nodes, retransmission timers and a lossy channel. Verification runs out of memory after hours, having explored only part of the state space.",
+          "prompt": "What is the methodologically sound response?",
+          "evidence": [],
+          "choices": [
+            "Buy more memory and wait longer: exhaustive checking of the full concrete model is the only legitimate verification",
+            "Shrink the state space with sound abstractions while preserving the property under study: bound the channel and retransmission counts, abstract data values to the distinctions the property cares about, verify components compositionally, and state explicitly which bounds the resulting claim covers — a claim about a bounded, abstracted model, honestly scoped",
+            "Abandon formal methods for this protocol and rely on extensive simulation instead",
+            "Reduce the model arbitrarily until it verifies, and report the property as proven for the protocol"
+          ],
+          "answer": 1,
+          "why": "State explosion is intrinsic — states multiply with every timer value, buffer slot and interleaving — so managing it is the discipline, not a workaround. More hardware postpones the wall by a small constant factor against an exponential. Simulation samples behaviours and cannot support an exhaustiveness claim. Arbitrary reduction is the dangerous option: abstraction must be argued sound for the property, and the final claim must name its bounds, or the proof proves nothing about the system built.",
+          "hint": "The state space grows exponentially. Which knobs shrink it without lying about what was proved?",
+          "objectives": [
+            "State explosion",
+            "Abstraction and bounded verification"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "msc-embedded-systems-sc8",
+          "title": "Safety is not liveness",
+          "situation": "For a railway-crossing controller model, a student proves the property 'the barrier is never up while a train is in the crossing zone' and reports the controller as fully verified. A reviewer asks whether trains are also guaranteed eventually to get through.",
+          "prompt": "What distinction is the reviewer drawing?",
+          "evidence": [],
+          "choices": [
+            "No distinction: if no bad state is reachable, all desirable behaviour is automatically guaranteed",
+            "Liveness is a performance matter for testing, never a subject for formal properties",
+            "The proved property is a safety property — a bad state is unreachable — but it is satisfied even by a controller that keeps the barrier down forever; the reviewer's question is about liveness, that under stated fairness assumptions the barrier eventually opens and trains eventually pass, which requires its own property and its own proof",
+            "The safety proof does cover it, because a barrier stuck down would eventually be noticed as a bad state"
+          ],
+          "answer": 2,
+          "why": "Safety and liveness partition correctness claims: safety excludes bad states, liveness requires good states to be reached. A deadlocked or permanently conservative system is often perfectly safe, which is why safety alone cannot certify a controller. Liveness properties are standard in temporal logic, usually proved relative to explicit fairness assumptions about the environment. 'Noticed as bad' is a human observation, not a state the proved property excluded.",
+          "hint": "Describe a controller that passes the proved property perfectly and is completely useless. What went unproved?",
+          "objectives": [
+            "Safety versus liveness properties",
+            "Temporal-logic specification"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc9",
+          "title": "Verified model, broken product",
+          "situation": "A team's protocol model is fully verified, yet the deployed firmware deadlocks within a day. Investigation shows the implementation's message queue overwrites the oldest message when full; the verified model had assumed an unbounded, never-dropping queue.",
+          "prompt": "Where did the validation chain fail?",
+          "evidence": [],
+          "choices": [
+            "Formal verification itself failed and should not be trusted for embedded protocols",
+            "The implementation team is solely at fault; the verification result stands regardless of assumptions",
+            "The deadlock proves the model checker has a bug, since a verified system cannot deadlock",
+            "In the fidelity gap between model and implementation: the proof is valid for the model, but a load-bearing modelling assumption (unbounded, lossless queueing) does not hold in the built system, so the validation work was incomplete — assumptions must be inventoried, checked against the implementation, and either enforced in code or modelled honestly"
+          ],
+          "answer": 3,
+          "why": "Every model abstracts; the engineering failure is an unexamined abstraction that carried the property. The checker proved what it was asked about the model it was given. Neither 'verification is worthless' nor 'the proof stands anyway' follows — what follows is assumption management: list what the model presumes, verify each presumption against the platform, and treat any mismatch as invalidating the transferred claim until repaired.",
+          "hint": "The proof may be flawless. What exactly was it a proof about — and what shipped?",
+          "objectives": [
+            "Model fidelity and assumption management",
+            "Transferring verification results to implementations"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc10",
+          "title": "How much testing after a proof?",
+          "situation": "A project has model-checked its task-interaction protocol and now plans validation for the integrated embedded product, which includes analogue sensors, a radio stack supplied by a vendor, and timing behaviour on real hardware.",
+          "prompt": "What is the sound allocation of validation effort?",
+          "evidence": [],
+          "choices": [
+            "Testing now targets what the proof did not cover: the model-to-code gap (conformance between implementation and verified model), the unmodelled parts (sensor behaviour, vendor stack integration), and the physical properties no behavioural model checked (timing, electrical, environmental) — proof narrows testing to the genuinely unproven, it does not abolish it",
+            "Minimal testing: the core protocol is proven, so integration testing is a formality",
+            "Testing should duplicate the proof exactly, re-checking by hand the same properties the checker established",
+            "Because so much remains unproven, the formal work was wasted effort"
+          ],
+          "answer": 0,
+          "why": "Proof and test cover different risk: the checker exhausts a model's behaviours, while reality includes everything left out of the model — hardware, integration, environment, and the implementation itself. Duplicating proved properties by test wastes the proof; skipping integration testing wastes it the other way, by letting an unproven gap carry a proven claim. The rational plan spends test effort precisely where no proof reaches.",
+          "hint": "Draw the boundary of what was proved. Everything outside it still needs evidence — what is outside?",
+          "objectives": [
+            "Combining formal verification with testing",
+            "Validation planning and coverage reasoning"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d3",
+      "name": "Quantitative Evaluation of Embedded Systems",
+      "summary": "Quantitative evaluation replaces opinion with measurement and models: how fast, how loaded, how much energy, with what confidence, and where the bottleneck actually sits. This domain works the Twente discipline of worst-case and probabilistic timing analysis, queueing reasoning, calibrated simulation and honest statistics — the skills that decide whether a performance claim is engineering or advertising.",
+      "key_points": [
+        "Averages describe the middle of a distribution; embedded guarantees live in its tail — report the percentile or bound your claim actually needs.",
+        "Utilisation near 1 is a cliff, not a slope: queueing delay grows without bound as load approaches capacity, so headroom is a design requirement.",
+        "A simulation is an argument about a model: it earns trust through calibration against measurements of the real system, not through detail or runtime.",
+        "Repetition without statistics is anecdote: confidence intervals and variation between runs are part of the result, not decoration.",
+        "Optimise the bottleneck only: speeding a stage that is not limiting moves the queue, not the throughput — Amdahl's law with a queueing accent."
+      ],
+      "scenarios": [
+        {
+          "id": "msc-embedded-systems-sc11",
+          "title": "Ninety percent loaded, ten times slower",
+          "situation": "A gateway forwards sensor packets through a single processing stage. At 50 percent utilisation, average latency is 2 ms. Load rises to 90 percent utilisation and average latency jumps to roughly 18 ms, to the team's surprise.",
+          "prompt": "What quantitative principle explains the jump, and what does it imply?",
+          "evidence": [],
+          "choices": [
+            "The stage must have developed a fault at high load; healthy systems degrade linearly with utilisation",
+            "Queueing behaviour: for a simple single-server queue, mean waiting grows proportionally to rho/(1-rho), so moving from rho = 0.5 to rho = 0.9 multiplies that factor from 1 to 9 — latency explodes as utilisation approaches capacity, which is why systems with latency guarantees are provisioned with headroom rather than run near saturation",
+            "The measurement is wrong, because latency should track utilisation proportionally — 90 percent load should give under twice the latency of 50 percent",
+            "Adding a second identical stage in series will halve the latency at 90 percent load"
+          ],
+          "answer": 1,
+          "why": "The rho/(1-rho) curve is the classic result: at 0.5 the multiplier is 1, at 0.9 it is 9, matching the observed jump without any fault. Linear intuition fails because arriving work must wait for a server that is increasingly likely to be busy, and queues accumulate. A second stage in series adds its own queueing delay rather than dividing the first. The design implication — headroom, parallelism at the bottleneck, or load shedding — follows directly from the model.",
+          "hint": "Compute rho/(1-rho) at 0.5 and at 0.9. Does the ratio look familiar?",
+          "objectives": [
+            "Queueing delay and utilisation",
+            "Capacity headroom for latency guarantees"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "msc-embedded-systems-sc12",
+          "title": "The benchmark that flattered",
+          "situation": "A team reports their new scheduler 'improves response time by 30 percent' based on the mean of five runs of one workload on one board. A reviewer asks for the result's evidentiary status.",
+          "prompt": "What must accompany the claim before it is engineering-grade?",
+          "evidence": [],
+          "choices": [
+            "Nothing: five runs averaged is standard practice and the mean is the honest summary statistic",
+            "A single best run, since best-case shows what the scheduler can achieve",
+            "The distribution and its uncertainty: enough repetitions to report variation (spread or confidence interval), the workload's representativeness argued, the tail behaviour examined since response-time claims usually concern worst cases, and the measurement conditions fixed and disclosed — a bare mean of five runs cannot distinguish a real improvement from noise",
+            "Only more decimal places: report the mean to four significant figures to convey precision"
+          ],
+          "answer": 2,
+          "why": "Embedded measurements vary run to run with caches, interrupts and environment; without spread, a 30 percent mean shift may sit inside the noise — and false precision makes it look more certain, not more measured. The best run answers a question nobody with deadlines asked. Response-time evaluation is about distributions, especially tails, under stated conditions and representative load; that is the standard a quantitative claim must meet.",
+          "hint": "If you re-ran the experiment tomorrow, how close would the 30 percent be? What in the report lets you know?",
+          "objectives": [
+            "Experimental statistics for performance claims",
+            "Distributions, tails and confidence"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc13",
+          "title": "Simulation says 40, hardware says 90",
+          "situation": "A cycle-level simulation predicts a vision pipeline will run at 40 ms per frame. The first hardware build measures 90 ms. Management asks which number to plan the product around.",
+          "prompt": "What is the methodologically correct position?",
+          "evidence": [],
+          "choices": [
+            "Plan around the simulation: a detailed model is more trustworthy than one early, possibly buggy hardware build",
+            "Average the two numbers as a compromise estimate",
+            "Discard simulation permanently; only hardware measurement counts as evaluation",
+            "Plan around the measurement, and treat the gap as information about the model: the simulator omitted or idealised something real (memory contention, peripheral behaviour, clock or driver overheads) — the work is to find the discrepancy, calibrate the model until it tracks hardware, and only then use simulation to explore design variants hardware cannot yet test"
+          ],
+          "answer": 3,
+          "why": "Measurement of the real artefact outranks a model of it — the 90 ms is what users would experience. But discarding simulation wastes its genuine power to explore alternatives once calibrated; an unexplained factor-of-two gap means the model is missing physics the design depends on. Averaging two numbers with different epistemic status produces a third number with none. Calibrate, explain the gap, then simulate.",
+          "hint": "One of these numbers describes the product. Which one — and what is the other number for?",
+          "objectives": [
+            "Model calibration against measurement",
+            "Simulation validity"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc14",
+          "title": "Optimising the wrong stage",
+          "situation": "A data pipeline has three stages taking 10 ms, 50 ms and 10 ms per item in steady flow. Engineering effort halves the first stage to 5 ms. End-to-end throughput does not measurably change, and the team is puzzled.",
+          "prompt": "Why did throughput not move, and where should effort go?",
+          "evidence": [],
+          "choices": [
+            "In a flow pipeline, throughput is set by the slowest stage: the 50 ms stage admits one item per 50 ms regardless of how fast the 10 ms stages become, so halving stage one only lengthened its idle waiting — effort belongs on splitting, speeding or replicating the 50 ms bottleneck stage",
+            "The measurement of throughput must be faulty; halving any stage must improve the whole",
+            "The stages should be merged into one task so the scheduler can balance them automatically",
+            "Halving stage one helped latency per item, so a longer test would eventually show throughput gains"
+          ],
+          "answer": 0,
+          "why": "Pipeline throughput is governed by the maximum stage time, a direct consequence of the bottleneck stage never being starved of work while all others wait on it. Local optimisation of a non-bottleneck stage is the classic quantitative-evaluation trap — effort spent where the system's constraint is not. Latency per item did drop by 5 ms, but that is a different metric from throughput, and confusing the two is what made the result look paradoxical.",
+          "hint": "In steady flow, how often does a finished item leave the pipeline — and which stage decides that?",
+          "objectives": [
+            "Bottleneck analysis",
+            "Throughput versus latency"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc15",
+          "title": "Average energy, dead battery",
+          "situation": "A battery-powered node's energy budget is validated using the radio's average current from its datasheet. Field units die noticeably earlier than predicted, especially units at the edge of radio range.",
+          "prompt": "What flaw in the evaluation explains the field result?",
+          "evidence": [],
+          "choices": [
+            "The batteries are defective; datasheet averages are sufficient for energy budgeting",
+            "The average hid a load-dependent behaviour: at range edge, transmissions need retries and higher transmit power, so energy per delivered message rises sharply for exactly those units — evaluation must model energy per successful outcome under realistic channel conditions, including retransmission distributions, not a single nominal average current",
+            "The firmware must have a memory leak, since energy shortfalls always come from software running too long",
+            "Average current is correct method; the field units simply need larger batteries for unexplained variation"
+          ],
+          "answer": 1,
+          "why": "Energy consumption in radios is strongly conditional — on link quality, retries, output power and listen time — so a nominal average describes a nominal unit at nominal range, a unit that may not exist in the field. The systematic pattern (edge-of-range units die first) is the signature of the unmodelled mechanism, which defective batteries or a leak would not produce so cleanly. Quantitative evaluation models the distribution of conditions, not one catalogue number.",
+          "hint": "The failures are not random across units — they cluster at range edge. What mechanism clusters that way?",
+          "objectives": [
+            "Energy modelling under realistic conditions",
+            "Conditional and distributed evaluation"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "name": "Real-Time Systems",
+      "summary": "Real-time systems are judged not by speed but by guarantees: every task, every deadline, under the worst phasing the environment can produce. This domain covers fixed- and dynamic-priority scheduling, schedulability analysis, priority inversion and its protocols, and worst-case execution time reasoning — the Twente core discipline of proving a timing claim before hardware ever runs it.",
+      "key_points": [
+        "A deadline met in testing is an observation; a deadline met by analysis is a guarantee — real-time engineering trades in the second.",
+        "Rate-monotonic scheduling is optimal among fixed-priority schemes, and its utilisation bound is sufficient, not necessary: failing the bound means analyse further, not give up.",
+        "Priority inversion is structural, not a bug to be lucky about: priority inheritance or ceiling protocols bound the blocking a high-priority task can suffer.",
+        "Response-time analysis beats utilisation shortcuts when tasks have blocking, jitter or arbitrary deadlines: iterate the interference equation to a fixed point.",
+        "WCET is a property of code plus hardware plus input class; a measured maximum is a lower bound on the true worst case, never the worst case itself."
+      ],
+      "scenarios": [
+        {
+          "id": "msc-embedded-systems-sc16",
+          "title": "The bound that said 'maybe'",
+          "situation": "Three periodic tasks have utilisation 0.79 in total. The Liu and Layland sufficient bound for three tasks is about 0.78, so the quick test cannot guarantee the set, and a junior engineer concludes the set is unschedulable.",
+          "prompt": "What is the correct conclusion from failing a sufficient test?",
+          "evidence": [],
+          "choices": [
+            "The set is unschedulable; a proven bound has been violated and theory is theory",
+            "The set is schedulable, because utilisation below 1.0 always suffices under fixed priorities",
+            "None yet about schedulability: the utilisation bound is sufficient but not necessary, so exceeding it only means the shortcut cannot guarantee the set — the next step is exact response-time analysis, computing each task's worst-case response under interference and blocking and comparing it with its deadline",
+            "Raise all task priorities equally so the set becomes schedulable"
+          ],
+          "answer": 2,
+          "why": "Sufficient tests answer one direction only: pass and you are done, fail and you know nothing — conflating the two is the classic error. Utilisation below 1.0 is necessary but not sufficient for fixed-priority scheduling, since phasing and period relationships matter. Priorities are relative, so raising all of them changes nothing. Response-time analysis is the exact instrument built for precisely this gap between the quick bound and the truth.",
+          "hint": "What does a sufficient condition actually promise when its test fails — anything at all?",
+          "objectives": [
+            "Schedulability tests: sufficient versus exact",
+            "Response-time analysis"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc17",
+          "title": "The rover failure, reproduced in miniature",
+          "situation": "In a lab system, a low-priority logging task holds a bus mutex. A high-priority control task blocks waiting for it, while a medium-priority communications task — which needs neither the bus nor the mutex — keeps preempting the logging task. Control deadlines are missed for long stretches.",
+          "prompt": "What is this phenomenon, and which mechanisms bound it?",
+          "evidence": [],
+          "choices": [
+            "A deadlock: the tasks are waiting on each other in a cycle and only a watchdog reset resolves it",
+            "Starvation by design: the fix is to make the logging task the highest priority in the system permanently",
+            "A scheduling anomaly fixed by disabling preemption globally while any task holds any resource",
+            "Unbounded priority inversion: the high-priority task's blocking is extended by an unrelated medium-priority task — priority inheritance (the holder temporarily inherits the blocked task's priority) or the priority ceiling protocol bounds the inversion, with ceiling additionally preventing deadlock and multiple blocking among its guarantees"
+          ],
+          "answer": 3,
+          "why": "No cycle exists — the logger would happily finish if the medium task let it run; the pathology is that inversion time is controlled by a task with no stake in the resource, making it unbounded. This is the failure pattern made famous by a planetary rover's resets. Inheritance lets the holder run at the waiter's priority so it finishes promptly; ceiling protocols add deadlock freedom. Making the logger permanently highest priority inverts the system's actual criticality, and disabling preemption globally destroys the responsiveness the priorities exist to provide.",
+          "hint": "Who is delaying the control task — and does that task even want the resource?",
+          "objectives": [
+            "Priority inversion",
+            "Priority inheritance and ceiling protocols"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "msc-embedded-systems-sc18",
+          "title": "Measured maximum is not WCET",
+          "situation": "A team runs a control task one million times on hardware, records a maximum observed execution time of 1.8 ms, and enters 2.0 ms as its worst-case execution time in the schedulability analysis, calling the margin generous.",
+          "prompt": "What is wrong with this WCET figure?",
+          "evidence": [],
+          "choices": [
+            "The observed maximum is a lower bound on the true worst case, not an estimate of it: the worst input, cache state and phasing may simply never have occurred in the runs, so measurement alone cannot certify the value the analysis consumes — sound practice combines static WCET analysis or measurement with argued coverage of worst-case conditions, plus an explicit, justified safety margin",
+            "Nothing: a million runs is statistically exhaustive for a small control task",
+            "The figure is fine provided the margin is doubled to 100 percent",
+            "WCET problems vanish if the analysis instead uses the task's average execution time with a small margin"
+          ],
+          "answer": 0,
+          "why": "Execution time depends on input data, branch history, cache and pipeline state and interference; sampling even a million points explores a fraction of that space, and the unobserved tail is exactly what a guarantee must cover. Arbitrary margin multiplication expresses anxiety, not analysis — the margin must be argued from what the measurement did not cover. Using the average in a worst-case analysis is a category error that voids the guarantee entirely.",
+          "hint": "Is 1.8 ms a ceiling on what the task can do, or a floor under what it might do?",
+          "objectives": [
+            "Worst-case execution time estimation",
+            "Measurement-based versus static analysis"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc19",
+          "title": "EDF at 99 percent",
+          "situation": "A soft real-time media node schedules by earliest-deadline-first with total utilisation 0.99. In a overload week, a transient burst pushes demand briefly above capacity, and afterwards the team finds that nearly every task missed during the burst — including the most important one.",
+          "prompt": "What known EDF behaviour in overload should shape the design response?",
+          "evidence": [],
+          "choices": [
+            "EDF guarantees the most important task always meets its deadline, so the observation must be a bug",
+            "EDF is optimal while the system is feasible, but under overload its misses can cascade unpredictably — the so-called domino effect — because deadlines keep being served in order even when some are already lost; a design needing graceful overload behaviour adds admission control, importance-aware shedding, or reserves for the critical task rather than trusting EDF alone",
+            "The fix is to switch to rate-monotonic scheduling, which has no overload behaviour at all",
+            "Overload cannot be designed for; utilisation must simply never exceed what was measured on a quiet week"
+          ],
+          "answer": 1,
+          "why": "EDF's optimality theorem assumes a feasible workload; it says nothing about which tasks fail when feasibility is lost, and in practice lateness can spread across the set. Fixed-priority scheduling also degrades under overload — predictably for the low priorities, which is sometimes the point — but claiming it has no overload behaviour repeats the same mistake. The engineering answers are admission control and protected capacity for what must not fail, designed before the burst, not after.",
+          "hint": "EDF's famous guarantee has a precondition. What happens to the guarantee — and to the misses — when the precondition breaks?",
+          "objectives": [
+            "EDF optimality and overload behaviour",
+            "Admission control and graceful degradation"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "msc-embedded-systems-sc20",
+          "title": "Jitter eats the budget",
+          "situation": "A task with a 10 ms period and a 10 ms deadline passes response-time analysis assuming it is released exactly periodically. On hardware, its release is triggered by an interrupt chain adding up to 1.5 ms of release jitter, and occasional deadline misses appear.",
+          "prompt": "How does release jitter enter the analysis, and what does it do to the guarantee?",
+          "evidence": [],
+          "choices": [
+            "Jitter is a hardware imperfection outside scheduling theory; the analysis stands and the platform should be fixed until it matches the model",
+            "Add the jitter to the task's period instead; a longer effective period restores the guarantee",
+            "Jitter shrinks the effective window: the task's worst-case response must be measured against a deadline effectively reduced by the jitter (equivalently, its response is computed as jitter plus execution under interference, and must fit within the deadline), so a set that only just passed without jitter can genuinely fail with it — the analysis must include the jitter term, not treat the hardware observation as an anomaly",
+            "Jitter averages out over many periods, so long-run deadline compliance is unaffected"
+          ],
+          "answer": 2,
+          "why": "Release jitter delays the start of the response window while the absolute deadline stays fixed, so the task effectively has deadline minus jitter to complete — a standard term in response-time analysis, not an exotic correction. Lengthening the nominal period changes the model, not the hardware. Deadlines in hard real-time systems are per-instance: an average across periods does not rescue the instance that arrived late and missed.",
+          "hint": "If a task can start 1.5 ms late but its deadline never moves, how much time does it really have?",
+          "objectives": [
+            "Release jitter in response-time analysis",
+            "Per-instance deadline guarantees"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d5",
+      "name": "Embedded Systems Laboratory & Specialisations",
+      "summary": "The laboratory is where models meet solder: bring-up, instrumentation, fault injection and measurement on real boards, followed by specialisation depth in areas such as dependability, cyber-physical and robotic systems, or advanced architecture. This domain tests experimental discipline on hardware — knowing what an instrument does to the system it observes, and how to make a lab result mean something.",
+      "key_points": [
+        "Every probe is a perturbation: printf debugging changes timing, a debugger halts cores, and an oscilloscope probe loads the signal — choose instruments that disturb the property you measure least.",
+        "Bring-up proceeds from power and clocks outward: most 'software bugs' on a new board are unpowered domains, wrong clock trees or pin multiplexing until proven otherwise.",
+        "Fault injection is how dependability claims are earned: a system that has never had a fault injected has an untested recovery story, whatever its design documents say.",
+        "Hardware-in-the-loop testing lets dangerous, expensive or slow physical processes be exercised against real controllers with the plant simulated at real-time rates.",
+        "A lab result needs a setup another engineer can reproduce: board revision, firmware hash, instrument settings and ambient conditions are part of the data."
+      ],
+      "scenarios": [
+        {
+          "id": "msc-embedded-systems-sc21",
+          "title": "The bug that fears the debugger",
+          "situation": "A firmware fault on a new board appears only in free-running operation. Halting with the debugger always shows sane state, and adding printf logging over the serial port makes the fault vanish entirely.",
+          "prompt": "What is the most professional interpretation and next step?",
+          "evidence": [],
+          "choices": [
+            "The fault is fixed, since it no longer reproduces under observation; ship the logging version",
+            "The debugger and printf are defective tools and the board should be replaced",
+            "Increase printf volume further until the fault is forced to appear under logging",
+            "A timing- or race-sensitive fault (a Heisenbug): both the debugger and printf change timing enough to hide it, so observation must move to low-perturbation channels — hardware trace, GPIO toggles measured on a logic analyser, or on-chip event counters — while reasoning about which shared state or timing window the extra microseconds are masking"
+          ],
+          "answer": 3,
+          "why": "Disappearing under observation is itself diagnostic: it points at races, marginal timing or uninitialised state whose window the observation overhead closes. Shipping the logging version ships the perturbation, not a fix — the field runs without your printf timings. More instrumentation of the same kind only buries the fault deeper. Low-intrusion observation exists precisely for this class: trace and external timing measurement that leave the system's schedule essentially intact.",
+          "hint": "When watching a system changes it, what does that tell you about the fault's nature?",
+          "objectives": [
+            "Heisenbugs and observer effect",
+            "Low-perturbation instrumentation"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc22",
+          "title": "New board, dead UART",
+          "situation": "On first power-up of a custom board, the application produces no serial output. The same firmware works on the development kit. A team member immediately suspects the application code and starts adding debug output.",
+          "prompt": "What bring-up order should discipline the investigation?",
+          "evidence": [],
+          "choices": [
+            "Verify the platform from the bottom up before touching application logic: power rails and reset behaviour, the clock tree actually running at the assumed frequencies, pin multiplexing routing the UART to the physical pins, and only then baud-rate agreement and application code — on new hardware, platform causes outnumber application causes and each layer is cheap to check in order",
+            "Start with the application: the firmware is the only thing the team changed, so it is the prime suspect",
+            "Replace the microcontroller; a silent UART on a new board means a damaged chip",
+            "Add debug output first — more visibility is always the correct first move on any fault"
+          ],
+          "answer": 0,
+          "why": "The argument 'we only changed the firmware' inverts the facts: the board is what is new, while the firmware is the part already proven on the kit. Bring-up discipline exists because platform faults mimic software faults perfectly — a UART whose pins are muxed to a timer outputs nothing no matter how correct the code. Debug output through the very peripheral that is dead cannot help. Layer-by-layer verification from power upward finds the fault at its cheapest point.",
+          "hint": "Which is the unproven element here: the code that ran yesterday on the kit, or the board that has never run at all?",
+          "objectives": [
+            "Hardware bring-up methodology",
+            "Clock, power and pin-mux verification"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc23",
+          "title": "Recovery that was never tested",
+          "situation": "A dependability-specialisation team designs a sensor node to tolerate a corrupted configuration flash page by falling back to defaults. The design review approves the mechanism. In the lab, nobody has ever actually corrupted a page to watch it happen.",
+          "prompt": "What is the status of the dependability claim, and what closes it?",
+          "evidence": [],
+          "choices": [
+            "The claim is established: the mechanism was reviewed by the whole team, which is how dependability is assured",
+            "The claim is untested design intent: dependability mechanisms earn their claims through deliberate fault injection — corrupt the page in controlled ways (single bit, whole page, mid-write power loss), observe detection, fallback and recovery time, and record the cases the mechanism misses — because recovery code that has never run is statistically among the buggiest code in any system",
+            "Fault injection is unsafe lab practice and should be left to field experience over the product's life",
+            "Testing the happy path of the fallback function in a unit test is equivalent to injecting real corruption"
+          ],
+          "answer": 1,
+          "why": "Review establishes that a design sounds right; injection establishes that it behaves right against faults as they actually occur — torn writes, partial corruption, faults during recovery itself. Recovery paths are cold code: rarely executed, often broken, and only reachable in anger unless the lab reaches them on purpose. A unit test of the fallback logic checks the logic, not the detection, the interaction with real flash behaviour, or the recovery under realistic corruption shapes.",
+          "hint": "How many times has the recovery path executed, anywhere, ever? What does that imply about its testedness?",
+          "objectives": [
+            "Fault injection",
+            "Earning dependability claims experimentally"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc24",
+          "title": "Testing a controller without the crash",
+          "situation": "Students must validate a vehicle braking controller's response to wheel-speed sensor failures, including cases that would be dangerous or destructive on a real vehicle, and need repeatable, precisely timed fault scenarios.",
+          "prompt": "Which laboratory approach fits, and why?",
+          "evidence": [],
+          "choices": [
+            "Hardware-in-the-loop: the real controller hardware runs its real firmware while a real-time simulator plays the vehicle, sensors and actuators around it — faults can be injected exactly, safely and repeatably at the signal level, and the controller experiences genuine electrical interfaces and timing rather than a pure software mock",
+            "Pure desktop simulation of controller and vehicle together: it is cheaper and the controller hardware adds nothing",
+            "Instrumented real-vehicle testing only: simulated plants can never be trusted for validation",
+            "Code review of the failure-handling branches, since executing dangerous faults is irresponsible in any setting"
+          ],
+          "answer": 0,
+          "why": "Hardware-in-the-loop exists exactly at this trade point: the artefact under test is real — its timing, interfaces and failure behaviour are the genuine article — while the dangerous, expensive environment is simulated at real-time rates with scriptable faults. Pure software simulation validates a model of the controller, missing hardware timing and interface effects. Real-vehicle-only testing makes the most important scenarios — the failures — the hardest to run and the least repeatable, which inverts validation priorities.",
+          "hint": "Which part must be real for the result to count, and which part is dangerous precisely when it is real?",
+          "objectives": [
+            "Hardware-in-the-loop testing",
+            "Safe, repeatable fault scenarios"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc25",
+          "title": "Choosing a specialisation honestly",
+          "situation": "A student must choose laboratory specialisation depth for the second year and is torn between a dependability track and a robotics track. Their final-project ambition is certifiable control software for medical devices, and their weakest core result was quantitative evaluation.",
+          "prompt": "What reasoning makes the choice well-founded rather than fashionable?",
+          "evidence": [],
+          "choices": [
+            "Choose robotics: it is the more visible and popular track, and visibility decides thesis opportunities",
+            "Align depth with the destination and repair the binding weakness: medical control software lives on dependability — fault tolerance, validation, safety argumentation — so that track compounds toward the thesis, while the quantitative-evaluation weakness must be shored up deliberately, because dependability claims are quantitative claims and the thesis will be examined on exactly that junction",
+            "Choose whichever track has the lightest laboratory load to protect the grade average",
+            "Defer depth entirely and take breadth in everything; specialisation is premature at master's level"
+          ],
+          "answer": 1,
+          "why": "A specialisation is a compounding decision: laboratory depth becomes thesis capability becomes the story a graduate can defend. The scenario's destination makes the dependability alignment direct, and the honest adviser names the weakness that would undermine it — dependability without quantitative skill produces safety claims that cannot be evaluated. Popularity and load-minimising optimise the wrong variables, and all-breadth at master's level forfeits the depth the degree's second year exists to build.",
+          "hint": "Where do the tracks lead, and which of the student's own results would the destination examine hardest?",
+          "objectives": [
+            "Specialisation choice and curriculum planning",
+            "Aligning laboratory depth with thesis goals"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d6",
+      "name": "Final Project Preparation & Thesis",
+      "summary": "The Twente programme closes with Final Project Preparation (10 EC) and the Final Project itself (30 EC) in year 2: scoping a researchable engineering question, surveying what is known, designing validation before building, and delivering a thesis an examiner can audit. This domain tests project-shaping judgment — the difference between a large build and a defensible piece of engineering research.",
+      "key_points": [
+        "A thesis question is falsifiable and bounded: 'improve the scheduler' is a wish; a claim with a metric, a baseline and conditions is a project.",
+        "Preparation credit exists because the expensive mistakes are made before building: an unscoped question or an undesigned evaluation discovered at month five costs the whole project.",
+        "Every claim in the thesis needs a designed evaluation behind it — baselines, workloads, repetitions and threats to validity planned in advance, not improvised around whatever was built.",
+        "Thirty EC is roughly 840 hours of student work: scope is set by that arithmetic, and a plan that ignores it is fiction from page one.",
+        "Reproducibility is an examination property: artefacts, data and scripts preserved so an examiner can re-run the central result."
+      ],
+      "scenarios": [
+        {
+          "id": "msc-embedded-systems-sc26",
+          "title": "A wish dressed as a question",
+          "situation": "A student's preparation document proposes as research question: 'Can machine learning improve energy efficiency in wireless sensor networks?' The supervisor returns it without approving the start of the final project.",
+          "prompt": "What makes the question unready, and what shape must it take?",
+          "evidence": [],
+          "choices": [
+            "The question is fine; supervisors return first drafts as a formality and the student should simply begin building",
+            "The question needs to be broader, so that whatever the student finds will fall inside it",
+            "It names a direction, not a testable claim: no specific technique, no baseline to beat, no metric or workload, no conditions — a ready question commits, for example, to a named duty-cycling policy, evaluated against a named standard baseline, on energy per delivered packet, under stated traffic and channel models, so that the thesis can end with the claim supported, refuted or bounded",
+            "The defect is only stylistic: research questions should be phrased as statements rather than questions"
+          ],
+          "answer": 2,
+          "why": "A master's final project is examined on whether its central claim was established. A question that cannot be answered 'no' cannot structure 30 EC of work — every result fits it, so no result is a finding. Broadening worsens exactly that defect. The fix is commitment: technique, baseline, metric and conditions fixed in preparation, when changing them is cheap, rather than discovered as missing when the writing starts.",
+          "hint": "Could this project finish with the answer 'no, it does not improve it'? If not, what is missing?",
+          "objectives": [
+            "Research question formulation",
+            "Falsifiability and baselines"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc27",
+          "title": "Evaluation designed at the end",
+          "situation": "A student builds a novel task-partitioning method over five months, then designs its evaluation in month six. The workloads she can still construct do not stress the case her method was designed for, and no baseline implementation was preserved for comparison.",
+          "prompt": "What preparation-stage failure produced this, and what should have existed?",
+          "evidence": [],
+          "choices": [
+            "Bad luck: evaluation difficulties are inherent to research and cannot be planned away in preparation",
+            "The student should evaluate on the workloads available and present favourable results without discussing the missing case",
+            "The remedy is to extend the project by the time a proper evaluation takes, regardless of the credit envelope",
+            "Evaluation was treated as a final chapter instead of a design input: the preparation phase should have fixed the claims, chosen workloads that discriminate between the method and its rivals, and secured working baselines before building — because a method designed without its test in view drifts toward cases nothing can measure, and retrofitting baselines and workloads afterwards rarely recovers them"
+          ],
+          "answer": 3,
+          "why": "Preparation credit — 10 EC before the 30 EC project — exists to force exactly these decisions while they are still cheap: claims, discriminating workloads, baselines, measurement plan. Presenting convenient workloads as if they were the designed test is a validity breach an examiner will find. And the credit envelope is a real constraint: consuming unbounded extension time treats the programme's structure as optional. Research risk is real, but an undesigned evaluation is not research risk — it is omitted work.",
+          "hint": "Which decisions were still free in the preparation phase that are expensive or impossible in month six?",
+          "objectives": [
+            "Evaluation design in project preparation",
+            "Baselines and discriminating workloads"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "msc-embedded-systems-sc28",
+          "title": "The 840-hour mirage",
+          "situation": "A final-project plan lists a literature survey, a new architecture, a full implementation, a formal verification of the core protocol, a hardware port, a user study and a journal-length thesis — scheduled inside the 30 EC project, following the 10 EC preparation.",
+          "prompt": "What does the credit arithmetic say, and how should the plan change?",
+          "evidence": [],
+          "choices": [
+            "At roughly 28 hours per EC, 30 EC is about 840 hours — the plan describes several projects, so scope must be cut to one claim carried end-to-end (for example the architecture, its implementation, and a rigorous evaluation, with verification and the user study named as future work) rather than six threads each abandoned at demonstration depth",
+            "The plan is ambitious but feasible if the student works evenings; credit hours are nominal, not real",
+            "Keep all six threads and let the examination reward breadth across them equally",
+            "Drop the thesis writing from the plan to free hours, since the built artefacts speak for themselves"
+          ],
+          "answer": 0,
+          "why": "Credit totals are workload contracts: 120 EC is the degree's two years, and the 30 EC project is one quarter of it. Plans that ignore the arithmetic do not become feasible through enthusiasm — they become six unfinished threads, each below the depth a master's examination requires. Writing is not overhead: the thesis is the examined artefact, and unexamined artefacts earn nothing. One claim, fully carried, is what the envelope funds.",
+          "hint": "Multiply the EC by the hours per EC. Now honestly price each thread. How many projects are in this plan?",
+          "objectives": [
+            "Workload planning with EC arithmetic",
+            "Scope selection for the final project"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc29",
+          "title": "The result nobody can re-run",
+          "situation": "At the pre-defence review, an examiner asks to re-run the experiment behind the thesis's central performance claim. The student has the final plots, but the measurement scripts were edited after the runs, the raw data was overwritten by later experiments, and the board firmware version is unrecorded.",
+          "prompt": "What examination property has been lost, and what practice prevents it?",
+          "evidence": [],
+          "choices": [
+            "Nothing serious: the plots are the result, and examiners are expected to trust presented figures",
+            "Reproducibility: the claim now rests on the student's testimony rather than auditable evidence — the preventing practice is artefact discipline from the project's first experiment: versioned scripts, preserved raw data per run, recorded hardware and firmware revisions, and a one-command path from raw data to each published figure",
+            "The student can re-create an equivalent setup from memory and produce similar plots for the defence",
+            "Reproducibility matters for journal publication, not for a master's thesis examination"
+          ],
+          "answer": 1,
+          "why": "A thesis is an evidence claim, and an examiner who cannot inspect the path from measurement to figure is being asked for faith, not judgement. Re-created-from-memory runs are new experiments with unknown equivalence, not verification of the reported ones. The discipline is cheap when practised from the start — versioning, raw-data preservation, environment records — and nearly impossible to reconstruct afterwards, which is why preparation and laboratory phases drill it.",
+          "hint": "What exactly would the examiner need, item by item, to check the claim — and which items no longer exist?",
+          "objectives": [
+            "Reproducibility and artefact management",
+            "Thesis examination standards"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "msc-embedded-systems-sc30",
+          "title": "Negative result, real thesis",
+          "situation": "A student's carefully designed experiments show her proposed method is worse than the standard baseline on her primary metric across all tested conditions. She proposes quietly switching the thesis's main metric to one where the method looks better, without discussing the original.",
+          "prompt": "What is the defensible course for the thesis?",
+          "evidence": [],
+          "choices": [
+            "Switch the metric: a thesis must present a positive contribution, and the original metric was only a plan",
+            "Repeat the experiments until variance produces a favourable run, then report that",
+            "Report the designed evaluation honestly: a well-executed study that refutes its hypothesis, explains the mechanism of why the method loses, and maps the conditions examined is a legitimate, examinable thesis result — switching the headline metric post hoc to hide the refutation is a validity breach that undermines every other claim in the document",
+            "Abandon the project and start a new topic, since a refuted hypothesis means a failed project"
+          ],
+          "answer": 2,
+          "why": "The preparation phase fixed the metric precisely so the result would mean something; renegotiating it after seeing the data converts evaluation into advocacy. Re-running until noise cooperates is the same breach with extra steps. But a refuted claim, mechanistically explained and bounded, demonstrates the exact competencies the degree certifies — question design, sound method, honest inference — and examiners credit it as such. A failed hypothesis is data; a hidden one is misconduct-adjacent.",
+          "hint": "What did the preparation phase fix the metric for, if it can be changed when the answer disappoints?",
+          "objectives": [
+            "Honest reporting of negative results",
+            "Threats to validity and post-hoc metric changes"
+          ],
+          "mins": 3
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "d1",
+      "title": "Architecture Under Constraint: Memory, Movement and Specialisation",
+      "concepts": [
+        "Embedded architecture begins where general-purpose intuition ends: the processor is rarely the scarce resource. Memory bandwidth, interconnect and the energy cost of moving data dominate real designs. A core can retire instructions far faster than the memory system can feed it operands, so the architect's first questions are always about locality — what data lives where, how often it moves, and what each movement costs in time and joules.",
+        "Predictability separates embedded architecture from desktop architecture. A cache is a bet on locality that pays on average and charges in the tail; hard real-time work either controls the bet (locking, partitioning, tightly coupled memory) or prices it honestly in worst-case analysis. DMA embodies the same pattern from the other side: it frees the CPU by creating a second master of memory, and with it a coherence contract the software must honour explicitly.",
+        "Specialisation is the discipline's great lever and its great commitment. A dedicated accelerator wins on regular, stable, frequent computation because it stops paying for generality — no instruction fetch, no unused datapath. It loses the moment the algorithm changes. Sound partitioning is therefore a judgement about the future stability of the workload as much as about its present performance."
+      ],
+      "example": {
+        "lang": "c",
+        "code": "// DMA receive with explicit cache maintenance (Cortex-M style, illustrative)\n// The DMA writes main memory; the CPU cache may hold stale lines.\nvoid rx_start(uint8_t *buf, uint32_t len) {\n    // Ensure no dirty cached data will be written back over DMA data:\n    SCB_CleanInvalidateDCache_by_Addr((uint32_t *)buf, (int32_t)len);\n    dma_channel_config(MEM_TO_PERIPH_OFF, buf, len);\n    dma_start();\n}\nvoid rx_complete_isr(void) {\n    // Before the CPU reads the buffer, drop any stale cached copies:\n    SCB_InvalidateDCache_by_Addr((uint32_t *)rx_buf, RX_LEN);\n    process(rx_buf);  // now reads what the DMA actually wrote\n}\n// Rule: every DMA buffer crossing is paired with cache maintenance,\n// or the buffer lives in non-cacheable memory from the start."
+      },
+      "pitfalls": [
+        "Judging a platform by peak core frequency while the workload is memory-bound.",
+        "Treating cache effects as noise instead of a worst-case term that must be controlled or bounded.",
+        "Forgetting that DMA bypasses the cache — incoherence bugs that vanish under a debugger.",
+        "Committing to an accelerator before establishing that the algorithm is frozen enough to survive in hardware."
+      ],
+      "try_it": [
+        "Take a data-processing loop and compute its bytes-moved per result at two data placements: external RAM versus on-chip memory. Identify which placement the energy budget prefers and why.",
+        "Write the interrupt budget for a peripheral in your own project: event rate times ISR cost. State the utilisation it consumes before any application code runs."
+      ]
+    },
+    {
+      "domain_id": "d2",
+      "title": "Knowing a System Is Right: Models, Properties and Counterexamples",
+      "concepts": [
+        "System validation, as taught in the Twente core course 192140122 System Validation, starts from a precise discomfort: testing shows the presence of faults, never their absence. Formal methods respond by changing the object of study — build a model of the behaviour that matters, state the requirement as a formal property, and let exhaustive machinery (a model checker) either establish the property for the model or return a counterexample trace.",
+        "The craft lies in the two translations. Requirements become temporal-logic properties, where safety ('the bad state is never reached') and liveness ('the good state is eventually reached') must be specified separately, because each is satisfiable without the other. Systems become models at an abstraction level that keeps the state space tractable while preserving what the property depends on — the negotiation with state explosion that every real verification conducts.",
+        "A professional verifier reports three things together: the property, the model, and the assumptions under which the result transfers to the built system. The counterexample, when one appears, is treated as the most valuable output the process can produce: a concrete, replayable failure scenario delivered before the field finds it."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "PROPERTY ANATOMY (informal temporal logic)\n  Safety:   G !(barrier_up && train_in_zone)\n            'Always: never barrier up while a train is in the zone.'\n  Liveness: G (train_waiting -> F barrier_up)\n            'Always: a waiting train eventually sees the barrier rise.'\n            (proved only under fairness: trains keep signalling,\n             the controller is scheduled, the sensor is truthful)\n  The safety property alone is satisfied by a barrier welded down.\n  Verification report = property + model + assumptions, or it\n  reports nothing transferable."
+      },
+      "pitfalls": [
+        "Reading 'verified' as a property of the product when it is a property of a model under assumptions.",
+        "Specifying safety only, and shipping a system that is perfectly safe and permanently stuck.",
+        "Shrinking a model until it verifies, without arguing the abstraction preserves the property.",
+        "Treating a counterexample as tool noise instead of replaying it against the design."
+      ],
+      "try_it": [
+        "For a two-task mutual-exclusion design, write one safety and one liveness property in plain temporal language, and describe a broken design that satisfies exactly one of them.",
+        "Take a protocol you know and list the three modelling assumptions its verification would most depend on — then check each against the real platform."
+      ]
+    },
+    {
+      "domain_id": "d3",
+      "title": "Measuring What Matters: Queues, Tails and Calibrated Models",
+      "concepts": [
+        "Quantitative evaluation is the discipline of making performance claims that survive scrutiny. Its first lesson is distributional: embedded systems are judged at their tails — the 99th-percentile latency, the worst-case frame time, the energy of the worst-placed node — because users experience tails as failures even when averages look comfortable. Every evaluation therefore reports a distribution under stated conditions, not a point number under unstated ones.",
+        "Its second lesson is structural: queueing governs every shared resource, and its central curve, delay proportional to rho/(1-rho), means performance collapses non-linearly as utilisation approaches capacity. Bottleneck reasoning follows — in a pipeline, the slowest stage sets throughput, and optimising anywhere else is decoration. These two results together explain most 'surprising' performance behaviour in real embedded systems.",
+        "Its third lesson is epistemic: a simulation is a claim about a model, and a measurement is a claim about an artefact, and the two earn trust differently. Models are calibrated against measurements until their discrepancies are explained; measurements are given uncertainty through repetition and statistics. An evaluator who can say how a number was produced, and how far it should be believed, is the entire point of the discipline."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "QUEUEING BACK-OF-ENVELOPE (single server, simple model)\n  Mean delay factor ~ rho / (1 - rho), rho = utilisation\n    rho = 0.50 -> factor 1     (baseline)\n    rho = 0.80 -> factor 4\n    rho = 0.90 -> factor 9     <- 'why did latency explode?'\n    rho = 0.99 -> factor 99\n  Design rule: a latency guarantee at rho = 0.95 is a promise\n  written on a cliff edge. Provision headroom, parallelise the\n  bottleneck, or shed load — those are the only honest moves."
+      },
+      "pitfalls": [
+        "Reporting a mean where the requirement concerns a tail or a worst case.",
+        "Five runs, no spread, one workload: a claim indistinguishable from noise.",
+        "Trusting an uncalibrated simulation over a hardware measurement of the real artefact.",
+        "Optimising a non-bottleneck stage and reporting the stage's speedup as the system's."
+      ],
+      "try_it": [
+        "Instrument a small pipeline, find its slowest stage, and predict the throughput change from halving a different stage. Measure, and reconcile prediction with result.",
+        "Measure one operation 200 times and plot the distribution. Report the mean, the 99th percentile and the maximum — and write one sentence on which figure a deadline claim should use."
+      ]
+    },
+    {
+      "domain_id": "d4",
+      "title": "Guarantees, Not Speed: Scheduling Theory That Earns Its Keep",
+      "concepts": [
+        "Real-time scheduling theory exists to convert 'it worked in testing' into 'it cannot miss, under the stated assumptions'. The fixed-priority world gives rate-monotonic assignment and two levels of test: the Liu and Layland utilisation bound — quick, sufficient, incomplete — and exact response-time analysis, which iterates each task's interference from higher-priority work plus blocking until a fixed point either fits the deadline or proves a miss.",
+        "Resources complicate the picture in one famous way: priority inversion, where a low-priority holder and an unrelated medium-priority task conspire to delay the highest-priority work without bound. Priority inheritance bounds the delay by making the holder temporarily urgent; priority ceiling adds deadlock freedom and a single-blocking guarantee. Knowing which protocol a kernel configuration actually provides is part of the engineer's platform knowledge, not a detail.",
+        "Dynamic scheduling completes the map: earliest-deadline-first is optimal for feasible sets and uses the processor fully, but its overload behaviour is treacherous, so systems that must degrade gracefully combine it with admission control or reserved capacity for critical work. Underneath everything sits WCET — the analysis is only as sound as the execution-time bound fed into it, and measured maxima are floors beneath the truth, not ceilings above it."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "RESPONSE-TIME ANALYSIS, ONE TASK (fixed point iteration)\n  R = C + B + sum over higher-priority tasks j of ceil(R / T_j) * C_j\n  Start R = C + B; iterate until R stops changing.\n    Fixed point with R <= D  -> task is schedulable (exact test)\n    R exceeds D at any step  -> task can miss; no shortcut needed\n  Release jitter: check R + J <= D, not R <= D.\n  Worked miniature: C=2, B=1, one interferer (C=1, T=10), D=10\n    R0 = 3;  R1 = 3 + ceil(3/10)*1 = 4;  R2 = 4 (stable) -> 4 <= 10 OK"
+      },
+      "pitfalls": [
+        "Treating a failed sufficient bound as proof of unschedulability — it proves nothing either way.",
+        "Ignoring blocking terms and jitter, then being surprised by hardware the analysis never modelled.",
+        "Entering a measured maximum as WCET and calling the resulting analysis a guarantee.",
+        "Assuming EDF's optimality covers overload; it covers feasible sets, and overload needs its own design."
+      ],
+      "try_it": [
+        "Compute response times by hand for a three-task set that fails the utilisation bound, and determine whether it is actually schedulable.",
+        "Construct the three-task priority-inversion scenario on paper and trace, step by step, how priority inheritance changes who runs."
+      ]
+    },
+    {
+      "domain_id": "d5",
+      "title": "The Laboratory Discipline: Observe Without Disturbing, Inject to Believe",
+      "concepts": [
+        "Laboratory work on embedded systems is experimental physics with better tooling: the act of observation perturbs the observed. A debugger halt freezes peripheral state, printf steals the very microseconds a race depends on, and a probe loads the signal it touches. The laboratory discipline therefore matches instrument to question — hardware trace, logic analysers and GPIO timing for behaviour; debuggers for state; fault injection for recovery claims — and records which perturbation each result was obtained under.",
+        "Bring-up is the laboratory's foundational ritual, and its order is the lesson: power, reset, clocks, pin configuration, then peripherals, then application. Each layer is verified independently because faults in lower layers present exactly as faults in upper ones, and the engineer who debugs application code against a dead clock tree will spend a week proving the code innocent.",
+        "Specialisation depth converts laboratory skill into a claim an examiner can test. Dependability depth means injection campaigns with coverage arguments; robotics depth means sensor and control validation under realistic plant behaviour; hardware-in-the-loop rigs are the shared instrument, letting real controllers face simulated worlds at real-time rates, safely and repeatably."
+      ],
+      "example": {
+        "lang": "c",
+        "code": "// Low-perturbation timing observation: toggle a GPIO around the\n// region of interest and let a logic analyser do the watching.\n#define TRACE_PIN_HIGH()  (GPIOA->BSRR = (1u << 5))\n#define TRACE_PIN_LOW()   (GPIOA->BSRR = (1u << (5 + 16)))\nvoid control_step(void) {\n    TRACE_PIN_HIGH();\n    run_controller();        // analyser measures pulse width = duration\n    TRACE_PIN_LOW();\n}\n// Cost: two register writes (~ns). A printf here would cost\n// milliseconds and could erase the very timing fault under study."
+      },
+      "pitfalls": [
+        "Declaring a fault fixed because heavy instrumentation made it stop appearing.",
+        "Debugging application logic before power, clocks and pin multiplexing are verified on new hardware.",
+        "Claiming dependability for recovery code that has never executed under an injected fault.",
+        "Recording lab results without board revision, firmware version or instrument settings."
+      ],
+      "try_it": [
+        "Design an injection campaign for a recovery mechanism you rely on: enumerate the fault shapes (bit flip, torn write, power loss mid-operation) and what observation would count as the mechanism working.",
+        "Write the bring-up checklist for a board you know, in dependency order, with the cheapest decisive test at each layer."
+      ]
+    },
+    {
+      "domain_id": "d6",
+      "title": "From Preparation to Defence: Scoping a 30 EC Engineering Investigation",
+      "concepts": [
+        "The final-project structure of the Twente programme — 10 EC of preparation feeding a 30 EC project — encodes a claim about where projects fail: not in the building, but in the framing. Preparation fixes the research question in falsifiable form, surveys the relevant literature and existing solutions, secures baselines, and designs the evaluation while all of those are still cheap to change. A preparation document that ends with a testable claim, a measurement plan and a risk list has done the work the credit exists for.",
+        "Execution is then a disciplined narrowing. The workload arithmetic (about 28 hours per EC) prices every ambition; the surviving scope is one claim carried to examination depth, with adjacent ambitions recorded as future work. Artefact discipline runs throughout — versioned code and scripts, preserved raw data, recorded platform revisions — because the thesis's central figures must be reproducible by an examiner, not merely plausible to one.",
+        "The thesis itself is written as an evidence chain: claim, method, evaluation, threats to validity, conclusion bounded by what the evaluation actually covered. Negative results survive this structure intact — a refuted hypothesis with a mechanism explained is a complete master's result — because the chain, not the sign of the outcome, is what is examined."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "PREPARATION DOCUMENT, SKELETON THAT PASSES REVIEW\n  1. Claim: '<method> beats <named baseline> on <metric>\n     under <conditions>' — statable as false.\n  2. State of the art: who has done the nearest work, and\n     what gap remains that this project addresses.\n  3. Baselines: implementations secured and running BEFORE\n     the new method is built.\n  4. Evaluation: workloads that discriminate, repetitions,\n     statistics, threats to validity named in advance.\n  5. Budget: hours per phase summing to ~840 (30 EC),\n     with writing allocated, not left over."
+      },
+      "pitfalls": [
+        "A research question broad enough that any outcome counts as success.",
+        "Designing the evaluation after building, when discriminating workloads and baselines are no longer recoverable.",
+        "Planning six threads at demonstration depth instead of one claim at examination depth.",
+        "Plots without preserved raw data, scripts or platform versions — claims reduced to testimony."
+      ],
+      "try_it": [
+        "Rewrite a project idea you care about as a falsifiable claim with named baseline, metric and conditions. Note what the rewrite forced you to decide.",
+        "Price a draft project plan in hours against the 840-hour envelope, line by line, including writing and evaluation. Identify the thread the arithmetic tells you to cut."
+      ]
+    }
+  ],
+  "labs": [
+    {
+      "id": "msc-embedded-systems-lab1",
+      "domain_id": "d4",
+      "title": "Schedulability Laboratory: From Utilisation Bound to Response-Time Proof",
+      "objective": "Take one task set through the full analysis ladder — quick sufficient test, exact response-time analysis, then hardware observation — and reconcile what each level establishes.",
+      "steps": [
+        "Define three to four periodic tasks with periods, deadlines and estimated execution times on a FreeRTOS or bare-metal target you can run locally or in simulation.",
+        "Compute total utilisation and apply the Liu and Layland bound for your task count; record whether the sufficient test passes, and what that does and does not establish.",
+        "Perform response-time analysis for each task, iterating the interference equation to a fixed point, including a blocking term for one shared resource.",
+        "Implement the task set with a priority-inversion scenario engineered in (a low-priority resource holder and a medium-priority busy task) and observe deadline behaviour on the target or in a trace.",
+        "Enable priority inheritance on the resource and repeat the experiment; compare worst observed response against your analysis.",
+        "Write up the three numbers side by side — bound result, analysed response times, observed worst case — with one paragraph on what each is evidence for."
+      ],
+      "checks": [
+        "The write-up states correctly what failing the sufficient bound would (not) have meant",
+        "Observed inversion disappears or is bounded with inheritance enabled, matching the analysis narrative",
+        "Every reported number is labelled as bound, analysis result or measurement"
+      ]
+    },
+    {
+      "id": "msc-embedded-systems-lab2",
+      "domain_id": "d2",
+      "title": "Model-Check a Protocol and Interrogate Its Counterexample",
+      "objective": "Model a small mutual-exclusion or handshake protocol in a freely available model checker (for example SPIN or a state-machine tool of your choice), prove or refute its core property, and treat any counterexample as a design document.",
+      "steps": [
+        "Choose a two-process protocol with shared state and state its safety property in one sentence before building anything.",
+        "Build the smallest model that expresses the protocol's interleavings; deliberately exclude data detail the property does not depend on.",
+        "Run the check. If a counterexample appears, replay the trace step by step and annotate the exact interleaving step where the property breaks.",
+        "Change the protocol design (not the property) to close the hole, re-verify, and keep the original counterexample trace as a regression artefact.",
+        "Now state a liveness property for the same protocol and check it, recording any fairness assumptions the checker requires.",
+        "Write the verification report in three parts — property, model scope, assumptions for transfer to an implementation — as the lesson prescribes."
+      ],
+      "checks": [
+        "A concrete counterexample trace is annotated with the breaking step, not just reported as found",
+        "Safety and liveness results are reported separately with their assumptions",
+        "The report names at least two model-to-implementation assumptions explicitly"
+      ]
+    },
+    {
+      "id": "msc-embedded-systems-lab3",
+      "domain_id": "d3",
+      "title": "Queueing in Practice: Find the Cliff and the Bottleneck",
+      "objective": "Measure a small processing pipeline under increasing load on local hardware or in a documented simulation, and show the rho/(1-rho) cliff and bottleneck behaviour in your own data.",
+      "steps": [
+        "Build or configure a three-stage pipeline where each stage's service time can be measured independently.",
+        "Drive the pipeline at utilisation levels of roughly 0.5, 0.7, 0.85 and 0.95 of the bottleneck stage, with enough repetitions at each level to report spread, not just means.",
+        "Plot end-to-end latency against utilisation and compare its shape with the rho/(1-rho) prediction.",
+        "Halve the service time of a non-bottleneck stage and re-measure throughput; then halve the bottleneck stage and re-measure. Record both outcomes.",
+        "Write the evaluation section as an examiner would demand: conditions, repetitions, distributions, and a conclusion that names which stage deserved the engineering effort."
+      ],
+      "checks": [
+        "Latency data shows non-linear growth with utilisation, discussed against the queueing model",
+        "The non-bottleneck optimisation demonstrably fails to move throughput, and the write-up explains why",
+        "Results include variation across repetitions, not single point values"
+      ]
+    },
+    {
+      "id": "msc-embedded-systems-lab4",
+      "domain_id": "d5",
+      "title": "Bring-Up and Fault Injection on a Real or Emulated Target",
+      "objective": "Practise laboratory discipline end to end: bring a target (a low-cost development board, or QEMU with a documented board model) up from power-on checks, then inject faults into a recovery mechanism and observe honestly.",
+      "steps": [
+        "Write the bring-up checklist in dependency order — power, reset, clocks, pin configuration, one peripheral — and execute it, recording the cheapest decisive test used at each layer.",
+        "Get a minimal heartbeat running with GPIO-toggle timing observation on a logic analyser or analyser-equivalent trace, and record the observed period against the configured clock tree.",
+        "Implement a simple recovery mechanism (for example, configuration stored with a checksum and a defaults fallback).",
+        "Inject at least three fault shapes: a single-bit corruption, a fully erased block, and an interrupted write, and record detection, fallback behaviour and recovery time for each.",
+        "Log the full setup — board revision or emulator version, firmware hash, instrument settings — so another engineer could reproduce every result, and note any fault shape the mechanism missed."
+      ],
+      "checks": [
+        "Bring-up notes follow dependency order with a decisive test recorded per layer",
+        "All three injected fault shapes have observed, recorded outcomes — including any the mechanism failed",
+        "The setup record is complete enough for independent reproduction"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "msc-embedded-systems-t2-sim-1",
+      "title": "Fast on average, late in the worst case",
+      "kind": "troubleshoot",
+      "domain_id": "d1",
+      "difficulty": 1,
+      "brief": "Three cases from MSc Embedded Systems — Interstitium Labs Degree-Map CBT — Embedded Computer Architecture — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "A motor-control loop on a cached microcontroller meets its 100 microsecond period in almost every test run, yet a logic analyser occasionally shows a 260 microsecond iteration. The team proposes raising the clock frequency until even the slow runs fit. What is the soundest architectural diagnosis and response?",
+          "evidence": [
+            [
+              "Fast on average, late in the worst case",
+              "A motor-control loop on a cached microcontroller meets its 100 microsecond period in almost every test run, yet a logic analyser occasionally shows a 260 microsecond iteration. The team proposes raising the clock frequency until even the slow runs fit."
+            ]
+          ],
+          "options": [
+            "Raise the clock: a faster processor shrinks every iteration proportionally, so the worst case must eventually fit",
+            "The analyser trace is anomalous; occasional outliers in testing can be ignored if the mean is well inside the period",
+            "Remove the cache entirely for the whole application so all code runs at uniform speed",
+            "The spread is a memory-hierarchy effect — cache misses and evictions make execution time data- and history-dependent — so the fix is to make the critical loop's memory behaviour deterministic (pin or lock its code and data, place hot data in tightly coupled memory, or budget the true worst case), not merely to speed up the average"
+          ],
+          "correct": 3,
+          "explain": "Raising the clock shrinks typical and worst-case times together but leaves the ratio — the unpredictability — intact, and the outlier scales too. Ignoring measured outliers discards exactly the evidence a hard deadline cares about. Disabling the cache globally sacrifices large amounts of performance where predictability does not matter. The professional move is local determinism: control placement and locking for the critical code so its worst case is analysable, and leave the rest of the system cached."
+        },
+        {
+          "symptom": "A driver uses DMA to fill a receive buffer, then the CPU reads the buffer and intermittently sees data from the previous transfer. The DMA completion interrupt fires correctly, and single-stepping under a debugger makes the fault disappear. What mechanism best explains the fault, and what must the driver do?",
+          "evidence": [
+            [
+              "DMA and the stale buffer",
+              "A driver uses DMA to fill a receive buffer, then the CPU reads the buffer and intermittently sees data from the previous transfer. The DMA completion interrupt fires correctly, and single-stepping under a debugger makes the fault disappear."
+            ]
+          ],
+          "options": [
+            "Cache incoherence: the DMA engine writes main memory while the CPU's data cache still holds older lines for that buffer, so the driver must clean or invalidate the relevant cache lines (or allocate the buffer in non-cacheable memory) in step with each transfer — a timing-sensitive fault that debugging perturbs, which is why it vanishes under single-stepping",
+            "The interrupt is spurious; the driver should simply read the buffer twice and use the second copy",
+            "The DMA channel is defective and should be replaced by programmed I/O for all transfers",
+            "Adding a short delay after the interrupt will let the memory settle and fix the problem permanently"
+          ],
+          "correct": 0,
+          "explain": "DMA bypasses the CPU, so it also bypasses the cache: without explicit cache maintenance the processor can read stale lines indefinitely, and neither re-reading nor waiting changes cache contents. Programmed I/O would work but throws away the offload the architecture provides, at full CPU cost. Cache maintenance around DMA — or a non-cacheable buffer for control structures — is the standard, documented discipline on cached embedded cores."
+        },
+        {
+          "symptom": "A signal-processing application is split across two cores sharing a single memory bus and external RAM. Throughput rises by only 15 percent, and profiling shows both cores stalled a large fraction of the time. What is the most likely limiting resource, and what follows for the design?",
+          "evidence": [
+            [
+              "Two cores, one bus, no speedup",
+              "A signal-processing application is split across two cores sharing a single memory bus and external RAM. Throughput rises by only 15 percent, and profiling shows both cores stalled a large fraction of the time."
+            ]
+          ],
+          "options": [
+            "The cores are too slow; a higher clock on both cores will restore linear scaling",
+            "Shared memory bandwidth: both cores contend for the same bus and RAM, so the workload is bandwidth-bound, not compute-bound — the remedies are to reduce data movement (keep working sets in local memory, tile the computation, compress or restructure transfers), because adding cores to a saturated shared resource adds contention, not capacity",
+            "The operating system scheduler is at fault and should be removed so both cores run bare metal",
+            "The split was uneven, and perfectly balancing the instructions between cores will double throughput"
+          ],
+          "correct": 1,
+          "explain": "Amdahl-style reasoning applied to a shared resource explains the measurement: stalls on both cores point at the common path, the bus and memory. Faster clocks increase demand on the same saturated bus. Removing the scheduler does not create bandwidth, and instruction balance is irrelevant when neither core can fetch data. Reducing bytes moved — locality, tiling, local memories — is the architectural lever for a bandwidth-bound design."
+        }
+      ],
+      "debrief": "Cases closed for Embedded Computer Architecture. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "msc-embedded-systems-t2-sim-2",
+      "title": "The counterexample is the deliverable",
+      "kind": "troubleshoot",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "Three cases from MSc Embedded Systems — Interstitium Labs Degree-Map CBT — System Validation & Formal Methods — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "A student model-checks a mutual-exclusion protocol for two embedded tasks sharing a device. The checker returns a counterexample trace in which both tasks hold the device simultaneously after a specific interleaving involving a preemption. How should this result be read and used?",
+          "evidence": [
+            [
+              "The counterexample is the deliverable",
+              "A student model-checks a mutual-exclusion protocol for two embedded tasks sharing a device. The checker returns a counterexample trace in which both tasks hold the device simultaneously after a specific interleaving involving a preemption."
+            ]
+          ],
+          "options": [
+            "As the verification working exactly as intended: the trace is a concrete, replayable scenario that falsifies the property, so the next step is to replay it against the design, find which assumption or step in the protocol permits that interleaving, and fix the protocol — then re-verify, treating the trace as a regression artefact",
+            "As a tool failure: real systems rarely hit such interleavings, so the property can be considered practically true",
+            "As a modelling artefact only: counterexamples from a checker can be dismissed when the model is known to be approximate",
+            "As proof the protocol is unusable and must be replaced wholesale with a different, unanalysed design"
+          ],
+          "correct": 0,
+          "explain": "Model checking's value is precisely that it searches interleavings humans do not imagine, and the counterexample is its evidence. Rarity is irrelevant to a correctness claim — a protocol that can break will, under field conditions and time. Approximate models do demand judgement about fidelity, but that judgement is exercised by examining the trace, not by dismissing it unread. And an unanalysed replacement has unknown faults where the current design now has a known, fixable one."
+        },
+        {
+          "symptom": "A team's formal model of a communication protocol includes two nodes, retransmission timers and a lossy channel. Verification runs out of memory after hours, having explored only part of the state space. What is the methodologically sound response?",
+          "evidence": [
+            [
+              "State explosion on a real protocol",
+              "A team's formal model of a communication protocol includes two nodes, retransmission timers and a lossy channel. Verification runs out of memory after hours, having explored only part of the state space."
+            ]
+          ],
+          "options": [
+            "Buy more memory and wait longer: exhaustive checking of the full concrete model is the only legitimate verification",
+            "Shrink the state space with sound abstractions while preserving the property under study: bound the channel and retransmission counts, abstract data values to the distinctions the property cares about, verify components compositionally, and state explicitly which bounds the resulting claim covers — a claim about a bounded, abstracted model, honestly scoped",
+            "Abandon formal methods for this protocol and rely on extensive simulation instead",
+            "Reduce the model arbitrarily until it verifies, and report the property as proven for the protocol"
+          ],
+          "correct": 1,
+          "explain": "State explosion is intrinsic — states multiply with every timer value, buffer slot and interleaving — so managing it is the discipline, not a workaround. More hardware postpones the wall by a small constant factor against an exponential. Simulation samples behaviours and cannot support an exhaustiveness claim. Arbitrary reduction is the dangerous option: abstraction must be argued sound for the property, and the final claim must name its bounds, or the proof proves nothing about the system built."
+        },
+        {
+          "symptom": "For a railway-crossing controller model, a student proves the property 'the barrier is never up while a train is in the crossing zone' and reports the controller as fully verified. A reviewer asks whether trains are also guaranteed eventually to get through. What distinction is the reviewer drawing?",
+          "evidence": [
+            [
+              "Safety is not liveness",
+              "For a railway-crossing controller model, a student proves the property 'the barrier is never up while a train is in the crossing zone' and reports the controller as fully verified. A reviewer asks whether trains are also guaranteed eventually to get through."
+            ]
+          ],
+          "options": [
+            "No distinction: if no bad state is reachable, all desirable behaviour is automatically guaranteed",
+            "Liveness is a performance matter for testing, never a subject for formal properties",
+            "The proved property is a safety property — a bad state is unreachable — but it is satisfied even by a controller that keeps the barrier down forever; the reviewer's question is about liveness, that under stated fairness assumptions the barrier eventually opens and trains eventually pass, which requires its own property and its own proof",
+            "The safety proof does cover it, because a barrier stuck down would eventually be noticed as a bad state"
+          ],
+          "correct": 2,
+          "explain": "Safety and liveness partition correctness claims: safety excludes bad states, liveness requires good states to be reached. A deadlocked or permanently conservative system is often perfectly safe, which is why safety alone cannot certify a controller. Liveness properties are standard in temporal logic, usually proved relative to explicit fairness assumptions about the environment. 'Noticed as bad' is a human observation, not a state the proved property excluded."
+        }
+      ],
+      "debrief": "Cases closed for System Validation & Formal Methods. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "msc-embedded-systems-t2-sim-3",
+      "title": "Ninety percent loaded, ten times slower",
+      "kind": "troubleshoot",
+      "domain_id": "d3",
+      "difficulty": 3,
+      "brief": "Three cases from MSc Embedded Systems — Interstitium Labs Degree-Map CBT — Quantitative Evaluation of Embedded Systems — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "A gateway forwards sensor packets through a single processing stage. At 50 percent utilisation, average latency is 2 ms. Load rises to 90 percent utilisation and average latency jumps to roughly 18 ms, to the team's surprise. What quantitative principle explains the jump, and what does it imply?",
+          "evidence": [
+            [
+              "Ninety percent loaded, ten times slower",
+              "A gateway forwards sensor packets through a single processing stage. At 50 percent utilisation, average latency is 2 ms. Load rises to 90 percent utilisation and average latency jumps to roughly 18 ms, to the team's surprise."
+            ]
+          ],
+          "options": [
+            "The stage must have developed a fault at high load; healthy systems degrade linearly with utilisation",
+            "Queueing behaviour: for a simple single-server queue, mean waiting grows proportionally to rho/(1-rho), so moving from rho = 0.5 to rho = 0.9 multiplies that factor from 1 to 9 — latency explodes as utilisation approaches capacity, which is why systems with latency guarantees are provisioned with headroom rather than run near saturation",
+            "The measurement is wrong, because latency should track utilisation proportionally — 90 percent load should give under twice the latency of 50 percent",
+            "Adding a second identical stage in series will halve the latency at 90 percent load"
+          ],
+          "correct": 1,
+          "explain": "The rho/(1-rho) curve is the classic result: at 0.5 the multiplier is 1, at 0.9 it is 9, matching the observed jump without any fault. Linear intuition fails because arriving work must wait for a server that is increasingly likely to be busy, and queues accumulate. A second stage in series adds its own queueing delay rather than dividing the first. The design implication — headroom, parallelism at the bottleneck, or load shedding — follows directly from the model."
+        },
+        {
+          "symptom": "A team reports their new scheduler 'improves response time by 30 percent' based on the mean of five runs of one workload on one board. A reviewer asks for the result's evidentiary status. What must accompany the claim before it is engineering-grade?",
+          "evidence": [
+            [
+              "The benchmark that flattered",
+              "A team reports their new scheduler 'improves response time by 30 percent' based on the mean of five runs of one workload on one board. A reviewer asks for the result's evidentiary status."
+            ]
+          ],
+          "options": [
+            "Nothing: five runs averaged is standard practice and the mean is the honest summary statistic",
+            "A single best run, since best-case shows what the scheduler can achieve",
+            "The distribution and its uncertainty: enough repetitions to report variation (spread or confidence interval), the workload's representativeness argued, the tail behaviour examined since response-time claims usually concern worst cases, and the measurement conditions fixed and disclosed — a bare mean of five runs cannot distinguish a real improvement from noise",
+            "Only more decimal places: report the mean to four significant figures to convey precision"
+          ],
+          "correct": 2,
+          "explain": "Embedded measurements vary run to run with caches, interrupts and environment; without spread, a 30 percent mean shift may sit inside the noise — and false precision makes it look more certain, not more measured. The best run answers a question nobody with deadlines asked. Response-time evaluation is about distributions, especially tails, under stated conditions and representative load; that is the standard a quantitative claim must meet."
+        },
+        {
+          "symptom": "A cycle-level simulation predicts a vision pipeline will run at 40 ms per frame. The first hardware build measures 90 ms. Management asks which number to plan the product around. What is the methodologically correct position?",
+          "evidence": [
+            [
+              "Simulation says 40, hardware says 90",
+              "A cycle-level simulation predicts a vision pipeline will run at 40 ms per frame. The first hardware build measures 90 ms. Management asks which number to plan the product around."
+            ]
+          ],
+          "options": [
+            "Plan around the simulation: a detailed model is more trustworthy than one early, possibly buggy hardware build",
+            "Average the two numbers as a compromise estimate",
+            "Discard simulation permanently; only hardware measurement counts as evaluation",
+            "Plan around the measurement, and treat the gap as information about the model: the simulator omitted or idealised something real (memory contention, peripheral behaviour, clock or driver overheads) — the work is to find the discrepancy, calibrate the model until it tracks hardware, and only then use simulation to explore design variants hardware cannot yet test"
+          ],
+          "correct": 3,
+          "explain": "Measurement of the real artefact outranks a model of it — the 90 ms is what users would experience. But discarding simulation wastes its genuine power to explore alternatives once calibrated; an unexplained factor-of-two gap means the model is missing physics the design depends on. Averaging two numbers with different epistemic status produces a third number with none. Calibrate, explain the gap, then simulate."
+        }
+      ],
+      "debrief": "Cases closed for Quantitative Evaluation of Embedded Systems. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "msc-embedded-systems-t2-sim-4",
+      "title": "The bound that said 'maybe'",
+      "kind": "troubleshoot",
+      "domain_id": "d4",
+      "difficulty": 1,
+      "brief": "Three cases from MSc Embedded Systems — Interstitium Labs Degree-Map CBT — Real-Time Systems — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "Three periodic tasks have utilisation 0.79 in total. The Liu and Layland sufficient bound for three tasks is about 0.78, so the quick test cannot guarantee the set, and a junior engineer concludes the set is unschedulable. What is the correct conclusion from failing a sufficient test?",
+          "evidence": [
+            [
+              "The bound that said 'maybe'",
+              "Three periodic tasks have utilisation 0.79 in total. The Liu and Layland sufficient bound for three tasks is about 0.78, so the quick test cannot guarantee the set, and a junior engineer concludes the set is unschedulable."
+            ]
+          ],
+          "options": [
+            "The set is unschedulable; a proven bound has been violated and theory is theory",
+            "The set is schedulable, because utilisation below 1.0 always suffices under fixed priorities",
+            "None yet about schedulability: the utilisation bound is sufficient but not necessary, so exceeding it only means the shortcut cannot guarantee the set — the next step is exact response-time analysis, computing each task's worst-case response under interference and blocking and comparing it with its deadline",
+            "Raise all task priorities equally so the set becomes schedulable"
+          ],
+          "correct": 2,
+          "explain": "Sufficient tests answer one direction only: pass and you are done, fail and you know nothing — conflating the two is the classic error. Utilisation below 1.0 is necessary but not sufficient for fixed-priority scheduling, since phasing and period relationships matter. Priorities are relative, so raising all of them changes nothing. Response-time analysis is the exact instrument built for precisely this gap between the quick bound and the truth."
+        },
+        {
+          "symptom": "In a lab system, a low-priority logging task holds a bus mutex. A high-priority control task blocks waiting for it, while a medium-priority communications task — which needs neither the bus nor the mutex — keeps preempting the logging task. Control deadlines are missed for long stretches. What is this phenomenon, and which mechanisms bound it?",
+          "evidence": [
+            [
+              "The rover failure, reproduced in miniature",
+              "In a lab system, a low-priority logging task holds a bus mutex. A high-priority control task blocks waiting for it, while a medium-priority communications task — which needs neither the bus nor the mutex — keeps preempting the logging task. Control deadlines are missed for long stretches."
+            ]
+          ],
+          "options": [
+            "A deadlock: the tasks are waiting on each other in a cycle and only a watchdog reset resolves it",
+            "Starvation by design: the fix is to make the logging task the highest priority in the system permanently",
+            "A scheduling anomaly fixed by disabling preemption globally while any task holds any resource",
+            "Unbounded priority inversion: the high-priority task's blocking is extended by an unrelated medium-priority task — priority inheritance (the holder temporarily inherits the blocked task's priority) or the priority ceiling protocol bounds the inversion, with ceiling additionally preventing deadlock and multiple blocking among its guarantees"
+          ],
+          "correct": 3,
+          "explain": "No cycle exists — the logger would happily finish if the medium task let it run; the pathology is that inversion time is controlled by a task with no stake in the resource, making it unbounded. This is the failure pattern made famous by a planetary rover's resets. Inheritance lets the holder run at the waiter's priority so it finishes promptly; ceiling protocols add deadlock freedom. Making the logger permanently highest priority inverts the system's actual criticality, and disabling preemption globally destroys the responsiveness the priorities exist to provide."
+        },
+        {
+          "symptom": "A team runs a control task one million times on hardware, records a maximum observed execution time of 1.8 ms, and enters 2.0 ms as its worst-case execution time in the schedulability analysis, calling the margin generous. What is wrong with this WCET figure?",
+          "evidence": [
+            [
+              "Measured maximum is not WCET",
+              "A team runs a control task one million times on hardware, records a maximum observed execution time of 1.8 ms, and enters 2.0 ms as its worst-case execution time in the schedulability analysis, calling the margin generous."
+            ]
+          ],
+          "options": [
+            "The observed maximum is a lower bound on the true worst case, not an estimate of it: the worst input, cache state and phasing may simply never have occurred in the runs, so measurement alone cannot certify the value the analysis consumes — sound practice combines static WCET analysis or measurement with argued coverage of worst-case conditions, plus an explicit, justified safety margin",
+            "Nothing: a million runs is statistically exhaustive for a small control task",
+            "The figure is fine provided the margin is doubled to 100 percent",
+            "WCET problems vanish if the analysis instead uses the task's average execution time with a small margin"
+          ],
+          "correct": 0,
+          "explain": "Execution time depends on input data, branch history, cache and pipeline state and interference; sampling even a million points explores a fraction of that space, and the unobserved tail is exactly what a guarantee must cover. Arbitrary margin multiplication expresses anxiety, not analysis — the margin must be argued from what the measurement did not cover. Using the average in a worst-case analysis is a category error that voids the guarantee entirely."
+        }
+      ],
+      "debrief": "Cases closed for Real-Time Systems. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "msc-embedded-systems-t2-sim-5",
+      "title": "The bug that fears the debugger",
+      "kind": "troubleshoot",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "Three cases from MSc Embedded Systems — Interstitium Labs Degree-Map CBT — Embedded Systems Laboratory & Specialisations — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "A firmware fault on a new board appears only in free-running operation. Halting with the debugger always shows sane state, and adding printf logging over the serial port makes the fault vanish entirely. What is the most professional interpretation and next step?",
+          "evidence": [
+            [
+              "The bug that fears the debugger",
+              "A firmware fault on a new board appears only in free-running operation. Halting with the debugger always shows sane state, and adding printf logging over the serial port makes the fault vanish entirely."
+            ]
+          ],
+          "options": [
+            "The fault is fixed, since it no longer reproduces under observation; ship the logging version",
+            "The debugger and printf are defective tools and the board should be replaced",
+            "Increase printf volume further until the fault is forced to appear under logging",
+            "A timing- or race-sensitive fault (a Heisenbug): both the debugger and printf change timing enough to hide it, so observation must move to low-perturbation channels — hardware trace, GPIO toggles measured on a logic analyser, or on-chip event counters — while reasoning about which shared state or timing window the extra microseconds are masking"
+          ],
+          "correct": 3,
+          "explain": "Disappearing under observation is itself diagnostic: it points at races, marginal timing or uninitialised state whose window the observation overhead closes. Shipping the logging version ships the perturbation, not a fix — the field runs without your printf timings. More instrumentation of the same kind only buries the fault deeper. Low-intrusion observation exists precisely for this class: trace and external timing measurement that leave the system's schedule essentially intact."
+        },
+        {
+          "symptom": "On first power-up of a custom board, the application produces no serial output. The same firmware works on the development kit. A team member immediately suspects the application code and starts adding debug output. What bring-up order should discipline the investigation?",
+          "evidence": [
+            [
+              "New board, dead UART",
+              "On first power-up of a custom board, the application produces no serial output. The same firmware works on the development kit. A team member immediately suspects the application code and starts adding debug output."
+            ]
+          ],
+          "options": [
+            "Verify the platform from the bottom up before touching application logic: power rails and reset behaviour, the clock tree actually running at the assumed frequencies, pin multiplexing routing the UART to the physical pins, and only then baud-rate agreement and application code — on new hardware, platform causes outnumber application causes and each layer is cheap to check in order",
+            "Start with the application: the firmware is the only thing the team changed, so it is the prime suspect",
+            "Replace the microcontroller; a silent UART on a new board means a damaged chip",
+            "Add debug output first — more visibility is always the correct first move on any fault"
+          ],
+          "correct": 0,
+          "explain": "The argument 'we only changed the firmware' inverts the facts: the board is what is new, while the firmware is the part already proven on the kit. Bring-up discipline exists because platform faults mimic software faults perfectly — a UART whose pins are muxed to a timer outputs nothing no matter how correct the code. Debug output through the very peripheral that is dead cannot help. Layer-by-layer verification from power upward finds the fault at its cheapest point."
+        },
+        {
+          "symptom": "A dependability-specialisation team designs a sensor node to tolerate a corrupted configuration flash page by falling back to defaults. The design review approves the mechanism. In the lab, nobody has ever actually corrupted a page to watch it happen. What is the status of the dependability claim, and what closes it?",
+          "evidence": [
+            [
+              "Recovery that was never tested",
+              "A dependability-specialisation team designs a sensor node to tolerate a corrupted configuration flash page by falling back to defaults. The design review approves the mechanism. In the lab, nobody has ever actually corrupted a page to watch it happen."
+            ]
+          ],
+          "options": [
+            "The claim is established: the mechanism was reviewed by the whole team, which is how dependability is assured",
+            "The claim is untested design intent: dependability mechanisms earn their claims through deliberate fault injection — corrupt the page in controlled ways (single bit, whole page, mid-write power loss), observe detection, fallback and recovery time, and record the cases the mechanism misses — because recovery code that has never run is statistically among the buggiest code in any system",
+            "Fault injection is unsafe lab practice and should be left to field experience over the product's life",
+            "Testing the happy path of the fallback function in a unit test is equivalent to injecting real corruption"
+          ],
+          "correct": 1,
+          "explain": "Review establishes that a design sounds right; injection establishes that it behaves right against faults as they actually occur — torn writes, partial corruption, faults during recovery itself. Recovery paths are cold code: rarely executed, often broken, and only reachable in anger unless the lab reaches them on purpose. A unit test of the fallback logic checks the logic, not the detection, the interaction with real flash behaviour, or the recovery under realistic corruption shapes."
+        }
+      ],
+      "debrief": "Cases closed for Embedded Systems Laboratory & Specialisations. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "msc-embedded-systems-csim-1",
+      "title": "Set the model-fidelity record",
+      "console": "generic-web",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "In the validation console, set the model-fidelity field for the verification record: a model checker proves a property of a model, not of the world, and the model's fidelity to the implementation is a separate human responsibility.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set the 'model-fidelity' field to reviewed-against-implementation.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "model-fidelity",
+              "value": "reviewed-against-implementation"
+            }
+          },
+          "hint": "Set field model-fidelity to reviewed-against-implementation."
+        },
+        {
+          "id": "t2",
+          "instruction": "Submit the form.",
+          "validate": {
+            "action": "submit-form",
+            "params": {}
+          },
+          "hint": "Click submit on the form."
+        }
+      ],
+      "debrief": "Proof has a scope and the record names it - the property is proven, and the fidelity claim is owned by a person."
+    },
+    {
+      "id": "msc-embedded-systems-t2-csim-tick-2",
+      "title": "Close the review loop: System Validation & Formal Methods",
+      "console": "ticketing",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "Advance INC-9001 for the System Validation & Formal Methods review, log the finding, and resolve it.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set ticket INC-9001 status to in-progress.",
+          "validate": {
+            "action": "update-status",
+            "params": {
+              "id": "INC-9001",
+              "status": "in-progress"
+            }
+          },
+          "hint": "Update INC-9001: STATUS=in-progress."
+        },
+        {
+          "id": "t2",
+          "instruction": "Add a note to INC-9001: 'System Validation & Formal Methods reviewed.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "System Validation & Formal Methods reviewed."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        },
+        {
+          "id": "t3",
+          "instruction": "Resolve INC-9001 with resolution 'Review complete.'",
+          "validate": {
+            "action": "resolve-ticket",
+            "params": {
+              "id": "INC-9001",
+              "resolution": "Review complete."
+            }
+          },
+          "hint": "Resolve INC-9001 with the exact resolution text."
+        }
+      ],
+      "debrief": "Reviewed, logged, resolved — the loop is closed in the tracker."
+    },
+    {
+      "id": "msc-embedded-systems-t2-csim-web-1",
+      "title": "Publish the study page",
+      "console": "generic-web",
+      "domain_id": "d3",
+      "difficulty": 1,
+      "brief": "The MSc Embedded Systems — Interstitium Labs Degree-Map CBT study page needs its identity set before it goes live: site name, contact email, then submit.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set the site_name field to 'MSc Embedded Systems — Interstitium Labs notes'.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "site_name",
+              "value": "MSc Embedded Systems — Interstitium Labs notes"
+            }
+          },
+          "hint": "Set field: FIELD=site_name, VALUE='MSc Embedded Systems — Interstitium Labs notes'."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the admin_email field to 'keeper@example.com'.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "admin_email",
+              "value": "keeper@example.com"
+            }
+          },
+          "hint": "Set field: FIELD=admin_email, VALUE=keeper@example.com."
+        },
+        {
+          "id": "t3",
+          "instruction": "Submit the form.",
+          "validate": {
+            "action": "submit-form",
+            "params": {}
+          },
+          "hint": "Click Submit settings."
+        }
+      ],
+      "debrief": "A named, contactable page — published to standard."
+    },
+    {
+      "id": "msc-embedded-systems-t2-csim-git-1",
+      "title": "Ship the worked examples",
+      "console": "git-host",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "The worked examples for Real-Time Systems are ready for review. Branch them and open the pull request into main.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a branch named feat/worked-examples.",
+          "validate": {
+            "action": "create-branch",
+            "params": {
+              "name": "feat/worked-examples"
+            }
+          },
+          "hint": "Open Branches and create: NAME=feat/worked-examples."
+        },
+        {
+          "id": "t2",
+          "instruction": "Open a pull request titled 'Worked examples' from feat/worked-examples into main.",
+          "validate": {
+            "action": "open-pr",
+            "params": {
+              "title": "Worked examples",
+              "base": "main",
+              "head": "feat/worked-examples"
+            }
+          },
+          "hint": "Open a PR: TITLE='Worked examples', BASE=main, HEAD=feat/worked-examples."
+        }
+      ],
+      "debrief": "Examples branched and reviewed like production work."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "msc-embedded-systems-mission-1",
+      "title": "Guarantees live in the tail",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "A lab report claims a deadline is met because the average latency looks fine. Averages describe the middle of a distribution; embedded guarantees live in its tail - report the percentile or bound the claim actually needs. Log the corrected claim and the analysis standard behind it.",
+      "objectives": [
+        "Log the claim restated with its tail bound, not the average",
+        "Log analysis-guaranteed deadlines over test-observed ones"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"claim restated with tail percentile bound : TAIL-OK",
+          "expect_contains": "TAIL-OK",
+          "hint": "Type exactly: echo \"claim restated with tail percentile bound : TAIL-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"deadline by analysis - not by observation : GUARANTEE-OK",
+          "expect_contains": "GUARANTEE-OK",
+          "hint": "Type exactly: echo \"deadline by analysis - not by observation : GUARANTEE-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "The report now promises only what the analysis can defend: a bound, with the conditions attached."
+    },
+    {
+      "id": "msc-embedded-systems-t2-mission-2",
+      "title": "Inventory the workspace",
+      "domain_id": "d2",
+      "difficulty": 1,
+      "brief": "Before the System Validation & Formal Methods work begins, list the workspace — the practice files are the inventory you start from.",
+      "objectives": [
+        "List the workspace"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls — list the workspace."
+        }
+      ],
+      "success_message": "Inventory the workspace — done. System Validation & Formal Methods session discipline, verified in the terminal."
+    },
+    {
+      "id": "msc-embedded-systems-t2-mission-3",
+      "title": "Declare the focus: checkpoint",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "State the session's focus out loud: echo a line containing checkpoint — the key term of Quantitative Evaluation of Embedded Systems.",
+      "objectives": [
+        "Declare the focus term checkpoint"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo\\s+.*checkpoint.*$",
+          "expect_contains": "checkpoint",
+          "hint": "Run: echo with a line containing checkpoint (e.g. echo \"checkpoint confirmed\")."
+        }
+      ],
+      "success_message": "Declare the focus: checkpoint — done. Quantitative Evaluation of Embedded Systems session discipline, verified in the terminal."
+    },
+    {
+      "id": "msc-embedded-systems-t2-mission-4",
+      "title": "Verify the full identity",
+      "domain_id": "d4",
+      "difficulty": 3,
+      "brief": "Access reviews read the whole identity string, not just the name. Print your identity record before the Real-Time Systems work.",
+      "objectives": [
+        "Print your identity record"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id — print the full identity record."
+        }
+      ],
+      "success_message": "Verify the full identity — done. Real-Time Systems session discipline, verified in the terminal."
+    },
+    {
+      "id": "msc-embedded-systems-t2-mission-5",
+      "title": "Name the station",
+      "domain_id": "d5",
+      "difficulty": 1,
+      "brief": "Print the hostname — the station this Embedded Systems Laboratory & Specialisations session runs on, so results can be traced to an environment.",
+      "objectives": [
+        "Print the hostname"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname — print the station name."
+        }
+      ],
+      "success_message": "Name the station — done. Embedded Systems Laboratory & Specialisations session discipline, verified in the terminal."
+    },
+    {
+      "id": "msc-embedded-systems-t2-mission-6",
+      "title": "Check the platform build",
+      "domain_id": "d6",
+      "difficulty": 2,
+      "brief": "Know the platform you stand on. Print the full system information string before the Final Project Preparation & Thesis exercises.",
+      "objectives": [
+        "Print full system information"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a — print the full platform string."
+        }
+      ],
+      "success_message": "Check the platform build — done. Final Project Preparation & Thesis session discipline, verified in the terminal."
+    },
+    {
+      "id": "msc-embedded-systems-t2-mission-7",
+      "title": "Confirm your position",
+      "domain_id": "d1",
+      "difficulty": 3,
+      "brief": "Print your working directory, then echo a confirmation containing checkpoint — position and focus for Embedded Computer Architecture, attested together.",
+      "objectives": [
+        "Print working directory",
+        "Attest the focus term checkpoint"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd — print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*checkpoint.*$",
+          "expect_contains": "checkpoint",
+          "hint": "Run: echo with a line containing checkpoint (e.g. echo \"checkpoint confirmed\")."
+        }
+      ],
+      "success_message": "Confirm your position — done. Embedded Computer Architecture session discipline, verified in the terminal."
+    }
+  ],
+  "sections": [
+    {
+      "id": "msc-embedded-systems-sec",
+      "title": "MSc Embedded Systems — core, specialisations and final project",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "msc-embedded-systems-lab1",
+        "msc-embedded-systems-lab2",
+        "msc-embedded-systems-lab3",
+        "msc-embedded-systems-lab4"
+      ],
+      "drill_domain_ids": [
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a design review in which your architecture choice was challenged on worst-case rather than average behaviour. How did you respond?",
+      "framework": "STAR",
+      "points": [
+        "States the claim and the worst-case objection in concrete numbers, not impressions",
+        "Describes the evidence produced — analysis, measurement or trace — and which side it supported",
+        "Names the design change or the argued justification that closed the review",
+        "Reflects on what the challenge changed in how they now present performance claims"
+      ]
+    },
+    {
+      "prompt": "Describe a hardware bring-up you worked on where the obvious suspect — the software — turned out to be innocent. Walk me through your investigation order.",
+      "framework": "STAR",
+      "points": [
+        "Shows a dependency-ordered investigation: power, clocks, configuration before application logic",
+        "Names the decisive test at the layer where the fault actually lived",
+        "Quantifies or concretely describes the time the order saved versus random debugging",
+        "States the checklist or habit carried into every later bring-up"
+      ]
+    },
+    {
+      "prompt": "Tell me about a time a measurement contradicted your model or simulation. What did you do with the disagreement?",
+      "framework": "STAR",
+      "points": [
+        "States both numbers and the size of the discrepancy plainly",
+        "Describes the hunt for the mechanism the model had omitted, not just parameter tuning",
+        "Explains how the model was calibrated or the claim revised afterwards",
+        "Ends with the rule they now apply to model-versus-measurement conflicts"
+      ]
+    },
+    {
+      "prompt": "Give an example of a deadline or scope trade-off you had to make on an embedded project with a fixed delivery point. How did you decide what to cut?",
+      "framework": "STAR",
+      "points": [
+        "Frames the constraint in real units — hours, EC, a dated milestone — not vague pressure",
+        "Shows the cut chosen by claim value: what the project existed to prove or deliver",
+        "Names what was explicitly deferred and how that was communicated to stakeholders",
+        "Reports the outcome against the original deadline and what the trade-off cost"
+      ]
+    },
+    {
+      "prompt": "Describe a verification or validation result — a counterexample, a failed test, an injected fault — that changed your design. What did you learn from treating it as information?",
+      "framework": "STAR",
+      "points": [
+        "Reconstructs the failing evidence concretely: trace, conditions, observation",
+        "Explains the design assumption the evidence falsified",
+        "Describes the redesign and the re-verification performed",
+        "States how the artefact was preserved so the lesson survives the project"
+      ]
+    },
+    {
+      "prompt": "Tell me about documenting or handing over an embedded system so another engineer could reproduce your results. What did you include, and what did you learn was missing?",
+      "framework": "STAR",
+      "points": [
+        "Lists the reproduction essentials: versions, revisions, scripts, raw data, settings",
+        "Admits the gap discovered at handover and how it was discovered",
+        "Describes the fix to the documentation or artefact practice",
+        "Generalises to a personal reproducibility standard for future projects"
+      ]
+    },
+    {
+      "prompt": "Give an example of explaining a timing guarantee — or the absence of one — to a non-specialist stakeholder who wanted a simple promise. How did you keep it honest and understandable?",
+      "framework": "STAR",
+      "points": [
+        "Translates the technical position (analysis, assumptions, tail behaviour) without falsifying it",
+        "Names what was guaranteed, under what conditions, in the stakeholder's terms",
+        "Describes how the residual risk was made visible rather than hidden",
+        "Reports whether the stakeholder's decision changed with the honest picture"
+      ]
+    },
+    {
+      "prompt": "Tell me about knowledge you transferred — a laboratory technique, a toolchain, an analysis method — to teammates or juniors. How did you know the transfer worked?",
+      "framework": "STAR",
+      "points": [
+        "Describes the teaching artefact: worked example, checklist, paired session, annotated trace",
+        "Gives the evidence of uptake — the learner performing the skill unaided",
+        "Names the misconception the transfer had to correct first",
+        "States what they would structure differently in the next transfer"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Programme shape: MSc Embedded Systems, 120 EC over two years; compulsory core includes 192130240, 192140122 System Validation, 201200006, 192130200 and 201000168; year 2 closes with Final Project Preparation 10 EC and Final Project 30 EC.",
+            "Cache rule: average-case friend, worst-case suspect — lock it, place around it, or price it in the WCET.",
+            "DMA rule: every DMA buffer crossing pairs with cache maintenance, or the buffer is non-cacheable by design.",
+            "Bandwidth before cores: if both cores stall together, the shared memory path — not compute — is the bottleneck.",
+            "Counterexample = deliverable: replay it, annotate the breaking step, fix the design, keep the trace as regression.",
+            "Safety is not liveness: a system welded into its safe state passes safety and fails its purpose. Specify both.",
+            "Queueing cliff: delay factor rho/(1-rho) — 1 at 50 percent load, 9 at 90, 99 at 99. Guarantees need headroom.",
+            "Pipeline law: throughput is set by the slowest stage; optimising elsewhere moves queues, not output.",
+            "Utilisation bound is sufficient, not necessary: failing it means run response-time analysis, not abandon the task set.",
+            "Priority inversion is bounded by inheritance or ceiling — never by hoping the medium-priority task stays quiet.",
+            "Measured maximum is a floor under WCET, not a ceiling above it. Guarantees consume analysed bounds.",
+            "Thesis arithmetic: 1 EC is about 28 hours; 30 EC is about 840 — scope one falsifiable claim to fit it, baselines and evaluation designed in preparation."
+          ]
+        }
+      ]
+    },
+    "required_texts": [],
+    "links": [
+      {
+        "label": "University of Twente — Faculty of Electrical Engineering, Mathematics and Computer Science — www.utwente.nl",
+        "url": "https://www.utwente.nl/en/education/master/programmes/embedded-systems/"
+      },
+      {
+        "label": "University of Twente — Faculty of Electrical Engineering, Mathematics and Computer Science — www.utwente.nl",
+        "url": "https://www.utwente.nl/en/eemcs/education/rules-guidelines/eer-m/eer-m2018/eer-2018-master-emsys.pdf"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Embedded Computer Architecture",
+        "def": "Embedded architecture is the study of how processors, memories, interconnect and accelerators behave under the constraints that actually bind in the field: deadlines, joules and predictability. This domain treats the memory hierarchy, DMA, multiprocessor organisation and hardware/software partitioning as engineering decisions whose costs must be reasoned about, not features to be listed."
+      },
+      {
+        "term": "System Validation & Formal Methods",
+        "def": "System Validation (course 192140122 in the Twente core) asks how you know a system is right — and teaches formal methods as the disciplined end of that question: modelling behaviour, stating properties in temporal logic, and letting model checking either prove them or hand back a counterexample you can act on. This domain tests the judgment of when proof, when testing, and how to read what each actually establishes."
+      },
+      {
+        "term": "Quantitative Evaluation of Embedded Systems",
+        "def": "Quantitative evaluation replaces opinion with measurement and models: how fast, how loaded, how much energy, with what confidence, and where the bottleneck actually sits. This domain works the Twente discipline of worst-case and probabilistic timing analysis, queueing reasoning, calibrated simulation and honest statistics — the skills that decide whether a performance claim is engineering or advertising."
+      },
+      {
+        "term": "Real-Time Systems",
+        "def": "Real-time systems are judged not by speed but by guarantees: every task, every deadline, under the worst phasing the environment can produce. This domain covers fixed- and dynamic-priority scheduling, schedulability analysis, priority inversion and its protocols, and worst-case execution time reasoning — the Twente core discipline of proving a timing claim before hardware ever runs it."
+      },
+      {
+        "term": "Embedded Systems Laboratory & Specialisations",
+        "def": "The laboratory is where models meet solder: bring-up, instrumentation, fault injection and measurement on real boards, followed by specialisation depth in areas such as dependability, cyber-physical and robotic systems, or advanced architecture. This domain tests experimental discipline on hardware — knowing what an instrument does to the system it observes, and how to make a lab result mean something."
+      },
+      {
+        "term": "Final Project Preparation & Thesis",
+        "def": "The Twente programme closes with Final Project Preparation (10 EC) and the Final Project itself (30 EC) in year 2: scoping a researchable engineering question, surveying what is known, designing validation before building, and delivering a thesis an examiner can audit. This domain tests project-shaping judgment — the difference between a large build and a defensible piece of engineering research."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Embedded Computer Architecture: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one System Validation & Formal Methods lab from scratch without looking at the steps.",
+      "Recite the key Quantitative Evaluation of Embedded Systems terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are an experienced embedded-systems tutor in the Twente tradition: architecture with an eye on predictability and energy, formal system validation in the style of the programme's System Validation core, quantitative evaluation with queues and tails, and real-time scheduling as guarantee engineering. You coach learners toward the standards of the MSc Embedded Systems final project — falsifiable questions, designed evaluations, reproducible artefacts — using only original examples, and you make clear this companion is independent and confers no University of Twente degree or credit.",
+    "topics": [
+      {
+        "id": "d1",
+        "name": "Embedded Computer Architecture",
+        "key_points": [
+          "Predictability is an architectural property: a cache that helps on average can still destroy worst-case timing, which is why scratchpads and locking are embedded tools.",
+          "DMA moves data without the CPU but creates a coherence and synchronisation problem that the programmer, not the hardware marketing sheet, must solve.",
+          "The bottleneck is rarely the core: memory bandwidth, interconnect contention and peripheral throughput usually bound embedded performance first.",
+          "Hardware/software partitioning trades flexibility and time-to-market against performance per watt — and the decision is hard to reverse late.",
+          "Energy is a first-class architectural quantity: data movement often costs more energy than the arithmetic performed on the data."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d2",
+        "name": "System Validation & Formal Methods",
+        "key_points": [
+          "A model checker proves a property of a model, not of the world: the fidelity of the model to the implementation is a separate, human responsibility.",
+          "A counterexample is a successful result, not a failure of the tool — it is a concrete, replayable trace showing exactly how the property breaks.",
+          "State explosion is the central practical limit: abstraction, composition and bounded checking exist to keep the state space examinable.",
+          "Liveness and safety are different claims — 'nothing bad happens' versus 'something good eventually happens' — and they need different properties and reasoning.",
+          "Testing and formal verification are complements: proof covers the modelled behaviours exhaustively; testing probes the gap between model and reality."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d3",
+        "name": "Quantitative Evaluation of Embedded Systems",
+        "key_points": [
+          "Averages describe the middle of a distribution; embedded guarantees live in its tail — report the percentile or bound your claim actually needs.",
+          "Utilisation near 1 is a cliff, not a slope: queueing delay grows without bound as load approaches capacity, so headroom is a design requirement.",
+          "A simulation is an argument about a model: it earns trust through calibration against measurements of the real system, not through detail or runtime.",
+          "Repetition without statistics is anecdote: confidence intervals and variation between runs are part of the result, not decoration.",
+          "Optimise the bottleneck only: speeding a stage that is not limiting moves the queue, not the throughput — Amdahl's law with a queueing accent."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d4",
+        "name": "Real-Time Systems",
+        "key_points": [
+          "A deadline met in testing is an observation; a deadline met by analysis is a guarantee — real-time engineering trades in the second.",
+          "Rate-monotonic scheduling is optimal among fixed-priority schemes, and its utilisation bound is sufficient, not necessary: failing the bound means analyse further, not give up.",
+          "Priority inversion is structural, not a bug to be lucky about: priority inheritance or ceiling protocols bound the blocking a high-priority task can suffer.",
+          "Response-time analysis beats utilisation shortcuts when tasks have blocking, jitter or arbitrary deadlines: iterate the interference equation to a fixed point.",
+          "WCET is a property of code plus hardware plus input class; a measured maximum is a lower bound on the true worst case, never the worst case itself."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d5",
+        "name": "Embedded Systems Laboratory & Specialisations",
+        "key_points": [
+          "Every probe is a perturbation: printf debugging changes timing, a debugger halts cores, and an oscilloscope probe loads the signal — choose instruments that disturb the property you measure least.",
+          "Bring-up proceeds from power and clocks outward: most 'software bugs' on a new board are unpowered domains, wrong clock trees or pin multiplexing until proven otherwise.",
+          "Fault injection is how dependability claims are earned: a system that has never had a fault injected has an untested recovery story, whatever its design documents say.",
+          "Hardware-in-the-loop testing lets dangerous, expensive or slow physical processes be exercised against real controllers with the plant simulated at real-time rates.",
+          "A lab result needs a setup another engineer can reproduce: board revision, firmware hash, instrument settings and ambient conditions are part of the data."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d6",
+        "name": "Final Project Preparation & Thesis",
+        "key_points": [
+          "A thesis question is falsifiable and bounded: 'improve the scheduler' is a wish; a claim with a metric, a baseline and conditions is a project.",
+          "Preparation credit exists because the expensive mistakes are made before building: an unscoped question or an undesigned evaluation discovered at month five costs the whole project.",
+          "Every claim in the thesis needs a designed evaluation behind it — baselines, workloads, repetitions and threats to validity planned in advance, not improvised around whatever was built.",
+          "Thirty EC is roughly 840 hours of student work: scope is set by that arithmetic, and a plan that ignores it is fiction from page one.",
+          "Reproducibility is an examination property: artefacts, data and scripts preserved so an examiner can re-run the central result."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 10,
+    "minutes": 180,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "Digital logic, computer organisation and C programming",
+      "why_needed": "Architecture, drivers and laboratory work all presume fluency from the register level up; the core courses build on it from week one."
+    },
+    {
+      "track": "Discrete mathematics and logic",
+      "why_needed": "System validation and formal methods are applied logic — propositions, temporal operators, state machines and proofs about them."
+    },
+    {
+      "track": "Probability, statistics and signals basics",
+      "why_needed": "Quantitative evaluation, probabilistic timing analysis and sensor-facing work all reason about distributions, not point values."
+    },
+    {
+      "track": "Operating systems and concurrency fundamentals",
+      "why_needed": "Real-time scheduling, synchronisation and priority inversion are the core's daily vocabulary; arriving without them makes the analysis courses twice as steep."
+    }
+  ],
+  "math": [
+    "Queueing and utilisation arithmetic: delay proportional to rho/(1-rho), capacity headroom and bottleneck throughput",
+    "Worst-case and probabilistic timing: response-time fixed-point iteration, utilisation bounds, distribution tails and confidence intervals",
+    "Fixed-point arithmetic and sampling: quantisation error, aliasing and the energy cost of data movement versus computation"
+  ],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "d1",
+        "lesson_title": "Architecture Under Constraint: Memory, Movement and Specialisation",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "62e47684b762da91de19730d568dfd35181d8780e461a93b51f3ac3765fc1740",
+        "words": 189,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 82.356,
+        "rms_db": -24.4,
+        "audio_sha256": "46a187b0e4c73305b40032d77bbc5bdd4ddb35f8bca265ea890c1eaf3dc578b0"
+      },
+      {
+        "lesson_ref": "d2",
+        "lesson_title": "Knowing a System Is Right: Models, Properties and Counterexamples",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "0bd1a6f4ab9a1ea7279cbd27a9a801857016a5e9cbf8758a4f520773156ad53e",
+        "words": 184,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 77.855,
+        "rms_db": -24.39,
+        "audio_sha256": "67edff251e1a12ad3538ea192b62b906a906400511dfaf73931ca697b045b4ab"
+      },
+      {
+        "lesson_ref": "d3",
+        "lesson_title": "Measuring What Matters: Queues, Tails and Calibrated Models",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "3b841c70a788d191246b8277c423c830414d089c52e2f6cd774206ed6c642e37",
+        "words": 178,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 85.571,
+        "rms_db": -24.19,
+        "audio_sha256": "1d9aa8746b624daa9beea48c9ae184b19c311830e86fa40c07de445aaebcb1e7"
+      },
+      {
+        "lesson_ref": "d4",
+        "lesson_title": "Guarantees, Not Speed: Scheduling Theory That Earns Its Keep",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "8a8d9227dea07e0b23431797830a609f313c3e14db481b0bfdb7836e4e881b05",
+        "words": 188,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 87.982,
+        "rms_db": -24.25,
+        "audio_sha256": "709fd824bfc4b157d7a50b5a35de170cf92df03fba413cecc50256ff826b85ba"
+      },
+      {
+        "lesson_ref": "d5",
+        "lesson_title": "The Laboratory Discipline: Observe Without Disturbing, Inject to Believe",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "e65493177e5ba8fa7745b4ed9dc988129a92ec41a7c7f836d0c13c19ebd10f1c",
+        "words": 177,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 76.809,
+        "rms_db": -24.04,
+        "audio_sha256": "25235abda89a38da1b88bcb623b68d1da3b4a6e74f602ef7780d083fa8d9d293"
+      },
+      {
+        "lesson_ref": "d6",
+        "lesson_title": "From Preparation to Defence: Scoping a 30 EC Engineering Investigation",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "c75d8d75cee89861ce4b5d86a92b6d559f8851dafd38b38ade79265165caf0fc",
+        "words": 186,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 83.738,
+        "rms_db": -24.11,
+        "audio_sha256": "8d0efc2f34ae5727ee174e72b1b40eb373bb118dc099c71a9406fc3c412247f7"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Architecture Under Constraint",
+      "url": "/assets/videos/bc-bbg-b48-emb-arch.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Twente's MSc Embedded Systems treats architecture as decisions under constraint: memory hierarchy, DMA, multiprocessor organisation and hardware/software partitioning, reasoned in deadlines, joules and predictability. (Build-to-baseline Batch B48 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-b48-emb-arch.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-b48-emb-arch.narration.md",
+      "verifiedUtc": "2026-10-25T08:25:02Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Knowing a System Is Right",
+      "url": "/assets/videos/bc-primer-b48-emb-valid.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Twente's validation strand teaches system correctness through models, properties and counterexamples, and its real-time strand teaches scheduling theory whose output is a guarantee, not a benchmark. (Build-to-baseline Batch B48 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-primer-b48-emb-valid.vtt",
+      "narrationUrl": "/assets/videos/bc-primer-b48-emb-valid.narration.md",
+      "verifiedUtc": "2026-10-25T08:25:02Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "A 30 EC Investigation",
+      "url": "/assets/videos/bc-story-b48-emb-project.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Twente's MSc ends with a 30 EC final project - preparation and execution of an engineering investigation, scoped deliberately and defended publicly. (Build-to-baseline Batch B48 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-b48-emb-project.vtt",
+      "narrationUrl": "/assets/videos/bc-story-b48-emb-project.narration.md",
+      "verifiedUtc": "2026-10-25T08:25:02Z",
+      "httpStatus": 200
+    }
+  ]
+}

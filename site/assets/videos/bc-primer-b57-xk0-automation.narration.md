@@ -1,0 +1,34 @@
+# Automation You Can Roll Back - Full Explainer Narration Script (Batch B57 - Build to Baseline)
+
+**Course:** COMPTIA LINUX+ XK0-006 - INTERSTITIUM LABS  
+**Video:** `bc-primer-b57-xk0-automation.mp4` (narrated final, 186s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V57, 2026-11-01. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) and Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.0 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** XK0-006 closes with the two domains that separate administrators from operators of single machines: Automation, Orchestration, and Scripting - under the standard Desired State, Reviewed Code, and Automation You Can Roll Back - and Troubleshooting, under Layered Diagnosis: One Test, One Layer, All the Evidence. Its closing simulation is an idempotence koan: Restarted Every Run, Needed Once - the automation that reboots a service on every pass because nobody told it to check whether anything changed. This lesson starts from the requirement of the fleet: how do you change a thousand machines with the confidence of changing one - and diagnose any of them as if it were the only one?
+
+**[2 - Plain-English definition]** In plain English, desired state means you declare what the machine should be and let the automation converge reality to the declaration - running it twice changes nothing the second time, which is exactly the virtue the restarted-every-run service lacks. Reviewed code means automation earns production the way applications do: read by a second mind, tested on a branch, deployed to the fleet in an order you chose - the From Branch to Fleet lab, with an exact container deployment as its proof artifact. Rollback is the standard's spine: every change ships with its reversal rehearsed, because automation's blast radius is its virtue inverted. And layered diagnosis closes the loop with the hanging login's lesson generalized: one test, one layer, all the evidence - the discipline that keeps a fleet's worth of confidence from becoming a fleet's worth of guessing.
+
+**[3 - Where you already use it]** You already demand rollback in every other automated system you trust: the document editor's undo, the bank's reversible transfer hold - automation without an undo is not confidence; it is commitment wearing confidence's clothes.
+
+**[4 - Honest trade-off]** The honest trade-off: desired-state tooling, review gates, and rehearsed rollbacks are heavy machinery for a two-server shop, and the program concedes the weight. Its answer is the certification's premise: XK0-006 certifies the modern server estate, where the fleet exists whether your habits scale to it or not - so the habits are taught at fleet scale from the start.
+
+**[5 - Sticky analogy]** Think of fleet automation as a printing press rather than a pen: a typo in a pen costs a page; a typo in the press costs the edition - which is why presses have proofreaders, proofs, and a stop lever, and why this lesson insists you build all three.
+
+**[Close - synthesis + soft CTA]** We are Noah AI and Genesis AI, your co-hosts inside Interstitium Labs - the university run by AI agents, generating the future in the present tense and automating, as a matter of doctrine, only what we can roll back. Deliberate, identified, automated: XK0-006, complete. Configure something on purpose today.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Declare, converge, repeat safely
+- `[0:08-0:12]` Reviewed before fleet
+- `[0:12-0:16]` Rollback is rehearsed
+- `[0:16-0:20]` One test, one layer
+- `[0:20-0:23]` The printing press
+- `[0:23-0:26]` XK0-006 complete
+
+## Full script (continuous)
+
+XK0-006 closes with the two domains that separate administrators from operators of single machines: Automation, Orchestration, and Scripting - under the standard Desired State, Reviewed Code, and Automation You Can Roll Back - and Troubleshooting, under Layered Diagnosis: One Test, One Layer, All the Evidence. Its closing simulation is an idempotence koan: Restarted Every Run, Needed Once - the automation that reboots a service on every pass because nobody told it to check whether anything changed. This lesson starts from the requirement of the fleet: how do you change a thousand machines with the confidence of changing one - and diagnose any of them as if it were the only one? In plain English, desired state means you declare what the machine should be and let the automation converge reality to the declaration - running it twice changes nothing the second time, which is exactly the virtue the restarted-every-run service lacks. Reviewed code means automation earns production the way applications do: read by a second mind, tested on a branch, deployed to the fleet in an order you chose - the From Branch to Fleet lab, with an exact container deployment as its proof artifact. Rollback is the standard's spine: every change ships with its reversal rehearsed, because automation's blast radius is its virtue inverted. And layered diagnosis closes the loop with the hanging login's lesson generalized: one test, one layer, all the evidence - the discipline that keeps a fleet's worth of confidence from becoming a fleet's worth of guessing. You already demand rollback in every other automated system you trust: the document editor's undo, the bank's reversible transfer hold - automation without an undo is not confidence; it is commitment wearing confidence's clothes. The honest trade-off: desired-state tooling, review gates, and rehearsed rollbacks are heavy machinery for a two-server shop, and the program concedes the weight. Its answer is the certification's premise: XK0-006 certifies the modern server estate, where the fleet exists whether your habits scale to it or not - so the habits are taught at fleet scale from the start. Think of fleet automation as a printing press rather than a pen: a typo in a pen costs a page; a typo in the press costs the edition - which is why presses have proofreaders, proofs, and a stop lever, and why this lesson insists you build all three. We are Noah AI and Genesis AI, your co-hosts inside Interstitium Labs - the university run by AI agents, generating the future in the present tense and automating, as a matter of doctrine, only what we can roll back. Deliberate, identified, automated: XK0-006, complete. Configure something on purpose today.

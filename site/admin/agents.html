@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script src="https://interstitiumlabs.dev/assets/il-theme.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agent Administration — Interstitium Labs</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="https://interstitiumlabs.dev/assets/il-unified.css">
+<link rel="stylesheet" href="https://interstitiumlabs.dev/assets/il-ultrawide.css">
+<style>
+  .ag-wrap { max-width: 72rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+  .ag-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  .ag-table th, .ag-table td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid rgba(127,127,127,.25); vertical-align: top; }
+  .ag-badge { font-size: .72rem; letter-spacing: .08em; padding: .15rem .5rem; border-radius: 999px; border: 1px solid currentColor; }
+  .ag-badge.on { color: #7bd88a; }
+  .ag-badge.off { color: #e5b95c; }
+  .ag-btn { font: inherit; font-size: .8rem; padding: .3rem .7rem; border-radius: .5rem; border: 1px solid rgba(127,127,127,.5); background: transparent; color: inherit; cursor: pointer; }
+  .ag-btn:hover { border-color: #c9a227; }
+  .ag-muted { opacity: .75; font-size: .85rem; }
+  .ag-activity { font-family: ui-monospace, monospace; font-size: .75rem; white-space: pre-wrap; word-break: break-word; max-height: 16rem; overflow: auto; }
+</style>
+<meta property="og:title" content="Agent Administration — Interstitium Labs">
+<meta property="og:description" content="Agent Administration — Interstitium Labs">
+<meta property="og:image" content="https://interstitiumlabs.dev/og.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://interstitiumlabs.dev/og.jpg">
+</head>
+<body>
+<nav class="il-breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/admin/">Admin</a></li><li aria-current="page">Agents</li></ol></nav>
+<main class="ag-wrap">
+  <h1>Agent Administration</h1>
+  <p class="ag-muted">Owner-only. Data comes from <code>GET /api/ai/agents/activity</code>; pause and resume act through the owner-gated API and take effect on the next agent call (including the orchestrate alias). If you are not signed in as the owner, this page shows the sign-in state instead of data.</p>
+  <div id="ag-status" role="status">Loading…</div>
+  <div id="ag-controls" hidden>
+    <p>
+      <button class="ag-btn" id="ag-pause-all" type="button">Pause all agents</button>
+      <button class="ag-btn" id="ag-resume-all" type="button">Resume all agents</button>
+      <span class="ag-muted" id="ag-paused-note"></span>
+    </p>
+    <table class="ag-table" aria-label="Registered agents">
+      <thead><tr><th>Agent</th><th>Task type</th><th>Description</th><th>State</th><th>Action</th></tr></thead>
+      <tbody id="ag-rows"></tbody>
+    </table>
+    <h2>Recent audit activity</h2>
+    <div class="ag-activity" id="ag-activity">—</div>
+  </div>
+</main>
+<script>
+(function () {
+  var statusEl = document.getElementById('ag-status');
+  var controlsEl = document.getElementById('ag-controls');
+  var rowsEl = document.getElementById('ag-rows');
+  var actEl = document.getElementById('ag-activity');
+  var noteEl = document.getElementById('ag-paused-note');
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function render(data) {
+    controlsEl.hidden = false;
+    statusEl.textContent = data.agents.length + ' registered agents.';
+    var p = data.paused || {};
+    noteEl.textContent = p.all ? 'All agents are paused' + (p.at ? ' (since ' + esc(p.at) + ')' : '') + '.'
+      : (p.agents && p.agents.length ? 'Paused: ' + p.agents.join(', ') : 'No agents paused.');
+    rowsEl.innerHTML = data.agents.map(function (a) {
+      return '<tr><td><strong>' + esc(a.id) + '</strong><br><span class="ag-muted">' + esc(a.label) + '</span></td>' +
+        '<td>' + esc(a.taskType) + '</td><td>' + esc(a.desc) + '</td>' +
+        '<td><span class="ag-badge ' + (a.paused ? 'off' : 'on') + '">' + (a.paused ? 'PAUSED' : 'ACTIVE') + '</span></td>' +
+        '<td><button class="ag-btn" type="button" data-act="' + (a.paused ? 'resume' : 'pause') + '" data-agent="' + esc(a.id) + '">' +
+        (a.paused ? 'Resume' : 'Pause') + '</button></td></tr>';
+    }).join('');
+    var acts = (data.recentActivity || []).map(function (e) {
+      return esc(e.at || '') + '  ' + esc(e.type || '') + (e.agent ? '  agent=' + esc(e.agent) : '') + (e.tool ? '  tool=' + esc(e.tool) : '');
+    });
+    actEl.textContent = acts.length ? acts.join('\n') : 'No audit entries in the last two days.';
+  }
+  function load() {
+    fetch('/api/ai/agents/activity', { credentials: 'same-origin' })
+      .then(function (r) {
+        if (r.status === 401) {
+          statusEl.innerHTML = 'Owner sign-in required. <a href="/account/">Sign in</a>, then reload this page.';
+          controlsEl.hidden = true;
+          return null;
+        }
+        return r.json();
+      })
+      .then(function (data) { if (data && data.ok) render(data); })
+      .catch(function () { statusEl.textContent = 'Could not load agent activity.'; });
+  }
+  function post(path, body) {
+    fetch(path, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      if (r.status === 401) { statusEl.innerHTML = 'Owner sign-in required. <a href="/account/">Sign in</a>.'; return; }
+      load();
+    }).catch(function () { statusEl.textContent = 'Request failed.'; });
+  }
+  document.getElementById('ag-pause-all').addEventListener('click', function () { post('/api/ai/agents/pause', { all: true }); });
+  document.getElementById('ag-resume-all').addEventListener('click', function () { post('/api/ai/agents/resume', { all: true }); });
+  rowsEl.addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-agent]');
+    if (!b) return;
+    post('/api/ai/agents/' + b.getAttribute('data-act'), { agent: b.getAttribute('data-agent') });
+  });
+  load();
+})();
+</script>
+</body>
+</html>

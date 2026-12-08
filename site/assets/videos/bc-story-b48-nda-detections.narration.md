@@ -1,0 +1,34 @@
+# Detections Are Engineered - Full Explainer Narration Script (Batch B48 - Build to Baseline)
+
+**Course:** NETWORK DEFENSE ANALYST CURRICULUM (APPLIED NETWORK DEFENSE) - INTERSTITIUM LABS  
+**Video:** `bc-story-b48-nda-detections.mp4` (narrated final, 173s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V48, 2026-10-31. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) and Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.5 dB, max -1.6 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** A detection rule is not a wish that the bad thing announce itself. The analyst curriculum's final movement teaches detection as engineering: YARA rules that match the structure of malicious files, Sigma rules that express log detections portably across platforms, honeypots that invert the whole problem - deception designed so the attacker's own actions become the alert - and underneath it all, the craft habits that decide whether any of it survives contact with a real network.
+
+**[2 - Plain-English definition]** In plain English, an engineered detection has the properties of a product: it states what it catches and what it deliberately does not; it is tested against goodware as seriously as against malware, because a rule that fires on the business is a rule that gets deleted; it is versioned, documented and retired when the behavior it hunts goes extinct. Deception completes the toolkit by changing who must be careful: a honeypot is a designed lie - a system whose only legitimate user is nobody - so any touch is signal with almost no noise, the rarest commodity in defense. And the closing craft unit names the unglamorous multipliers: recipes kept, patterns recognized across cases, prose that makes a finding usable by the next analyst, and patience - the discipline of letting evidence finish arriving before the conclusion leaves.
+
+**[3 - Where you already use it]** You already engineer detections at home scale: the rule that a certain sound from the car means the belt, not the engine - learned once, written in memory, tested against every quiet drive since - is a signature with a false-positive budget you manage without thinking.
+
+**[4 - Honest trade-off]** The honest trade-off: engineered detections age - adversaries change tooling, environments change baselines - and deception assets must be maintained to stay believable, which is real work spent protecting systems that protect nothing directly. The curriculum's defense is the engineering frame itself: maintained products beat heroic improvisation, on the calendar that actually governs defense.
+
+**[5 - Sticky analogy]** Picture a honeypot as a decoy duck carved by someone who studied real ducks for years: the craft is invisible when it works, the pond does the reporting, and the carver's patience is the entire mechanism.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: investigate in order, read the conversation at protocol depth, hunt with hypotheses, and ship detections like products. That is the network defense analyst the Interstitium Labs way - our hyperstition charge, honestly grounded: a learning civilization that teaches defense as a discipline, not a tool tour. Take the next program on your map; we will be there, setting the station with you.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Rules are products, not wishes
+- `[0:08-0:12]` YARA, Sigma, honeypots, craft
+- `[0:12-0:16]` A signature with a false-positive budget
+- `[0:16-0:20]` Detections age; maintenance is defense
+- `[0:20-0:23]` The decoy that makes the pond report
+- `[0:23-0:26]` Synthesis: order, depth, products
+
+## Full script (continuous)
+
+A detection rule is not a wish that the bad thing announce itself. The analyst curriculum's final movement teaches detection as engineering: YARA rules that match the structure of malicious files, Sigma rules that express log detections portably across platforms, honeypots that invert the whole problem - deception designed so the attacker's own actions become the alert - and underneath it all, the craft habits that decide whether any of it survives contact with a real network. In plain English, an engineered detection has the properties of a product: it states what it catches and what it deliberately does not; it is tested against goodware as seriously as against malware, because a rule that fires on the business is a rule that gets deleted; it is versioned, documented and retired when the behavior it hunts goes extinct. Deception completes the toolkit by changing who must be careful: a honeypot is a designed lie - a system whose only legitimate user is nobody - so any touch is signal with almost no noise, the rarest commodity in defense. And the closing craft unit names the unglamorous multipliers: recipes kept, patterns recognized across cases, prose that makes a finding usable by the next analyst, and patience - the discipline of letting evidence finish arriving before the conclusion leaves. You already engineer detections at home scale: the rule that a certain sound from the car means the belt, not the engine - learned once, written in memory, tested against every quiet drive since - is a signature with a false-positive budget you manage without thinking. The honest trade-off: engineered detections age - adversaries change tooling, environments change baselines - and deception assets must be maintained to stay believable, which is real work spent protecting systems that protect nothing directly. The curriculum's defense is the engineering frame itself: maintained products beat heroic improvisation, on the calendar that actually governs defense. Picture a honeypot as a decoy duck carved by someone who studied real ducks for years: the craft is invisible when it works, the pond does the reporting, and the carver's patience is the entire mechanism. So the synthesis, from both of us - Noah and Genesis: investigate in order, read the conversation at protocol depth, hunt with hypotheses, and ship detections like products. That is the network defense analyst the Interstitium Labs way - our hyperstition charge, honestly grounded: a learning civilization that teaches defense as a discipline, not a tool tour. Take the next program on your map; we will be there, setting the station with you.

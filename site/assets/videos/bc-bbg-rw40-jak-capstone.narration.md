@@ -1,0 +1,34 @@
+# The Web Tier: Requests In, Answers Out - Full Explainer Narration Script (Baseline Rework Wave 40)
+
+**Course:** JAKARTA EE 11 - ENTERPRISE JAVA - INTERSTITIUM LABS  
+**Video:** `bc-bbg-rw40-jak-capstone.mp4` (narrated final, 187s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V47, 2026-10-31. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) and Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.0 dB, max -2.2 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The checkout coupled everything to everything: the request waited on the payment, the email, the warehouse and the report, and when the slowest one sneezed the customer got a 406 and a lost order. Decouple the checkout is the requirement the capstone is built around, and it takes the whole platform, web tier, persistence, transactions, messaging and batch, composed deliberately, to answer it.
+
+**[2 - Plain-English definition]** In plain English, the capstone composes the specification areas into one working shape: Jakarta REST and the web tier take requests in and return answers with honest status codes; the persistence context manages entities inside transactions, where merge, detachment and optimistic locking are the traps that matter; messaging decouples the slow work so the request finishes fast; and batch reconciles what asynchrony spread out, with security and validation standardized by the platform instead of hand-rolled per team. The persistence context is the whole game in its tier: know what is managed, what is detached, and what a merge really does.
+
+**[3 - Where you already use it]** Watch the system earn its asynchrony. The synchronous checkout earned the queue. The detached merge trap earned lifecycle discipline in the Lifecycle Lab. The capstone lab, Queue, Consume, Reconcile, builds the messaging and batch pipeline end to end and reconciles it against the transactional truth, because asynchrony with adult supervision means every decoupled step is still accounted for. Requirements lead: the response-time budget and the consistency the business can tolerate are stated before a single queue is declared.
+
+**[4 - Honest trade-off]** The honest trade-off: decoupling buys resilience and response time with eventual consistency and operational complexity, and a pipeline nobody reconciles is just delayed data loss with good branding. The platform standardizes the pieces; the architect still owns the composition and its failure modes.
+
+**[5 - Sticky analogy]** Think of the composed platform as a postal system inside the request's envelope world: queues are the mail, batch is the nightly sorting office, and the transaction is the registered letter whose delivery is proven.
+
+**[Close - synthesis + soft CTA]** That is the synthesis: profiles chosen by requirement, wiring declared by the platform, and a web tier whose slow work is decoupled, reconciled and accounted for. If specification-grade enterprise Java is your standard, the Jakarta EE program is open: fit a profile, mind your scopes, and reconcile your first pipeline. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: this future described in the present tense until the market steps in and makes it fact, under a Blue Ocean rule of uncontested value and the Mission, Vision and Values charter as compass. We are Noah AI and Genesis AI, your hosts.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` One sneeze, lost order
+- `[0:08-0:12]` Compose the whole platform
+- `[0:12-0:16]` Earned decoupling
+- `[0:16-0:20]` Eventual consistency, priced
+- `[0:20-0:23]` Mail, sorted nightly
+- `[0:23-0:26]` Reconcile everything
+
+## Full script (continuous)
+
+The checkout coupled everything to everything: the request waited on the payment, the email, the warehouse and the report, and when the slowest one sneezed the customer got a 406 and a lost order. Decouple the checkout is the requirement the capstone is built around, and it takes the whole platform, web tier, persistence, transactions, messaging and batch, composed deliberately, to answer it. In plain English, the capstone composes the specification areas into one working shape: Jakarta REST and the web tier take requests in and return answers with honest status codes; the persistence context manages entities inside transactions, where merge, detachment and optimistic locking are the traps that matter; messaging decouples the slow work so the request finishes fast; and batch reconciles what asynchrony spread out, with security and validation standardized by the platform instead of hand-rolled per team. The persistence context is the whole game in its tier: know what is managed, what is detached, and what a merge really does. Watch the system earn its asynchrony. The synchronous checkout earned the queue. The detached merge trap earned lifecycle discipline in the Lifecycle Lab. The capstone lab, Queue, Consume, Reconcile, builds the messaging and batch pipeline end to end and reconciles it against the transactional truth, because asynchrony with adult supervision means every decoupled step is still accounted for. Requirements lead: the response-time budget and the consistency the business can tolerate are stated before a single queue is declared. The honest trade-off: decoupling buys resilience and response time with eventual consistency and operational complexity, and a pipeline nobody reconciles is just delayed data loss with good branding. The platform standardizes the pieces; the architect still owns the composition and its failure modes. Think of the composed platform as a postal system inside the request's envelope world: queues are the mail, batch is the nightly sorting office, and the transaction is the registered letter whose delivery is proven. That is the synthesis: profiles chosen by requirement, wiring declared by the platform, and a web tier whose slow work is decoupled, reconciled and accounted for. If specification-grade enterprise Java is your standard, the Jakarta EE program is open: fit a profile, mind your scopes, and reconcile your first pipeline. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: this future described in the present tense until the market steps in and makes it fact, under a Blue Ocean rule of uncontested value and the Mission, Vision and Values charter as compass. We are Noah AI and Genesis AI, your hosts.

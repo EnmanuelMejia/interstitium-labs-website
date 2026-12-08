@@ -1,0 +1,2080 @@
+{
+  "slug": "computer-embedded-systems-engineering",
+  "title": "MSc Computer and Embedded Systems Engineering (CESE) — Interstitium Labs Degree-Map CBT",
+  "tagline": "An independent study companion for TU Delft's MSc Computer and Embedded Systems Engineering: hardware and software fundamentals, modern computer architectures, real-time systems and the embedded laboratory, networking and IoT, reconfigurable computing and EDA-based design, and the processor design project, responsible engineering and thesis — taught through original scenarios on engineering judgement, from priority inversion and cache behaviour to clock-domain crossing and data minimisation.",
+  "vendor": {
+    "name": "Delft University of Technology — Faculty of Electrical Engineering, Mathematics and Computer Science (EEMCS)",
+    "certs": [],
+    "docs": [
+      "https://www.tudelft.nl/en/education/programmes/masters/cese/msc-computer-embedded-systems-engineering/programme",
+      "http://www.tudelft.nl/en/eemcs/study/master-programmes"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the publicly published structure and documentation of TU Delft's MSc Computer and Embedded Systems Engineering (CESE), a two-year, 120 EC master's programme in the Faculty of Electrical Engineering, Mathematics and Computer Science (EEMCS). Not affiliated with, endorsed by, or sponsored by Delft University of Technology. This companion is not the programme: it offers no admission, enrolment, supervision or assessment by TU Delft, and completion confers no degree, credit, certification or credential of any kind. All scenarios and lessons are original practice content written for independent study.",
+  "accent": "#00a6d6",
+  "domains": [
+    {
+      "id": "d1",
+      "name": "Hardware & Software Fundamentals",
+      "summary": "The shared ground of the CESE programme: digital hardware and embedded software meet at memory-mapped registers, fixed-point arithmetic, sampling and interrupt-driven I/O. This domain tests the low-level judgements everything else depends on — telling the compiler the truth about hardware, sizing arithmetic before it overflows, and respecting what sampling theory actually guarantees.",
+      "key_points": [
+        "Memory-mapped I/O registers must be declared volatile in C: the compiler may not cache, merge or delete accesses to memory that hardware changes behind its back.",
+        "Fixed-point arithmetic is a budget: choose the intermediate width and the scaling order before the multiplication, because overflow in embedded arithmetic wraps silently.",
+        "Sampling has hard limits: sample above twice the highest frequency present, and filter before sampling — aliasing cannot be undone afterwards.",
+        "Wire formats are contracts: serialise fields in an explicitly defined byte order rather than sending native memory images whose layout depends on the machine.",
+        "Interrupt handlers stay short: acknowledge, capture, defer. Long work in an ISR delays every other interrupt and breaks timing the main loop cannot see."
+      ],
+      "scenarios": [
+        {
+          "id": "computer-embedded-systems-engineering-sc1",
+          "title": "The status register that never changes",
+          "situation": "Firmware polls a UART status register in a loop until the transmit-ready bit sets. Compiled without optimisation it works; with -O2 the loop hangs forever, because the compiler proved the pointed-to value cannot change inside the loop and hoisted the load out of it.",
+          "prompt": "What is the correct fix, and why does it work?",
+          "evidence": [],
+          "choices": [
+            "Lower the optimisation level for the whole project so the compiler stops being clever",
+            "Insert an empty delay loop so the timing works out in practice",
+            "Read the register through a second, differently-typed pointer to confuse the optimiser",
+            "Declare the register pointer volatile: every access must then actually be performed, in order, because the value can change for reasons the compiler cannot see — which is exactly the truth about hardware registers"
+          ],
+          "answer": 3,
+          "why": "The compiler was not wrong about C — it was wrong about the hardware, because the code lied to it. Volatile is the language mechanism that states 'this object can change asynchronously', and it forces a real load on each poll. Lowering optimisation globally sacrifices performance everywhere to hide one missing qualifier, delay loops make correctness depend on clock speed, and type-punning tricks are undefined behaviour that the next compiler version may optimise away again.",
+          "hint": "Which qualifier tells the compiler a value can change without any C code changing it?",
+          "objectives": [
+            "Volatile semantics for memory-mapped I/O",
+            "Optimisation and observable behaviour"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc2",
+          "title": "Fixed-point scaling that wraps",
+          "situation": "A sensor driver converts a 16-bit ADC reading to millivolts in Q8.8 fixed point by multiplying the raw count by a scale factor in a 16-bit variable, then shifting. Near full scale the output wraps to small negative-looking values and the control loop that consumes it oscillates.",
+          "prompt": "What is the sound arithmetic design?",
+          "evidence": [],
+          "choices": [
+            "Widen before you multiply: compute the product in a 32-bit (or wider) intermediate, apply rounding, shift, and only then narrow to the target format — with a range check or saturation at the final step so out-of-range results clamp instead of wrapping",
+            "Shift the raw count right first to make room, accepting the lost resolution as the price of safety",
+            "Convert everything to float: the target has no FPU, but correctness matters more than the large, variable cost of software floating point in the sampling path",
+            "Reduce the scale factor until the product fits, and document that readings near full scale are approximate"
+          ],
+          "answer": 0,
+          "why": "Overflow in integer arithmetic is silent wrap-around, so the design must guarantee headroom by construction: intermediate width is part of the algorithm, not an implementation detail. Shifting first throws away the precision the Q format was chosen to keep; software floating point on an FPU-less core makes execution time data-dependent and hard to bound; and shrinking the scale factor quietly falsifies exactly the readings (near full scale) where accuracy usually matters most.",
+          "hint": "In what order should widen, multiply, round, shift and narrow happen?",
+          "objectives": [
+            "Fixed-point design and intermediate widths",
+            "Saturation versus wrap-around"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc3",
+          "title": "The 900 Hz ghost at 100 Hz",
+          "situation": "A vibration monitor samples an accelerometer at 1 kHz. The spectrum of a healthy machine suddenly shows a strong 100 Hz component that no mechanical inspection can find. The sensor's datasheet shows real vibration content up to about 900 Hz.",
+          "prompt": "What explains the phantom component, and what is the fix?",
+          "evidence": [],
+          "choices": [
+            "A software notch filter at 100 Hz in the analysis pipeline",
+            "Aliasing: content at 900 Hz sampled at 1 kHz folds to |1000 - 900| = 100 Hz, and no later processing can separate it from genuine 100 Hz energy — the fix is an anti-alias filter before the ADC plus a sample rate comfortably above twice the highest frequency that survives the filter",
+            "Averaging more samples per reading to smooth the phantom away",
+            "The FFT window is too short; a longer window will resolve the component correctly"
+          ],
+          "answer": 1,
+          "why": "Nyquist is a statement about information, not about processing power: once undersampled content folds into the band, it is indistinguishable from real in-band signal forever. A notch would also delete genuine 100 Hz faults, averaging is itself a poor filter that does not remove the folded energy, and window length changes frequency resolution, not aliasing. The only sound place to fight aliasing is before sampling, in the analogue (or oversample-and-decimate) domain.",
+          "hint": "What does a 900 Hz sine look like when sampled 1000 times per second?",
+          "objectives": [
+            "Nyquist criterion and aliasing",
+            "Anti-alias filtering before sampling"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc4",
+          "title": "Structs on the wire",
+          "situation": "Two boards exchange telemetry by sending a C struct with memcpy. It works between two identical ARM boards, then a new x86-based gateway joins and every multi-byte field arrives garbled, although the byte count is identical.",
+          "prompt": "What design error was baked in from the start?",
+          "evidence": [],
+          "choices": [
+            "The gateway is at fault and should be recompiled with a compatibility flag",
+            "Adding #pragma pack(1) on both sides fully defines the format",
+            "The protocol was never defined — a native struct image depends on endianness, padding and alignment, which are properties of a compiler and target, not of a wire format; fields must be serialised explicitly in a documented byte order and layout",
+            "Sending the struct as text would be wasteful, so the real fix is to swap bytes on the ARM side only"
+          ],
+          "answer": 2,
+          "why": "Identical byte counts hid two different interpretations: the little-endian ARM image read by the gateway happened to match until a target with different conventions (or a compiler change in padding) arrived. Packing removes padding but says nothing about byte order or field widths across languages. A protocol is a specification — field order, width, byte order, versioning — and explicit serialisation is how firmware honours it on every target.",
+          "hint": "Which properties of a struct are guaranteed by the C language, and which by one compiler on one target?",
+          "objectives": [
+            "Endianness and struct layout",
+            "Explicit serialisation as protocol design"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc5",
+          "title": "The helpful interrupt handler",
+          "situation": "A timer ISR formats a diagnostic message and writes it to a slow serial port 'for convenience'. Under load, encoder pulses are missed and the team blames the encoder hardware. The main loop, they note, is mostly idle.",
+          "prompt": "What is the actual defect?",
+          "evidence": [],
+          "choices": [
+            "The encoder is too fast for the processor; a faster microcontroller is required",
+            "Raise the timer interrupt's priority so it pre-empts the encoder interrupts instead",
+            "Move the diagnostic print into the idle main loop without changing the ISR structure",
+            "Work that blocks does not belong in interrupt context: a slow serial write inside the ISR delays or drops other interrupts for its whole duration, so the handler should capture state, set a flag or enqueue the event, and let thread-level code do the formatting and printing"
+          ],
+          "answer": 3,
+          "why": "Interrupt latency is a shared resource: while one handler runs, equal- and lower-priority events wait, and a millisecond-scale blocking call in a handler is an eternity at encoder rates. The idle main loop is irrelevant — the damage happens in the window the ISR occupies. Priority reshuffling only changes which events get missed, and without restructuring the handler the print still executes in interrupt context wherever it is called from.",
+          "hint": "During the serial write inside the ISR, what happens to a second interrupt that arrives?",
+          "objectives": [
+            "Short ISRs and deferred work",
+            "Interrupt latency as a shared budget"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d2",
+      "name": "Computer Engineering & Modern Architectures",
+      "summary": "CESE's computer-engineering core: pipelined and superscalar processors, caches and memory hierarchies, multicore coherence and the quantitative laws that bound speedup. Scenarios here reward engineers who reason from the architecture — hazards, working sets, false sharing and Amdahl's law — instead of optimising by folklore.",
+      "key_points": [
+        "Pipeline hazards are structural facts: data, control and structural hazards are handled by forwarding, stalling, prediction or scheduling — and each remedy has a measurable cost.",
+        "Caches reward locality in space and time; access patterns (stride, working-set size, layout) usually matter more than instruction counts.",
+        "False sharing is a coherence cost, not a correctness bug: independent variables on one cache line make cores invalidate each other's data.",
+        "Amdahl's law bounds everything: the serial fraction caps speedup no matter how many cores or accelerators are added, so profile before parallelising.",
+        "Measure on the target with realistic data: branch predictors, prefetchers and out-of-order windows make intuition from source code unreliable."
+      ],
+      "scenarios": [
+        {
+          "id": "computer-embedded-systems-engineering-sc6",
+          "title": "The dependent chain",
+          "situation": "On a five-stage pipelined core, a signal-processing kernel spends most cycles stalled: each multiply-accumulate depends on the previous iteration's result, and profiling shows the pipeline draining on every dependency. A colleague proposes raising the clock.",
+          "prompt": "What is the architectural reading of the stall pattern?",
+          "evidence": [],
+          "choices": [
+            "A true data dependency (read-after-write) with latency longer than the issue interval: forwarding can remove stalls between adjacent stages, but a serial dependency chain is bounded by the operation latency itself — the real fixes are restructuring the algorithm (partial sums, interleaved independent chains) to expose independent work, not clock speed",
+            "A compiler bug: a better compiler would simply schedule the dependency away",
+            "The stalls are branch mispredictions, so a bigger branch predictor solves them",
+            "Raising the clock is right — stalls are counted in cycles, so faster cycles fix throughput"
+          ],
+          "answer": 0,
+          "why": "A dependency chain is a lower bound set by physics of the computation: iteration i+1 cannot start its multiply until iteration i's result exists, and forwarding only shortens the path between pipeline stages, not the latency of the operation itself. Breaking the chain into several independent partial accumulations is the classic transformation because it creates the instruction-level parallelism the hardware can actually use. Clock increases scale the stall count's cost proportionally, and no compiler can reorder across a true dependency.",
+          "hint": "Which iterations genuinely depend on each other, and which dependencies are an artefact of how the sum is written?",
+          "objectives": [
+            "Data hazards and forwarding limits",
+            "Exposing ILP by restructuring"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc7",
+          "title": "Fast loop, slow memory",
+          "situation": "A matrix kernel over a 1024x1024 array runs ten times slower when the inner loop walks down columns instead of across rows. The instruction count is identical, the data fits in RAM easily, and the team first suspects the compiler's vectoriser.",
+          "prompt": "What mechanism explains the slowdown?",
+          "evidence": [],
+          "choices": [
+            "The vectoriser refuses column access, and forcing it on with a pragma restores parity",
+            "Cache behaviour: row-major storage means row-wise access is sequential and exploits spatial locality and prefetching, while column-wise access strides by a full row, touching a new cache line (and often a new page) per element — the working set per pass effectively becomes the whole matrix at line granularity",
+            "RAM bandwidth is simply insufficient for this matrix size",
+            "The TLB is irrelevant at this size, so the difference must be measurement error"
+          ],
+          "answer": 1,
+          "why": "Caches move data in lines, not elements: a strided walk pays a full line transfer for every element used once, wasting most of the bandwidth it consumes, and the same stride defeats hardware prefetchers and stresses the TLB. Loop interchange (or tiling, or transposing the data) restores locality without changing the arithmetic at all. Identical instruction counts with wildly different times is the signature of a memory-hierarchy problem, not a code-generation one.",
+          "hint": "How many useful elements arrive with each cache line in the row-wise and column-wise versions?",
+          "objectives": [
+            "Spatial locality and cache lines",
+            "Loop order and tiling"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc8",
+          "title": "Counters that fight",
+          "situation": "A four-core telemetry aggregator scales worse as cores are added. Each core increments only its own statistics counter, in its own array element; there are no locks and no shared writes in the source. Removing the counters makes the workload scale linearly.",
+          "prompt": "What is happening at the hardware level?",
+          "evidence": [],
+          "choices": [
+            "The counters contend on a hidden lock in the runtime library",
+            "Memory bandwidth is saturated by four cores writing statistics",
+            "False sharing: the four counters sit on the same cache line, so every increment by one core invalidates the line in the other cores' caches under the coherence protocol — the line ping-pongs between cores even though the data never logically conflicts; padding or aligning each counter to its own line fixes it",
+            "The scheduler is migrating the threads, and pinning them is the whole fix"
+          ],
+          "answer": 2,
+          "why": "Coherence works at line granularity, not variable granularity: MESI-style protocols grant exclusive ownership of a line to one core at a time, so independent variables sharing a line serialise exactly as if they were one variable. No lock exists to find, the write volume is trivially small for bandwidth, and pinning threads does not stop the line from bouncing between caches. The fix is data layout — separation to distinct lines — which is why the diagnosis must reach the coherence protocol, not the source code alone.",
+          "hint": "At what granularity does cache coherence grant ownership — variable, or something larger?",
+          "objectives": [
+            "False sharing and cache coherence",
+            "Data layout for multicore"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc9",
+          "title": "Eight cores, 1.8x speedup",
+          "situation": "A team parallelises an image pipeline across eight cores and measures 1.8x. Profiling shows about 45% of the original runtime is a sequential stage: calibration and I/O that nobody parallelised. Management asks whether sixteen cores will reach 3.5x.",
+          "prompt": "What does Amdahl's law say, and what follows?",
+          "evidence": [],
+          "choices": [
+            "Yes: speedup scales roughly linearly until core count matches the parallel fraction",
+            "The measurement must be wrong, since eight cores should give close to 8x on any workload",
+            "Sixteen cores will double the current 1.8x because the parallel part dominates",
+            "With a 45% serial fraction, the ceiling is 1/0.45 ≈ 2.2x at infinitely many cores — eight cores already deliver most of what parallelism can give; sixteen cores approach ~2.1x, so the engineering effort belongs on shrinking or overlapping the serial stage, not on more cores"
+          ],
+          "answer": 3,
+          "why": "Amdahl's law is arithmetic, not pessimism: total time = serial + parallel/N, and as N grows only the serial term survives. At 45% serial, the observed 1.8x is exactly what the law predicts, which also validates the measurement. The productive moves are attacking the serial stage itself — pipelining it against the parallel stages, accelerating it, or reducing its work — because that raises the ceiling every core count benefits from.",
+          "hint": "If the parallel part took zero time, what would the total runtime be?",
+          "objectives": [
+            "Amdahl's law and serial fractions",
+            "Where optimisation effort pays"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc10",
+          "title": "The unpredictable branch",
+          "situation": "A packet classifier's inner loop is a data-dependent branch on essentially random header values. It benchmarks beautifully on synthetic traffic sorted by type, and runs at half speed on live traffic. The core is a modern out-of-order design with a large branch predictor.",
+          "prompt": "Why does live traffic halve performance, and what are the honest options?",
+          "evidence": [],
+          "choices": [
+            "Branch prediction works on patterns; random outcomes mispredict roughly half the time, and each misprediction flushes the speculative work the pipeline had done — options are restructuring toward branchless/predicated code or lookup tables, sorting or batching by type where the system allows, or accepting the cost with eyes open; no predictor can learn randomness",
+            "The live traffic is simply larger, so the effect is cache capacity, not prediction",
+            "A newer, larger branch predictor will eventually learn the pattern",
+            "The synthetic benchmark is the trustworthy one; live measurements include unrelated system noise"
+          ],
+          "answer": 0,
+          "why": "Speculation is a bet on predictability, and the synthetic benchmark accidentally made the bet free by feeding the predictor a learnable sequence. Misprediction penalties multiply when the loop body is short, because the flushed window is large relative to useful work per iteration. The professional response is to change the code's shape (table-driven dispatch, branchless selection, batching) or to cost the mispredictions explicitly — not to shop for a predictor that can foresee entropy.",
+          "hint": "What information would a perfect branch predictor need for a truly random branch?",
+          "objectives": [
+            "Branch prediction limits",
+            "Branchless and table-driven design"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d3",
+      "name": "Real-Time Systems & the Embedded Systems Laboratory",
+      "summary": "Real-time systems are judged by their worst case, not their average — and CESE's embedded systems laboratory is where that discipline becomes physical: oscilloscopes, logic analysers and deadlines measured on real boards. This domain covers fixed-priority and dynamic scheduling, priority inversion, WCET reasoning and the bring-up discipline of proving timing on hardware.",
+      "key_points": [
+        "Rate-monotonic scheduling assigns higher priority to shorter periods; the Liu–Layland bound (about 69% for many tasks) is a sufficient, not necessary, schedulability test — exact response-time analysis settles the rest.",
+        "Priority inversion is unbounded without a protocol: priority inheritance (or ceiling) on mutexes bounds the blocking a high-priority task can suffer.",
+        "WCET is a bound with evidence, not a measured maximum: measurements sample the worst case, analysis argues it — credible timing claims combine both with margin.",
+        "Deadlines fail at interfaces: long interrupt masking, unbounded library calls and priority-oblivious drivers are where real systems miss, not in the scheduled task code.",
+        "Laboratory discipline: verify the timing on the instrument (scope, logic analyser, trace) before optimising — measure the board you have, not the one in the datasheet's typical column."
+      ],
+      "scenarios": [
+        {
+          "id": "computer-embedded-systems-engineering-sc11",
+          "title": "The Mars-pathfinder failure, locally",
+          "situation": "A medium-priority communications task occasionally starves a high-priority control task for hundreds of milliseconds. The control task and a low-priority logging task share a mutex-protected bus; the logger holds it while doing slow work. Timeouts reset the watchdog twice a day.",
+          "prompt": "What is the mechanism, and which mechanism bounds it?",
+          "evidence": [],
+          "choices": [
+            "The control task's priority should simply be raised above the communications task",
+            "Unbounded priority inversion: the low-priority holder blocks the high-priority task, and the medium-priority task pre-empts the holder, extending the block indefinitely — priority inheritance on the mutex (the holder temporarily runs at the blocked task's priority) bounds blocking to the critical-section length",
+            "The logger should poll for the control task and yield the bus when it sees it waiting",
+            "A longer watchdog timeout would make the resets stop and the system acceptable"
+          ],
+          "answer": 1,
+          "why": "Raising priorities does not help: the high-priority task is not losing to the medium task directly, it is waiting on a resource whose holder is being pre-empted — the classic three-task inversion. Polling yields are fragile and still unbounded in principle, and lengthening the watchdog hides a deadline failure rather than fixing it. Inheritance (or priority ceiling) attacks the mechanism itself: the holder cannot be pre-empted by middle priorities while a high-priority task waits, so blocking becomes a bounded, analysable quantity.",
+          "hint": "Who is actually running while the high-priority task waits — and why can't the holder finish?",
+          "objectives": [
+            "Priority inversion and its three-task structure",
+            "Priority inheritance and ceiling protocols"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc12",
+          "title": "Schedulable on paper?",
+          "situation": "Three periodic tasks have (period, WCET) of (10 ms, 3 ms), (20 ms, 4 ms) and (50 ms, 10 ms). Total utilisation is 0.70. A student declares the set unschedulable under rate-monotonic scheduling because the Liu–Layland bound for three tasks is about 0.78 — then corrects himself; the bound is not the issue he thought.",
+          "prompt": "What is the correct analysis?",
+          "evidence": [],
+          "choices": [
+            "Utilisation of 0.70 exceeds what fixed-priority systems can ever use, so the set is unschedulable",
+            "The bound is necessary and sufficient, so passing it is the only route to schedulability",
+            "Utilisation 0.30 + 0.20 + 0.20 = 0.70 is below the three-task Liu–Layland bound of about 0.78, so the sufficient test already passes and the set is schedulable under RM — and even above the bound, the verdict would be 'test inconclusive', requiring exact response-time analysis rather than a declaration of failure",
+            "EDF should be used instead, because RM cannot schedule above 50% utilisation"
+          ],
+          "answer": 2,
+          "why": "The Liu–Layland bound is deliberately pessimistic: it guarantees schedulability below it and says nothing above it, where many task sets still schedule perfectly. Treating a sufficient test as necessary discards feasible designs; treating utilisation alone as the verdict skips response-time analysis, which computes each task's worst-case response including interference and blocking. Basic arithmetic discipline — actually adding the fractions — is part of the engineering here.",
+          "hint": "Is the utilisation bound a guarantee, a prohibition, or a sufficient condition?",
+          "objectives": [
+            "Rate-monotonic scheduling and utilisation bounds",
+            "Response-time analysis versus sufficient tests"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc13",
+          "title": "We measured the worst case",
+          "situation": "A team reports a task's WCET as 4.2 ms 'because in ten thousand test runs it never exceeded that'. The task contains a data-dependent loop over a communication buffer. Certification of the product's timing is being prepared from this report.",
+          "prompt": "Why is the claim not a WCET, and what would make it credible?",
+          "evidence": [],
+          "choices": [
+            "Ten thousand runs is statistically plenty; the claim stands as measured",
+            "Adding 10% to the measured maximum converts it into a WCET",
+            "WCET can only ever come from a datasheet figure for the processor",
+            "A measured maximum is a lower bound on the true worst case, not an upper bound: the untested input (full buffer, worst alignment, cold cache, contended bus) may be slower — a credible claim combines measurement with path and loop-bound analysis, controlled worst-case test conditions, and an explicit safety margin, stating what was argued, not just what was seen"
+          ],
+          "answer": 3,
+          "why": "Testing samples executions; a worst-case bound must cover executions never sampled. Data-dependent loops make the gap concrete — the longest path is an input property, and unless tests demonstrably exercised it under worst-case microarchitectural conditions, the maximum seen is the maximum of the sample. Flat percentage padding has no argued relationship to the unobserved tail, and datasheets give component timings, not the WCET of this code on this system.",
+          "hint": "What is the relationship between 'the slowest we observed' and 'the slowest possible'?",
+          "objectives": [
+            "WCET: measurement versus analysis",
+            "Evidence and margin in timing claims"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc14",
+          "title": "The deadline that fails only in the lab",
+          "situation": "In the embedded laboratory, a control loop meets its 1 ms deadline in the scheduling model and in unit tests, but the logic analyser shows occasional 1.6 ms periods on the real board, correlated with bursts of network traffic. The task code itself is unchanged.",
+          "prompt": "Where should the investigation start?",
+          "evidence": [],
+          "choices": [
+            "At the interference the model omitted: the network driver's interrupt handling and any sections that mask interrupts or hold shared resources — measure interrupt latency and masking windows on the board, because a scheduling model is only as true as its accounting of everything that can delay the task, including code that is not a task at all",
+            "The scheduling model is wrong and the task set must be re-derived from scratch",
+            "The board is defective; swap it and re-run the same tests",
+            "Increase the control task's priority until the analyser looks clean"
+          ],
+          "answer": 0,
+          "why": "Correlation with traffic bursts points at the driver path: interrupts pre-empt regardless of task priorities, and masked-interrupt sections delay everyone. Raising the task's priority cannot pre-empt an interrupt handler or a masking window, and swapping boards tests nothing about a systematic interference source. The laboratory discipline is instrument first — capture the latency distribution and the masking offenders — then repair the model and the driver so the analysis includes the interference that was always there.",
+          "hint": "What code runs at a priority effectively above every task, and how long can it exclude the control loop?",
+          "objectives": [
+            "Interrupt latency and masking as interference",
+            "Instrument-first debugging on hardware"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc15",
+          "title": "Choosing the scheduler for a mixed system",
+          "situation": "A gateway runs hard periodic control tasks with fixed periods, aperiodic event handlers with soft deadlines, and background logging. A proposal suggests EDF for everything 'because it reaches 100% utilisation'. The control tasks have well-understood static timing and the product must be analysed for certification.",
+          "prompt": "What is the balanced engineering position?",
+          "evidence": [],
+          "choices": [
+            "EDF everywhere is strictly superior, since 100% beats 69% in all circumstances",
+            "EDF's utilisation advantage is real but not the deciding criterion here: fixed-priority scheduling gives simpler, well-tooled response-time analysis and predictable overload behaviour (the critical tasks keep their priorities when the system is overloaded), so a defensible design keeps the hard control tasks under analysed fixed priorities and handles soft aperiodic work with servers or background capacity — chosen per requirement, not by slogan",
+            "Fixed priorities are obsolete and should never appear in a new design",
+            "Logging should get the highest priority so no log line is ever lost during faults"
+          ],
+          "answer": 1,
+          "why": "Scheduler choice trades analysis cost, overload semantics and implementation complexity — not just a utilisation number that assumes zero overheads and perfect knowledge. Under overload, EDF can fail unpredictably across tasks (the domino effect), while fixed-priority systems degrade in priority order, which is exactly what a certified control product needs to argue. Giving logging top priority inverts the system's values at the worst possible moment: during faults, when control matters most.",
+          "hint": "When the system is overloaded, which tasks does each scheduler sacrifice — and is that the order you would choose?",
+          "objectives": [
+            "EDF versus fixed-priority trade-offs",
+            "Overload behaviour and analysability"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "name": "Networking & IoT Systems",
+      "summary": "CESE's networking strand: constrained devices, lossy radios and protocols designed for both — CoAP, MQTT, 6LoWPAN, LoRaWAN — plus the time synchronisation and security that networked sensing stands on. The scenarios test protocol judgement: matching delivery semantics, energy budgets and duty-cycle law to what the physics of the link actually offers.",
+      "key_points": [
+        "Delivery semantics are end-to-end properties: MQTT QoS levels govern one broker hop, not the whole path — exactly-once effects still need idempotent application logic.",
+        "Radio energy is dominated by transmit time and listening, not bytes processed: protocol choice, payload size and duty cycle decide battery life.",
+        "LoRaWAN trades rate for range under regulated duty-cycle limits (1% in the common EU sub-bands): airtime is a legal budget as well as an energy one.",
+        "TCP's reliable ordered stream can hurt on lossy links (head-of-line blocking, retransmission of stale data); many sensing workloads prefer datagram protocols with application-level confirmation, like CoAP's confirmable messages.",
+        "Timestamps belong at the point of sensing: synchronised clocks (NTP on LANs, PTP where microseconds matter) and capture-time stamping make distributed sensor data fusable."
+      ],
+      "scenarios": [
+        {
+          "id": "computer-embedded-systems-engineering-sc16",
+          "title": "QoS 2 will handle it",
+          "situation": "A metering system uses MQTT QoS 2 between device and broker, and the team therefore writes the billing consumer with no duplicate handling. Audits later find some meter readings applied twice, after broker failovers and client reconnects with persisted sessions.",
+          "prompt": "What did the team misunderstand?",
+          "evidence": [],
+          "choices": [
+            "QoS 2 was configured on only one side; setting it on both ends gives end-to-end exactly-once",
+            "The broker was at fault; a different broker brand eliminates duplicates",
+            "MQTT QoS is defined per hop between a client and the broker, for that session's delivery — it is not an end-to-end, exactly-once processing guarantee across publishers, broker, subscribers and application restarts; the consumer still needs idempotency (reading IDs, deduplication) to make redelivery harmless",
+            "Switching to QoS 0 removes duplicates by removing the retry machinery"
+          ],
+          "answer": 2,
+          "why": "The MQTT specification scopes QoS to a single client–broker exchange; the path device→broker→consumer contains several such exchanges plus application processing, and failures between 'received' and 'committed' are exactly where duplicates are born. This is the end-to-end argument in protocol clothing: only the application endpoint can know whether its effect was applied, so dedup keys and idempotent handlers are application responsibilities no QoS setting discharges.",
+          "hint": "Draw the full path from sensor to billing record: how many separate delivery guarantees are chained, and where can a retry duplicate the effect?",
+          "objectives": [
+            "MQTT QoS scope",
+            "End-to-end idempotency"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc17",
+          "title": "A battery that dies in a month",
+          "situation": "A soil sensor designed for a five-year battery life lasts five weeks. It sends a 200-byte report every minute over Wi-Fi, spending most of each cycle associating, handshaking and listening. The radio link itself is short and reliable. The hardware team asks software for a fix that avoids a board redesign.",
+          "prompt": "What dominates the energy budget, and what changes it?",
+          "evidence": [],
+          "choices": [
+            "Compressing the 200-byte payload by half will roughly double the battery life",
+            "A bigger antenna fixes it by making each transmission stronger",
+            "The processor's sleep current must be the problem, since it sleeps 59 of every 60 seconds",
+            "Connection overhead and radio-on time, not payload processing: each cycle pays association, DHCP/TLS handshake and listen time that dwarf the 200-byte transmission — batching reports, lengthening intervals, keeping sessions alive where possible, or moving to a protocol designed for sleepy devices (for example CoAP over a low-power radio, or store-and-forward) attacks the dominant term"
+          ],
+          "answer": 3,
+          "why": "Energy accounting for radios is dominated by time spent in high-power states: start-up, synchronisation, handshakes and receive windows. A one-minute cadence multiplies that fixed overhead 1440 times a day, so payload compression — even perfect compression — trims the smallest term. The fix must reduce how often the radio wakes and how long each wake lasts, which is a protocol and system-design decision (batching, cadence, connectionless or session-resuming transports), not a codec tweak.",
+          "hint": "Sketch energy per report: which terms scale with payload size, and which are fixed per wake-up?",
+          "objectives": [
+            "Radio energy budgets",
+            "Sleepy-device protocol design"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc18",
+          "title": "LoRa reports that break the rules",
+          "situation": "A city air-quality node on EU LoRaWAN is configured to send a 100-byte report every 10 seconds at the highest spreading factor for maximum range. It works in bench tests, then the operator points out the deployment would breach duty-cycle regulation and drain the network's capacity for every other user.",
+          "prompt": "What two budgets did the configuration ignore?",
+          "evidence": [],
+          "choices": [
+            "Airtime: at high spreading factors a 100-byte frame takes seconds of on-air time, and the EU868 sub-bands limit devices to about 1% duty cycle — the legal budget and the shared-medium budget both demand smaller payloads, longer intervals, and adaptive data rate (using the lowest spreading factor the link actually needs)",
+            "Only the battery budget; regulation concerns the gateway, not end devices",
+            "The fix is a private gateway, which exempts the nodes from duty-cycle rules",
+            "Higher spreading factor is always safer, so the interval should just be extended to one hour with the same payload"
+          ],
+          "answer": 0,
+          "why": "LoRa's long range is bought with time on air: each spreading-factor step roughly doubles airtime, and regulation caps the fraction of time a device may occupy the shared sub-band, regardless of who owns the gateway. Bench tests pass because a single node in an empty band feels neither the law nor the contention. Correct design treats airtime as a scarce, regulated resource — encode compactly, report at the cadence the application needs, and let ADR match range to conditions instead of defaulting to maximum.",
+          "hint": "What does '1% duty cycle' allow per hour — and how many seconds does one high-SF report consume?",
+          "objectives": [
+            "LoRaWAN airtime and duty cycle",
+            "Adaptive data rate"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc19",
+          "title": "Fusing sensors that disagree about now",
+          "situation": "Two sensor nodes timestamp vibration samples with their free-running local clocks and stream them to an edge node for correlation. The cross-correlation is mush: relative clock drift reaches tens of milliseconds per hour, larger than the millisecond-scale delays being measured. Each node's clock is 'accurate when set'.",
+          "prompt": "What is the sound timing design?",
+          "evidence": [],
+          "choices": [
+            "Timestamp on arrival at the edge node; network delay is roughly constant, so arrival time approximates capture time",
+            "Synchronise continuously and timestamp at capture: discipline the clocks with a sync protocol appropriate to the precision needed (NTP for milliseconds on a LAN, PTP where sub-millisecond agreement matters), carry the sync quality as metadata, and stamp samples in the capture path — a clock set once drifts, so one-off setting is not a timing architecture",
+            "Set both clocks from the same laptop at deployment and re-set them at maintenance visits",
+            "Post-process: estimate the drift afterwards from the data itself, with no sync protocol needed"
+          ],
+          "answer": 1,
+          "why": "Correlation consumes differences between timestamps, so what matters is relative error over the whole deployment, and free-running oscillators guarantee growing error. Arrival timestamps substitute a variable network delay for the quantity being measured. Post-hoc drift estimation can rescue some datasets but cannot recover information never recorded. A sync protocol turns clock agreement into a maintained, measurable property of the system — with a stated uncertainty the fusion algorithm can actually use.",
+          "hint": "Is the requirement 'each clock is right' or 'the clocks agree with each other, measurably, all the time'?",
+          "objectives": [
+            "Clock synchronisation for sensor fusion",
+            "Capture-time timestamping"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc20",
+          "title": "Stale data, reliably delivered",
+          "situation": "A flood sensor sends level readings over a lossy cellular link using TCP. During storms — exactly when readings matter — a lost segment stalls all newer readings behind retransmissions, and operators watch minutes-old levels presented as current, in perfect order.",
+          "prompt": "What property of TCP hurts here, and what is the alternative shape?",
+          "evidence": [],
+          "choices": [
+            "The fix is a larger TCP window so more readings are in flight",
+            "Operators should read the embedded timestamps and mentally discard stale values",
+            "In-order reliable byte-stream delivery creates head-of-line blocking: one lost segment holds up every later byte, and the stream faithfully delivers stale readings before fresh ones — for periodic sensing, a datagram design (e.g. UDP/CoAP with confirmable messages for the readings that need acknowledgement, sequence numbers, and latest-value semantics) delivers the newest state fastest and lets the application decide what reliability each message needs",
+            "TCP is the problem in general and should never be used by any IoT device"
+          ],
+          "answer": 2,
+          "why": "Reliability and ordering are not free goods: for telemetry where value decays in seconds, an old reading delivered reliably is worth less than a fresh one delivered promptly, and TCP's abstraction hides the trade-off the application needed to make. Datagram protocols expose message boundaries, per-message confirmation and loss — matching the semantics sensing actually has. The conclusion is workload-specific, not anti-TCP: configuration files and firmware images still want a reliable stream; storm telemetry wants freshness.",
+          "hint": "For a level sensor, is a lost old reading a data-loss disaster — or is a delayed new one worse?",
+          "objectives": [
+            "Head-of-line blocking",
+            "Matching transport semantics to the workload"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d5",
+      "name": "Reconfigurable Computing & EDA-Based Design",
+      "summary": "Designing with FPGAs and modern EDA flows: synthesis, timing closure, clock-domain crossing, high-level synthesis trade-offs and verification with assertions and coverage. The scenarios turn on the discipline that separates working demos from closed designs — constraints and evidence, not waveforms that happened to look right once.",
+      "key_points": [
+        "Timing closure is argued from constraints and static timing analysis across all corners — a design that 'works on the bench' at one voltage and temperature is not closed.",
+        "Clock-domain crossing is a protocol problem: two-flop synchronisers suit single-bit control; multi-bit data needs a handshake or an asynchronous FIFO — synchronising each bit of a bus independently corrupts values.",
+        "Metastability cannot be eliminated, only bounded: synchroniser chains buy resolution time, and MTBF calculations make the risk explicit.",
+        "HLS and unrolling trade latency for area and power along a curve the designer must choose on purpose; the tool explores, it does not decide the requirement.",
+        "Verification needs intent: assertions encode what must never happen, functional coverage shows what was actually exercised — a passing regression with no coverage is an unaudited claim."
+      ],
+      "scenarios": [
+        {
+          "id": "computer-embedded-systems-engineering-sc21",
+          "title": "Works at room temperature",
+          "situation": "An FPGA design passes bench tests but static timing analysis reports a failing setup path at the slow corner, short by 0.4 ns. A teammate argues the STA model is pessimistic and the board works, so the path can be waived before a demo.",
+          "prompt": "What is the professional response?",
+          "evidence": [],
+          "choices": [
+            "Waive it: STA is known to be conservative and the hardware is the ground truth",
+            "Lower the reported clock in the constraints so the path passes, while running the board at the original clock",
+            "Overclock margin will cover 0.4 ns; FPGAs of this family are conservatively rated",
+            "Do not waive a real path lightly: STA at the slow corner models the silicon at worst-case voltage and temperature, which the bench has not visited — fix the path (pipeline it, restructure the logic, or constrain it correctly if it is genuinely multi-cycle or false, with the justification documented), because 'works on this bench today' is not timing closure"
+          ],
+          "answer": 3,
+          "why": "Setup failure is data-dependent and condition-dependent: the failing path may need a rare input combination at temperature to corrupt a bit, which is precisely why bench testing misses it. Editing constraints to make the report green without changing the design or the true requirement is falsifying the evidence. The legitimate escapes are engineering (add a pipeline stage, shorten the logic cone) or precise constraint craft (a demonstrated false or multi-cycle path, documented) — both leave the design actually meeting timing.",
+          "hint": "Which conditions has the bench not tested that the slow corner represents?",
+          "objectives": [
+            "Static timing analysis and corners",
+            "False paths versus real paths"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc22",
+          "title": "Synchronising a whole bus, bit by bit",
+          "situation": "A status counter crosses from a 50 MHz sensor clock domain to a 100 MHz system domain through two-flop synchronisers on each bit. Occasionally the system domain reads values that never existed — counts jump by large, impossible steps, then recover.",
+          "prompt": "Why is per-bit synchronisation wrong here, and what is correct?",
+          "evidence": [],
+          "choices": [
+            "Each bit resolves metastability independently and the bits change at different instants, so the receiving domain can sample a mix of old and new bits — a torn value; multi-bit data crosses with a protocol: a handshake that holds the data stable until acknowledged, Gray-coded counters (only one bit changes at a time), or an asynchronous FIFO",
+            "Add a third flip-flop per bit; more synchroniser stages will align the bits",
+            "Sample the bus twice and average the two readings",
+            "The counter is defective; replace it with one that changes more slowly"
+          ],
+          "answer": 0,
+          "why": "Two-flop synchronisers solve a different problem — bringing a single asynchronous signal in with bounded metastability failure probability — and add latency that can differ per bit. Torn reads are a coherence failure, not a metastability-depth failure, so more flops cannot fix them, and averaging torn values manufactures data. The standard solutions all ensure the receiver samples a stable, consistent snapshot: handshake, Gray code for counters, or async FIFO with Gray-coded pointers.",
+          "hint": "If three bits change at once and each synchroniser resolves at a slightly different time, what values can the receiver see?",
+          "objectives": [
+            "Clock-domain crossing of multi-bit data",
+            "Async FIFOs and Gray coding"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc23",
+          "title": "Unroll everything",
+          "situation": "A student's HLS accelerator misses its latency target, so they fully unroll every loop and raise the initiation interval target. Synthesis now exceeds the device's DSP and LUT budget, and the achievable clock drops because of routing congestion — the design is bigger, slower per clock, and does not fit.",
+          "prompt": "What trade-off was mismanaged?",
+          "evidence": [],
+          "choices": [
+            "The device is simply too small; a larger FPGA is the only fix",
+            "Parallelism is bought with area and paid back in routing and clock rate: full unrolling multiplies hardware per iteration, so the optimum is selective — unroll or pipeline the bottleneck loop to the initiation interval the throughput target requires, share resources elsewhere, and evaluate the area–latency–clock trade-off from synthesis reports rather than maximising every knob",
+            "HLS is unreliable for performance work and the design should be abandoned for hand RTL",
+            "Set the clock constraint higher so the tool tries harder to route faster"
+          ],
+          "answer": 1,
+          "why": "Unrolling replicates datapaths; beyond the point where the bottleneck is fed, extra copies add congestion that lowers Fmax and can even reduce delivered throughput. HLS reports exist precisely to navigate this: resource estimates, achieved II and timing per loop. Constraint pressure does not create routing resources, and hand RTL faces the same silicon economics. The engineering skill is choosing where parallelism pays — the judgement EDA-based design courses exist to teach.",
+          "hint": "Throughput = parallelism × clock rate. What did full unrolling do to each factor?",
+          "objectives": [
+            "HLS area–latency–frequency trade-offs",
+            "Pipelining and initiation interval"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc24",
+          "title": "The regression that proves little",
+          "situation": "A DMA engine's regression suite passes 400 tests. Reviewing the coverage report, a mentor notes that the error-injection cases were never run in this configuration, back-to-back transfers at maximum burst are uncovered, and there is not a single assertion in the testbench. Two weeks later a corner-case bug escapes to the board.",
+          "prompt": "What was missing from the verification approach?",
+          "evidence": [],
+          "choices": [
+            "Verification intent made explicit: assertions encoding the protocol invariants (no grant without request, no overflow of the FIFO, transfers never exceed the programmed length) checked in every test, plus functional coverage goals proving the interesting configurations were exercised — 'all tests pass' without coverage only shows the tests that ran did not fail",
+            "More tests: doubling the count to 800 would have caught the bug",
+            "The bug was bad luck; a passing regression is the industry-standard bar",
+            "Assertions belong in formal tools only; simulation testbenches should check outputs at the end"
+          ],
+          "answer": 0,
+          "why": "Test count measures activity, not evidence. Assertions catch violations at the moment and place they occur — including in tests aimed elsewhere — and coverage turns 'did we test the corner?' from a hope into a report. The escaped bug lived in an unexercised configuration that a coverage model would have flagged before tape-out or bitstream release. End-of-test checking alone misses transient violations that later cancel out.",
+          "hint": "What evidence would distinguish 'we tested a lot' from 'we tested what matters'?",
+          "objectives": [
+            "Assertions as executable specification",
+            "Functional coverage"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc25",
+          "title": "Partial reconfiguration, on merit",
+          "situation": "A software-defined radio must switch between three waveform accelerators. Only one runs at a time; the device is almost full with all three loaded. A proposal suggests partial reconfiguration to swap accelerator regions at runtime. A sceptic calls it complexity for its own sake.",
+          "prompt": "How should the proposal be judged?",
+          "evidence": [],
+          "choices": [
+            "Partial reconfiguration is always the modern answer for multi-function devices",
+            "On its fit to the constraints: partial reconfiguration pays when mutually exclusive functions exceed device capacity and swap latency (milliseconds of bitstream loading, with the region quiesced) fits the application's switching budget — here the facts support it (one waveform at a time, capacity exceeded), provided the design budgets reconfiguration time, floorplanning constraints and the verification of each configuration; it is not justified where static designs fit or switching must be cycle-fast",
+            "Never use it: the static design with all three accelerators time-shared on one datapath is always simpler and faster",
+            "Load all three bitstreams at once onto a larger device; cost is not an engineering variable"
+          ],
+          "answer": 1,
+          "why": "Reconfiguration is a trade — silicon area against swap latency, tool complexity and verification multiplication (each configuration is a design to close). The scenario's specifics (mutual exclusion, capacity pressure, switching at human/command timescales rather than per-packet) make the trade favourable, and the sceptic's demand for justification is the right instinct applied to the wrong conclusion. Time-sharing one datapath is a real alternative that must win or lose on measured utilisation and throughput, not on habit.",
+          "hint": "What must be true about usage patterns, capacity and switching speed for reconfiguration to pay?",
+          "objectives": [
+            "Partial reconfiguration trade-offs",
+            "Requirement-driven architecture choice"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d6",
+      "name": "Processor Design Project, Responsible Engineering & Thesis",
+      "summary": "The CESE arc lands in integration: a processor design project that composes architecture and EDA skills, an explicit responsible-engineering strand (these systems sense, act and hold data about people), and the MSc thesis — scoped, evaluated and defended research. Note the programme context honestly: CESE is the merged successor programme; the pre-2023 standalone MSc Embedded Systems was discontinued into it.",
+      "key_points": [
+        "A processor project succeeds by verification discipline: define the ISA subset, build the testbench and reference model alongside the RTL, and add features (forwarding, prediction) only onto a verified baseline.",
+        "Responsible engineering is a design input, not an essay appended later: data minimisation, fail-safe defaults and threat modelling change architectures when they are considered early.",
+        "Networked embedded systems sense people: collect the least data that serves the function, process at the edge where possible, and state retention plainly.",
+        "Fail-safe beats fail-operational by default in consumer and infrastructure products: on fault, the system goes to the state that cannot cause harm, and that state is chosen deliberately.",
+        "A thesis is an evaluated claim: research question, baseline, workload, measurement method and threats to validity — an implementation without an evaluation is a project report, not research."
+      ],
+      "scenarios": [
+        {
+          "id": "computer-embedded-systems-engineering-sc26",
+          "title": "Forwarding before verification",
+          "situation": "In the processor design project, a team's pipelined RISC-V core fails system tests intermittently. They added data forwarding and a branch predictor in the same week the failures appeared, and have no core version that passes the full ISA test suite to bisect against. The deadline is in ten days.",
+          "prompt": "What process failure produced this, and what is the recovery?",
+          "evidence": [],
+          "choices": [
+            "Debug forward in the current design: intermittent failures usually yield to enough waveform inspection",
+            "Remove the branch predictor only, since forwarding is standard and cannot be wrong",
+            "Features were layered onto an unverified baseline, so failures cannot be localised; the recovery is to return to the last verified configuration (stall-only pipeline that passes the ISA suite against a reference model), then re-introduce one feature at a time, with directed hazard tests for each, keeping every intermediate state green and versioned",
+            "Rewrite the core from scratch with all features designed in from the start"
+          ],
+          "answer": 2,
+          "why": "Intermittent pipeline failures live at feature interactions — a forwarded value meeting a flushed instruction is the classic case — and without a green baseline there is no reference for 'did this change break it?'. Guessing which feature is innocent wastes the remaining days, and a rewrite repeats the same unverified-integration risk under deadline pressure. Incremental, tested composition is not bureaucracy; in processor design it is the only debugging strategy that scales.",
+          "hint": "What is the team's 'known good' — and if there isn't one, what must exist before any feature work resumes?",
+          "objectives": [
+            "Verified baselines and incremental integration",
+            "Directed hazard testing against a reference model"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc27",
+          "title": "The helpful home sensor",
+          "situation": "A student project builds a home energy coach: a plug sensor streams per-second power traces to the cloud, where a model infers appliance use. A responsible-engineering review notes that per-second traces reveal when occupants wake, cook and leave — a behavioural record of the household, retained indefinitely 'for future features'.",
+          "prompt": "What redesign does responsible engineering require?",
+          "evidence": [],
+          "choices": [
+            "Encrypt the traces in transit and at rest; secured data raises no further issue",
+            "Add a consent checkbox to the setup flow covering indefinite retention",
+            "Anonymise by removing the account name from the trace records",
+            "Data minimisation as architecture: infer appliances at the edge and upload aggregates or events, not raw traces; define and state a retention period; make collection proportional to the function the user asked for — the current design collects a surveillance-grade record whose risk is not justified by the coaching function"
+          ],
+          "answer": 3,
+          "why": "Encryption protects data from outsiders, not from the collector's own over-collection, breaches of the collector, or function creep; consent language does not make disproportionate collection proportionate; and behavioural traces are re-identifying by nature, so removing a name field is not anonymisation. Edge inference changes what exists to be leaked, compelled or repurposed — which is why privacy belongs in the architecture review, not the legal appendix.",
+          "hint": "Which data does the coaching function actually need to leave the house — and what merely happens to be collectable?",
+          "objectives": [
+            "Data minimisation and edge processing",
+            "Privacy as an architectural property"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc28",
+          "title": "Fail-safe or fail-silent?",
+          "situation": "A motorised window actuator's controller detects an encoder fault mid-travel. Options on the table: keep driving to the commanded position using estimated position, stop the motor immediately, or reverse to the closed position at full speed. The product is installed in homes, within reach of children.",
+          "prompt": "What default does responsible design choose, and why?",
+          "evidence": [],
+          "choices": [
+            "Stop and hold in the state that cannot cause harm, then report the fault: with position unknown and people in reach, continued motion on estimated state converts a sensor fault into a physical hazard — fail-safe means the failure mode was chosen at design time, favouring the harmless state over completing the function",
+            "Drive on using the estimate; a window that stops mid-travel is a failed product",
+            "Reverse to closed at full speed so the window ends in a known state quickly",
+            "Let the cloud service decide; it has the fleet-wide view"
+          ],
+          "answer": 0,
+          "why": "The three options differ in what they optimise under uncertainty: function completion, speed of reaching a nominal state, or remote cleverness — while the design question is which state is safe when knowledge is lost. A stopped actuator can inconvenience; a moving one with unknown position can injure. Cloud decision-making adds latency and a dependency to a path that must be local and immediate. Fail-safe is a prior commitment, made when the hazard analysis was calm, not an improvisation during the fault.",
+          "hint": "When the system no longer knows where the window is, which available states can hurt someone?",
+          "objectives": [
+            "Fail-safe defaults",
+            "Hazard-driven design decisions"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc29",
+          "title": "A thesis with no baseline",
+          "situation": "A thesis draft reports a new cache replacement policy improving 'performance by 12%'. The evaluation uses one benchmark, compares against the policy in the student's own simulator configured differently, and measures only execution cycles. The supervisor sends it back before the defence is scheduled.",
+          "prompt": "What makes the evaluation inadequate as research evidence?",
+          "evidence": [],
+          "choices": [
+            "12% is too small to publish; the student should tune until the gain is larger",
+            "The claim is unfalsifiable as presented: no recognised baseline implemented faithfully, a single workload that may be the one the policy was tuned on, no sensitivity or overhead analysis (area, energy, worst case), and no threats-to-validity discussion — a credible evaluation fixes the comparison methodology first, uses a benchmark suite, reports where the policy loses as well as wins, and states the conditions under which the 12% was observed",
+            "The problem is only the missing energy figure; cycles alone would otherwise suffice",
+            "Simulation results are inherently invalid; only FPGA measurements can support a thesis claim"
+          ],
+          "answer": 1,
+          "why": "Evaluation is the thesis's load-bearing wall: a number without a fair baseline, representative workloads and stated conditions is an anecdote with decimals. Self-comparison against a differently configured own simulator rigs the race in ways even an honest author cannot see. Simulation itself is a legitimate instrument — the defect is methodological, not the medium — and a result that includes losses and limits is stronger, because it tells the next researcher exactly where the idea applies.",
+          "hint": "What would a sceptical examiner need in order to reproduce — or refute — the 12%?",
+          "objectives": [
+            "Baselines and benchmark methodology",
+            "Threats to validity and honest reporting"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "computer-embedded-systems-engineering-sc30",
+          "title": "The vulnerability in the lab device",
+          "situation": "During a project, a student finds that a widely used commercial IoT development gateway accepts firmware updates over an unauthenticated local interface. She can demonstrate full control of a unit she owns. The finding is outside the project's scope, and she is unsure whether publishing a write-up immediately is the heroic move.",
+          "prompt": "What is the responsible course?",
+          "evidence": [],
+          "choices": [
+            "Publish immediately with exploit details; sunlight forces the fastest fix",
+            "Say nothing: it is not her product, and raising it only creates trouble",
+            "Coordinated disclosure: document the finding precisely, notify the vendor through its security contact with a reasonable remediation window, avoid testing on devices she does not own, and publish after the window or a fix — maximising the chance the flaw is fixed before it is weaponised, while still creating the public record",
+            "Sell the finding to the highest bidder, since she discovered it with her own labour"
+          ],
+          "answer": 2,
+          "why": "Immediate full disclosure hands working exploitation knowledge to everyone, including those who will patch last — the users of deployed gateways bear that risk, not the vendor alone. Silence leaves the flaw in place indefinitely, and selling exploits is outside any responsible-engineering frame. Coordinated disclosure is the established middle that the field's norms (and TU Delft's responsible-engineering teaching) point to: vendor first, deadline attached, public record after.",
+          "hint": "Who bears the risk of each disclosure timing — the vendor, or the people running unpatched devices?",
+          "objectives": [
+            "Coordinated vulnerability disclosure",
+            "Responsible engineering in practice"
+          ],
+          "mins": 3
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "d1",
+      "title": "Telling the Truth to the Compiler and the ADC: Embedded Fundamentals",
+      "concepts": [
+        "Embedded C is a contract negotiation with two parties who cannot see each other: the compiler, which reasons only from the C abstract machine, and the hardware, which changes memory asynchronously and overflows silently. Fundamentals teaching in a CESE-style programme therefore pairs the two from the start. Volatile is the canonical example — it is not an optimisation hint but a truthful statement that an object can change outside the program's control, and the engineer who omits it has written a program about a machine that does not exist. The same pattern recurs everywhere: interrupt-shared variables, DMA buffers and peripheral registers all live partly outside the abstract machine, and the language provides specific, narrow tools for each case.",
+        "Arithmetic is the second fundamental. Sensor and control code lives in fixed point because it is deterministic in value and in time, but fixed-point design is a budgeting exercise: the Q format fixes where the binary point sits, intermediate widths decide what survives multiplication, and saturation versus wrapping is a safety decision made at design time. Aliasing teaches the complementary lesson in the frequency domain: sampling is irreversible, the Nyquist limit is about information rather than cleverness, and the anti-alias filter is part of the algorithm whether it appears in the code or not.",
+        "Finally, structure: protocols are explicit serialisations, interrupts are short captures that defer work, and every one of these choices is cheaper to make correctly at the whiteboard than to debug on a board at 2 a.m. The laboratory habit that ties the domain together is to state assumptions — about widths, rates, byte order, context — as part of the code itself, so the next reader inherits a specification, not a mystery."
+      ],
+      "example": {
+        "lang": "c",
+        "code": "// Polling a memory-mapped UART status register, honestly.\n#define UART_SR (*(volatile unsigned int *)0x40011000u)\n#define UART_TXE (1u << 7)\n\nvoid uart_putc(char c)\n{\n    while ((UART_SR & UART_TXE) == 0u) { /* volatile: a real load each time */ }\n    *(volatile unsigned int *)0x40011004u = (unsigned int)c;\n}\n\n// Fixed point: widen BEFORE the multiply, saturate at the end.\nint mv_from_adc(int raw)              // raw: 0..4095, Q0 integer\n{\n    int prod = raw * 3300;            // int is 32-bit here: fits with headroom\n    int mv = prod / 4095;\n    if (mv > 3300) mv = 3300;         // defined behaviour, never a wrap\n    return mv;\n}"
+      },
+      "pitfalls": [
+        "Omitting volatile on hardware registers or interrupt-shared flags, then blaming the compiler when -O2 'breaks' the code",
+        "Multiplying in the destination's width and discovering wrap-around only at full scale",
+        "Filtering after sampling and expecting aliased energy to be removable",
+        "Sending native structs as a wire protocol"
+      ],
+      "try_it": [
+        "Write a polling driver against a register model twice — with and without volatile — and compare the generated assembly at -O2",
+        "Design a Q8.8 multiply chain on paper, annotating the width after every operation, then implement and test at the extremes",
+        "Sample a 900 Hz sine at 1 kHz in a script, plot the result, and identify the alias frequency before adding an anti-alias filter model"
+      ]
+    },
+    {
+      "domain_id": "d2",
+      "title": "Reading a Processor Like an Engineer: Hazards, Caches and Laws",
+      "concepts": [
+        "Modern architecture courses teach a way of seeing: every performance phenomenon has a mechanism, and the mechanism suggests the measurement that confirms it. Pipelining is the first lens — ideal throughput of one instruction per cycle is eroded by hazards whose kinds are enumerable: structural, data and control. Forwarding, stalling and prediction are not tricks but payments against specific hazards, and a true dependency chain sets a floor no payment removes; the only way through is different work — restructuring the computation to expose independent operations.",
+        "The memory hierarchy is the second lens, and in practice the stronger one. Caches transfer lines, prefetchers chase strides, coherence protocols own lines exclusively — from these three facts follow loop interchange, tiling, structure-of-arrays layouts and the false-sharing pathology, in which two cores fight over a line that contains no shared data at all. The working set, not the instruction count, predicts the runtime of most real kernels.",
+        "Amdahl's law is the third lens, applied before effort is spent: quantify the serial fraction and the ceiling it imposes, then aim work at the term that bounds the result. Together the lenses convert performance work from folklore ('unroll more', 'add cores') into hypotheses with mechanisms, each testable with counters on the target."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "FALSE SHARING, BEFORE AND AFTER\n  Before:  struct { long a, b, c, d; } cnt;   // one cache line, 4 cores\n           core i increments cnt[i] -> line ping-pongs between caches\n  After:   struct padded { long v; char pad[56]; } cnt[4];\n           each counter owns its 64-byte line -> scaling restored\n\nAMDAHL SANITY CHECK\n  serial = 0.45 -> ceiling = 1 / 0.45 = 2.22x at ANY core count\n  N=8:   1 / (0.45 + 0.55/8)  = 1.93x predicted (measured 1.8x: close)\n  N=16:  1 / (0.45 + 0.55/16) = 2.06x -> more cores are not the lever"
+      },
+      "pitfalls": [
+        "Blaming the compiler for stalls that are true data dependencies",
+        "Counting instructions while the memory hierarchy decides the runtime",
+        "Declaring variables 'private' in source and missing that they share a cache line",
+        "Promising linear speedup without computing the serial fraction"
+      ],
+      "try_it": [
+        "Benchmark a matrix kernel in both loop orders and explain the ratio from cache-line utilisation",
+        "Construct a false-sharing microbenchmark, then fix it by padding and re-measure",
+        "Profile a familiar program, estimate its serial fraction, and predict its 4-core speedup before measuring it"
+      ]
+    },
+    {
+      "domain_id": "d3",
+      "title": "Worst Case Is the Case: Scheduling, Inversion and Evidence",
+      "concepts": [
+        "Real-time systems invert the usual engineering instinct: the average is decoration, the worst case is the product. The theory strand of a CESE-style programme gives that instinct formal tools. Under rate-monotonic fixed priorities, the utilisation bound offers a quick sufficient test; response-time analysis gives the exact answer by accounting, per task, for interference from higher priorities and blocking from lower ones. EDF trades a higher utilisation ceiling for subtler overload behaviour and analysis. Choosing between them is an engineering decision about evidence and degradation, not a fashion choice.",
+        "Priority inversion is the theory's cautionary tale, famous since a Mars lander reset itself in 1997: blocking is created by resource sharing, amplified by unrelated middle priorities, and bounded only by protocol — inheritance or ceiling — applied to the mutex itself. The generalisation matters beyond mutexes: any unbounded section — a driver masking interrupts, a library call with data-dependent duration — is an inversion waiting for its third task.",
+        "WCET completes the triad. A measured maximum is evidence about a sample; a bound requires argument: path analysis, loop bounds, microarchitectural states considered, and margins whose size is itself justified. The laboratory strand exists to make these abstractions physical — a logic-analyser trace of a missed deadline, correlated with an interrupt burst, teaches more about interference than any number of utilisation calculations."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "RESPONSE-TIME SKETCH (fixed priority, task i)\n  R_i = C_i + B_i + sum over higher-priority j of ceil(R_i / T_j) * C_j\n  Iterate from R_i = C_i until fixed point; schedulable iff R_i <= D_i.\n  B_i (blocking) is where priority inheritance earns its keep:\n  with inheritance, B_i is bounded by the longest critical section\n  of a lower-priority task on a shared resource -- without it, B_i\n  is unbounded whenever a medium-priority task can pre-empt the holder.\n\nLAB RULE: if the analyser shows it and the model doesn't, the model\nis missing interference. Find the term; never tune it away."
+      },
+      "pitfalls": [
+        "Treating the Liu–Layland bound as a necessary condition and discarding feasible task sets",
+        "Reporting a measured maximum as a WCET without path argument or margin",
+        "Fixing inversions by raising priorities, which cannot pre-empt the blocking mechanism",
+        "Ignoring interrupt handlers and masking windows in the interference budget"
+      ],
+      "try_it": [
+        "Compute utilisation and response times for a three-task set by hand, then verify with a small simulation",
+        "Build (in simulation or on a board) the three-task inversion and watch inheritance bound it",
+        "Measure a task's execution-time distribution on a board, then write the paragraph that honestly converts measurements into a claimed bound"
+      ]
+    },
+    {
+      "domain_id": "d4",
+      "title": "Protocols for a Lossy, Battery-Powered World",
+      "concepts": [
+        "IoT networking begins where textbook networking ends: links lose packets as a matter of weather, radios spend energy per second awake rather than per byte, and regulation rations the shared spectrum. Protocol design in this world is the art of matching guarantees to needs. MQTT's QoS levels, CoAP's confirmable messages and TCP's byte stream are three different promises, each scoped — QoS governs a hop, confirmability governs a message exchange, TCP governs a stream — and system-level exactly-once or freshness properties must still be engineered at the endpoints with identifiers, sequence numbers and idempotent handlers.",
+        "Energy and airtime budgeting is the quantitative core. A LoRa frame at a high spreading factor occupies the band for seconds; Wi-Fi association costs more energy than the payload it precedes; a receiver window left open for reliability is a battery decision. Adaptive mechanisms — LoRaWAN's ADR, connectionless or session-resuming transports, report batching — exist to spend airtime and joules only where the link requires them.",
+        "Time is the third pillar: distributed sensing is meaningless without agreed timestamps, and agreement is a maintained protocol property (NTP, PTP) with a measurable uncertainty, captured at the sensor rather than reconstructed at the server. Security rides on the same footing — DTLS or TLS with real credential provisioning — because a sensor network that cannot authenticate its nodes is a rumour network."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "MESSAGE DESIGN FOR A SLEEPY SENSOR (CoAP-style)\n  POST /readings  (Confirmable, retransmitted until ACKed)\n  Payload (CBOR): { \"id\": 1042, \"t_cap\": 1759982400, \"lvl\": 231 }\n   - id:        dedup key; receiver applies each id at most once\n   - t_cap:     capture time from the SYNCED clock, not send time\n   - confirmable only for threshold-crossing readings;\n     routine readings go Non-confirmable (fire-and-forget)\n  Rule: reliability is chosen per message class, paid for per class.\n\nAIRTIME CHECK (LoRa, EU868, 1% duty cycle = 36 s/hour):\n  100-byte frame at SF12 ~= 2-3 s on air -> at most ~12-18/hour.\n  'Every 10 seconds' is not a configuration; it is a violation."
+      },
+      "pitfalls": [
+        "Believing a broker-hop QoS setting creates end-to-end exactly-once processing",
+        "Budgeting payload bytes while connection overhead and listen time dominate energy",
+        "Configuring LoRa reporting rates without an airtime and duty-cycle calculation",
+        "Timestamping at arrival and calling the result a measurement time"
+      ],
+      "try_it": [
+        "Stand up a local MQTT broker, kill connections mid-publish, and design the consumer's deduplication",
+        "Compute the duty-cycle-feasible reporting cadence for three LoRa payload/SF combinations",
+        "Run two unsynchronised clocks (real or simulated) against NTP discipline and plot the relative drift"
+      ]
+    },
+    {
+      "domain_id": "d5",
+      "title": "Closure Is Evidence: Timing, CDC and Verification in EDA Flows",
+      "concepts": [
+        "EDA-based design teaches that a hardware design is finished not when it works but when the evidence says it cannot silently fail. Static timing analysis is the first evidence system: the design is constrained (clocks, I/O delays, genuine exceptions), and STA evaluates every path at every corner. The craft lies in the exceptions — a false or multi-cycle path is a claim about the design's intent that must be true, documented and reviewed, because a wrong exception is a waiver written by wishful thinking.",
+        "Clock-domain crossing is the second evidence system, and the one simulation is worst at revealing, because simulators resolve metastability politely and synchronously. The design repertoire is small and strict: synchroniser chains for single-bit signals (with MTBF reasoning), Gray coding where a counter must be sampled, handshakes where data must be acknowledged, asynchronous FIFOs where streams must flow. Everything else — per-bit bus synchronisation, sampled multi-bit values, reset released asynchronously into two domains — is a catalogue of field failures.",
+        "Verification is the third system: assertions state the invariants in executable form, coverage states what was exercised, and constrained-random stimulus explores where directed tests did not think to look. The through-line of the domain is professional scepticism toward one's own success: passing tests, working boards and clean waveforms are all samples, and closure is the argument that the unsampled remainder is safe."
+      ],
+      "example": {
+        "lang": "verilog",
+        "code": "// Gray-code pointer for an asynchronous FIFO: exactly one bit\n// changes per increment, so a synchronised sample is either the\n// old value or the new one -- never a torn mixture.\nmodule gray_counter #(parameter W = 4) (\n    input  wire         clk,\n    input  wire         inc,\n    output wire [W-1:0] gray\n);\n    reg [W-1:0] bin = 0;\n    always @(posedge clk) if (inc) bin <= bin + 1'b1;\n    assign gray = bin ^ (bin >> 1);\nendmodule\n\n// The receiving domain synchronises 'gray' through two flops.\n// It must NEVER synchronise a plain binary bus bit-by-bit."
+      },
+      "pitfalls": [
+        "Waiving STA failures on the strength of bench behaviour at room conditions",
+        "Synchronising each bit of a multi-bit bus independently",
+        "Maximising HLS unrolling while Fmax and area quietly eat the gain",
+        "Calling a regression 'complete' with no assertions and no coverage model"
+      ],
+      "try_it": [
+        "Take a small RTL design, constrain it properly, and fix one real STA violation by pipelining",
+        "Implement the same CDC three ways (per-bit sync, handshake, async FIFO) and demonstrate the torn read in simulation",
+        "Write five assertions for a simple DMA or FIFO and show each one failing on a deliberately injected bug"
+      ]
+    },
+    {
+      "domain_id": "d6",
+      "title": "Integration, Responsibility and the Defensible Thesis",
+      "concepts": [
+        "The final CESE domain composes the programme. The processor design project is an integration examination in disguise: architecture knowledge, EDA discipline and verification method must coexist in one artefact, and the teams that succeed treat verification infrastructure — reference model, ISA tests, directed hazard cases — as the first deliverable rather than the last chore. Every feature lands on a green baseline or it does not land; that rule, kept under deadline pressure, is the project's real curriculum.",
+        "Responsible engineering widens the frame from 'does it work' to 'what does it do in the world'. Embedded systems sense bodies and homes, actuate physical things and outlive their designers' intentions. The engineering responses are concrete and early: threat models and data-flow diagrams at design time; data minimisation and edge processing as architectural choices; fail-safe states chosen from hazard analysis; coordinated disclosure when the work uncovers others' vulnerabilities. Treated as a late-stage essay these are decoration; treated as constraints they change schematics.",
+        "The thesis finally converts competence into scholarship: a question narrow enough to answer, a baseline strong enough to be worth beating, workloads broad enough to generalise over, and a written account that reports limitations as faithfully as results. The defence then examines what the whole programme built — not the artefact alone, but the author's command of its evidence. Context matters here too: CESE itself is the product of curriculum renewal, having absorbed the pre-2023 standalone MSc Embedded Systems, and its graduates are expected to navigate exactly such evolutions in the field."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "THESIS EVALUATION CHECKLIST (pin it above the bench)\n  [ ] Research question in one sentence, with the claim it tests\n  [ ] Baseline: recognised, faithfully implemented, equally tuned\n  [ ] Workloads: a suite, not the one the idea was tuned on\n  [ ] Metrics: the headline one PLUS cost (area/energy/worst case)\n  [ ] Variance: repetitions, spread reported, no cherry-picked runs\n  [ ] Negative results: where the idea loses, stated in the text\n  [ ] Threats to validity: what would make the claim stop being true\n  [ ] Reproducibility: code, configs and seeds archived with the thesis"
+      },
+      "pitfalls": [
+        "Layering processor features onto an unverified baseline until failures cannot be localised",
+        "Treating privacy as encryption plus a consent box rather than minimisation by design",
+        "Choosing failure behaviour during the incident instead of in hazard analysis",
+        "Reporting a single-workload gain with no baseline fairness or validity discussion"
+      ],
+      "try_it": [
+        "Write the verification plan for a pipelined core before any RTL: tests per hazard, reference model, green criteria per milestone",
+        "Redesign a cloud-first sensor product on paper for data minimisation, listing what no longer leaves the device",
+        "Draft a one-page evaluation plan for a thesis idea and mark its weakest validity threat yourself"
+      ]
+    }
+  ],
+  "labs": [
+    {
+      "id": "computer-embedded-systems-engineering-lab1",
+      "domain_id": "d1",
+      "title": "Fixed-Point Sensor Pipeline in C, Proven at the Extremes",
+      "objective": "Implement and test a complete fixed-point acquisition chain — ADC model, scaling, filtering — in host-compiled C with a unit-test harness, demonstrating defined behaviour at every range extreme.",
+      "steps": [
+        "Model a 12-bit ADC and a thermistor-style non-linear sensor curve in C; generate reference values in double precision for comparison",
+        "Implement the conversion in Q-format fixed point with explicit intermediate widths documented at each step",
+        "Add a fixed-point moving-average or IIR filter and characterise its step response against the floating-point reference",
+        "Write boundary tests: zero, full scale, one LSB below and above every format transition, and inputs beyond range (which must saturate, never wrap)",
+        "Produce an error report: maximum absolute and relative error versus the reference across the full range, and the execution-time advantage measured on the host as a proxy argument"
+      ],
+      "checks": [
+        "No test input produces wrap-around; out-of-range inputs saturate at documented limits",
+        "Maximum error versus the double-precision reference is reported numerically, not asserted",
+        "Intermediate widths are annotated in code and match the design notes"
+      ]
+    },
+    {
+      "id": "computer-embedded-systems-engineering-lab2",
+      "domain_id": "d3",
+      "title": "FreeRTOS Scheduling and Priority Inversion, Measured",
+      "objective": "Using FreeRTOS in a freely available simulator or QEMU target, construct the three-task priority-inversion scenario, measure the blocking, then bound it with priority inheritance and prove the bound from traces.",
+      "steps": [
+        "Set up FreeRTOS (simulator port or QEMU) with three periodic tasks: high-priority control, medium-priority compute, low-priority logger sharing a mutex-protected resource",
+        "Instrument the build: timestamp control-task release and completion (trace macros or GPIO-style log lines) and compute worst-case response over several minutes of run",
+        "Reproduce the inversion: make the logger hold the mutex through a long section and record the control task's worst response time",
+        "Enable a mutex (which uses priority inheritance in FreeRTOS) in place of a plain binary semaphore and re-measure under the identical workload",
+        "Write the comparison as a response-time table plus one paragraph explaining the measured bound in terms of the longest critical section"
+      ],
+      "checks": [
+        "The inversion is demonstrably present with the semaphore and bounded with the mutex, in recorded numbers",
+        "The measured bound is explained by critical-section length, not just observed",
+        "Traces or logs are archived with the lab notes so the result is reproducible"
+      ]
+    },
+    {
+      "id": "computer-embedded-systems-engineering-lab3",
+      "domain_id": "d4",
+      "title": "Sleepy Sensor Networking with a Local Broker and a Lossy Link",
+      "objective": "Build a small MQTT-based sensing pipeline against a local Mosquitto broker, introduce loss and reconnection, and engineer the consumer so redelivery can never double-apply a reading.",
+      "steps": [
+        "Install Mosquitto locally and write a publisher that emits readings with unique IDs and capture timestamps at a fixed cadence",
+        "Write a consumer that stores readings; demonstrate the duplicate problem by restarting components and replaying sessions so readings are redelivered",
+        "Add end-to-end idempotency: dedup on reading ID with persistent state, and re-run the failure drill until duplicates change nothing",
+        "Insert an artificial loss/delay proxy (or network-namespace shaping) and compare operator-visible freshness between a TCP-streamed design and per-message confirmable delivery",
+        "Finish with an energy/airtime worksheet: pick payload and cadence for a LoRaWAN version of the same sensor and show the duty-cycle arithmetic that justifies them"
+      ],
+      "checks": [
+        "After the failure drill, the stored reading set contains each ID exactly once",
+        "Freshness under loss is measured and reported for both delivery designs",
+        "The LoRa worksheet shows airtime per report and the hourly duty-cycle total"
+      ]
+    },
+    {
+      "id": "computer-embedded-systems-engineering-lab4",
+      "domain_id": "d5",
+      "title": "Timing Closure and a Safe Clock Crossing with Open EDA Tools",
+      "objective": "With freely available tools (Yosys/nextpnr or a vendor-free Verilator/Icarus flow), take a small two-clock design from failing timing and a torn CDC bus to a closed, protocol-correct design — with the reports to prove both.",
+      "steps": [
+        "Create a two-clock design (e.g. 50 MHz producer, 100 MHz consumer) with a multi-bit counter crossing domains via per-bit synchronisers; reproduce torn reads in simulation by skewing bit resolution",
+        "Replace the crossing with an asynchronous FIFO using Gray-coded pointers (or a full handshake) and show the torn values are gone under the same stimulus",
+        "Synthesise a datapath block, obtain a timing report, and identify the critical path by module and logic depth",
+        "Close the timing: pipeline or restructure the critical path, adjust only legitimate constraints, and re-run until the report is clean with the requirement unchanged",
+        "Write a one-page closure memo: the original violations, the mechanism of each fix, and the final margins — the document a reviewer would sign"
+      ],
+      "checks": [
+        "Torn-read stimulus corrupts the naive crossing and not the FIFO/handshake design",
+        "Final timing report meets the original clock requirement with no waived real paths",
+        "The closure memo names mechanisms, not just outcomes"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "computer-embedded-systems-engineering-sim-1",
+      "title": "The status register that never changes",
+      "kind": "troubleshoot",
+      "domain_id": "d1",
+      "difficulty": 1,
+      "brief": "Hardware & Software Fundamentals in practice. Firmware polls a UART status register in a loop until the transmit-ready bit sets. Compiled without optimisation it works; with -O2 the loop hangs forever, because the compiler proved the pointed-to value cannot change i",
+      "steps": [
+        {
+          "symptom": "Firmware polls a UART status register in a loop until the transmit-ready bit sets. Compiled without optimisation it works; with -O2 the loop hangs forever, because the compiler proved the pointed-to value cannot change inside the loop and hoisted the load out of it.",
+          "evidence": [
+            [
+              "The status register that never changes",
+              "What is the correct fix, and why does it work?"
+            ],
+            [
+              "hint",
+              "Which qualifier tells the compiler a value can change without any C code changing it?"
+            ]
+          ],
+          "options": [
+            "Lower the optimisation level for the whole project so the compiler stops being clever",
+            "Insert an empty delay loop so the timing works out in practice",
+            "Read the register through a second, differently-typed pointer to confuse the optimiser",
+            "Declare the register pointer volatile: every access must then actually be performed, in order, because the value can change for reasons the compiler cannot see — which is exactly the truth about hardware registers"
+          ],
+          "correct": 3,
+          "explain": "The compiler was not wrong about C — it was wrong about the hardware, because the code lied to it. Volatile is the language mechanism that states 'this object can change asynchronously', and it forces a real load on each poll. Lowering optimisation globally sacrifices performance everywhere to hide one missing qualifier, delay loops make correctness depend on clock speed, and type-punning tricks are undefined behaviour that the next compiler version may optimise away again."
+        },
+        {
+          "symptom": "A sensor driver converts a 16-bit ADC reading to millivolts in Q8.8 fixed point by multiplying the raw count by a scale factor in a 16-bit variable, then shifting. Near full scale the output wraps to small negative-looking values and the control loop that consumes it oscillates.",
+          "evidence": [
+            [
+              "Fixed-point scaling that wraps",
+              "What is the sound arithmetic design?"
+            ],
+            [
+              "hint",
+              "In what order should widen, multiply, round, shift and narrow happen?"
+            ]
+          ],
+          "options": [
+            "Widen before you multiply: compute the product in a 32-bit (or wider) intermediate, apply rounding, shift, and only then narrow to the target format — with a range check or saturation at the final step so out-of-range results clamp instead of wrapping",
+            "Shift the raw count right first to make room, accepting the lost resolution as the price of safety",
+            "Convert everything to float: the target has no FPU, but correctness matters more than the large, variable cost of software floating point in the sampling path",
+            "Reduce the scale factor until the product fits, and document that readings near full scale are approximate"
+          ],
+          "correct": 0,
+          "explain": "Overflow in integer arithmetic is silent wrap-around, so the design must guarantee headroom by construction: intermediate width is part of the algorithm, not an implementation detail. Shifting first throws away the precision the Q format was chosen to keep; software floating point on an FPU-less core makes execution time data-dependent and hard to bound; and shrinking the scale factor quietly falsifies exactly the readings (near full scale) where accuracy usually matters most."
+        },
+        {
+          "symptom": "A vibration monitor samples an accelerometer at 1 kHz. The spectrum of a healthy machine suddenly shows a strong 100 Hz component that no mechanical inspection can find. The sensor's datasheet shows real vibration content up to about 900 Hz.",
+          "evidence": [
+            [
+              "The 900 Hz ghost at 100 Hz",
+              "What explains the phantom component, and what is the fix?"
+            ],
+            [
+              "hint",
+              "What does a 900 Hz sine look like when sampled 1000 times per second?"
+            ]
+          ],
+          "options": [
+            "A software notch filter at 100 Hz in the analysis pipeline",
+            "Aliasing: content at 900 Hz sampled at 1 kHz folds to |1000 - 900| = 100 Hz, and no later processing can separate it from genuine 100 Hz energy — the fix is an anti-alias filter before the ADC plus a sample rate comfortably above twice the highest frequency that survives the filter",
+            "Averaging more samples per reading to smooth the phantom away",
+            "The FFT window is too short; a longer window will resolve the component correctly"
+          ],
+          "correct": 1,
+          "explain": "Nyquist is a statement about information, not about processing power: once undersampled content folds into the band, it is indistinguishable from real in-band signal forever. A notch would also delete genuine 100 Hz faults, averaging is itself a poor filter that does not remove the folded energy, and window length changes frequency resolution, not aliasing. The only sound place to fight aliasing is before sampling, in the analogue (or oversample-and-decimate) domain."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: The compiler was not wrong about C — it was wrong about the hardware, because the code lied to it.",
+      "points": 30
+    },
+    {
+      "id": "computer-embedded-systems-engineering-sim-2",
+      "title": "The dependent chain",
+      "kind": "troubleshoot",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "Computer Engineering & Modern Architectures in practice. On a five-stage pipelined core, a signal-processing kernel spends most cycles stalled: each multiply-accumulate depends on the previous iteration's result, and profiling shows the pipeline draining on every dependency. A",
+      "steps": [
+        {
+          "symptom": "On a five-stage pipelined core, a signal-processing kernel spends most cycles stalled: each multiply-accumulate depends on the previous iteration's result, and profiling shows the pipeline draining on every dependency. A colleague proposes raising the clock.",
+          "evidence": [
+            [
+              "The dependent chain",
+              "What is the architectural reading of the stall pattern?"
+            ],
+            [
+              "hint",
+              "Which iterations genuinely depend on each other, and which dependencies are an artefact of how the sum is written?"
+            ]
+          ],
+          "options": [
+            "A true data dependency (read-after-write) with latency longer than the issue interval: forwarding can remove stalls between adjacent stages, but a serial dependency chain is bounded by the operation latency itself — the real fixes are restructuring the algorithm (partial sums, interleaved independent chains) to expose independent work, not clock speed",
+            "A compiler bug: a better compiler would simply schedule the dependency away",
+            "The stalls are branch mispredictions, so a bigger branch predictor solves them",
+            "Raising the clock is right — stalls are counted in cycles, so faster cycles fix throughput"
+          ],
+          "correct": 0,
+          "explain": "A dependency chain is a lower bound set by physics of the computation: iteration i+1 cannot start its multiply until iteration i's result exists, and forwarding only shortens the path between pipeline stages, not the latency of the operation itself. Breaking the chain into several independent partial accumulations is the classic transformation because it creates the instruction-level parallelism the hardware can actually use. Clock increases scale the stall count's cost proportionally, and no compiler can reorder across a true dependency."
+        },
+        {
+          "symptom": "A matrix kernel over a 1024x1024 array runs ten times slower when the inner loop walks down columns instead of across rows. The instruction count is identical, the data fits in RAM easily, and the team first suspects the compiler's vectoriser.",
+          "evidence": [
+            [
+              "Fast loop, slow memory",
+              "What mechanism explains the slowdown?"
+            ],
+            [
+              "hint",
+              "How many useful elements arrive with each cache line in the row-wise and column-wise versions?"
+            ]
+          ],
+          "options": [
+            "The vectoriser refuses column access, and forcing it on with a pragma restores parity",
+            "Cache behaviour: row-major storage means row-wise access is sequential and exploits spatial locality and prefetching, while column-wise access strides by a full row, touching a new cache line (and often a new page) per element — the working set per pass effectively becomes the whole matrix at line granularity",
+            "RAM bandwidth is simply insufficient for this matrix size",
+            "The TLB is irrelevant at this size, so the difference must be measurement error"
+          ],
+          "correct": 1,
+          "explain": "Caches move data in lines, not elements: a strided walk pays a full line transfer for every element used once, wasting most of the bandwidth it consumes, and the same stride defeats hardware prefetchers and stresses the TLB. Loop interchange (or tiling, or transposing the data) restores locality without changing the arithmetic at all. Identical instruction counts with wildly different times is the signature of a memory-hierarchy problem, not a code-generation one."
+        },
+        {
+          "symptom": "A four-core telemetry aggregator scales worse as cores are added. Each core increments only its own statistics counter, in its own array element; there are no locks and no shared writes in the source. Removing the counters makes the workload scale linearly.",
+          "evidence": [
+            [
+              "Counters that fight",
+              "What is happening at the hardware level?"
+            ],
+            [
+              "hint",
+              "At what granularity does cache coherence grant ownership — variable, or something larger?"
+            ]
+          ],
+          "options": [
+            "The counters contend on a hidden lock in the runtime library",
+            "Memory bandwidth is saturated by four cores writing statistics",
+            "False sharing: the four counters sit on the same cache line, so every increment by one core invalidates the line in the other cores' caches under the coherence protocol — the line ping-pongs between cores even though the data never logically conflicts; padding or aligning each counter to its own line fixes it",
+            "The scheduler is migrating the threads, and pinning them is the whole fix"
+          ],
+          "correct": 2,
+          "explain": "Coherence works at line granularity, not variable granularity: MESI-style protocols grant exclusive ownership of a line to one core at a time, so independent variables sharing a line serialise exactly as if they were one variable. No lock exists to find, the write volume is trivially small for bandwidth, and pinning threads does not stop the line from bouncing between caches. The fix is data layout — separation to distinct lines — which is why the diagnosis must reach the coherence protocol, not the source code alone."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: A dependency chain is a lower bound set by physics of the computation: iteration i+1 cannot start its multiply until iteration i's result exists, and forwarding only shortens the path between pipeline stages, not the latency of the operation itself.",
+      "points": 30
+    },
+    {
+      "id": "computer-embedded-systems-engineering-sim-3",
+      "title": "The Mars-pathfinder failure, locally",
+      "kind": "troubleshoot",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "Real-Time Systems & the Embedded Systems Laboratory in practice. A medium-priority communications task occasionally starves a high-priority control task for hundreds of milliseconds. The control task and a low-priority logging task share a mutex-protected bus; the logger holds it whil",
+      "steps": [
+        {
+          "symptom": "A medium-priority communications task occasionally starves a high-priority control task for hundreds of milliseconds. The control task and a low-priority logging task share a mutex-protected bus; the logger holds it while doing slow work. Timeouts reset the watchdog twice a day.",
+          "evidence": [
+            [
+              "The Mars-pathfinder failure, locally",
+              "What is the mechanism, and which mechanism bounds it?"
+            ],
+            [
+              "hint",
+              "Who is actually running while the high-priority task waits — and why can't the holder finish?"
+            ]
+          ],
+          "options": [
+            "The control task's priority should simply be raised above the communications task",
+            "Unbounded priority inversion: the low-priority holder blocks the high-priority task, and the medium-priority task pre-empts the holder, extending the block indefinitely — priority inheritance on the mutex (the holder temporarily runs at the blocked task's priority) bounds blocking to the critical-section length",
+            "The logger should poll for the control task and yield the bus when it sees it waiting",
+            "A longer watchdog timeout would make the resets stop and the system acceptable"
+          ],
+          "correct": 1,
+          "explain": "Raising priorities does not help: the high-priority task is not losing to the medium task directly, it is waiting on a resource whose holder is being pre-empted — the classic three-task inversion. Polling yields are fragile and still unbounded in principle, and lengthening the watchdog hides a deadline failure rather than fixing it. Inheritance (or priority ceiling) attacks the mechanism itself: the holder cannot be pre-empted by middle priorities while a high-priority task waits, so blocking becomes a bounded, analysable quantity."
+        },
+        {
+          "symptom": "Three periodic tasks have (period, WCET) of (10 ms, 3 ms), (20 ms, 4 ms) and (50 ms, 10 ms). Total utilisation is 0.70. A student declares the set unschedulable under rate-monotonic scheduling because the Liu–Layland bound for three tasks is about 0.78 — then corrects himself; the bound is not the issue he thought.",
+          "evidence": [
+            [
+              "Schedulable on paper?",
+              "What is the correct analysis?"
+            ],
+            [
+              "hint",
+              "Is the utilisation bound a guarantee, a prohibition, or a sufficient condition?"
+            ]
+          ],
+          "options": [
+            "Utilisation of 0.70 exceeds what fixed-priority systems can ever use, so the set is unschedulable",
+            "The bound is necessary and sufficient, so passing it is the only route to schedulability",
+            "Utilisation 0.30 + 0.20 + 0.20 = 0.70 is below the three-task Liu–Layland bound of about 0.78, so the sufficient test already passes and the set is schedulable under RM — and even above the bound, the verdict would be 'test inconclusive', requiring exact response-time analysis rather than a declaration of failure",
+            "EDF should be used instead, because RM cannot schedule above 50% utilisation"
+          ],
+          "correct": 2,
+          "explain": "The Liu–Layland bound is deliberately pessimistic: it guarantees schedulability below it and says nothing above it, where many task sets still schedule perfectly. Treating a sufficient test as necessary discards feasible designs; treating utilisation alone as the verdict skips response-time analysis, which computes each task's worst-case response including interference and blocking. Basic arithmetic discipline — actually adding the fractions — is part of the engineering here."
+        },
+        {
+          "symptom": "A team reports a task's WCET as 4.2 ms 'because in ten thousand test runs it never exceeded that'. The task contains a data-dependent loop over a communication buffer. Certification of the product's timing is being prepared from this report.",
+          "evidence": [
+            [
+              "We measured the worst case",
+              "Why is the claim not a WCET, and what would make it credible?"
+            ],
+            [
+              "hint",
+              "What is the relationship between 'the slowest we observed' and 'the slowest possible'?"
+            ]
+          ],
+          "options": [
+            "Ten thousand runs is statistically plenty; the claim stands as measured",
+            "Adding 10% to the measured maximum converts it into a WCET",
+            "WCET can only ever come from a datasheet figure for the processor",
+            "A measured maximum is a lower bound on the true worst case, not an upper bound: the untested input (full buffer, worst alignment, cold cache, contended bus) may be slower — a credible claim combines measurement with path and loop-bound analysis, controlled worst-case test conditions, and an explicit safety margin, stating what was argued, not just what was seen"
+          ],
+          "correct": 3,
+          "explain": "Testing samples executions; a worst-case bound must cover executions never sampled. Data-dependent loops make the gap concrete — the longest path is an input property, and unless tests demonstrably exercised it under worst-case microarchitectural conditions, the maximum seen is the maximum of the sample. Flat percentage padding has no argued relationship to the unobserved tail, and datasheets give component timings, not the WCET of this code on this system."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Raising priorities does not help: the high-priority task is not losing to the medium task directly, it is waiting on a resource whose holder is being pre-empted — the classic three-task inversion.",
+      "points": 30
+    },
+    {
+      "id": "computer-embedded-systems-engineering-sim-4",
+      "title": "QoS 2 will handle it",
+      "kind": "troubleshoot",
+      "domain_id": "d4",
+      "difficulty": 3,
+      "brief": "Networking & IoT Systems in practice. A metering system uses MQTT QoS 2 between device and broker, and the team therefore writes the billing consumer with no duplicate handling. Audits later find some meter readings applied twice, after broker failovers and ",
+      "steps": [
+        {
+          "symptom": "A metering system uses MQTT QoS 2 between device and broker, and the team therefore writes the billing consumer with no duplicate handling. Audits later find some meter readings applied twice, after broker failovers and client reconnects with persisted sessions.",
+          "evidence": [
+            [
+              "QoS 2 will handle it",
+              "What did the team misunderstand?"
+            ],
+            [
+              "hint",
+              "Draw the full path from sensor to billing record: how many separate delivery guarantees are chained, and where can a retry duplicate the effect?"
+            ]
+          ],
+          "options": [
+            "QoS 2 was configured on only one side; setting it on both ends gives end-to-end exactly-once",
+            "The broker was at fault; a different broker brand eliminates duplicates",
+            "MQTT QoS is defined per hop between a client and the broker, for that session's delivery — it is not an end-to-end, exactly-once processing guarantee across publishers, broker, subscribers and application restarts; the consumer still needs idempotency (reading IDs, deduplication) to make redelivery harmless",
+            "Switching to QoS 0 removes duplicates by removing the retry machinery"
+          ],
+          "correct": 2,
+          "explain": "The MQTT specification scopes QoS to a single client–broker exchange; the path device→broker→consumer contains several such exchanges plus application processing, and failures between 'received' and 'committed' are exactly where duplicates are born. This is the end-to-end argument in protocol clothing: only the application endpoint can know whether its effect was applied, so dedup keys and idempotent handlers are application responsibilities no QoS setting discharges."
+        },
+        {
+          "symptom": "A soil sensor designed for a five-year battery life lasts five weeks. It sends a 200-byte report every minute over Wi-Fi, spending most of each cycle associating, handshaking and listening. The radio link itself is short and reliable. The hardware team asks software for a fix that avoids a board redesign.",
+          "evidence": [
+            [
+              "A battery that dies in a month",
+              "What dominates the energy budget, and what changes it?"
+            ],
+            [
+              "hint",
+              "Sketch energy per report: which terms scale with payload size, and which are fixed per wake-up?"
+            ]
+          ],
+          "options": [
+            "Compressing the 200-byte payload by half will roughly double the battery life",
+            "A bigger antenna fixes it by making each transmission stronger",
+            "The processor's sleep current must be the problem, since it sleeps 59 of every 60 seconds",
+            "Connection overhead and radio-on time, not payload processing: each cycle pays association, DHCP/TLS handshake and listen time that dwarf the 200-byte transmission — batching reports, lengthening intervals, keeping sessions alive where possible, or moving to a protocol designed for sleepy devices (for example CoAP over a low-power radio, or store-and-forward) attacks the dominant term"
+          ],
+          "correct": 3,
+          "explain": "Energy accounting for radios is dominated by time spent in high-power states: start-up, synchronisation, handshakes and receive windows. A one-minute cadence multiplies that fixed overhead 1440 times a day, so payload compression — even perfect compression — trims the smallest term. The fix must reduce how often the radio wakes and how long each wake lasts, which is a protocol and system-design decision (batching, cadence, connectionless or session-resuming transports), not a codec tweak."
+        },
+        {
+          "symptom": "A city air-quality node on EU LoRaWAN is configured to send a 100-byte report every 10 seconds at the highest spreading factor for maximum range. It works in bench tests, then the operator points out the deployment would breach duty-cycle regulation and drain the network's capacity for every other user.",
+          "evidence": [
+            [
+              "LoRa reports that break the rules",
+              "What two budgets did the configuration ignore?"
+            ],
+            [
+              "hint",
+              "What does '1% duty cycle' allow per hour — and how many seconds does one high-SF report consume?"
+            ]
+          ],
+          "options": [
+            "Airtime: at high spreading factors a 100-byte frame takes seconds of on-air time, and the EU868 sub-bands limit devices to about 1% duty cycle — the legal budget and the shared-medium budget both demand smaller payloads, longer intervals, and adaptive data rate (using the lowest spreading factor the link actually needs)",
+            "Only the battery budget; regulation concerns the gateway, not end devices",
+            "The fix is a private gateway, which exempts the nodes from duty-cycle rules",
+            "Higher spreading factor is always safer, so the interval should just be extended to one hour with the same payload"
+          ],
+          "correct": 0,
+          "explain": "LoRa's long range is bought with time on air: each spreading-factor step roughly doubles airtime, and regulation caps the fraction of time a device may occupy the shared sub-band, regardless of who owns the gateway. Bench tests pass because a single node in an empty band feels neither the law nor the contention. Correct design treats airtime as a scarce, regulated resource — encode compactly, report at the cadence the application needs, and let ADR match range to conditions instead of defaulting to maximum."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: The MQTT specification scopes QoS to a single client–broker exchange; the path device→broker→consumer contains several such exchanges plus application processing, and failures between 'received' and 'committed' are exactly where duplicates are born.",
+      "points": 30
+    },
+    {
+      "id": "computer-embedded-systems-engineering-sim-5",
+      "title": "Works at room temperature",
+      "kind": "troubleshoot",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "Reconfigurable Computing & EDA-Based Design in practice. An FPGA design passes bench tests but static timing analysis reports a failing setup path at the slow corner, short by 0.4 ns. A teammate argues the STA model is pessimistic and the board works, so the path can be waived",
+      "steps": [
+        {
+          "symptom": "An FPGA design passes bench tests but static timing analysis reports a failing setup path at the slow corner, short by 0.4 ns. A teammate argues the STA model is pessimistic and the board works, so the path can be waived before a demo.",
+          "evidence": [
+            [
+              "Works at room temperature",
+              "What is the professional response?"
+            ],
+            [
+              "hint",
+              "Which conditions has the bench not tested that the slow corner represents?"
+            ]
+          ],
+          "options": [
+            "Waive it: STA is known to be conservative and the hardware is the ground truth",
+            "Lower the reported clock in the constraints so the path passes, while running the board at the original clock",
+            "Overclock margin will cover 0.4 ns; FPGAs of this family are conservatively rated",
+            "Do not waive a real path lightly: STA at the slow corner models the silicon at worst-case voltage and temperature, which the bench has not visited — fix the path (pipeline it, restructure the logic, or constrain it correctly if it is genuinely multi-cycle or false, with the justification documented), because 'works on this bench today' is not timing closure"
+          ],
+          "correct": 3,
+          "explain": "Setup failure is data-dependent and condition-dependent: the failing path may need a rare input combination at temperature to corrupt a bit, which is precisely why bench testing misses it. Editing constraints to make the report green without changing the design or the true requirement is falsifying the evidence. The legitimate escapes are engineering (add a pipeline stage, shorten the logic cone) or precise constraint craft (a demonstrated false or multi-cycle path, documented) — both leave the design actually meeting timing."
+        },
+        {
+          "symptom": "A status counter crosses from a 50 MHz sensor clock domain to a 100 MHz system domain through two-flop synchronisers on each bit. Occasionally the system domain reads values that never existed — counts jump by large, impossible steps, then recover.",
+          "evidence": [
+            [
+              "Synchronising a whole bus, bit by bit",
+              "Why is per-bit synchronisation wrong here, and what is correct?"
+            ],
+            [
+              "hint",
+              "If three bits change at once and each synchroniser resolves at a slightly different time, what values can the receiver see?"
+            ]
+          ],
+          "options": [
+            "Each bit resolves metastability independently and the bits change at different instants, so the receiving domain can sample a mix of old and new bits — a torn value; multi-bit data crosses with a protocol: a handshake that holds the data stable until acknowledged, Gray-coded counters (only one bit changes at a time), or an asynchronous FIFO",
+            "Add a third flip-flop per bit; more synchroniser stages will align the bits",
+            "Sample the bus twice and average the two readings",
+            "The counter is defective; replace it with one that changes more slowly"
+          ],
+          "correct": 0,
+          "explain": "Two-flop synchronisers solve a different problem — bringing a single asynchronous signal in with bounded metastability failure probability — and add latency that can differ per bit. Torn reads are a coherence failure, not a metastability-depth failure, so more flops cannot fix them, and averaging torn values manufactures data. The standard solutions all ensure the receiver samples a stable, consistent snapshot: handshake, Gray code for counters, or async FIFO with Gray-coded pointers."
+        },
+        {
+          "symptom": "A student's HLS accelerator misses its latency target, so they fully unroll every loop and raise the initiation interval target. Synthesis now exceeds the device's DSP and LUT budget, and the achievable clock drops because of routing congestion — the design is bigger, slower per clock, and does not fit.",
+          "evidence": [
+            [
+              "Unroll everything",
+              "What trade-off was mismanaged?"
+            ],
+            [
+              "hint",
+              "Throughput = parallelism × clock rate. What did full unrolling do to each factor?"
+            ]
+          ],
+          "options": [
+            "The device is simply too small; a larger FPGA is the only fix",
+            "Parallelism is bought with area and paid back in routing and clock rate: full unrolling multiplies hardware per iteration, so the optimum is selective — unroll or pipeline the bottleneck loop to the initiation interval the throughput target requires, share resources elsewhere, and evaluate the area–latency–clock trade-off from synthesis reports rather than maximising every knob",
+            "HLS is unreliable for performance work and the design should be abandoned for hand RTL",
+            "Set the clock constraint higher so the tool tries harder to route faster"
+          ],
+          "correct": 1,
+          "explain": "Unrolling replicates datapaths; beyond the point where the bottleneck is fed, extra copies add congestion that lowers Fmax and can even reduce delivered throughput. HLS reports exist precisely to navigate this: resource estimates, achieved II and timing per loop. Constraint pressure does not create routing resources, and hand RTL faces the same silicon economics. The engineering skill is choosing where parallelism pays — the judgement EDA-based design courses exist to teach."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Setup failure is data-dependent and condition-dependent: the failing path may need a rare input combination at temperature to corrupt a bit, which is precisely why bench testing misses it.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "computer-embedded-systems-engineering-csim-1",
+      "title": "Write the register declaration",
+      "console": "code-editor",
+      "domain_id": "d6",
+      "difficulty": 2,
+      "debrief": "Define the ISA-facing facts once, in a header the testbench and the RTL team can both point at.",
+      "brief": "The compiler keeps optimising away reads of the status register, so the testbench sees stale values — the declaration in mmio.h does not admit the register changes on its own. Debug it: breakpoint the declaration and fix the header line so the memory-mapped status register is declared volatile. Verification discipline starts with honest declarations both teams can point at.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file mmio.h.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "mmio.h"
+            }
+          },
+          "hint": "Open mmio.h in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set a breakpoint on line 5 of mmio.h — the line at fault.",
+          "validate": {
+            "action": "toggle-breakpoint",
+            "params": {
+              "file": "mmio.h",
+              "line": 5
+            }
+          },
+          "hint": "Toggle a breakpoint: FILE=mmio.h, LINE=5."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 5 in mmio.h: the status register is declared without volatile, so reads are optimised away as stale. Replace the line with: volatile unsigned int * const STATUS = (unsigned int *)0x40001000;",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "mmio.h",
+              "line": 5,
+              "text": "volatile unsigned int * const STATUS = (unsigned int *)0x40001000;"
+            }
+          },
+          "hint": "Fix the line: FILE=mmio.h, LINE=5, TEXT=volatile unsigned int * const STATUS = (unsigned int *)0x40001000;"
+        }
+      ]
+    },
+    {
+      "id": "computer-embedded-systems-engineering-csim-t2-web-1",
+      "title": "Publish the Real-Time Systems & the Embedded Systems Laboratory notes page",
+      "console": "generic-web",
+      "domain_id": "d3",
+      "difficulty": 1,
+      "brief": "The study page for Real-Time Systems & the Embedded Systems Laboratory needs its identity set before it goes live: site name, contact email, then submit.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set the site_name field to 'Real-Time Systems & the Embedded Systems Laboratory study notes'.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "site_name",
+              "value": "Real-Time Systems & the Embedded Systems Laboratory study notes"
+            }
+          },
+          "hint": "Set field: FIELD=site_name, VALUE='Real-Time Systems & the Embedded Systems Laboratory study notes'."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the admin_email field to 'keeper@example.com'.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "admin_email",
+              "value": "keeper@example.com"
+            }
+          },
+          "hint": "Set field: FIELD=admin_email, VALUE=keeper@example.com."
+        },
+        {
+          "id": "t3",
+          "instruction": "Submit the form.",
+          "validate": {
+            "action": "submit-form",
+            "params": {}
+          },
+          "hint": "Click Submit settings."
+        }
+      ],
+      "debrief": "A named, contactable page for Real-Time Systems & the Embedded Systems Laboratory: small governance, applied to your own publishing."
+    },
+    {
+      "id": "computer-embedded-systems-engineering-csim-t2-git-1",
+      "title": "Review the Networking & IoT Systems pull request",
+      "console": "git-host",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "The Networking & IoT Systems worked examples go through review like everything else. Branch them and open the pull request into main.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a branch named feat/computer-embedded-systems-engineering-examples.",
+          "validate": {
+            "action": "create-branch",
+            "params": {
+              "name": "feat/computer-embedded-systems-engineering-examples"
+            }
+          },
+          "hint": "Open Branches and create: NAME=feat/computer-embedded-systems-engineering-examples."
+        },
+        {
+          "id": "t2",
+          "instruction": "Open a pull request titled 'Networking & IoT Systems worked examples' from feat/computer-embedded-systems-engineering-examples into main.",
+          "validate": {
+            "action": "open-pr",
+            "params": {
+              "title": "Networking & IoT Systems worked examples",
+              "base": "main",
+              "head": "feat/computer-embedded-systems-engineering-examples"
+            }
+          },
+          "hint": "Open a PR: TITLE='Networking & IoT Systems worked examples', BASE=main, HEAD=feat/computer-embedded-systems-engineering-examples."
+        }
+      ],
+      "debrief": "Examples branched and reviewed like production work - because examples teach habits."
+    },
+    {
+      "id": "computer-embedded-systems-engineering-csim-t2-siem-1",
+      "title": "Triage the Hardware & Software Fundamentals alert",
+      "console": "siem-dashboard",
+      "domain_id": "d1",
+      "difficulty": 2,
+      "brief": "An alert touching Hardware & Software Fundamentals lands in the queue. Acknowledge the seeded alert ALT-101 and assign ALT-102 for follow-up.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Acknowledge alert ALT-101.",
+          "validate": {
+            "action": "acknowledge-alert",
+            "params": {
+              "id": "ALT-101"
+            }
+          },
+          "hint": "Acknowledge alert: ID=ALT-101."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign alert ALT-102 to analyst sam.",
+          "validate": {
+            "action": "assign-alert",
+            "params": {
+              "id": "ALT-102",
+              "analyst": "sam"
+            }
+          },
+          "hint": "Assign alert: ID=ALT-102, ANALYST=sam."
+        }
+      ],
+      "debrief": "Alert acknowledged, follow-up owned - the queue moves because someone works it."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "computer-embedded-systems-engineering-mission-1",
+      "title": "Volatile is not optional",
+      "domain_id": "d1",
+      "difficulty": 2,
+      "brief": "A processor project polls a status register that the compiler optimized into an infinite loop. Memory-mapped I/O registers must be declared volatile - the compiler may not cache, merge or delete accesses to memory hardware changes. Log the declaration fix and the timing-closure standard.",
+      "objectives": [
+        "Log the I/O register declaration made volatile",
+        "Log timing closure argued from static analysis, not the bench"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"io register declared volatile : VOLATILE2-OK",
+          "expect_contains": "VOLATILE2-OK",
+          "hint": "Type exactly: echo \"io register declared volatile : VOLATILE2-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"timing argued from static timing analysis : STA-OK",
+          "expect_contains": "STA-OK",
+          "hint": "Type exactly: echo \"timing argued from static timing analysis : STA-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Two disciplines, one mindset: tell the compiler the hardware exists, and prove timing from analysis across corners - not from one warm bench."
+    },
+    {
+      "id": "computer-embedded-systems-engineering-mission-2",
+      "title": "QoS 2 will handle it",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "A metering system uses MQTT QoS 2 between device and broker, and the team therefore writes the billing consumer with no duplicate handling. Audits later find some meter readings applied twice, after broker failovers and client reconnects with persisted sessions.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: QoS 2 will handle it (COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*COMPUTER\\-EMBEDDED\\-SYSTEMS\\-ENGINEERING\\-SC16.*$",
+          "expect_contains": "COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC16",
+          "hint": "Type exactly: echo \"QoS 2 will handle it logged : COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: QoS 2 will handle it - the case record is filed under COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC16."
+    },
+    {
+      "id": "computer-embedded-systems-engineering-mission-3",
+      "title": "LoRa reports that break the rules",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "A city air-quality node on EU LoRaWAN is configured to send a 100-byte report every 10 seconds at the highest spreading factor for maximum range. It works in bench tests, then the operator points out the deployment would breach duty-cycle regulation and drain the network's capacity for every other user.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: LoRa reports that break the rules (COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*COMPUTER\\-EMBEDDED\\-SYSTEMS\\-ENGINEERING\\-SC18.*$",
+          "expect_contains": "COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC18",
+          "hint": "Type exactly: echo \"LoRa reports that break the rules logged : COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: LoRa reports that break the rules - the case record is filed under COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC18."
+    },
+    {
+      "id": "computer-embedded-systems-engineering-mission-4",
+      "title": "Stale data, reliably delivered",
+      "domain_id": "d4",
+      "difficulty": 3,
+      "brief": "A flood sensor sends level readings over a lossy cellular link using TCP. During storms — exactly when readings matter — a lost segment stalls all newer readings behind retransmissions, and operators watch minutes-old levels presented as current, in perfect order.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: Stale data reliably delivered (COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*COMPUTER\\-EMBEDDED\\-SYSTEMS\\-ENGINEERING\\-SC20.*$",
+          "expect_contains": "COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC20",
+          "hint": "Type exactly: echo \"Stale data reliably delivered logged : COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: Stale data reliably delivered - the case record is filed under COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC20."
+    },
+    {
+      "id": "computer-embedded-systems-engineering-mission-5",
+      "title": "Synchronising a whole bus, bit by bit",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "A status counter crosses from a 50 MHz sensor clock domain to a 100 MHz system domain through two-flop synchronisers on each bit. Occasionally the system domain reads values that never existed — counts jump by large, impossible steps, then recover.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: Synchronising a whole bus bit by bit (COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*COMPUTER\\-EMBEDDED\\-SYSTEMS\\-ENGINEERING\\-SC22.*$",
+          "expect_contains": "COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC22",
+          "hint": "Type exactly: echo \"Synchronising a whole bus bit by bit logged : COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: Synchronising a whole bus bit by bit - the case record is filed under COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC22."
+    },
+    {
+      "id": "computer-embedded-systems-engineering-mission-6",
+      "title": "The regression that proves little",
+      "domain_id": "d5",
+      "difficulty": 3,
+      "brief": "A DMA engine's regression suite passes 400 tests. Reviewing the coverage report, a mentor notes that the error-injection cases were never run in this configuration, back-to-back transfers at maximum burst are uncovered, and there is not a single assertion in the testbench. Two weeks later a corner-case bug escapes to the board.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: The regression that proves little (COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*COMPUTER\\-EMBEDDED\\-SYSTEMS\\-ENGINEERING\\-SC24.*$",
+          "expect_contains": "COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC24",
+          "hint": "Type exactly: echo \"The regression that proves little logged : COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: The regression that proves little - the case record is filed under COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC24."
+    },
+    {
+      "id": "computer-embedded-systems-engineering-mission-7",
+      "title": "Forwarding before verification",
+      "domain_id": "d6",
+      "difficulty": 2,
+      "brief": "In the processor design project, a team's pipelined RISC-V core fails system tests intermittently. They added data forwarding and a branch predictor in the same week the failures appeared, and have no core version that passes the full ISA test suite to bisect against. The deadline is in ten days.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: Forwarding before verification (COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*COMPUTER\\-EMBEDDED\\-SYSTEMS\\-ENGINEERING\\-SC26.*$",
+          "expect_contains": "COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC26",
+          "hint": "Type exactly: echo \"Forwarding before verification logged : COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: Forwarding before verification - the case record is filed under COMPUTER-EMBEDDED-SYSTEMS-ENGINEERING-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "computer-embedded-systems-engineering-sec",
+      "title": "CESE — fundamentals, architectures, real-time, networking, reconfigurable design and the thesis",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "computer-embedded-systems-engineering-lab1",
+        "computer-embedded-systems-engineering-lab2",
+        "computer-embedded-systems-engineering-lab3",
+        "computer-embedded-systems-engineering-lab4"
+      ],
+      "drill_domain_ids": [
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a hardware bring-up that did not work the first time. How did you structure the debugging?",
+      "framework": "STAR",
+      "points": [
+        "Separates observation (instrument traces, measurements) from hypothesis explicitly",
+        "Describes bisecting the signal/power/clock chain rather than changing things at random",
+        "Names the single change that isolated the fault and the evidence it produced",
+        "States the checklist or habit they now apply to every bring-up"
+      ]
+    },
+    {
+      "prompt": "Describe a design review where your architecture was challenged. What happened to the design?",
+      "framework": "STAR",
+      "points": [
+        "States the challenged decision and the reviewer's alternative fairly",
+        "Distinguishes what they defended with evidence from what they changed",
+        "Gives the measurement or analysis that settled the disagreement",
+        "Explains how the review changed their documentation habits for the next design"
+      ]
+    },
+    {
+      "prompt": "Tell me about a deadline-versus-correctness trade-off you had to make on an embedded project. How did you decide what shipped?",
+      "framework": "STAR",
+      "points": [
+        "Names the hard constraint and the correctness property at risk",
+        "Describes cutting scope before cutting verification or safety margins",
+        "Explains how the residual risk was made visible to stakeholders, in writing",
+        "States what was scheduled immediately after to retire the compromise"
+      ]
+    },
+    {
+      "prompt": "Give an example of explaining a timing or performance problem to a teammate who initially blamed different code. How did you bring them along?",
+      "framework": "STAR",
+      "points": [
+        "Leads with shared measurement (trace, counters) rather than opinion",
+        "Reproduces the phenomenon minimally so both parties see the same thing",
+        "Credits the alternative hypothesis and shows the test that ruled it out",
+        "Ends with the mechanism stated in terms both now use"
+      ]
+    },
+    {
+      "prompt": "Describe a time your measurement contradicted your design's assumptions. What did you change — the design, or your trust in the measurement?",
+      "framework": "STAR",
+      "points": [
+        "States the assumption and the contradicting data concretely",
+        "Describes verifying the instrument/setup before discarding either side",
+        "Explains the design change that the verified data forced",
+        "Names the assumption-check now built into their process (corner case, datasheet condition, load)"
+      ]
+    },
+    {
+      "prompt": "Tell me about documenting a system so that someone else could maintain it after you. What did you write, and what did you deliberately leave out?",
+      "framework": "STAR",
+      "points": [
+        "Prioritises decisions and invariants over code narration",
+        "Includes the failure modes and the evidence for timing/safety claims",
+        "Describes testing the documentation (a peer actually using it)",
+        "Explains what was omitted and why (churn-prone detail, generated docs)"
+      ]
+    },
+    {
+      "prompt": "Describe handing over or inheriting an embedded project mid-flight. How did you establish what state it was really in?",
+      "framework": "STAR",
+      "points": [
+        "Audits artefacts against claims (tests green? timing closed? baselines tagged?)",
+        "Re-runs the key evidence rather than trusting summaries",
+        "Produces a short true-state memo with gaps and risks named",
+        "Explains how trust was built with the other party through the audit"
+      ]
+    },
+    {
+      "prompt": "Tell me about a responsible-engineering concern you raised — privacy, safety, or misuse — on a technical project. How was it received and what changed?",
+      "framework": "STAR",
+      "points": [
+        "Frames the concern concretely (whose data, what harm, which failure state)",
+        "Proposes a design change, not just an objection",
+        "Describes engaging the stakeholder's constraints honestly",
+        "Reports the outcome and what they would raise earlier next time"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "CESE at a glance: TU Delft MSc, 2 years, 120 EC, 8 quarters, EEMCS faculty; course codes in the CESE 4000–5040 range; the pre-2023 standalone MSc Embedded Systems was discontinued and merged into CESE.",
+            "Volatile: for anything the world can change without C knowing — MMIO registers, ISR-shared flags, DMA targets.",
+            "Fixed point: widen before multiplying, round deliberately, saturate at the end; wrap-around is a bug you scheduled.",
+            "Aliasing: f_alias = |f - k*fs|; filter before you sample — folded energy is indistinguishable forever.",
+            "Dependency chains bound throughput by operation latency; break chains (partial sums) to expose ILP.",
+            "Caches move 64-byte lines: locality and layout beat instruction counts; pad hot per-core data to its own line against false sharing.",
+            "Amdahl: speedup <= 1/(serial fraction). Compute the ceiling before buying cores.",
+            "RM bound ~69% (many tasks) is sufficient, not necessary; response-time analysis is the exact test. Blocking term B is where inheritance pays.",
+            "WCET = argued bound (paths, loops, states, margin), not the slowest run you happened to observe.",
+            "MQTT QoS is per client–broker hop. End-to-end exactly-once effects = IDs + idempotent consumers.",
+            "LoRaWAN EU868: ~1% duty cycle; SF steps roughly double airtime. ADR: use the lowest SF the link sustains.",
+            "CDC: single bit -> 2-flop synchroniser; multi-bit -> handshake, Gray code, or async FIFO. Never synchronise a bus bit-by-bit.",
+            "Timing closure: STA clean at all corners with honest constraints; a waived real path is an unfiled bug report."
+          ]
+        }
+      ]
+    },
+    "required_texts": [],
+    "links": [
+      {
+        "label": "Delft University of Technology — Faculty of Electrical Engineering, Mathematics and Computer Science (EEMCS) — www.tudelft.nl",
+        "url": "https://www.tudelft.nl/en/education/programmes/masters/cese/msc-computer-embedded-systems-engineering/programme"
+      },
+      {
+        "label": "Delft University of Technology — Faculty of Electrical Engineering, Mathematics and Computer Science (EEMCS) — www.tudelft.nl",
+        "url": "http://www.tudelft.nl/en/eemcs/study/master-programmes"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Hardware & Software Fundamentals",
+        "def": "The shared ground of the CESE programme: digital hardware and embedded software meet at memory-mapped registers, fixed-point arithmetic, sampling and interrupt-driven I/O. This domain tests the low-level judgements everything else depends on — telling the compiler the truth about hardware, sizing arithmetic before it overflows, and respecting what sampling theory actually guarantees."
+      },
+      {
+        "term": "Computer Engineering & Modern Architectures",
+        "def": "CESE's computer-engineering core: pipelined and superscalar processors, caches and memory hierarchies, multicore coherence and the quantitative laws that bound speedup. Scenarios here reward engineers who reason from the architecture — hazards, working sets, false sharing and Amdahl's law — instead of optimising by folklore."
+      },
+      {
+        "term": "Real-Time Systems & the Embedded Systems Laboratory",
+        "def": "Real-time systems are judged by their worst case, not their average — and CESE's embedded systems laboratory is where that discipline becomes physical: oscilloscopes, logic analysers and deadlines measured on real boards. This domain covers fixed-priority and dynamic scheduling, priority inversion, WCET reasoning and the bring-up discipline of proving timing on hardware."
+      },
+      {
+        "term": "Networking & IoT Systems",
+        "def": "CESE's networking strand: constrained devices, lossy radios and protocols designed for both — CoAP, MQTT, 6LoWPAN, LoRaWAN — plus the time synchronisation and security that networked sensing stands on. The scenarios test protocol judgement: matching delivery semantics, energy budgets and duty-cycle law to what the physics of the link actually offers."
+      },
+      {
+        "term": "Reconfigurable Computing & EDA-Based Design",
+        "def": "Designing with FPGAs and modern EDA flows: synthesis, timing closure, clock-domain crossing, high-level synthesis trade-offs and verification with assertions and coverage. The scenarios turn on the discipline that separates working demos from closed designs — constraints and evidence, not waveforms that happened to look right once."
+      },
+      {
+        "term": "Processor Design Project, Responsible Engineering & Thesis",
+        "def": "The CESE arc lands in integration: a processor design project that composes architecture and EDA skills, an explicit responsible-engineering strand (these systems sense, act and hold data about people), and the MSc thesis — scoped, evaluated and defended research. Note the programme context honestly: CESE is the merged successor programme; the pre-2023 standalone MSc Embedded Systems was discontinued into it."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Hardware & Software Fundamentals: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Computer Engineering & Modern Architectures lab from scratch without looking at the steps.",
+      "Recite the key Real-Time Systems & the Embedded Systems Laboratory terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are an experienced embedded-systems tutor aligned to TU Delft's MSc Computer and Embedded Systems Engineering: fluent in digital design and embedded C, computer architecture, real-time scheduling theory, IoT protocols, FPGA/EDA practice and the responsible-engineering questions networked systems raise. You teach through mechanisms and measurements — hazards, cache lines, response-time terms, airtime budgets, timing reports — using original examples only, and you are explicit that this companion is independent of TU Delft and confers no degree, credit or credential.",
+    "topics": [
+      {
+        "id": "d1",
+        "name": "Hardware & Software Fundamentals",
+        "key_points": [
+          "Memory-mapped I/O registers must be declared volatile in C: the compiler may not cache, merge or delete accesses to memory that hardware changes behind its back.",
+          "Fixed-point arithmetic is a budget: choose the intermediate width and the scaling order before the multiplication, because overflow in embedded arithmetic wraps silently.",
+          "Sampling has hard limits: sample above twice the highest frequency present, and filter before sampling — aliasing cannot be undone afterwards.",
+          "Wire formats are contracts: serialise fields in an explicitly defined byte order rather than sending native memory images whose layout depends on the machine.",
+          "Interrupt handlers stay short: acknowledge, capture, defer. Long work in an ISR delays every other interrupt and breaks timing the main loop cannot see."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d2",
+        "name": "Computer Engineering & Modern Architectures",
+        "key_points": [
+          "Pipeline hazards are structural facts: data, control and structural hazards are handled by forwarding, stalling, prediction or scheduling — and each remedy has a measurable cost.",
+          "Caches reward locality in space and time; access patterns (stride, working-set size, layout) usually matter more than instruction counts.",
+          "False sharing is a coherence cost, not a correctness bug: independent variables on one cache line make cores invalidate each other's data.",
+          "Amdahl's law bounds everything: the serial fraction caps speedup no matter how many cores or accelerators are added, so profile before parallelising.",
+          "Measure on the target with realistic data: branch predictors, prefetchers and out-of-order windows make intuition from source code unreliable."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d3",
+        "name": "Real-Time Systems & the Embedded Systems Laboratory",
+        "key_points": [
+          "Rate-monotonic scheduling assigns higher priority to shorter periods; the Liu–Layland bound (about 69% for many tasks) is a sufficient, not necessary, schedulability test — exact response-time analysis settles the rest.",
+          "Priority inversion is unbounded without a protocol: priority inheritance (or ceiling) on mutexes bounds the blocking a high-priority task can suffer.",
+          "WCET is a bound with evidence, not a measured maximum: measurements sample the worst case, analysis argues it — credible timing claims combine both with margin.",
+          "Deadlines fail at interfaces: long interrupt masking, unbounded library calls and priority-oblivious drivers are where real systems miss, not in the scheduled task code.",
+          "Laboratory discipline: verify the timing on the instrument (scope, logic analyser, trace) before optimising — measure the board you have, not the one in the datasheet's typical column."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d4",
+        "name": "Networking & IoT Systems",
+        "key_points": [
+          "Delivery semantics are end-to-end properties: MQTT QoS levels govern one broker hop, not the whole path — exactly-once effects still need idempotent application logic.",
+          "Radio energy is dominated by transmit time and listening, not bytes processed: protocol choice, payload size and duty cycle decide battery life.",
+          "LoRaWAN trades rate for range under regulated duty-cycle limits (1% in the common EU sub-bands): airtime is a legal budget as well as an energy one.",
+          "TCP's reliable ordered stream can hurt on lossy links (head-of-line blocking, retransmission of stale data); many sensing workloads prefer datagram protocols with application-level confirmation, like CoAP's confirmable messages.",
+          "Timestamps belong at the point of sensing: synchronised clocks (NTP on LANs, PTP where microseconds matter) and capture-time stamping make distributed sensor data fusable."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d5",
+        "name": "Reconfigurable Computing & EDA-Based Design",
+        "key_points": [
+          "Timing closure is argued from constraints and static timing analysis across all corners — a design that 'works on the bench' at one voltage and temperature is not closed.",
+          "Clock-domain crossing is a protocol problem: two-flop synchronisers suit single-bit control; multi-bit data needs a handshake or an asynchronous FIFO — synchronising each bit of a bus independently corrupts values.",
+          "Metastability cannot be eliminated, only bounded: synchroniser chains buy resolution time, and MTBF calculations make the risk explicit.",
+          "HLS and unrolling trade latency for area and power along a curve the designer must choose on purpose; the tool explores, it does not decide the requirement.",
+          "Verification needs intent: assertions encode what must never happen, functional coverage shows what was actually exercised — a passing regression with no coverage is an unaudited claim."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d6",
+        "name": "Processor Design Project, Responsible Engineering & Thesis",
+        "key_points": [
+          "A processor project succeeds by verification discipline: define the ISA subset, build the testbench and reference model alongside the RTL, and add features (forwarding, prediction) only onto a verified baseline.",
+          "Responsible engineering is a design input, not an essay appended later: data minimisation, fail-safe defaults and threat modelling change architectures when they are considered early.",
+          "Networked embedded systems sense people: collect the least data that serves the function, process at the edge where possible, and state retention plainly.",
+          "Fail-safe beats fail-operational by default in consumer and infrastructure products: on fault, the system goes to the state that cannot cause harm, and that state is chosen deliberately.",
+          "A thesis is an evaluated claim: research question, baseline, workload, measurement method and threats to validity — an implementation without an evaluation is a project report, not research."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 10,
+    "minutes": 180,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "Digital logic and computer organisation (combinational/sequential design, datapaths)",
+      "why_needed": "CESE builds from hardware upward: pipelining, CDC and FPGA design all presume fluency with registers, timing and state machines."
+    },
+    {
+      "track": "C programming and systems basics (pointers, memory, compilation)",
+      "why_needed": "Volatile semantics, fixed-point budgets, ISR discipline and driver work are C-level skills the programme assumes from the first quarter."
+    },
+    {
+      "track": "Signals, sampling and probability (Fourier intuition, Nyquist, basic stochastic reasoning)",
+      "why_needed": "Aliasing, sensor fusion and quantitative evaluation of embedded systems all rest on sampling theory and probabilistic thinking."
+    },
+    {
+      "track": "Discrete mathematics and algorithms (logic, complexity, graphs)",
+      "why_needed": "Scheduling proofs, verification reasoning and architecture trade-off analysis are discrete arguments before they are code."
+    }
+  ],
+  "math": [
+    "Utilisation and response-time arithmetic: U = sum(Ci/Ti), R_i fixed-point iteration with interference and blocking terms",
+    "Fixed-point and error analysis: Q-format scaling, quantisation error bounds, saturation versus overflow probability",
+    "Sampling theory: Nyquist criterion, alias folding f_alias = |f - k*fs|, filter order versus transition band",
+    "Queueing and probabilistic evaluation: arrival/service rates, retransmission expectation under loss probability p (1/(1-p) attempts), MTBF reasoning for metastability"
+  ],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "d1",
+        "lesson_title": "Telling the Truth to the Compiler and the ADC: Embedded Fundamentals",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "548ab89a2f332b59e9ccd91c1225ace052f55499c93526b36a5ee5dfe97f5091",
+        "words": 175,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 76.276,
+        "rms_db": -24.25,
+        "audio_sha256": "16ad5530ec31080bb43d8a677694f9ff0fa1b91820db5d2d1dd81f39d187a40a"
+      },
+      {
+        "lesson_ref": "d2",
+        "lesson_title": "Reading a Processor Like an Engineer: Hazards, Caches and Laws",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "76c7d13249d9d12d8006cfdba55a61a55c63c4fdacaafa5d93547983d5c8d97c",
+        "words": 176,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 71.732,
+        "rms_db": -24.34,
+        "audio_sha256": "6dc398c1ae278d370c1f52198803c7df335842d52888fe6b03df7dab1385ba8e"
+      },
+      {
+        "lesson_ref": "d3",
+        "lesson_title": "Worst Case Is the Case: Scheduling, Inversion and Evidence",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "df5a9587acb4da2666e18668f543f638ca782fad455441af006388077fdcc19a",
+        "words": 174,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 74.164,
+        "rms_db": -24.5,
+        "audio_sha256": "739b9f7444048027d5b6486ebe1173fe69c6fdbd99e615eb593f7eacf5a9cb0e"
+      },
+      {
+        "lesson_ref": "d4",
+        "lesson_title": "Protocols for a Lossy, Battery-Powered World",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "d59fce2949edaf41ce7e27e3d00c24f9a82833ae3d89504dc6891be61ff1d687",
+        "words": 171,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 75.29,
+        "rms_db": -24.25,
+        "audio_sha256": "91f3dc5592b0a47cfb79c04f99fd4902628d930a43f54e201fdbf8f7d6f4313a"
+      },
+      {
+        "lesson_ref": "d5",
+        "lesson_title": "Closure Is Evidence: Timing, CDC and Verification in EDA Flows",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "d72296f0f4ff1d157c4c2e38d17f38814ef46e2c41ceac65d312cfddb10e89a5",
+        "words": 176,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 73.759,
+        "rms_db": -24.33,
+        "audio_sha256": "3e79c5e34c8aca169d34f5a4e872a7d58159edd38a7d4470e6186a310992c3cc"
+      },
+      {
+        "lesson_ref": "d6",
+        "lesson_title": "Integration, Responsibility and the Defensible Thesis",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "9af2d7966c1dfb4a772aa7f13a12bddc1a36121f71b4f5d5e54c79fc606b3ea8",
+        "words": 169,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 75.103,
+        "rms_db": -24.27,
+        "audio_sha256": "401d70a20983e780899b8994a744898360074f19313773ef19a19eb648e68089"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Exact At The Extremes",
+      "url": "/assets/videos/bc-bbg-rw66-cese-pipeline.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Embedded fundamentals for CESE, in the Fixed-Point Sensor Pipeline lab. (Baseline rework wave 66 (Build-Along Rework Wave 7) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-rw66-cese-pipeline.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-rw66-cese-pipeline.narration.md",
+      "verifiedUtc": "2026-10-28T17:32:27Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "The Deadline That Slipped Quietly",
+      "url": "/assets/videos/bc-primer-rw66-cese-rtos.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Real-time systems for CESE, in the FreeRTOS Scheduling and Priority Inversion lab. (Baseline rework wave 66 (Build-Along Rework Wave 7) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-primer-rw66-cese-rtos.vtt",
+      "narrationUrl": "/assets/videos/bc-primer-rw66-cese-rtos.narration.md",
+      "verifiedUtc": "2026-10-28T17:32:27Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Closure Is A Signature",
+      "url": "/assets/videos/bc-story-rw66-cese-capstone.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Capstone for CESE: the timing closure and scheduling labs, in this program’s own labs. (Baseline rework wave 66 (Build-Along Rework Wave 7) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-rw66-cese-capstone.vtt",
+      "narrationUrl": "/assets/videos/bc-story-rw66-cese-capstone.narration.md",
+      "verifiedUtc": "2026-10-28T17:32:27Z",
+      "httpStatus": 200
+    }
+  ]
+}

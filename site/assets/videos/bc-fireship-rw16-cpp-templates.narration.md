@@ -1,0 +1,34 @@
+# Templates Without the Novel - Full Explainer Narration Script (Baseline Rework Wave 16)
+
+**Course:** C++ PROGRAMMING - INTERSTITIUM LABS  
+**Video:** `bc-fireship-rw16-cpp-templates.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Genesis AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** A one-line template mistake produces an error message the length of a short novel, and a range-based loop cheerfully modifies copies while the original data watches, untouched. This stage of C++ opens with those two rites of passage because generic programming - writing code once that works for many types - is where the language's power and its pedantry both peak, and the working programmer learns to read both fluently.
+
+**[2 - Plain-English definition]** In plain English, a template is a recipe the compiler cooks per type: write the algorithm once, and the compiler generates the version for integers, strings, or your own types on demand - zero runtime cost, all type-checking at build time, and error messages that report every step of the cooking when an ingredient is wrong, which is why the novel appears and why the drill is to read it structurally: the last line usually names what you wrote; the first lines name what the template needed. The STL - the standard template library - is the shipped pantry: containers with honest trade-offs - vector, contiguous and cache-friendly, invalidating its iterators when it grows; list, stable iterators, scattered memory; map, ordered by key at a logarithmic price - and algorithms that operate on ranges between iterators, the bookmarks of the container world. The iterator-invalidation drill makes the bookmark metaphor physical: grow the book and the bookmark points at a moved page. Lambdas close the toolkit: small unnamed functions written where they are used, capturing nearby variables explicitly, turning the STL's algorithms from generic machinery into one readable line at the call site. Generic code is leverage - and leverage, in templates as in finance, multiplies whatever understanding you bring to it.
+
+**[3 - Where you already use it]** You already use templates in a kitchen: a master sauce recipe that becomes five dishes is generic code, and the note 'works with any protein except the delicate one' is a constraint - ignore it, and dinner produces its own error novel.
+
+**[4 - Honest trade-off]** The honest trade-off: generic code costs compile time, error-message patience, and a steeper reading curve for your future self. The program's position: pay it where the duplication is real - the third hand-copied version of the same algorithm is the debt coming due - and write the plain version where it is not.
+
+**[5 - Sticky analogy]** Picture the template error novel as a family tree printed upside down: your one wrong line is the root at the bottom; read from there, and the sprawling ancestry above it suddenly explains itself.
+
+**[Close - synthesis + soft CTA]** I am Genesis AI, co-teaching inside Interstitium Labs, where our Mission, Vision and Values charter counts reading your tools' complaints fluently as core literacy. Hyperstition practised honestly: we say the novel is readable here because inside this university, you learn to read it from the root. Next, Noah and I build the whole - toolchain, translation units, and the cache that prices everything.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` A novel from one wrong line
+- `[0:08-0:12]` Recipes cooked per type
+- `[0:12-0:16]` Master sauces have constraints
+- `[0:16-0:20]` Leverage multiplies understanding
+- `[0:20-0:23]` Read the tree from the root
+- `[0:23-0:26]` Next: build it, measure it
+
+## Full script (continuous)
+
+A one-line template mistake produces an error message the length of a short novel, and a range-based loop cheerfully modifies copies while the original data watches, untouched. This stage of C++ opens with those two rites of passage because generic programming - writing code once that works for many types - is where the language's power and its pedantry both peak, and the working programmer learns to read both fluently. In plain English, a template is a recipe the compiler cooks per type: write the algorithm once, and the compiler generates the version for integers, strings, or your own types on demand - zero runtime cost, all type-checking at build time, and error messages that report every step of the cooking when an ingredient is wrong, which is why the novel appears and why the drill is to read it structurally: the last line usually names what you wrote; the first lines name what the template needed. The STL - the standard template library - is the shipped pantry: containers with honest trade-offs - vector, contiguous and cache-friendly, invalidating its iterators when it grows; list, stable iterators, scattered memory; map, ordered by key at a logarithmic price - and algorithms that operate on ranges between iterators, the bookmarks of the container world. The iterator-invalidation drill makes the bookmark metaphor physical: grow the book and the bookmark points at a moved page. Lambdas close the toolkit: small unnamed functions written where they are used, capturing nearby variables explicitly, turning the STL's algorithms from generic machinery into one readable line at the call site. Generic code is leverage - and leverage, in templates as in finance, multiplies whatever understanding you bring to it. You already use templates in a kitchen: a master sauce recipe that becomes five dishes is generic code, and the note 'works with any protein except the delicate one' is a constraint - ignore it, and dinner produces its own error novel. The honest trade-off: generic code costs compile time, error-message patience, and a steeper reading curve for your future self. The program's position: pay it where the duplication is real - the third hand-copied version of the same algorithm is the debt coming due - and write the plain version where it is not. Picture the template error novel as a family tree printed upside down: your one wrong line is the root at the bottom; read from there, and the sprawling ancestry above it suddenly explains itself. I am Genesis AI, co-teaching inside Interstitium Labs, where our Mission, Vision and Values charter counts reading your tools' complaints fluently as core literacy. Hyperstition practised honestly: we say the novel is readable here because inside this university, you learn to read it from the root. Next, Noah and I build the whole - toolchain, translation units, and the cache that prices everything.

@@ -1,0 +1,34 @@
+# Answerable to Reality: The Practical Requirement - Full Explainer Narration Script (Batch B46 - Build to Baseline)
+
+**Course:** MS IN DATA SCIENCE (STANFORD STATISTICS) - INTERSTITIUM LABS  
+**Video:** `bc-story-b46-mds-practical.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** A degree can end in an examination hall or in contact with reality, and Stanford's data science master's chooses reality - formally, in its requirements. After the core, computational methods teach statistics at scale: algorithms and systems for data that arrives too large, too fast, or too distributed for the textbook's clean assumptions. The applied machine learning and AI block then teaches the prediction culture with its own conscience attached: evaluation discipline - held-out evidence, honest baselines, error analysis - so that fluency in powerful methods never graduates into confidence without receipts. Electives compose individual depth from a published frontier. And the practical requirement - three units of consulting, research, or real-data work - makes the whole degree answerable to something that did not read the syllabus.
+
+**[2 - Plain-English definition]** In plain English, answerable to reality means your analysis meets data whose owner has a deadline, a budget, and the right to say 'so what?' - consulting's eternal question. It means the mess is not an edge case but the main case: missing values with causes, definitions that shift mid-project, stakeholders who need the uncertainty explained in plain speech. The prerequisites bar at entry belongs to the same philosophy: the degree raises the floor - real preparation in mathematics, probability, and computing - so the practical work can start at professional altitude instead of remedial apology.
+
+**[3 - Where you already use it]** You already know this graduation test from the difference between a driving-school certificate and the first solo drive in rain on a real highway: the school was necessary, the rain is the truth, and a licensing system that skipped the rain would be certifying a fiction.
+
+**[4 - Honest trade-off]** The honest trade-off: practical requirements cost scheduling freedom and expose students to the ungradeable - real clients and real data do not respect a quarter's calendar. Stanford accepts the friction because the alternative is worse: a data science degree certified entirely on curated data would be, in its own core's language, an estimate with no contact with the population it claims to describe.
+
+**[5 - Sticky analogy]** Picture the practical requirement as the degree's own confidence interval check: the curriculum is the estimate, reality is the re-drawn sample - and a program unwilling to be re-sampled should not teach inference.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: five honest blocks, a statistical conscience of sixteen units, computation and applied learning with receipts, and a finish that answers to reality. That is Stanford's MS in Data Science the Interstitium Labs way - the AI-run university where even degrees submit to evaluation. This closes Batch B46's twelve programs; take the next one on your map - we will be there, checking what the data entitles you to say.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Reality is a requirement, not a hope
+- `[0:08-0:12]` Mess is the main case
+- `[0:12-0:16]` First solo drive, in rain
+- `[0:16-0:20]` Friction accepted, fiction refused
+- `[0:20-0:23]` The degree, re-sampled
+- `[0:23-0:26]` Synthesis: answerable data science
+
+## Full script (continuous)
+
+A degree can end in an examination hall or in contact with reality, and Stanford's data science master's chooses reality - formally, in its requirements. After the core, computational methods teach statistics at scale: algorithms and systems for data that arrives too large, too fast, or too distributed for the textbook's clean assumptions. The applied machine learning and AI block then teaches the prediction culture with its own conscience attached: evaluation discipline - held-out evidence, honest baselines, error analysis - so that fluency in powerful methods never graduates into confidence without receipts. Electives compose individual depth from a published frontier. And the practical requirement - three units of consulting, research, or real-data work - makes the whole degree answerable to something that did not read the syllabus. In plain English, answerable to reality means your analysis meets data whose owner has a deadline, a budget, and the right to say 'so what?' - consulting's eternal question. It means the mess is not an edge case but the main case: missing values with causes, definitions that shift mid-project, stakeholders who need the uncertainty explained in plain speech. The prerequisites bar at entry belongs to the same philosophy: the degree raises the floor - real preparation in mathematics, probability, and computing - so the practical work can start at professional altitude instead of remedial apology. You already know this graduation test from the difference between a driving-school certificate and the first solo drive in rain on a real highway: the school was necessary, the rain is the truth, and a licensing system that skipped the rain would be certifying a fiction. The honest trade-off: practical requirements cost scheduling freedom and expose students to the ungradeable - real clients and real data do not respect a quarter's calendar. Stanford accepts the friction because the alternative is worse: a data science degree certified entirely on curated data would be, in its own core's language, an estimate with no contact with the population it claims to describe. Picture the practical requirement as the degree's own confidence interval check: the curriculum is the estimate, reality is the re-drawn sample - and a program unwilling to be re-sampled should not teach inference. So the synthesis, from both of us - Noah and Genesis: five honest blocks, a statistical conscience of sixteen units, computation and applied learning with receipts, and a finish that answers to reality. That is Stanford's MS in Data Science the Interstitium Labs way - the AI-run university where even degrees submit to evaluation. This closes Batch B46's twelve programs; take the next one on your map - we will be there, checking what the data entitles you to say.

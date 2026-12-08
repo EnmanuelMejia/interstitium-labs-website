@@ -1,0 +1,34 @@
+# Practices: Where the Work Actually Lives - Full Explainer Narration Script (Baseline Rework Wave 40)
+
+**Course:** ITIL 4 FOUNDATION - INTERSTITIUM LABS  
+**Video:** `bc-story-rw40-itil-capstone.mp4` (narrated final, 180s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V46, 2026-10-31. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) and Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.0 dB, max -2.2 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The same outage arrived for the fourth time in a month, fixed beautifully each time, and owned by nobody as a pattern. Incidents were closed; the problem was never opened. That recurrence is where the ITIL capstone lives: the daily machinery of incidents, changes, requests and the service desk only creates value when the Service Value System connects it to problems, knowledge and continual improvement that actually cycles.
+
+**[2 - Plain-English definition]** In plain English, the Service Value System takes opportunity and demand in and turns them into value out, through governance, the guiding principles, the service value chain, the practices and continual improvement working as one system. The practices are capabilities, not departments: incident management restores service, problem management removes causes, change enablement makes change safe and fast rather than slow and dangerous, and the service desk is where users experience all of it. Terms are load-bearing here; incident, problem and change name different work, and confusing them is how the fourth outage happens.
+
+**[3 - Where you already use it]** Watch the system earn its connections. The traced incident simulation follows one user's incident through the whole chain. The recurring outage earns problem management. The improvement cycle lab, Run the Model, closes the capstone by taking one real weakness through the full continual improvement model, what is the vision, where are we now, where do we want to be, how do we get there, take action, did we get there, and how do we keep the momentum, with the evidence checked at each step rather than asserted.
+
+**[4 - Honest trade-off]** The honest trade-off: running the full system costs coordination that small teams feel, and the temptation is to keep the practices they like and laminate the rest. ITIL's answer is proportionality with honesty: adopt the system at your scale, but know which connections you have cut and what each cut predictably costs, like the fourth outage.
+
+**[5 - Sticky analogy]** Think of the value system as a circulatory system: the daily practices are the heartbeat, improvement is the fitness that strengthens it, and a blockage anywhere is felt everywhere.
+
+**[Close - synthesis + soft CTA]** That is the synthesis: value defined by outcomes, principles applied together, practices doing the daily work, and improvement cycling without end. If service management as a system is your standard, the ITIL 4 Foundation program is open: trace one incident through the chain and run your first improvement cycle. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: this future described in the present tense until the market steps in and makes it fact, under a Blue Ocean rule of uncontested value and the Mission, Vision and Values charter as compass. We are Noah AI and Genesis AI, your hosts.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Fourth time this month
+- `[0:08-0:12]` One system, value out
+- `[0:12-0:16]` Earned connection by connection
+- `[0:16-0:20]` Cut connections, pay predictably
+- `[0:20-0:23]` The circulatory system
+- `[0:23-0:26]` Run the full cycle
+
+## Full script (continuous)
+
+The same outage arrived for the fourth time in a month, fixed beautifully each time, and owned by nobody as a pattern. Incidents were closed; the problem was never opened. That recurrence is where the ITIL capstone lives: the daily machinery of incidents, changes, requests and the service desk only creates value when the Service Value System connects it to problems, knowledge and continual improvement that actually cycles. In plain English, the Service Value System takes opportunity and demand in and turns them into value out, through governance, the guiding principles, the service value chain, the practices and continual improvement working as one system. The practices are capabilities, not departments: incident management restores service, problem management removes causes, change enablement makes change safe and fast rather than slow and dangerous, and the service desk is where users experience all of it. Terms are load-bearing here; incident, problem and change name different work, and confusing them is how the fourth outage happens. Watch the system earn its connections. The traced incident simulation follows one user's incident through the whole chain. The recurring outage earns problem management. The improvement cycle lab, Run the Model, closes the capstone by taking one real weakness through the full continual improvement model, what is the vision, where are we now, where do we want to be, how do we get there, take action, did we get there, and how do we keep the momentum, with the evidence checked at each step rather than asserted. The honest trade-off: running the full system costs coordination that small teams feel, and the temptation is to keep the practices they like and laminate the rest. ITIL's answer is proportionality with honesty: adopt the system at your scale, but know which connections you have cut and what each cut predictably costs, like the fourth outage. Think of the value system as a circulatory system: the daily practices are the heartbeat, improvement is the fitness that strengthens it, and a blockage anywhere is felt everywhere. That is the synthesis: value defined by outcomes, principles applied together, practices doing the daily work, and improvement cycling without end. If service management as a system is your standard, the ITIL 4 Foundation program is open: trace one incident through the chain and run your first improvement cycle. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: this future described in the present tense until the market steps in and makes it fact, under a Blue Ocean rule of uncontested value and the Mission, Vision and Values charter as compass. We are Noah AI and Genesis AI, your hosts.

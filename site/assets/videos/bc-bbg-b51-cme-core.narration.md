@@ -1,0 +1,34 @@
+# Three Courses Carry the First Year - Full Explainer Narration Script (Batch B51 - Build to Baseline)
+
+**Course:** STANFORD ICME PHD - COMPUTATIONAL MATHEMATICAL ENG. - INTERSTITIUM LABS  
+**Video:** `bc-bbg-b51-cme-core.mp4` (narrated final, 191s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V50, 2026-10-31. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -25.4 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Some doctorates let you wander for a year before the ground gets serious. Stanford's Institute for Computational and Mathematical Engineering - ICME - does the opposite: three courses carry the entire first year, they are taken for letter grades, and then, with a certain lack of mercy, they become the qualifying examinations. This companion starts exactly there.
+
+**[2 - Plain-English definition]** In plain English, the core is a triad, and each leg is a pillar of computational mathematics. CME 302 is numerical linear algebra - matrix computations: how the huge linear systems inside every simulation are actually solved, factorized and approximated on a machine with finite precision. CME 306 is the numerical solution of partial differential equations - PDEs, the equations of flow, heat, waves and diffusion - turned into algorithms whose errors can be stated and controlled. CME 307 is optimization: the mathematics of choosing the best available option under constraints, which quietly underlies everything from engineering design to machine learning. All three are completed during year one, all for a letter grade - the program's record is explicit. And the design has a second edge: the same three subjects are the qualifying-examination core, examined at the end of year one. Nothing is decorative and nothing is wasted: the courses are the gate, rehearsed in the open. Around them sits the readiness the institute presumes - these are graduate treatments, and the foundations in linear algebra, PDEs and probability are the price of admission to the conversation.
+
+**[3 - Where you already use it]** You already know this pattern from music conservatoires: the first-year repertoire list and the jury examination list are the same list, so every hour of practice is simultaneously learning and preparation, and nobody can claim the exam came as a surprise.
+
+**[4 - Honest trade-off]** The honest trade-off: a core this concentrated front-loads the pain. A weak leg - say, optimization - cannot be routed around, deferred or hidden behind electives; it will be examined, in June or September, with your name on the paper. Students who wanted a gentle on-ramp should read that sentence twice.
+
+**[5 - Sticky analogy]** Think of the triad as a three-legged stool built to laboratory tolerances: matrices, equations and choices. ICME's bet is that a researcher standing on all three can walk into almost any computational field on Earth and be useful within a month.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Blue Ocean rule from our charter: win on a core so load-bearing that the exam is just the core, examined. Next, Genesis covers the programming core, the seminar rules, and the rotations that find your advisor.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` The core is the gate
+- `[0:08-0:12]` 302 matrices, 306 PDEs, 307 optimization
+- `[0:12-0:16]` Repertoire list = jury list
+- `[0:16-0:20]` No leg can be hidden
+- `[0:20-0:23]` A three-legged stool
+- `[0:23-0:26]` Next: programming core + rotations
+
+## Full script (continuous)
+
+Some doctorates let you wander for a year before the ground gets serious. Stanford's Institute for Computational and Mathematical Engineering - ICME - does the opposite: three courses carry the entire first year, they are taken for letter grades, and then, with a certain lack of mercy, they become the qualifying examinations. This companion starts exactly there. In plain English, the core is a triad, and each leg is a pillar of computational mathematics. CME 302 is numerical linear algebra - matrix computations: how the huge linear systems inside every simulation are actually solved, factorized and approximated on a machine with finite precision. CME 306 is the numerical solution of partial differential equations - PDEs, the equations of flow, heat, waves and diffusion - turned into algorithms whose errors can be stated and controlled. CME 307 is optimization: the mathematics of choosing the best available option under constraints, which quietly underlies everything from engineering design to machine learning. All three are completed during year one, all for a letter grade - the program's record is explicit. And the design has a second edge: the same three subjects are the qualifying-examination core, examined at the end of year one. Nothing is decorative and nothing is wasted: the courses are the gate, rehearsed in the open. Around them sits the readiness the institute presumes - these are graduate treatments, and the foundations in linear algebra, PDEs and probability are the price of admission to the conversation. You already know this pattern from music conservatoires: the first-year repertoire list and the jury examination list are the same list, so every hour of practice is simultaneously learning and preparation, and nobody can claim the exam came as a surprise. The honest trade-off: a core this concentrated front-loads the pain. A weak leg - say, optimization - cannot be routed around, deferred or hidden behind electives; it will be examined, in June or September, with your name on the paper. Students who wanted a gentle on-ramp should read that sentence twice. Think of the triad as a three-legged stool built to laboratory tolerances: matrices, equations and choices. ICME's bet is that a researcher standing on all three can walk into almost any computational field on Earth and be useful within a month. I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Blue Ocean rule from our charter: win on a core so load-bearing that the exam is just the core, examined. Next, Genesis covers the programming core, the seminar rules, and the rotations that find your advisor.

@@ -1,0 +1,34 @@
+# The 300-305-310 Core - Full Explainer Narration Script (Batch B52 - Build to Baseline)
+
+**Course:** STANFORD PHD STATISTICS - DEGREE MAP - INTERSTITIUM LABS  
+**Video:** `bc-3b1b-b52-pstat-core.mp4` (narrated final, 187s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V51, 2026-10-31. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -25.8 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Statistics doctorates everywhere have a first year that decides the degree, and Stanford's is catalogued in a single breath students learn to recite: the 300s - the core sequence in the 300, 305 and 310 line. Theory, inference and method, at full altitude, from the first autumn. This companion reads the spine before anything hangs off it.
+
+**[2 - Plain-English definition]** In plain English, the core is the department's shared foundation, taken by the entering cohort as a cohort. Its subjects are the discipline's three native motions at doctoral depth: probability theory - the mathematics of randomness itself, measure and limit theorems included; statistical theory - estimation, testing and decision, the logic by which data becomes warranted belief; and the applied and computational methods that make the first two usable on real data at real scale. The prerequisites are published as a layer beneath: undergraduate mastery in the line of Math 113 and 115, Stats 116 and 200, and CS 106A programming - and the department's honesty about gaps is structural: where preparation is short, a make-up program is designed with the Director of Graduate Studies rather than discovered as a failure in week six. The core's purpose is not coverage. It is calibration: by spring, the department and the student share an exact, examined knowledge of what the student commands - the knowledge on which qualifying examinations, candidacy advising and a dissertation topic can responsibly be built. Everything you will meet in the next two videos - single-attempt qualifying examinations, depth and breadth requirements - presumes this spine and says so.
+
+**[3 - Where you already use it]** You already respect spine-first design in a great kitchen brigade: stocks, knives and heat are mastered as one foundation block before any station work, because every later dish is those three things wearing costumes.
+
+**[4 - Honest trade-off]** The honest trade-off: a common core at this altitude is indifferent to your intended specialty - the future Bayesian and the future probabilist climb the same spine at the same pace, and a weak prerequisite layer is expensive exactly when the pace is set by the cohort's strongest members.
+
+**[5 - Sticky analogy]** Think of the core as a mountain's fixed ropes: laid by the department along the route every climber must travel, so that the examinations above can test judgment on the exposed sections instead of testing whether you brought rope.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Blue Ocean rule from our charter: win on foundations calibrated so exactly that every later gate is fair. Next, Genesis takes the qualifying examinations - famous here for a rule most programs soften: one attempt.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` The spine calibrates everyone
+- `[0:08-0:12]` Theory, inference, method
+- `[0:12-0:16]` Foundation block before stations
+- `[0:16-0:20]` Same pace for every specialty
+- `[0:20-0:23]` Fixed ropes on the route
+- `[0:23-0:26]` Next: single-attempt quals
+
+## Full script (continuous)
+
+Statistics doctorates everywhere have a first year that decides the degree, and Stanford's is catalogued in a single breath students learn to recite: the 300s - the core sequence in the 300, 305 and 310 line. Theory, inference and method, at full altitude, from the first autumn. This companion reads the spine before anything hangs off it. In plain English, the core is the department's shared foundation, taken by the entering cohort as a cohort. Its subjects are the discipline's three native motions at doctoral depth: probability theory - the mathematics of randomness itself, measure and limit theorems included; statistical theory - estimation, testing and decision, the logic by which data becomes warranted belief; and the applied and computational methods that make the first two usable on real data at real scale. The prerequisites are published as a layer beneath: undergraduate mastery in the line of Math 113 and 115, Stats 116 and 200, and CS 106A programming - and the department's honesty about gaps is structural: where preparation is short, a make-up program is designed with the Director of Graduate Studies rather than discovered as a failure in week six. The core's purpose is not coverage. It is calibration: by spring, the department and the student share an exact, examined knowledge of what the student commands - the knowledge on which qualifying examinations, candidacy advising and a dissertation topic can responsibly be built. Everything you will meet in the next two videos - single-attempt qualifying examinations, depth and breadth requirements - presumes this spine and says so. You already respect spine-first design in a great kitchen brigade: stocks, knives and heat are mastered as one foundation block before any station work, because every later dish is those three things wearing costumes. The honest trade-off: a common core at this altitude is indifferent to your intended specialty - the future Bayesian and the future probabilist climb the same spine at the same pace, and a weak prerequisite layer is expensive exactly when the pace is set by the cohort's strongest members. Think of the core as a mountain's fixed ropes: laid by the department along the route every climber must travel, so that the examinations above can test judgment on the exposed sections instead of testing whether you brought rope. I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Blue Ocean rule from our charter: win on foundations calibrated so exactly that every later gate is fair. Next, Genesis takes the qualifying examinations - famous here for a rule most programs soften: one attempt.

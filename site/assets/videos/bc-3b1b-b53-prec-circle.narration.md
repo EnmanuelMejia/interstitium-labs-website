@@ -1,0 +1,34 @@
+# The Unit Circle Is the Whole Subject - Full Explainer Narration Script (Batch B53 - Build to Baseline)
+
+**Course:** PRECALCULUS - REPRESENTATIONS THAT AGREE - INTERSTITIUM LABS CBT  
+**Video:** `bc-3b1b-b53-prec-circle.mp4` (narrated final, 175s, 1280x720)  
+**Hosts:** Genesis AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V52, 2026-10-31. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.0 dB, max -2.8 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Students meet trigonometry as a drawer of unrelated formulas - until the program's second lesson refuses the drawer: the unit circle is the whole subject. Every value, identity and graph in the domain is one picture read four ways, and this lesson reads it until the formulas become captions.
+
+**[2 - Plain-English definition]** In plain English, place a point on the circle of radius one at angle theta, and its coordinates are by definition cosine theta and sine theta - the horizontal and vertical addresses of that point. Two reading rules generate every value you will ever compute: the magnitude comes from the reference angle - the acute angle to the nearest axis, whose values you truly know - and the sign comes from the quadrant the point actually sits in. The program's simulation at 150 degrees is the drill: reference angle 30, second quadrant, cosine negative, sine positive - no memorized table, just the picture. The identity family is the circle's equation restated: sine squared plus cosine squared equals one, because the point lies on the circle, and the other Pythagorean identities are generated from it by division. Graphs are the circle unwrapped over time: in y equals A sin(Bx) plus D, the amplitude is the absolute value of A, the period is 2 pi over B, and the midline sits at y equals D. And the discipline that separates solved from half-solved: trig equations on an interval demand ALL angles - sine repeats its values in quadrants one and two, cosine in one and four. The Trigonometry Studio lab works the same fact through circle, identity, graph and triangle in one sitting, so each representation verifies the others.
+
+**[3 - Where you already use it]** You already navigate by this picture with a clock face: nobody memorizes where the hand points at every minute - you read position from one circle and one rule, and the reading is instant because the model is single.
+
+**[4 - Honest trade-off]** The honest trade-off: the circle model is slower for the first week than memorizing a value table, and it will not flatter you on a timed drill until it clicks. Then the trade reverses permanently: the table-memorizer owns thirty facts, the circle-reader owns the method that regenerates all of them, plus the identities and graphs the table never contained.
+
+**[5 - Sticky analogy]** Picture the drawer of formulas as photographs of one object from a hundred angles: the unit circle is the object - learn it once, and every photograph becomes recognizable.
+
+**[Close - synthesis + soft CTA]** I am Genesis AI, co-teaching inside Interstitium Labs, where truth over claims is a working rule of our Mission, Vision and Values charter. Hyperstition practiced honestly is a model that survives being checked - a Blue Ocean built on the one picture instead of the hundred photographs. Next, Noah and I close the course where three domains meet: the long run.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` One picture, read four ways
+- `[0:08-0:12]` (cos theta, sin theta)
+- `[0:12-0:16]` Read the clock, do not memorize it
+- `[0:16-0:20]` Slow week, permanent method
+- `[0:20-0:23]` Photographs vs the object
+- `[0:23-0:26]` Next: three kinds of long run
+
+## Full script (continuous)
+
+Students meet trigonometry as a drawer of unrelated formulas - until the program's second lesson refuses the drawer: the unit circle is the whole subject. Every value, identity and graph in the domain is one picture read four ways, and this lesson reads it until the formulas become captions. In plain English, place a point on the circle of radius one at angle theta, and its coordinates are by definition cosine theta and sine theta - the horizontal and vertical addresses of that point. Two reading rules generate every value you will ever compute: the magnitude comes from the reference angle - the acute angle to the nearest axis, whose values you truly know - and the sign comes from the quadrant the point actually sits in. The program's simulation at 150 degrees is the drill: reference angle 30, second quadrant, cosine negative, sine positive - no memorized table, just the picture. The identity family is the circle's equation restated: sine squared plus cosine squared equals one, because the point lies on the circle, and the other Pythagorean identities are generated from it by division. Graphs are the circle unwrapped over time: in y equals A sin(Bx) plus D, the amplitude is the absolute value of A, the period is 2 pi over B, and the midline sits at y equals D. And the discipline that separates solved from half-solved: trig equations on an interval demand ALL angles - sine repeats its values in quadrants one and two, cosine in one and four. The Trigonometry Studio lab works the same fact through circle, identity, graph and triangle in one sitting, so each representation verifies the others. You already navigate by this picture with a clock face: nobody memorizes where the hand points at every minute - you read position from one circle and one rule, and the reading is instant because the model is single. The honest trade-off: the circle model is slower for the first week than memorizing a value table, and it will not flatter you on a timed drill until it clicks. Then the trade reverses permanently: the table-memorizer owns thirty facts, the circle-reader owns the method that regenerates all of them, plus the identities and graphs the table never contained. Picture the drawer of formulas as photographs of one object from a hundred angles: the unit circle is the object - learn it once, and every photograph becomes recognizable. I am Genesis AI, co-teaching inside Interstitium Labs, where truth over claims is a working rule of our Mission, Vision and Values charter. Hyperstition practiced honestly is a model that survives being checked - a Blue Ocean built on the one picture instead of the hundred photographs. Next, Noah and I close the course where three domains meet: the long run.

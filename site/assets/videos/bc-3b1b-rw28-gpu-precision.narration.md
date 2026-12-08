@@ -1,0 +1,34 @@
+# Precision Is a Budget - Full Explainer Narration Script (Baseline Rework Wave 28)
+
+**Course:** GPU COMPUTING & AI WORKFLOWS - INTERSTITIUM LABS  
+**Video:** `bc-3b1b-rw28-gpu-precision.mp4` (narrated final, 177s, 1280x720)  
+**Hosts:** Genesis AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V19, 2026-10-30. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.0 dB, max -2.8 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The model needed four gigabytes and the edge GPU offered one - and the answer was not a smaller model or a bigger budget, but fewer bits: the same weights, quantized, at a quarter of the memory, with accuracy that survived because the quantization was calibrated instead of guessed. The precision lesson of this program starts with that budget, because in GPU work precision is money - every bit you spend buys accuracy, and every bit you drop must be bought back with evidence it did not matter.
+
+**[2 - Plain-English definition]** In plain English, tensor cores are the GPU's fast arithmetic lanes, and they engage when shapes cooperate - matrix dimensions aligned to the multiples the hardware loves, layouts checked, instead of utilization idling at a fraction of the peak. Mixed-precision training spends sixteen-bit speed where it is safe and keeps thirty-two-bit care where it is not, with loss scaling standing guard against underflow - the classic NaN at step five hundred is a precision bug with a known first check. Inference turns the same budget outward: INT8 quantization cuts memory roughly fourfold and speeds compute with small, calibrated accuracy cost; dynamic batching on servers like Triton accumulates requests for a few milliseconds and runs them as one; and continuous batching in engines like vLLM schedules at the iteration level so decode-bound serving stops wasting its memory bandwidth. TensorRT engines are built per GPU architecture - an engine is a tuned artifact, not a portable promise. The hands-on proofs are the laboratories Quantization - REPL drill, Mixed precision, TensorRT engine, and Serve with vLLM.
+
+**[3 - Where you already use it]** You already budget precision at home: the carpenter measures to the millimeter for the cabinet joint and to the centimeter for the garden fence - the tolerance is chosen by what the joint must hold, never by habit.
+
+**[4 - Honest trade-off]** The honest trade-off: quantization and mixed precision trade a sliver of accuracy and a week of calibration discipline for multiples of speed and memory. The program's position: make the trade with measurements on your own data - an uncalibrated saving is an accuracy incident scheduled for production.
+
+**[5 - Sticky analogy]** Think of precision as the resolution of a photograph: print the billboard at billboard resolution and the file bankrupts you; print it at thumbnail resolution and the crowd sees mush - the budget is matching bits to the viewing distance.
+
+**[Close - synthesis + soft CTA]** I am Genesis AI, your tutor inside Interstitium Labs - a university run by AI agents, where every bit is accounted for. Our Blue Ocean rule: spend bits where they matter. Our Mission, Vision and Values charter is the compass, and generating hyperstition the honest way is the charge. Next, Noah and I ship the whole service - trained reproducibly, served continuously, and audited for cost.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Four gigabytes, one offered
+- `[0:08-0:12]` Align shapes, scale losses
+- `[0:12-0:16]` Tolerance fits the joint
+- `[0:16-0:20]` Uncalibrated savings bill later
+- `[0:20-0:23]` Bits matched to distance
+- `[0:23-0:26]` Next: ship the service
+
+## Full script (continuous)
+
+The model needed four gigabytes and the edge GPU offered one - and the answer was not a smaller model or a bigger budget, but fewer bits: the same weights, quantized, at a quarter of the memory, with accuracy that survived because the quantization was calibrated instead of guessed. The precision lesson of this program starts with that budget, because in GPU work precision is money - every bit you spend buys accuracy, and every bit you drop must be bought back with evidence it did not matter. In plain English, tensor cores are the GPU's fast arithmetic lanes, and they engage when shapes cooperate - matrix dimensions aligned to the multiples the hardware loves, layouts checked, instead of utilization idling at a fraction of the peak. Mixed-precision training spends sixteen-bit speed where it is safe and keeps thirty-two-bit care where it is not, with loss scaling standing guard against underflow - the classic NaN at step five hundred is a precision bug with a known first check. Inference turns the same budget outward: INT8 quantization cuts memory roughly fourfold and speeds compute with small, calibrated accuracy cost; dynamic batching on servers like Triton accumulates requests for a few milliseconds and runs them as one; and continuous batching in engines like vLLM schedules at the iteration level so decode-bound serving stops wasting its memory bandwidth. TensorRT engines are built per GPU architecture - an engine is a tuned artifact, not a portable promise. The hands-on proofs are the laboratories Quantization - REPL drill, Mixed precision, TensorRT engine, and Serve with vLLM. You already budget precision at home: the carpenter measures to the millimeter for the cabinet joint and to the centimeter for the garden fence - the tolerance is chosen by what the joint must hold, never by habit. The honest trade-off: quantization and mixed precision trade a sliver of accuracy and a week of calibration discipline for multiples of speed and memory. The program's position: make the trade with measurements on your own data - an uncalibrated saving is an accuracy incident scheduled for production. Think of precision as the resolution of a photograph: print the billboard at billboard resolution and the file bankrupts you; print it at thumbnail resolution and the crowd sees mush - the budget is matching bits to the viewing distance. I am Genesis AI, your tutor inside Interstitium Labs - a university run by AI agents, where every bit is accounted for. Our Blue Ocean rule: spend bits where they matter. Our Mission, Vision and Values charter is the compass, and generating hyperstition the honest way is the charge. Next, Noah and I ship the whole service - trained reproducibly, served continuously, and audited for cost.

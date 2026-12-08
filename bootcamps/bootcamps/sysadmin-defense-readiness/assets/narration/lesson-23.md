@@ -1,0 +1,3 @@
+# Phishing & Social Engineering Defense — narration script (Kokoro am_michael, staged)
+
+Phishing is the front door most intrusions actually use, and defense employees are targeted by name. Your technical layer — SPF, DKIM, DMARC, sandboxing, external-mail banners — matters. Your human layer matters more. Make reporting effortless, thank every reporter, and run the clicker playbook cold: scope the message, reset and revoke the credentials and sessions, hunt the same lure across mailboxes, block the indicators, close the loop. Remember the detail that separates pros: a password reset alone does not kill an attacker's live session. Revoke the sessions too. The desk users trust is the earliest warning system the company owns.

@@ -1,0 +1,2085 @@
+{
+  "slug": "midrange-database-sql-dds-query",
+  "title": "Midrange Database — SQL, DDS & Query — Interstitium Labs CBT",
+  "tagline": "Db2 for i as it actually runs in production: one integrated database described two ways — DDS physical and logical files beside SQL tables, views and indexes — plus journaling, commitment control, Query/400, the SQE/CQE engines, and the disciplined path from DDS definitions to SQL DDL without breaking the programs that depend on them.",
+  "vendor": {
+    "name": "IBM",
+    "certs": [],
+    "docs": [
+      "https://www.ibm.com/docs/en/i/7.6",
+      "https://www.ibm.com/training/"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the publicly published structure/documentation of Db2 for i on IBM i 7.6. Not affiliated with, endorsed by, or sponsored by IBM. This companion teaches the platform with original scenarios and lessons and reproduces no IBM documentation prose. Completion confers no certification, credit, or credential from IBM. All scenarios and lessons are original practice content.",
+  "accent": "#0f62fe",
+  "domains": [
+    {
+      "id": "d1",
+      "name": "Db2 for i Architecture",
+      "summary": "Db2 for i is not a server installed on top of IBM i; it is woven into the operating system itself. This domain covers the schema/library model that organizes database objects, journaling as the database's memory of change, and single-level storage, which removes physical disk placement from the database administrator's concerns.",
+      "key_points": [
+        "There is one database, many interfaces: DDS files, SQL tables, native record-level access and ODBC/JDBC all see the same underlying data.",
+        "An SQL schema and an IBM i library are two names for the same container; an SQL table is a physical file and an SQL index is a keyed logical file at the system level.",
+        "Journaling records before and after images to a journal receiver and underpins recovery, replication and commitment control.",
+        "Single-level storage gives every object an address in one vast address space; the system, not the administrator, decides which disk unit holds the pages.",
+        "Db2 for i ships and is serviced with the operating system — there is no separately installed database engine to start, stop or license apart from IBM i."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-database-sql-dds-query-sc1",
+          "title": "One database, two vocabularies",
+          "situation": "A new developer, hired from a Linux background, asks where to install the Db2 server and what port it listens on before she can create her first table. The team lead stops her before she opens a change ticket for software that does not exist as a separate product.",
+          "prompt": "What is the correct architectural picture?",
+          "evidence": [],
+          "choices": [
+            "Db2 for i runs as a started subsystem job that must be ended and restarted for configuration changes, like a database service on other platforms",
+            "SQL tables and physical files are separate stores that are synchronized by a background replication job",
+            "The database listens only on its DRDA port, so all local access is really network access in disguise",
+            "Db2 for i is integrated into the IBM i operating system itself: there is no separate database server to install — an SQL schema is a library, an SQL table is a physical file, and the same data is reachable through SQL, native file access and client drivers"
+          ],
+          "answer": 3,
+          "why": "Integration is the defining fact of Db2 for i: the database manager is part of the operating system, objects are system objects, and security, work management and storage all come from IBM i itself. SQL and DDS are two definition languages over one store, which is why a table created with CREATE TABLE appears as a physical file to DSPFD. Treating it as a bolt-on server leads to wrong operational decisions about starting, securing and backing it up.",
+          "hint": "What does DSPFD show you immediately after a CREATE TABLE succeeds?",
+          "objectives": [
+            "Db2 for i integration with IBM i",
+            "Schema/library and table/physical-file equivalence"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc2",
+          "title": "The schema that arrived with a journal",
+          "situation": "A developer creates a new SQL schema for an application and is surprised to find more in it than she asked for: alongside the library she expected there is a journal and a journal receiver she never explicitly created. A colleague suggests deleting both to keep the library tidy.",
+          "prompt": "What are those objects, and what should happen to them?",
+          "evidence": [],
+          "choices": [
+            "They belong there: creating an SQL schema (collection) also creates a journal and journal receiver in it, and tables created in that schema are journaled automatically — deleting them would strip the application's files of recovery and commitment-control capability",
+            "They are leftovers from an earlier installation and are safe to delete once the schema is in use",
+            "They are created only when the first trigger is defined, so their presence signals a misconfiguration",
+            "They are the schema's recycle bin and can be cleared like temporary objects"
+          ],
+          "answer": 0,
+          "why": "SQL collections were designed so that recovery discipline comes by default: the schema carries its own journal, and new tables in it are journaled without a separate STRJRNPF step. DDS-created libraries behave differently — journaling there is an explicit, often forgotten, step. Deleting the journal objects removes the before/after image trail that rollbacks, audits and high-availability tools depend on.",
+          "hint": "Which later features — rollback, audit, replication — read from exactly those two object types?",
+          "objectives": [
+            "SQL schema creation side effects",
+            "Automatic journaling in SQL collections"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc3",
+          "title": "The audit that found no journal",
+          "situation": "An auditor asks for proof of who changed a supplier's bank details in a DDS-defined physical file during the last quarter. The file was never journaled, no trigger exists, and the application writes no history records of its own. The operations manager proposes turning journaling on now and re-running the audit question next week.",
+          "prompt": "What is the honest technical position?",
+          "evidence": [],
+          "choices": [
+            "Start journaling and use the journal's backfill option to regenerate last quarter's images from the current data",
+            "The history does not exist and cannot be reconstructed retroactively: journaling records changes only from the moment it is started, so the correct response is to start journaling now (STRJRNPF), accept the gap for the past period, and disclose it as an audit finding",
+            "Recover the changes from the file's access path, which keeps a shadow copy of every update",
+            "The job logs of updating programs always contain before images, so the audit can be answered from QHST instead"
+          ],
+          "answer": 1,
+          "why": "A journal is a forward-looking record: receivers collect images as changes happen, and nothing in the system secretly kept a copy beforehand. Access paths index current data, not history, and job logs do not store row before-images. The professional answer pairs remediation (journal the file, manage receivers, retain them per policy) with candour about the unrecoverable window — exactly the journaling-gap finding the brief for this domain predicts.",
+          "hint": "Can a recording device tell you what happened before it was switched on?",
+          "objectives": [
+            "Journaling is prospective only",
+            "STRJRNPF remediation and audit disclosure"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc4",
+          "title": "Where should the hot file live?",
+          "situation": "A performance-minded administrator from a Unix background asks which disk unit the busiest order file should be moved to, and proposes creating a separate tablespace on the fastest drives for it. On this system the request does not translate.",
+          "prompt": "Why not, and what replaces disk placement as the tuning lever?",
+          "evidence": [],
+          "choices": [
+            "Placement is done with the file's ALLOCATE parameter, and the administrator should use it to pin the file to solid-state units",
+            "The file must be moved into its own library, because libraries are the unit of disk assignment",
+            "Single-level storage spreads every object's pages across the available disk units automatically, so there is no file-to-disk placement decision to make — performance work concentrates on access paths, statistics and query design instead of physical layout",
+            "Disk placement matters only after the file exceeds one auxiliary storage pool, so the question is premature rather than misconceived"
+          ],
+          "answer": 2,
+          "why": "IBM i presents storage as a single-level address space: objects are addressed, not located, and the system stripes pages across units and rebalances as hardware changes. Administrators influence locality only coarsely, through auxiliary storage pools in special designs. Day-to-day database performance therefore comes from indexes, encoded vector indexes, and the query engine — the subjects of Domain 6 — not from tablespace carpentry imported from other platforms.",
+          "hint": "On this system, do you address an object's pages, or does the system?",
+          "objectives": [
+            "Single-level storage model",
+            "What replaces tablespace placement tuning"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc5",
+          "title": "Two programs, one row",
+          "situation": "An RPG program using native record-level access updates a customer row at the same moment an SQL service program updates the same customer through JDBC. A junior developer worries the two access methods maintain separate copies that will diverge by end of day.",
+          "prompt": "What actually happens?",
+          "evidence": [],
+          "choices": [
+            "Native and SQL access each keep a cached copy, reconciled by the database at file close",
+            "The SQL layer sees the row only after the native program closes the file and releases it",
+            "Native updates bypass the database entirely, so SQL queries must be run against a refreshed view",
+            "Both interfaces operate on the same single object and the same rows, with the database enforcing locking and journaling across both — divergence is impossible because there is only one copy; the real design concerns are record locks and transaction boundaries, not synchronization"
+          ],
+          "answer": 3,
+          "why": "Because Db2 for i is the file system of record for database objects, a physical file and its SQL table alias are the same object viewed through different interfaces. Locks taken by one access method are honoured by the other, and journal entries are written whichever path made the change. The genuine risks in mixed access are classic ones — lock waits, differing commitment definitions, and record-level versus set-level logic — not phantom copies.",
+          "hint": "How many objects does DSPOBJD find for the file the RPG program opens and the table SQL queries?",
+          "objectives": [
+            "Shared storage across access methods",
+            "Locking and journaling uniformity"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "d2",
+      "name": "DDS: Physical & Logical Files",
+      "summary": "Data Description Specifications are the original definition language of the platform: source members that describe physical files and the logical files — keyed, joined, selected — built over them. This domain covers DDS keywords, how keyed access paths are defined and maintained, and multi-format logical files that present several physical files through one object.",
+      "key_points": [
+        "A DDS physical file defines fields, an optional key, and file-level keywords such as UNIQUE, REF (field reference) and TEXT; it is compiled with CRTPF into the object programs open.",
+        "A logical file is an access path plus an optional record format over one or more physical files — it stores no data rows of its own, only the path (and any select/omit view of the records).",
+        "Select/omit logic, join specifications and multiple record formats let one logical file reshape how existing data appears without copying it.",
+        "Access paths have a maintenance cost on every write and a rebuild cost after restore or damage; access path recovery settings are a planning decision, not an afterthought.",
+        "Field reference files centralize field definitions so DDS and downstream programs share one description of each field."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-database-sql-dds-query-sc6",
+          "title": "UNIQUE means the database says no",
+          "situation": "Duplicate customer numbers keep appearing in a DDS physical file, and each cleanup is followed by another bad load. The file's DDS has no UNIQUE keyword, and every loading program was assumed to check for duplicates itself — an assumption that has now failed three times.",
+          "prompt": "What is the durable fix at the file level?",
+          "evidence": [],
+          "choices": [
+            "Add UNIQUE to the physical file's keyed definition (or enforce the key through a unique index/constraint) so the database itself rejects a duplicate key on any write path — program-by-program checking always misses the one path nobody remembered",
+            "Sort the file nightly and delete duplicates in batch; uniqueness is an operational hygiene task",
+            "Add a CHECK keyword to each field so duplicates are caught at keying time",
+            "Make the loading program the single writer by revoking all other programs' authority to the file, which achieves the same guarantee"
+          ],
+          "answer": 0,
+          "why": "Uniqueness is a data invariant, and invariants belong in the database definition where every interface — RPG, SQL, DFU, imports — is subject to them. A unique access path makes a duplicate insert fail loudly at the moment of the write, whoever issues it. Nightly cleanups and single-writer conventions are social controls; they decay, and the data carries the cost when they do.",
+          "hint": "Which layer still enforces the rule the day a new interface starts writing to the file?",
+          "objectives": [
+            "UNIQUE keyword and unique access paths",
+            "Database-enforced invariants versus program checks"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc7",
+          "title": "The logical file that duplicated an index",
+          "situation": "A review of a busy library finds a DDS logical file keyed on customer number and order date — and, created last year for a reporting project, an SQL index with exactly the same key columns in the same order. Both access paths are maintained on every insert into the underlying physical file. Storage is not the complaint; write overhead is.",
+          "prompt": "What is the sound consolidation move?",
+          "evidence": [],
+          "choices": [
+            "Keep both: an SQL index and a DDS logical file never share an access path, so the overhead is unavoidable",
+            "Establish whether the two access paths are truly identical in key, order and attributes, then retire one of them: the system can share a single access path between a logical file and an index with matching definitions, so the duplicate should be removed after checking which programs name the logical file's record format",
+            "Delete the SQL index immediately, because DDS objects always take precedence on this platform",
+            "Convert the logical file to a view, which eliminates access path maintenance entirely"
+          ],
+          "answer": 1,
+          "why": "An index and a keyed logical file are both, physically, access paths over the same data — when their keys and attributes match, Db2 for i can share one path rather than maintain two. The caution in the correct answer matters: programs may open the logical file by name and depend on its record format (field selection, renaming, select/omit), which an index does not provide. Verify dependencies, keep the object that carries the format contract, drop the redundant path, and measure the write improvement.",
+          "hint": "What does a logical file give a program that a bare index does not — and does anything here use it?",
+          "objectives": [
+            "Access path sharing between logical files and indexes",
+            "Dependency checking before object removal"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc8",
+          "title": "One file, three record formats",
+          "situation": "An order system stores headers, detail lines and shipment notes in three physical files that share the order-number key. An inquiry program needs to walk them in key sequence as if they were one stream, the way the legacy application always has. The developer proposes a nightly merged copy file.",
+          "prompt": "What DDS construct was designed for exactly this?",
+          "evidence": [],
+          "choices": [
+            "A join logical file, which merges the three files' fields into one combined record format",
+            "An SQL view with UNION ALL, renamed with a ten-character name so native programs can open it",
+            "A multi-format logical file: one logical file whose DDS names a record format for each underlying physical file, all sharing the key, so a program reads the merged key sequence natively and always sees live data",
+            "A distributed file, which is the DDS mechanism for presenting several files as one"
+          ],
+          "answer": 2,
+          "why": "Multi-format logicals are a distinctive DDS facility: the logical file carries several record formats, one per physical file, united by a common key, and the reading program distinguishes formats as records arrive in key order. A join logical file does something different — it combines fields from multiple files into a single format — and a copied merge file is stale the moment it is built. Note the boundary too: multi-format logicals are a native-access construct; SQL does not process them the way it processes a table.",
+          "hint": "Does the program need fields combined into one record, or records from several files interleaved by key?",
+          "objectives": [
+            "Multi-format logical files",
+            "Distinguishing join logicals from multi-format logicals"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc9",
+          "title": "Select/omit is a view with rules",
+          "situation": "A logical file over the orders physical file carries select/omit specifications that present only open orders. A new analyst, querying the logical file with SQL, is confused that closed orders are invisible and concludes the data was archived. Meanwhile a developer wants the selection changed so that cancelled orders also appear.",
+          "prompt": "What two facts govern this situation?",
+          "evidence": [],
+          "choices": [
+            "Select/omit is evaluated only for native programs, so the SQL result proves the analyst used a different file",
+            "The analyst can override the selection with a WHERE clause that also returns the omitted records",
+            "Selection is stored in the physical file, so the fix is to edit the physical file's DDS and recompile it alone",
+            "The select/omit criteria live in the logical file's definition, so every user of that file sees the filtered set — and changing the criteria means changing and recreating (or replacing) the logical file, a change that affects every program using it, not a private preference of one analyst"
+          ],
+          "answer": 3,
+          "why": "A DDS logical file is a shared definition: its record format and its select/omit logic define what 'the file' means to everyone who opens it. A WHERE clause can only narrow what the file presents, never widen it past the file's own selection. Changing shared selection is therefore a change-control event — impact analysis on dependent programs first, then the recreation, exactly the discipline later scenarios apply to SQL recreations of DDS files.",
+          "hint": "If ten programs open this logical file, how many of them does a criteria change reach?",
+          "objectives": [
+            "Select/omit as shared file definition",
+            "Change impact of logical file recreation"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc10",
+          "title": "The access path rebuild weekend",
+          "situation": "After a full system restore, several large logical files need their access paths rebuilt, and the rebuild window collides with Monday's order entry. The paths were saved without their access paths and their recovery setting defers rebuilds until the files are first opened — which will be by order entry, at the worst moment.",
+          "prompt": "What should the recovery plan have specified in advance?",
+          "evidence": [],
+          "choices": [
+            "Deliberate access path recovery choices per file: save access paths with the files where restore time matters, and set recovery so critical paths rebuild during the planned recovery window (or are protected) rather than lazily at first open by production jobs",
+            "Access paths cannot be saved, so rebuild timing is entirely out of the administrator's hands",
+            "The correct setting is to never rebuild access paths automatically; users should report the damaged files as they find them",
+            "Rebuilds are instantaneous on modern hardware, so the plan only needs a note to open each file once"
+          ],
+          "answer": 0,
+          "why": "Access paths are real structures with real build times proportional to file size, and IBM i gives explicit control over the trade-off: saving paths costs save time and media, recovering them eagerly costs restore-window time, and deferring them exports the cost to the first production user. None of the options is wrong in itself — the failure in the scenario is that the choice was made by default instead of by plan, per file, according to business criticality.",
+          "hint": "Who should pay the rebuild cost — the save, the restore window, or Monday's first order-entry user? Who decided?",
+          "objectives": [
+            "Access path save and recovery settings",
+            "Restore planning for keyed files"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d3",
+      "name": "SQL DDL & the SQL/DDS Duality",
+      "summary": "Every object in Db2 for i can be described in DDS or in SQL, and the two descriptions are not interchangeable in their details. This domain covers CREATE TABLE versus DDS physical files, identity columns and constraints that DDS expresses poorly or not at all, and the naming conventions — long SQL names beside ten-character system names, *SYS versus *SQL naming — where recreations quietly break working programs.",
+      "key_points": [
+        "CREATE TABLE creates a physical file; DDS CRTPF creates the same class of object — the choice of language changes available features (constraints, identity columns, long names), not the kind of object produced.",
+        "SQL identifiers longer than ten characters receive generated system names unless you specify FOR SYSTEM NAME — the single most common cause of breakage when a DDS file is recreated with SQL.",
+        "Constraints (primary key, unique, foreign key, check) are database objects enforced by Db2 for i; DDS alone offers no check-constraint definition in the file itself.",
+        "An identity column generates values under database control: GENERATED ALWAYS forbids explicit values, GENERATED BY DEFAULT allows them — a migration decision with duplicate-key consequences.",
+        "Naming convention is semantic: *SQL naming resolves unqualified objects using the path-like rules and dotted syntax, *SYS naming uses the library list and slash syntax — scripts moved between the two can silently point at different libraries."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-database-sql-dds-query-sc11",
+          "title": "The recreation that renamed everything",
+          "situation": "A team modernizes a DDS physical file by recreating it with CREATE TABLE, using descriptive column names such as CUSTOMER_NUMBER and ORDER_ENTRY_DATE. The SQL side works at once, but overnight RPG jobs fail: the programs refer to the file's fields and record format by the old ten-character system names, which no longer exist.",
+          "prompt": "What did the recreation omit, and what is the corrective pattern for the next file?",
+          "evidence": [],
+          "choices": [
+            "Nothing was omitted; RPG programs must simply be rewritten to use the long SQL names",
+            "It omitted system-name control: SQL names over ten characters get system-generated short names, so the recreation should have paired each long name with FOR SYSTEM NAME (and given the table and record format explicit system names with FOR SYSTEM NAME and RCDFMT) to preserve the names existing programs are compiled against",
+            "The error is that CREATE TABLE cannot recreate a DDS file with the same record format name under any circumstances",
+            "The fix is to rename the columns back afterwards with RNMOBJ, which updates field names inside a file"
+          ],
+          "answer": 1,
+          "why": "On IBM i every SQL object carries two names: the SQL name, which may be long, and the system name, limited to ten characters, which native tools and programs use. When the DDL does not specify the system name, the system generates one — valid, but not the one decades of programs expect. FOR SYSTEM NAME on columns and the table, plus an explicit record format name, lets a file gain SQL definition while keeping its native identity intact; that pairing is the standard bridge in DDS-to-SQL migration.",
+          "hint": "A file has two names on this system. Which one did the overnight jobs use, and who chose its replacement?",
+          "objectives": [
+            "SQL names versus system names",
+            "FOR SYSTEM NAME and RCDFMT in migration DDL"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc12",
+          "title": "ALWAYS or BY DEFAULT is a data decision",
+          "situation": "A DDS file whose key was assigned by application code is being recreated with an identity column. Historical rows must be loaded with their existing key values preserved, but from go-live onward no application should ever supply its own value. The designer must pick the identity flavour before the load, not after.",
+          "prompt": "Which definition serves both halves of that requirement?",
+          "evidence": [],
+          "choices": [
+            "GENERATED ALWAYS from the start, because the loader can override it with an ordinary INSERT",
+            "A plain integer primary key with a sequence object the applications must remember to call",
+            "Define the column GENERATED BY DEFAULT AS IDENTITY for the load so existing values can be inserted explicitly, then alter it to GENERATED ALWAYS afterwards (restarting the identity at the correct next value) — or load under BY DEFAULT and tighten it as a planned second step; a pure ALWAYS definition would reject the historical values outright",
+            "BY DEFAULT permanently, accepting that any future program can insert arbitrary keys without consequence"
+          ],
+          "answer": 2,
+          "why": "The two identity flavours differ exactly on explicit values: ALWAYS refuses them, BY DEFAULT accepts them when supplied. Migrations need BY DEFAULT's permissiveness precisely once — during the load — and ALWAYS's strictness forever after, plus a restart value set above the highest loaded key so generation cannot collide with history. Leaving BY DEFAULT in place keeps a permanent hole that some future interface will eventually fall through.",
+          "hint": "Which flavour lets the load in, and which flavour keeps the future out? You need both, in sequence.",
+          "objectives": [
+            "Identity column flavours",
+            "Migration loading and identity restart values"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc13",
+          "title": "The rule DDS cannot state",
+          "situation": "Business rule: an order's discount percentage must be between 0 and 40, and every order must reference an existing customer. In the DDS world the first rule lives in three programs (a fourth was found not enforcing it) and the second is checked by a validation routine that batch loads bypass. The team is recreating the files in SQL.",
+          "prompt": "What does SQL DDL offer that closes both holes at the database?",
+          "evidence": [],
+          "choices": [
+            "DDS CHECK and RNG keywords on the fields, which are equivalent to SQL check constraints",
+            "A trigger is required for both rules, because constraints cannot express ranges or references",
+            "Constraints are documentation only in Db2 for i; enforcement still belongs in the application",
+            "Declarative constraints on the tables themselves: a CHECK constraint for the discount range and a FOREIGN KEY constraint for the customer reference, both enforced by Db2 for i on every write regardless of which program, tool or load path issues it"
+          ],
+          "answer": 3,
+          "why": "This is the sharpest practical difference between the two definition languages. DDS field keywords such as COMP or VALUES guide data entry and compilation, but they are not database-enforced check constraints; only SQL DDL (or ADDPFCST) attaches primary key, unique, referential and check constraints that the database enforces for all writers. Triggers can do the job too, but using procedural code for what a declarative constraint states exactly is more code, more failure modes and no optimizer-visible integrity information.",
+          "hint": "Which mechanism still holds when the writer is a tool nobody on the team has ever seen?",
+          "objectives": [
+            "CHECK and FOREIGN KEY constraints",
+            "DDS keyword limits versus database constraints"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc14",
+          "title": "Same script, different library",
+          "situation": "A deployment script containing unqualified CREATE TABLE statements was tested interactively under SQL naming and created its objects in the developer's default schema. Run in production under system naming, the same script creates the tables in a different library — the job's current library via the library list — and the application then reads the old, empty tables.",
+          "prompt": "What caused the silent divergence?",
+          "evidence": [],
+          "choices": [
+            "The naming convention changed the resolution rules: *SQL naming and *SYS naming resolve unqualified object names differently (default schema versus library list search), so DDL scripts must either qualify names explicitly or set the naming and current schema deliberately at the top of the script",
+            "The production job lacked authority, so Db2 for i quietly substituted a fallback library",
+            "CREATE TABLE always uses the library list; the test environment must have had a defect",
+            "The script needed commitment control active, without which DDL goes to a staging library"
+          ],
+          "answer": 0,
+          "why": "Naming on IBM i is not punctuation trivia — dot versus slash is the visible tip of two different resolution models. Under *SQL naming, an unqualified name resolves against the current schema (with a path for some object types); under *SYS naming, the library list is searched, which is job-dependent and therefore environment-dependent. Robust deployment scripts pin both the naming convention and the schema (SET SCHEMA / current library) rather than inheriting whatever the submitting job happens to carry.",
+          "hint": "An unqualified name is a question. Which convention answers it from the library list, and which from the current schema?",
+          "objectives": [
+            "*SYS versus *SQL naming resolution",
+            "Defensive DDL scripting"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc15",
+          "title": "Nulls arrive with the new table",
+          "situation": "A DDS file is recreated as an SQL table with the same columns. Weeks later a report shows blank customer regions and odd totals: several columns now contain NULL where the DDS world always had blanks or zeros, because SQL columns are nullable by default unless declared NOT NULL, and two loading paths stopped supplying values.",
+          "prompt": "What should the recreation have specified, and what is the general lesson?",
+          "evidence": [],
+          "choices": [
+            "NULLs indicate data corruption during the copy and the load should simply be rerun",
+            "The columns should have been declared NOT NULL (with defaults where appropriate) to reproduce the DDS file's always-has-a-value behaviour — the general lesson is that SQL and DDS defaults differ (nullability, CCSID, field sizing for VARCHAR), so a faithful recreation states explicitly every property the old definition implied",
+            "DDS files also store NULLs; the report tool is misreading blanks, so no DDL change is needed",
+            "Adding NOT NULL afterwards is impossible, so the only remedy is application changes in every loading path"
+          ],
+          "answer": 1,
+          "why": "DDS-defined fields in a physical file traditionally always carry a value — blank, zero, or a default — while SQL's default is to allow NULL, a third state that comparisons, joins and aggregates treat differently (NULL never equals NULL, sums skip NULLs, counts diverge). A recreation that copies only column names and types silently changes data semantics. The faithful pattern declares NOT NULL and DEFAULT explicitly, then handles the exceptional columns that genuinely need NULL as deliberate exceptions.",
+          "hint": "What third state did the new table admit that the old file never contained — and which totals does it quietly change?",
+          "objectives": [
+            "SQL nullability defaults versus DDS behaviour",
+            "Explicit NOT NULL and DEFAULT in recreations"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "name": "SQL Queries & Data Manipulation",
+      "summary": "Set-based SQL against live Db2 for i data: joins that preserve or discard unmatched rows on purpose, subqueries whose NULL behaviour is understood rather than discovered, updates written as single statements instead of cursor loops, and commitment control so a half-finished unit of work can be rolled back instead of explained.",
+      "key_points": [
+        "Join type is a business statement: INNER JOIN reports matches, LEFT OUTER JOIN preserves every row of the primary table — choosing between them decides whether unmatched customers vanish from the report.",
+        "IN and EXISTS diverge on NULL: a NULL inside an IN list can turn a result empty, while EXISTS tests presence and is immune to that trap.",
+        "Set-based DML (one UPDATE with a WHERE clause and expressions) replaces row-at-a-time cursor loops: shorter, faster, and atomic as a single statement.",
+        "Commitment control groups statements into a unit of work: COMMIT publishes them together, ROLLBACK erases them together — and it requires journaled files.",
+        "Aggregates ignore NULLs (except COUNT(*)), so outer joins plus aggregation need deliberate COALESCE handling where zero, not absence, is the business meaning."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-database-sql-dds-query-sc16",
+          "title": "The customers who vanished from the report",
+          "situation": "A sales report rewritten in SQL lists customers with their order totals. Finance spots that forty customers with no orders this year have disappeared entirely, although the report's specification says every active customer must appear, with zero where they have no orders. The new query joins customers to orders and groups the result.",
+          "prompt": "What two changes restore the specified report?",
+          "evidence": [],
+          "choices": [
+            "Add the missing customers back with a second query run manually each month",
+            "Change the GROUP BY to include a literal zero row for each region, which re-creates the customers",
+            "Use a LEFT OUTER JOIN from customers to orders so customers without orders survive the join, and wrap the summed amount in COALESCE so their total reports as 0 rather than NULL — the INNER JOIN discarded them and the bare SUM would have left the survivors' totals blank",
+            "The data is at fault: create zero-value orders for inactive customers so the inner join finds them"
+          ],
+          "answer": 2,
+          "why": "Join type is where report specifications live or die. An inner join is a filter as much as a match — unmatched primary rows cease to exist in the result. A left outer join preserves them with NULLs on the missing side, which then propagate into aggregates: SUM over all-NULL is NULL, not zero, so COALESCE is the second half of the same fix. Manufacturing zero-value orders pollutes real data to satisfy one report's shape.",
+          "hint": "Two defects, one in row survival and one in arithmetic. Which join preserves rows, and which function converts absence to zero?",
+          "objectives": [
+            "LEFT OUTER JOIN semantics",
+            "COALESCE with aggregates over outer joins"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc17",
+          "title": "The IN list that emptied a query",
+          "situation": "A query selecting products not in a discontinued list returns no rows at all one morning, though most products are plainly not discontinued. Investigation shows a single NULL product code was loaded into the discontinued table overnight. The query uses NOT IN with a subquery.",
+          "prompt": "Why did one NULL empty the result, and what is the robust rewrite?",
+          "evidence": [],
+          "choices": [
+            "The query optimizer chose a bad access path; adding an index on the discontinued table restores the rows",
+            "NOT IN fails only when the outer table also contains NULLs, so the products table should be checked instead",
+            "The result is correct behaviour: a NULL code means all products might be discontinued, so caution emptied the list by design",
+            "NOT IN against a list containing NULL can never be proven true — every comparison evaluates to UNKNOWN — so the robust rewrite is NOT EXISTS with a correlated subquery (or filtering the NULLs out of the subquery), which tests presence rather than comparing against an unknown value"
+          ],
+          "answer": 3,
+          "why": "Three-valued logic is the quiet engine under SQL: any comparison with NULL yields UNKNOWN, and WHERE keeps only TRUE. With NOT IN, each product must be unequal to every listed code; one NULL makes that unprovable for all of them. NOT EXISTS asks a different, safer question — does a matching row exist — and NULL codes in the subquery simply never match. Experienced Db2 for i developers reach for EXISTS by habit precisely because this failure mode is silent: no error, just an empty report.",
+          "hint": "What does 'X <> NULL' evaluate to — and how many times must it be true for NOT IN to keep a row?",
+          "objectives": [
+            "Three-valued logic and NOT IN",
+            "NOT EXISTS as the robust anti-join"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc18",
+          "title": "Retire the cursor loop",
+          "situation": "A price-adjustment program opens a cursor over 200,000 items and updates each row individually, committing every thousand rows. It runs for hours, holds locks unpredictably, and twice a year leaves a half-adjusted price list when it fails mid-run. The logic is simple: raise prices 4 percent for one category, effective for items not on promotion.",
+          "prompt": "What is the set-based replacement and its transaction shape?",
+          "evidence": [],
+          "choices": [
+            "A single UPDATE statement with the category and promotion conditions in its WHERE clause, executed as one unit of work under commitment control: the statement is atomic, the engine uses its best access path, and a failure rolls the whole adjustment back instead of leaving a priced half-and-half file",
+            "Keep the cursor but commit every row, which shortens lock time and solves the consistency problem",
+            "Split the cursor loop across ten parallel jobs, one per category segment, to finish sooner",
+            "Export the file, adjust it in a spreadsheet, and reload it — the simplest set operation available"
+          ],
+          "answer": 0,
+          "why": "Row-at-a-time processing imports procedural habits into a set-based engine: 200,000 round trips, 200,000 lock events, and a failure window as wide as the run. One UPDATE states the rule once, lets the optimizer pick the access path, and — under commitment control — either lands completely or not at all, which is what a price list requires. Parallel cursor jobs multiply the locking and consistency problems they were meant to outrun.",
+          "hint": "Can the whole rule be stated as one sentence about a set? Then it can be one statement about a set.",
+          "objectives": [
+            "Set-based UPDATE design",
+            "Atomicity under commitment control"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc19",
+          "title": "The update nobody could take back",
+          "situation": "An analyst runs an interactive SQL UPDATE against a production table from a session running without commitment control — the session's isolation effectively commits each statement as it executes. The WHERE clause was broader than intended. By the time the row count on the completion message looks wrong, the change is permanent and other jobs have already read the new values.",
+          "prompt": "What configuration would have made this recoverable, and what is the operating rule it implies?",
+          "evidence": [],
+          "choices": [
+            "A save file taken last night is the designed recovery, so the rule is simply to restore faster",
+            "Running the session with commitment control (an isolation level other than *NONE / No Commit) over journaled files would have held the update uncommitted until an explicit COMMIT, allowing a ROLLBACK when the row count looked wrong — the operating rule being that production DML is never run under No Commit",
+            "Interactive SQL cannot use commitment control, so the only protection is a second person's approval",
+            "The analyst should have used STRSQL's prompt mode, which automatically wraps updates in a savepoint"
+          ],
+          "answer": 1,
+          "why": "Commitment control is the database's undo facility, and it is switched off — not on — in many interactive defaults an analyst inherits. With an isolation level such as *CHG or *CS and journaled tables, a mistaken UPDATE sits in the job's unit of work, invisible to others, until COMMIT; ROLLBACK discards it cleanly. Without it, every statement is final on execution, and recovery degrades to restore-and-reconcile. The paired habits — verify with a SELECT using the same WHERE clause first, check the affected-row count, then commit — are cheap insurance.",
+          "hint": "Before COMMIT, who else can see the change — and what single command makes it as if it never happened?",
+          "objectives": [
+            "Isolation levels and No Commit risk",
+            "Commit/rollback discipline for production DML"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc20",
+          "title": "Update from another table's values",
+          "situation": "Each row of a stock file must be set to the quantity recorded in the latest physical count, held in a separate counts table keyed by item and warehouse. A developer starts writing a two-cursor program: read a count, chain to stock, update, repeat — for 80,000 items.",
+          "prompt": "What single-statement pattern does the job instead?",
+          "evidence": [],
+          "choices": [
+            "The cursor design is required because SQL cannot update a table using values from another table",
+            "Delete the stock rows and re-insert them joined to the counts, which achieves the same result in two statements",
+            "One UPDATE whose SET clause takes the quantity from a scalar subquery (or a MERGE statement) matching the counts row by item and warehouse — the correlation is stated declaratively, the engine executes it as a set operation, and unmatched stock rows can be left untouched by the WHERE clause",
+            "Create a join logical file over stock and counts and update through it, since DDS join files are updatable"
+          ],
+          "answer": 2,
+          "why": "Db2 for i SQL supports correlated scalar subqueries in SET and the standard MERGE statement, both designed for exactly this table-to-table synchronization. The delete-and-reinsert alternative breaks foreign keys, triggers, identity values and journaling history along the way, and DDS join logical files are not updatable — updates through a join view are restricted precisely because one presented row may fan out to several base rows. Stating the correlation declaratively keeps one statement, one transaction and one clear rule for unmatched rows.",
+          "hint": "If you can describe the matching count row for each stock row in words, which two SQL constructs state that description directly?",
+          "objectives": [
+            "Correlated subqueries in UPDATE",
+            "MERGE for table synchronization"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d5",
+      "name": "Query/400 & Legacy Query Tools",
+      "summary": "Generations of IBM i reporting live in Query/400 definitions and Query Manager objects rather than in SQL source. This domain covers WRKQRY and the *QRYDFN object, Query Manager's *QMQRY and *QMFORM pair, and the discipline of migrating a legacy report to SQL while proving — total by total — that the new version says the same thing.",
+      "key_points": [
+        "A Query/400 definition is an object (*QRYDFN) created and maintained through WRKQRY; RUNQRY can also run an ad-hoc query straight against a file with no saved definition.",
+        "Query Manager separates the query (*QMQRY, which holds SQL) from its report form (*QMFORM, which holds presentation) — and RTVQMQRY can retrieve the SQL source from a *QMQRY.",
+        "Query/400 join specifications, record selection and collating sequence are semantics, not cosmetics: each can change which rows appear and therefore the totals.",
+        "A faithful migration is proven by reconciliation: run old and new in parallel on the same data and explain every differing total to its cause before cutover.",
+        "Legacy queries are production assets with owners and schedules; batch runs through RUNQRY in CL jobs deserve the same change control as programs."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-database-sql-dds-query-sc21",
+          "title": "Migrate the totals, not just the query",
+          "situation": "A Query/400 accounts-receivable aging report must become an SQL query for a new dashboard. The first SQL version runs, looks plausible, and its grand total is 1.8 percent higher than the Query/400 original on the same day's data. The developer proposes shipping it, calling the difference rounding.",
+          "prompt": "What is the professional migration procedure from here?",
+          "evidence": [],
+          "choices": [
+            "Ship it: a 1.8 percent difference on a management report is within normal rounding tolerance",
+            "Adjust the SQL with a fudge factor so the totals agree this month, then revisit later",
+            "Assume the Query/400 report was wrong for years and the SQL total is the correction",
+            "Treat the discrepancy as unexplained until it is explained: compare the two definitions element by element — record selection, join type (Query/400's matched versus matched-with-missing options change row counts), summary breaks and collating — run both against the same data snapshot, and reconcile every total difference to a named cause before anyone cuts over"
+          ],
+          "answer": 3,
+          "why": "Legacy reports encode business rules nobody wrote down: a join option that keeps customers with no invoices, a selection that excludes a status code, a level break that subtotals differently than GROUP BY. A total mismatch is the migration doing its job — surfacing a semantic difference while both versions still exist to interrogate. Reconciliation to a named cause (usually join type or selection) is what makes the new report trusted; shipping on plausibility converts a discovered difference into a future finance dispute.",
+          "hint": "A wrong total is evidence. Which definition element most often changes row counts without changing a single selected field?",
+          "objectives": [
+            "Parallel-run reconciliation for query migration",
+            "Join type and selection as report semantics"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc22",
+          "title": "Where does a Query/400 definition live?",
+          "situation": "A scheduler asks for 'the source member' of a nightly Query/400 report so it can be put into the change-management system. The report was built interactively through WRKQRY years ago and runs nightly from a CL program. There is no source member to hand over, and the scheduler suspects the report is undocumented folklore.",
+          "prompt": "What is the accurate account of where the definition lives and how it is governed?",
+          "evidence": [],
+          "choices": [
+            "The definition is itself an object — a *QRYDFN in a library, named by the CL program's RUNQRY — maintained through WRKQRY rather than compiled from source; governance means inventorying the object, documenting its selection/join/output from its definition display, and treating changes to it as changes, since it is production code in object form",
+            "Query/400 definitions are stored inside the CL program that runs them, so the CL source is the documentation",
+            "The definition lives in the user profile of its creator and disappears if that profile is deleted",
+            "Query/400 keeps definitions in the QGPL library's source file QQRYSRC by default"
+          ],
+          "answer": 0,
+          "why": "Query/400 predates the source-centric habits newer tooling assumes: you define a query through panels and the system stores a *QRYDFN object. That is why legacy query estates are invisible to source scans and must be inventoried as objects (WRKQRY, DSPOBJD) and documented from the definition itself. The governance gap is real and common; the remedy is inventory, documentation and change control over the objects — and, where a query matters enough, migration to SQL source that does live in the change system.",
+          "hint": "What object type does DSPOBJD show for the thing RUNQRY names?",
+          "objectives": [
+            "*QRYDFN objects and WRKQRY maintenance",
+            "Governing object-form definitions"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc23",
+          "title": "Retrieving SQL from a Query Manager query",
+          "situation": "A Query Manager report — a *QMQRY paired with a *QMFORM — must be modernized, and the team wants the SQL it actually runs as the starting point rather than re-deriving it from the printed output. A suggestion is made to retype the query from a screenshot of the report.",
+          "prompt": "What is the direct route to the query's SQL?",
+          "evidence": [],
+          "choices": [
+            "Query Manager objects contain no SQL; the report must be re-derived from its output",
+            "Use RTVQMQRY to retrieve the SQL source held in the *QMQRY object into a source member, then work from that text — separating the query (data logic, in the *QMQRY) from the form (presentation, in the *QMFORM) so the migration edits the logic and re-implements the presentation deliberately",
+            "RTVQMQRY works only on Query/400 definitions, converting *QRYDFN objects to SQL automatically",
+            "The SQL can be recovered by running the query with STRDBG and reading the job log"
+          ],
+          "answer": 1,
+          "why": "Query Manager queries are SQL under the covers — that is their defining difference from Query/400 — and RTVQMQRY exists precisely to surface that source for editing, documentation or migration. Keeping query and form conceptually separate matters in the migration: teams routinely mistake a form's grouping and formatting for data logic, or lose real selection logic because it was invisible in the printed layout. Note the contrast the wrong answers blur: there is no equivalent one-command full conversion for a *QRYDFN, whose definition must be re-expressed.",
+          "hint": "Which of the pair — *QMQRY or *QMFORM — holds logic, and which command hands you its text?",
+          "objectives": [
+            "RTVQMQRY source retrieval",
+            "*QMQRY versus *QMFORM responsibilities"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc24",
+          "title": "The collating sequence changed the groups",
+          "situation": "A migrated inventory report groups by a code field. Under Query/400 the codes 'AB', 'Ab' and 'ab' formed one group; the SQL version shows three — and a different report, sorted by name, now orders entries differently than the printed original ever did. No data changed and both queries select the same rows.",
+          "prompt": "What definition difference explains both symptoms?",
+          "evidence": [],
+          "choices": [
+            "Collating sequence: the Query/400 definition used a shared-weight / language collating sequence that treats case variants alike for grouping and ordering, while the SQL query is running with a binary (hex) collation where case differs — migration must reproduce the legacy collation deliberately (for example through the query's collating settings or explicit case-normalized grouping) and document the choice",
+            "The SQL engine groups incorrectly; an index on the code field will force the single-group behaviour",
+            "The codes must be data errors introduced during migration, since the same rows were selected",
+            "Grouping differences are unavoidable when leaving Query/400, so users must accept new totals"
+          ],
+          "answer": 0,
+          "why": "Collation is a third, easy-to-miss carrier of report semantics alongside selection and joins: it decides equality for grouping and order for presentation. Query/400 definitions carry their own collating choice (including shared-weight tables that equate case variants), while SQL follows the job/query environment, defaulting toward hex in many shops. When totals or ordering shift after migration with identical rows selected, collation is a prime suspect — and the fix is a stated, tested choice, not acceptance.",
+          "hint": "Same rows, same fields, different groups — what property of a character value, besides its bytes, did the old definition use?",
+          "objectives": [
+            "Collating sequence in grouping and sorting",
+            "Migration checklist beyond selection and joins"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc25",
+          "title": "RUNQRY in the night batch",
+          "situation": "A CL program runs RUNQRY against a saved definition each night, sending output to a database file that three downstream jobs read. A support analyst, asked for a 'quick tweak', opens the definition in WRKQRY during the day, changes a selection value, and saves it under the same name. That night all three downstream jobs process a different population and one posts wrong figures.",
+          "prompt": "What governance failure does this expose, and what is the correct way to make such a change?",
+          "evidence": [],
+          "choices": [
+            "The failure is that WRKQRY allows daytime edits; the fix is to restrict WRKQRY authority to the night operator",
+            "A saved query definition used by scheduled batch is production code: the change needed the same path as a program change — impact analysis on downstream consumers, testing against known data, approval, and a timed deployment — not an interactive edit to the live definition, however small the tweak looked",
+            "RUNQRY output is inherently unreliable, so downstream jobs should never read its files — a process rule, not a change-control one",
+            "The analyst should have changed the definition but saved it under a new name and told the night operator verbally"
+          ],
+          "answer": 1,
+          "why": "The definition's blast radius — three jobs, one posting figures — was invisible from the panel where the edit was made, which is exactly why change control exists. Interactive tools make production definitions feel like personal preferences; on a legacy estate they are shared executables. The durable fixes are process (definitions in the change system, edits via promotion) plus inventory ( knowing which scheduled jobs consume which definitions), the same lesson Domain 5's *QRYDFN scenario teaches from the documentation side.",
+          "hint": "How many jobs did that one saved definition feed — and how would the analyst have known before saving?",
+          "objectives": [
+            "Query definitions as production code",
+            "Change control for batch query consumers"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d6",
+      "name": "Performance & Modernization",
+      "summary": "Two query engines, one database: the SQL Query Engine handles modern SQL while the Classic Query Engine still serves Query/400, OPNQRYF and certain query shapes. This domain covers choosing SQE-friendly formulations, radix indexes and encoded vector indexes, the database tools inside Access Client Solutions — Run SQL Scripts, Visual Explain, Index Advisor — and migrating DDS definitions to SQL DDL without breaking level checks.",
+      "key_points": [
+        "SQE is the engine for SQL interfaces; queries referencing DDS logical files, and legacy interfaces such as Query/400 and OPNQRYF, are routed to CQE — formulation and interface choices decide the engine.",
+        "A radix index (CREATE INDEX) serves selection, ordering, joins and MIN/MAX; an encoded vector index excels at star-schema grouping and selection over low-cardinality columns but cannot order rows or satisfy a join by itself.",
+        "Index Advisor, fed by the query engine's own observations, recommends indexes for the workload that actually runs — advice beats guessing indexes column by column.",
+        "Visual Explain in ACS shows the plan the optimizer chose; a table scan on a large table is a finding to explain, not a default to accept.",
+        "Recreating a DDS file as an SQL table changes its record format level identifier, so dependent programs hit level checks until recompiled — migration plans the recompile rather than reaching for LVLCHK(*NO)."
+      ],
+      "scenarios": [
+        {
+          "id": "midrange-database-sql-dds-query-sc26",
+          "title": "Why did this query fall back to the old engine?",
+          "situation": "A new SQL report performs far below expectations. Visual Explain and the job's messages show it was optimized by the Classic Query Engine rather than SQE. The SQL statement itself is ordinary — but it selects from a DDS keyed logical file with select/omit logic instead of from the underlying table. The developer asks what, short of rewriting the application, gets this query onto the modern engine.",
+          "prompt": "What is the routing cause and the corrective direction?",
+          "evidence": [],
+          "choices": [
+            "CQE is chosen whenever a query runs interactively; submitting the same statement in batch forces SQE",
+            "The engine choice is fixed per library, so the file must be moved to an SQL schema library",
+            "Queries that reference DDS logical files are routed to CQE; SQE works from tables and physical files, applying indexes and views itself — so the report should query the base table (with the logical file's selection re-expressed as a WHERE clause, and an SQL view if the abstraction must be shared) to be SQE-eligible",
+            "Adding an SQL index over the logical file redirects its queries to SQE"
+          ],
+          "answer": 2,
+          "why": "Engine routing on Db2 for i follows the interface and the objects referenced: SQL statements against tables are SQE's home ground, while DDS logical files — with their select/omit and format logic rooted in the older architecture — send the statement to CQE, as do Query/400 and OPNQRYF outright. The migration pattern is to aim SQL at tables and views and let SQE choose among all available access paths, re-expressing any filtering the logical file performed. The performance gap is a routing fact, not a tuning mystery.",
+          "hint": "Which object in the FROM clause carries the older engine with it?",
+          "objectives": [
+            "SQE versus CQE routing rules",
+            "Re-expressing logical file selection in SQL"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc27",
+          "title": "The column that wants an EVI",
+          "situation": "A data-warehouse-style table holds 40 million transactions. Most analytical queries filter and group by region code and transaction type — columns with a handful of distinct values each — and aggregate amounts. A consultant proposes composite radix indexes on (region, type) to speed the grouping. The database engineer suggests encoded vector indexes instead.",
+          "prompt": "Why is the EVI the better instrument for this workload?",
+          "evidence": [],
+          "choices": [
+            "EVIs are faster for all workloads, so the radix indexes on the transactional tables should be replaced too",
+            "An EVI can also satisfy ORDER BY on region and type, making it a complete substitute here",
+            "The number of distinct values is irrelevant; EVIs win purely because they are smaller files",
+            "Encoded vector indexes are built for exactly this shape: low-cardinality columns used for selection, grouping and aggregation in star-style queries, where their compact encoded structure and bitmap-style operations outperform a radix tree that must maintain full key ordering nobody uses"
+          ],
+          "answer": 3,
+          "why": "Index choice is workload-shaped. Radix indexes maintain ordered keys — priceless for ordering, joins, and high-cardinality selection, wasteful when the query only asks 'how much per region'. An EVI encodes each distinct value once and manipulates the codes with fast vector operations, which is why Db2 for i positions it for data-warehouse grouping and aggregation. Its limits are the mirror image: it cannot return rows in key order and does not serve as a join access path the way a radix index can — so transactional tables keep their radix indexes.",
+          "hint": "Does the workload need rows in order, or values counted and summed by category? Which structure was designed for that?",
+          "objectives": [
+            "Encoded vector index use cases",
+            "Radix versus EVI trade-offs"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc28",
+          "title": "Let the engine ask for its indexes",
+          "situation": "A team has been adding an index whenever any query feels slow; the table now carries fourteen indexes, writes crawl, and several indexes duplicate each other's leading columns. Performance is no better than before the campaign. A review proposes starting over from evidence.",
+          "prompt": "What evidence-based process replaces index guessing?",
+          "evidence": [],
+          "choices": [
+            "Use the Index Advisor in Access Client Solutions — informed by the SQL Performance Monitors and the engine's plan cache statistics — to see which indexes the optimizer actually advises for the real workload, create those, drop redundant and unused indexes after verifying dependencies, and re-measure both reads and writes",
+            "Delete all fourteen indexes and let the optimizer use table scans uniformly, which at least makes performance predictable",
+            "Add a composite index containing every column any query mentions, so one index serves all queries",
+            "Indexes are free on modern storage; the write slowness must have another cause and the campaign should continue"
+          ],
+          "answer": 0,
+          "why": "Every index is a structure maintained on every insert, update and delete — fourteen of them tax writes whether or not any query uses them, and overlapping keys mean several are pure cost. The advisor closes the loop empirically: it records the queries that ran, the plans chosen, and the indexes that would have helped, per table, with estimated benefit. Working from that evidence — advise, create sparingly, prune the unused, re-measure — is the professional alternative to superstition-driven index sprawl.",
+          "hint": "What does the optimizer know about your workload that a developer guessing at a desk does not — and which ACS tool surfaces it?",
+          "objectives": [
+            "Index Advisor and performance monitors",
+            "Index maintenance cost and pruning"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc29",
+          "title": "The level check after migration",
+          "situation": "A DDS physical file is recreated as an SQL table over the weekend using Domain 3's naming discipline. Monday's first program run fails with a record format level check (CPF4131) even though field names, types and order look identical, and a manager proposes setting the programs' files to LVLCHK(*NO) as the fastest fix.",
+          "prompt": "Why did the level check fire, and what is the sound response?",
+          "evidence": [],
+          "choices": [
+            "The level check proves a field type actually changed, so the DDL must be corrected until the identifiers match exactly",
+            "The record format level identifier is a hash of the format's exact layout — recreating the file by a different route changes details the identifier captures, so dependent programs must be recompiled against the new format as a planned migration step; LVLCHK(*NO) silences the guard that exists to stop a program writing a layout the file no longer has, and trades a loud Monday failure for silent data corruption later",
+            "LVLCHK(*NO) is the vendor-recommended bridge for DDS-to-SQL migrations and is safe whenever field order is unchanged",
+            "The failure is authority-related: the programs need *ALLOBJ to open SQL-defined files"
+          ],
+          "answer": 1,
+          "why": "The level identifier deliberately errs on the strict side: it fingerprints field sequence, types, lengths and attributes as compiled into the file, and an SQL recreation — even a careful one — commonly produces a different fingerprint (null capabilities, defaults, generated system attributes). Recompiling dependent programs is therefore not a sign the migration failed; it is a scheduled line item in every honest DDS-to-SQL plan, verified in test before the weekend, not discovered on Monday. Disabling the check removes the only mechanism that would catch a genuine layout mismatch.",
+          "hint": "What is the level identifier protecting the file from — and what happens to that protection under the manager's proposal?",
+          "objectives": [
+            "Record format level identifiers",
+            "Recompile planning in DDS-to-SQL migration"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "midrange-database-sql-dds-query-sc30",
+          "title": "Modernize the file, keep the estate running",
+          "situation": "Management approves migrating a library of DDS files to SQL DDL over two quarters, with zero tolerance for a big-bang cutover: hundreds of RPG programs, Query/400 reports and batch jobs use the files daily. A consultant proposes a freeze weekend to recreate everything at once. The lead architect argues for a different shape.",
+          "prompt": "What migration shape fits the constraint?",
+          "evidence": [],
+          "choices": [
+            "The freeze weekend is necessary because SQL and DDS files cannot coexist in the same library during migration",
+            "Convert all logical files first, since they are smaller, and physical files in a later phase",
+            "File-by-file, dependency-first migration: for each file, capture its true definition (including logicals, constraints-in-code and consumers), recreate it with SQL DDL preserving system names and semantics, recompile affected programs, run old and new reporting in parallel where definitions feed reports, and proceed to the next file — the duality means DDS and SQL files coexist indefinitely, so nothing forces a single cutover",
+            "Generate SQL DDL for every file automatically and apply it unattended; coexistence makes rollback unnecessary"
+          ],
+          "answer": 2,
+          "why": "The platform's duality is the migration's greatest asset: because an SQL table is a physical file, converted files serve unconverted programs, and the estate can move one proven file at a time with rollback per step instead of per weekend. The order of work is driven by dependencies discovered per file — consumers, level checks, journaling, constraints that programs currently enforce by hand. Big-bang recreations concentrate every one of this CBT's failure modes — renamed fields, changed nullability, level checks, engine rerouting — into a single irreversible night.",
+          "hint": "What property of this platform makes 'one file at a time, fully proven' even possible?",
+          "objectives": [
+            "Incremental DDS-to-SQL migration strategy",
+            "Per-file dependency and verification discipline"
+          ],
+          "mins": 4
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "d1",
+      "title": "One Database Inside the Operating System: Schemas, Journals and Single-Level Storage",
+      "concepts": [
+        "Begin with the fact that reorganizes everything else: Db2 for i is a component of IBM i, not a product installed on it. When you run CREATE SCHEMA, the system creates a library — the schema and the library are the same container seen from two traditions — together with a journal, a journal receiver, and catalog views. When you run CREATE TABLE inside it, the system creates a physical file, and because the schema carries a journal, that file is journaled automatically. A DDS shop creating libraries with CRTLIB and files with CRTPF gets none of that by default: journaling is a separate, deliberate step (STRJRNPF) that history shows is often skipped until an auditor or an incident asks for images that were never recorded.",
+        "Journaling deserves to be understood as the database's memory. Every change to a journaled file writes images — after-images always, before-images when the journal is set to record both — into a journal receiver, a system-managed sequential store. Commitment control reads those images to roll back; auditors and replication tools read them to reconstruct and propagate change. Receiver management is therefore data management: receivers are saved, detached and deleted on a policy, because deleting the receiver that holds last night's images deletes last night. The audit-gap scenario in Domain 1 is the canonical failure: journaling is prospective, and no setting reconstructs a past nobody recorded.",
+        "Single-level storage is the other architectural inheritance. Every object on the system has an address in one enormous address space, and the operating system distributes its pages across whatever disk units are installed, rebalancing as the hardware changes. There are no tablespaces to size, no datafiles to place, no extent maps to draw. The tuning consequences are liberating and strict at once: you cannot fix a slow query by moving its file, so the craft concentrates where it belongs — access paths, query formulation and the optimizer, the subjects of Domain 6.",
+        "Finally, hold the equivalence table in front of you at all times, because daily work translates constantly: schema equals library, table equals physical file, view equals a non-keyed logical file, index equals a keyed logical file (an access path). Programs using native record-level access and services using SQL are not two systems exchanging data; they are two doors into the same room, honouring the same locks and writing to the same journal."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- Creating a schema brings its library AND its journal with it:\nCREATE SCHEMA APPLIB;\n-- creates: library APPLIB, journal QSQJRN, a journal receiver,\n-- catalog views, and automatic journaling for new tables in it.\n\nCREATE TABLE APPLIB.SUPPLIER (\n    SUPPLIER_ID   INTEGER      NOT NULL,\n    SUPPLIER_NAME VARCHAR(40)  NOT NULL,\n    REGION        CHAR(3)      NOT NULL DEFAULT '',\n    PRIMARY KEY (SUPPLIER_ID)\n);\n-- DSPFD on the result shows a physical file -- because it is one.\n-- Tables in a DDS library, by contrast, need STRJRNPF before\n-- their changes are journaled at all."
+      },
+      "pitfalls": [
+        "Assuming a separate database server exists to install, start or patch — Db2 for i is serviced with the operating system.",
+        "Deleting a schema's journal and receiver as clutter, silently removing recovery and commitment control from its tables.",
+        "Believing journaling can be backfilled after an incident; it records only from the moment it starts.",
+        "Importing tablespace placement habits from other platforms into a single-level storage system."
+      ],
+      "try_it": [
+        "On a training partition, create a schema and list everything the system created with it; identify the journal and receiver by name.",
+        "Compare DSPFD output for an SQL-created table and a DDS-created physical file and list three properties that are identical.",
+        "Write the one-paragraph explanation you would give an auditor for a file that was never journaled, including the remediation steps."
+      ]
+    },
+    {
+      "domain_id": "d2",
+      "title": "DDS in Practice: Physical Files, Logical Files and the Access Paths Between Them",
+      "concepts": [
+        "DDS is a source language: you describe a file in a source member — record format, fields in order, key fields marked with K, file-level keywords on the format — and compile it with CRTPF or CRTLF. Field definitions are usually not repeated file by file; a field reference file holds the canonical description of each field (length, type, column headings, edit codes) and DDS specifications reference it with REF and REFFLD, so CUSTOMER_NUMBER means the same thing in every file that borrows it. Keywords carry the semantics: UNIQUE on a keyed file makes the access path reject duplicates, TEXT and COLHDG document fields for every tool that displays them, and COMP or VALUES on a field guide keying and compilation — without being database-enforced constraints, a distinction Domain 3 makes consequential.",
+        "A logical file stores no rows. It is a definition — a record format and an access path — over one or more physical files. That single idea explains most DDS behaviour in production: creating a logical file over a large physical file takes time proportional to building its access path, not to copying data (there is none to copy); deleting a logical file frees the path, never the data; and every write to the physical file pays maintenance on every access path built over it, which is why Domain 2's duplicate-path scenario and Domain 6's index pruning are the same economic fact seen from two sides.",
+        "The logical file's format can reshape what a program sees: fields selected, renamed or concatenated, records filtered by select/omit specifications evaluated against field values, several physical files joined into one combined format, or — in a multi-format logical — several formats sharing one key so a program can walk headers, details and notes as a single keyed stream. Join logical files are read-oriented by nature, and multi-format logicals belong to native access; SQL does not see them the way it sees a table. Knowing which reshaping lives in the file definition matters because it is shared: every program opening that logical file inherits its selection and its format, and changing either is a change to all of them.",
+        "Access paths have a lifecycle to plan. They can be saved with the file or rebuilt after restore; their recovery setting decides whether a rebuild happens during recovery or lazily at first open; and an access path invalidated by a restore or a system move announces itself at the worst time if nobody planned for it. Treating save/restore of paths as a per-file business decision — how long can this file's users wait on day one — is the operational half of DDS literacy."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- DDS source for a keyed physical file (for comparison with DDL):\n--      A          R ORDFMT\n--      A            ORDNO          7P 0       COLHDG('Order' 'Number')\n--      A            CUSTNO         7P 0       COLHDG('Customer')\n--      A            ORDDTE          L         COLHDG('Order' 'Date')\n--      A          K ORDNO\n--   Compiled with CRTPF; UNIQUE would be a file-level keyword.\n\n-- The logical file over it (key: customer, then date) in outline:\n--      A          R ORDFMT                    PFILE(ORDERS)\n--      A          K CUSTNO\n--      A          K ORDDTE\n-- No rows are stored in the logical file -- only this access path.\n-- In SQL the same path is:  CREATE INDEX ... ON ORDERS (CUSTNO, ORDDTE);"
+      },
+      "pitfalls": [
+        "Treating a logical file as a copy of data — it holds an access path and a format, never rows.",
+        "Adding keyed logical files casually and forgetting their maintenance cost is charged to every write.",
+        "Assuming DDS field keywords such as VALUES enforce data rules the way SQL constraints do.",
+        "Changing a shared logical file's select/omit criteria as if it were a private query preference."
+      ],
+      "try_it": [
+        "Write DDS for a small physical file with a key, compile it on a training partition, and display its access path information.",
+        "Create two logical files over one physical file with different keys and select/omit rules; insert rows and observe what each file presents.",
+        "Find one production-style example where a logical file and an SQL index would duplicate the same access path, and write the consolidation case."
+      ]
+    },
+    {
+      "domain_id": "d3",
+      "title": "SQL DDL and the Duality: Names, Constraints and Identity, Stated Explicitly",
+      "concepts": [
+        "The duality is asymmetrical in a useful way: anything DDS can define, SQL can define, and SQL adds machinery DDS never had — declarative constraints, identity columns, long descriptive names, views with check options, and DDL that tools on every platform can read. The migration direction of the industry on this platform follows that asymmetry, and IBM's guidance favours SQL DDL for new development. But an SQL definition is not a transcription of a DDS one. Defaults differ in ways that change data: columns are nullable unless NOT NULL is stated, VARCHAR trims the blank-padding habits fixed-length DDS fields taught programs to expect, and generated system names appear wherever an SQL name exceeds ten characters and no system name was specified.",
+        "Names are therefore the first discipline of coexistence. Every object and column carries an SQL name and a system name; native programs, CL commands and older tools address the system name. A faithful recreation pairs them deliberately — long name for the future, FOR SYSTEM NAME for the present, RCDFMT to fix the record format name — so that the file can be redefined underneath an estate that never notices. The Domain 3 breakage scenario is not an edge case; it is the most repeated accident in platform modernization, and it is entirely prevented at the keyboard, in the DDL, before the file exists.",
+        "Constraints are the second discipline. A primary key, a unique constraint, a foreign key and a check constraint are enforced by the database for every writer — compiled programs, SQL sessions, data tools, imports — and they inform the optimizer as well as the data. Where DDS-era applications enforced rules in code, each rule exists in as many copies as there are programs, and the estate's real integrity rule is the weakest copy. Moving a rule into DDL is not tidiness; it is collapsing N partial enforcements into one total one, and it routinely exposes existing data that violates the rule — which is why constraint projects begin with violation queries, not with ALTER TABLE.",
+        "Identity columns are the third. A DDS-era key assigned by 'read the control record, add one, write it back' is a concurrency bug with decades of seniority; an identity column moves value generation into the database, atomic by construction. Choosing GENERATED ALWAYS versus BY DEFAULT is choosing who may ever supply a value: ALWAYS means only the database, BY DEFAULT means programs may override — right for loading history, wrong as a permanent posture. And when history is loaded, the identity must be restarted above the highest loaded value, a step whose omission produces duplicate-key failures weeks later, at insert time, far from the migration that caused them."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- A DDS file recreated faithfully in SQL DDL:\nCREATE TABLE APPLIB.ORDERS FOR SYSTEM NAME ORDERS (\n    ORDER_NUMBER FOR SYSTEM NAME ORDNO INTEGER NOT NULL\n        GENERATED BY DEFAULT AS IDENTITY (START WITH 900000),\n    CUSTOMER_NUMBER FOR SYSTEM NAME CUSTNO INTEGER NOT NULL,\n    DISCOUNT_PCT FOR SYSTEM NAME DISPCT DECIMAL(5,2) NOT NULL DEFAULT 0,\n    ORDER_DATE FOR SYSTEM NAME ORDDTE DATE NOT NULL DEFAULT CURRENT_DATE,\n    PRIMARY KEY (ORDER_NUMBER),\n    CONSTRAINT ORD_CUST_FK FOREIGN KEY (CUSTOMER_NUMBER)\n        REFERENCES APPLIB.CUSTOMER (CUSTOMER_NUMBER),\n    CONSTRAINT ORD_DISC_CK CHECK (DISCOUNT_PCT BETWEEN 0 AND 40)\n) RCDFMT ORDFMT;\n-- After loading history: ALTER TABLE ... ALTER COLUMN ORDER_NUMBER\n--   RESTART WITH <max+1>; then switch the identity to ALWAYS."
+      },
+      "pitfalls": [
+        "Recreating a file without FOR SYSTEM NAME and breaking every native program that addresses its fields.",
+        "Copying column names and types but not DDS's implied NOT NULL behaviour, admitting NULLs the estate never expected.",
+        "Leaving an identity column BY DEFAULT after the migration load, permanently open to explicit values.",
+        "Adding constraints before querying existing data for violations — the ALTER fails, or worse, the violations were the real finding."
+      ],
+      "try_it": [
+        "Take a small DDS definition and write its SQL equivalent twice: once naively, once with system names, NOT NULL and defaults stated; diff the two deliberately.",
+        "Write the violation-finding queries you would run before adding a foreign key and a check constraint to a populated table.",
+        "Load rows with explicit identity values under BY DEFAULT, restart the identity correctly, and prove the next generated value cannot collide."
+      ]
+    },
+    {
+      "domain_id": "d4",
+      "title": "Querying and Changing Data as Sets: Joins, Subqueries and Commitment Control",
+      "concepts": [
+        "SQL rewards thinking in sets and punishes thinking in loops, and most of this domain's content is that one sentence applied repeatedly. A join is a set operation whose flavour is a business decision: INNER keeps matches, LEFT OUTER keeps the whole left side and admits absence on the right — and absence is data, expressed as NULL, which then flows into arithmetic and aggregation with strict rules. SUM ignores NULLs but returns NULL over an all-NULL group; COUNT(*) counts rows while COUNT(column) counts values; a comparison against NULL is never true. Reports go wrong on this platform less often from exotic causes than from an inner join silently filtering, or a NULL arriving where a zero was promised and nobody wrote COALESCE.",
+        "Subqueries carry the same logic one level down. IN asks whether a value equals any member of a set — a question NULL can poison, fatally in the NOT IN form, where one NULL in the subquery makes every row's test UNKNOWN and the result empty. EXISTS asks a different question — does a matching row exist — which NULL values cannot corrupt, because it never compares against them. Choosing EXISTS for anti-joins ('show me orders with no shipment') is not a style preference; it is selecting the construct whose failure mode is not silence.",
+        "Data manipulation is set-shaped too. An UPDATE with a WHERE clause and expressions — including correlated scalar subqueries, or a MERGE when one table must be synchronized from another — replaces the cursor programs this platform's history is full of: programs that read a row, changed a row, committed in batches, and left the file in states no rule ever described when they failed halfway. One statement is one unit of work: it applies completely or, under commitment control, not at all.",
+        "Commitment control is the discipline that makes the previous paragraph true. It requires journaled files — the Domain 1 connection — and a session isolation level other than No Commit. Statements accumulate in the job's unit of work, invisible to others, until COMMIT publishes them or ROLLBACK withdraws them. The interactive habits that follow are small and non-negotiable for production data: run the SELECT with the same WHERE clause first and read the count; execute the change; compare the affected-row count with the expectation; only then commit. An analyst running under *NONE has no rollback to reach for, and the platform's defaults in some tools put them there without asking."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- Every active customer, orders or not, totals as zero not NULL:\nSELECT c.CUSTOMER_NUMBER, c.CUSTOMER_NAME,\n       COALESCE(SUM(o.ORDER_TOTAL), 0) AS YEAR_TOTAL\nFROM   APPLIB.CUSTOMER c\nLEFT OUTER JOIN APPLIB.ORDERS o\n       ON o.CUSTOMER_NUMBER = c.CUSTOMER_NUMBER\nWHERE  c.ACTIVE = 'Y'\nGROUP  BY c.CUSTOMER_NUMBER, c.CUSTOMER_NAME;\n\n-- Products NOT discontinued -- the NULL-proof anti-join:\nSELECT p.PRODUCT_ID FROM APPLIB.PRODUCT p\nWHERE  NOT EXISTS (SELECT * FROM APPLIB.DISCONTINUED d\n                   WHERE d.PRODUCT_ID = p.PRODUCT_ID);\n\n-- Set-based price change, one unit of work:\n--   (session isolation set to *CHG, files journaled)\nUPDATE APPLIB.ITEM SET PRICE = PRICE * 1.04\nWHERE  CATEGORY = 'HW' AND ON_PROMOTION = 'N';\n-- read the affected-row count, then:  COMMIT;  -- or ROLLBACK;"
+      },
+      "pitfalls": [
+        "Using NOT IN with a subquery that can contain NULL, and getting a silently empty result.",
+        "An INNER JOIN quietly deleting no-order customers (or no-invoice accounts) from a report specified to include them.",
+        "Running production UPDATE or DELETE statements from a session set to No Commit, with no rollback available.",
+        "Writing cursor loops with periodic commits for work a single statement expresses — and accepting the half-applied states they can leave."
+      ],
+      "try_it": [
+        "Build a tiny two-table example where IN and EXISTS disagree (place one NULL in the subquery table) and explain the divergence in writing.",
+        "Rewrite a supplied row-at-a-time price adjustment as one UPDATE under commitment control, then roll it back deliberately and verify nothing changed.",
+        "Take a grouped report and list, for each aggregate, what it returns when a group contains only NULLs — before running it."
+      ]
+    },
+    {
+      "domain_id": "d5",
+      "title": "Query/400 and Query Manager: Reading the Legacy Estate Before Replacing It",
+      "concepts": [
+        "A legacy IBM i estate's reporting layer is usually invisible to source management, because Query/400 definitions are objects, not source. WRKQRY is the workshop: through its panels you define the files, joins, record selection, sort, level breaks and output of a query, and the system stores the result as a *QRYDFN object in a library. RUNQRY executes a saved definition — or, with no definition named, an ad-hoc query straight against one file, the platform's original quick-look tool. When a CL program runs RUNQRY QRY(library/name) every night, that object is production code, and the first skill of legacy work is simply finding these objects and treating them with the respect their blast radius deserves.",
+        "Query Manager is the other legacy tool, and a different species: its queries are SQL. A *QMQRY object holds an SQL statement (prompted or free-form), and a *QMFORM object holds the report presentation — headings, breaks, summaries — that formats the query's results. Because the logic is SQL, it is retrievable: RTVQMQRY writes the statement from a *QMQRY into a source member, giving a migration its ground truth instead of a screenshot. The query/form split is also the analytical key: when modernizing, the form's grouping is presentation, the query's selection is logic, and confusing the two layers corrupts the migration in either direction.",
+        "Migration from Query/400 has no such retrieval shortcut, so it proceeds by reading the definition itself: which files, joined how (Query/400's join options — matched records only, matched with missing records preserved, and the unmatched variants — are the single most consequential element), which records selected by which comparisons, which collating sequence governs grouping and order, which fields are summary-only at level breaks. Each element maps to an SQL construct, and each mistranslation has a signature: wrong row counts point at joins or selection; right rows, wrong groups point at collation; right groups, wrong subtotals point at break-versus-GROUP BY semantics.",
+        "The proof discipline closes the domain: parallel running on identical data, totals reconciled line by line to named causes, and cutover only when every difference is explained — plus the humility to accept that sometimes the reconciliation discovers the legacy report was wrong and the business, presented with the evidence, chooses the corrected semantics on purpose. What is never acceptable is the unexplained difference shipped as rounding. The legacy query estate survived decades by being right about the business; a migration earns trust by demonstrating it understood what it replaced."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- The Query Manager route: the SQL is IN the *QMQRY object.\n-- CL:  RTVQMQRY QMQRY(APPLIB/ARAGING) SRCFILE(QSQLSRC) ALWQRYDFN(*YES)\n--      -> writes the statement into a source member to work from.\n\n-- The Query/400 route: no retrieval -- read the *QRYDFN definition\n-- and re-express it. Its join option 'matched, with missing\n-- primary records preserved' becomes, in SQL:\nSELECT c.CUSTOMER_NUMBER, c.CUSTOMER_NAME,\n       COALESCE(SUM(i.INVOICE_TOTAL), 0) AS OPEN_TOTAL\nFROM   APPLIB.CUSTOMER c\nLEFT OUTER JOIN APPLIB.INVOICE i\n       ON i.CUSTOMER_NUMBER = c.CUSTOMER_NUMBER\n      AND i.STATUS = 'OPEN'          -- the legacy record selection\nGROUP  BY c.CUSTOMER_NUMBER, c.CUSTOMER_NAME;\n-- Then: run both on the same snapshot, reconcile every total."
+      },
+      "pitfalls": [
+        "Hunting for Query/400 'source' that does not exist while the *QRYDFN objects go uninventoried.",
+        "Translating a Query/400 join as an inner join by default, losing the preserved-unmatched rows the original specified.",
+        "Mistaking a Query Manager form's presentation breaks for data logic, or losing selection logic hidden in the query.",
+        "Shipping a migrated report whose totals differ from the legacy original by an unexplained amount."
+      ],
+      "try_it": [
+        "Inventory a training library for *QRYDFN, *QMQRY and *QMFORM objects and document one of each from its definition.",
+        "Retrieve the SQL from a *QMQRY with RTVQMQRY and annotate which parts are logic and which belong to its form.",
+        "Write a reconciliation sheet for one report migration: legacy total, new total, difference, named cause, sign-off."
+      ]
+    },
+    {
+      "domain_id": "d6",
+      "title": "Engines, Indexes and the Road from DDS to SQL: Performance as Evidence",
+      "concepts": [
+        "Db2 for i optimizes queries with two engines whose division of labour is historical and practical. The SQL Query Engine, SQE, is the modern optimizer: it serves SQL interfaces — interactive and embedded SQL, ODBC, JDBC, Run SQL Scripts — and works from tables, choosing among all usable indexes and views. The Classic Query Engine, CQE, still serves the older interfaces and shapes: Query/400, OPNQRYF, and SQL statements that reference DDS logical files or use constructs SQE does not accept. Routing is therefore partly a formulation decision. The same business question aimed at a base table is SQE's; aimed at a select/omit logical file it becomes CQE's, with a different optimizer, different statistics habits and often a different plan quality — which is why 'the report is slow' so often resolves to 'the report is aimed at the wrong object'.",
+        "Indexes are the currency both engines spend. A radix index — what CREATE INDEX builds, and what a keyed logical file physically is — maintains ordered keys and serves selection, joins, ordering and MIN/MAX lookups. An encoded vector index takes the opposite trade: it encodes the distinct values of low-cardinality columns and processes them with fast vector operations, excelling at the filter-group-aggregate shape of warehouse queries while offering no ordering and no join path. Neither is 'the fast index'; each is fast at its shape, and every index of either kind charges rent on every write. A table's index portfolio is thus a budget, spent against measured workload, not a collection assembled by hope.",
+        "The evidence for spending it lives in Access Client Solutions. Run SQL Scripts is the workbench; Visual Explain renders the plan the optimizer actually chose — table scan or index probe, join order, estimated rows — so a slow query becomes a diagram with a specific suspicious node rather than a rumour. The SQL Performance Monitors and plan cache record what the estate really runs, and Index Advisor reads that record and recommends the indexes the workload keeps wishing for, with the tables and statements that justify them. The professional loop is short: explain, advise, create sparingly, prune what nothing uses, re-measure reads and writes together. Index sprawl — duplicates, overlaps, orphans — fails that loop at the pruning step, which is why write performance collapses on tables whose read performance never improved.",
+        "Modernization ties the domain together. Moving a file from DDS to SQL DDL — Domain 3's craft — changes its performance context as well as its definition: queries can now be aimed at the table for SQE, constraints inform the optimizer, advised indexes replace inherited logical files, and duplicate access paths (Domain 2's scenario) can be consolidated so one path serves both the remaining logical file contract and the SQL workload. The gate on all of it is the record format level check: recreation changes the format's fingerprint, dependent programs recompile as a planned step, and LVLCHK(*NO) is understood for what it is — the removal of a safety interlock — and declined. Migration done file by file, each proven, is slower on the calendar and faster in every way that matters."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- SQE-friendly: aim the query at the TABLE, state selection plainly.\nSELECT ORDER_DATE, SUM(ORDER_TOTAL)\nFROM   APPLIB.ORDERS            -- not the DDS select/omit logical\nWHERE  STATUS = 'OPEN'\nGROUP  BY ORDER_DATE;\n\n-- Radix index: ordered keys for selection, joins, ORDER BY.\nCREATE INDEX APPLIB.ORD_CUST_DT\n    ON APPLIB.ORDERS (CUSTOMER_NUMBER, ORDER_DATE);\n\n-- Encoded vector index: low-cardinality, group/aggregate workloads.\nCREATE ENCODED VECTOR INDEX APPLIB.ORD_REGION_EVI\n    ON APPLIB.ORDERS (REGION);\n\n-- In ACS: Run SQL Scripts -> Visual Explain this query.\n-- Then check Index Advisor before creating anything by instinct."
+      },
+      "pitfalls": [
+        "Aiming SQL at DDS logical files and then tuning the CQE plan instead of fixing the routing.",
+        "Creating radix indexes for warehouse grouping workloads where an EVI fits — or expecting an EVI to satisfy ORDER BY.",
+        "Adding indexes by instinct until write performance collapses, without ever consulting Index Advisor or pruning.",
+        "Treating a post-migration level check as a defect to silence with LVLCHK(*NO) instead of a recompile to schedule."
+      ],
+      "try_it": [
+        "Run one query against a table and against a select/omit logical file over it; use Visual Explain and the job messages to identify which engine optimized each.",
+        "For one table, capture Index Advisor's recommendations and write, for each, the workload evidence for creating or declining it.",
+        "Draft the per-file checklist for a DDS-to-SQL migration: definition capture, system names, level-check recompiles, engine routing, parallel report proof."
+      ]
+    }
+  ],
+  "labs": [
+    {
+      "id": "midrange-database-sql-dds-query-lab1",
+      "domain_id": "d2",
+      "title": "DDS by Hand: A Physical File, Two Logical Files, One Shared Truth",
+      "objective": "On a training IBM i partition (or a public IBM i access service such as PUB400) build a small DDS-defined estate — a keyed physical file, a field reference approach, and two logical files — and observe access paths, selection and duplicate-key enforcement directly.",
+      "steps": [
+        "Create a work library and a source file; write DDS for a field-referenced ITEM physical file with a key on item number and compile it with CRTPF.",
+        "Write and compile a keyed logical file ordered by category then item, and a second logical file with select/omit specifications presenting only active items.",
+        "Insert rows through the physical file (SQL INSERT works — note that it does) including one deliberate duplicate key; record exactly how the system responds.",
+        "Query each logical file and the physical file with RUNQRY or SQL and document which rows each presents and in what order.",
+        "Use DSPFD and the access-path displays to record each file's access path, its key, and its maintenance setting.",
+        "Add one more keyed logical file whose key duplicates an access path you already have, re-check with the display tools, and write two sentences on the write cost you just added."
+      ],
+      "checks": [
+        "The duplicate key insert is rejected by the file definition, not by any program logic",
+        "The select/omit logical file and the physical file demonstrably present different row sets from the same data",
+        "Your notes name each access path, its key sequence, and which objects share or duplicate paths"
+      ]
+    },
+    {
+      "id": "midrange-database-sql-dds-query-lab2",
+      "domain_id": "d3",
+      "title": "Recreate a DDS File in SQL — Without Breaking Its Programs",
+      "objective": "On the training partition, take the DDS file from the Domain 2 lab (or a provided equivalent) and recreate it with SQL DDL that preserves its native identity: system names, record format, nullability and defaults — then prove both identities work.",
+      "steps": [
+        "Capture the existing definition completely: DSPFD and DSPFFD output, key, logical files over it, and the programs or queries that use it (a written inventory, however small).",
+        "Write the CREATE TABLE with a long SQL name plus FOR SYSTEM NAME on the table and every column over ten characters, RCDFMT for the record format, and NOT NULL / DEFAULT stated per column.",
+        "Add one primary key, one foreign key to a parent table you create, and one check constraint — but first run violation queries against the existing data and record what you find.",
+        "Load the existing data, set the identity or key strategy per your design, and verify row counts and spot values old versus new.",
+        "Open the new file natively (RUNQRY or a small program) using only its system names, and query it with SQL using only its long names; both must succeed.",
+        "Recompile (or simulate the plan for) one dependent program and record the record-format level identifier before and after, with the recompile step written into your migration note."
+      ],
+      "checks": [
+        "Native access by system name and SQL access by long name both work against the recreated file",
+        "Every column's nullability and default in the new DDL is accounted for against the old definition",
+        "The migration note lists logical files, journaling, level-check recompiles and a rollback step"
+      ]
+    },
+    {
+      "id": "midrange-database-sql-dds-query-lab3",
+      "domain_id": "d5",
+      "title": "Migrate a Query/400 Report to SQL — and Prove the Totals",
+      "objective": "Using a documented walkthrough on the training partition, build a small Query/400 report, then migrate it to SQL and reconcile the two versions total by total until every difference has a named cause.",
+      "steps": [
+        "Create a two-file test dataset (customers and invoices, including customers with no invoices and one invoice with a NULL or blank key field if the files allow it).",
+        "Define the report in Query/400 through WRKQRY: join the files choosing the join option that preserves customers without invoices, add record selection for open invoices, and set level breaks with subtotals by customer.",
+        "Run the Query/400 report and save its full output — grand total and at least three customer subtotals — as the reconciliation baseline.",
+        "Read the definition back element by element (files, join, selection, collating sequence, breaks) and write the equivalent SQL: outer join, selection in the join or WHERE as semantics require, GROUP BY in place of breaks.",
+        "Run the SQL against the same data and build the reconciliation sheet: every total, both values, the difference, and its cause.",
+        "Deliberately introduce one mistranslation (make the join an inner join), rerun, and record how the signature of the error differs from a collation-caused difference."
+      ],
+      "checks": [
+        "Baseline and migrated outputs agree, or every disagreement is explained on the reconciliation sheet by a named definition element",
+        "The reconciliation correctly attributes the deliberate inner-join error to lost unmatched rows",
+        "The final SQL and the Query/400 definition are both filed with the sheet as the migration record"
+      ]
+    },
+    {
+      "id": "midrange-database-sql-dds-query-lab4",
+      "domain_id": "d6",
+      "title": "Engines and Indexes: An ACS Performance Investigation",
+      "objective": "On the training partition using Access Client Solutions (Run SQL Scripts and Visual Explain), demonstrate CQE versus SQE routing, then use Index Advisor evidence to improve one query and measure the change.",
+      "steps": [
+        "Load or generate a table of at least tens of thousands of rows with a low-cardinality region column, a customer column and an amount column.",
+        "Run a grouped aggregate query against the table; capture the Visual Explain plan and note the engine, the access method and the estimated rows.",
+        "Create a DDS select/omit logical file over the table, run the equivalent query against it, and capture the plan and engine again; record the routing difference and its cause in one sentence.",
+        "Consult Index Advisor for the table and list its recommendations with the statements that motivated them.",
+        "Create the single best-justified radix index, rerun the original query, and capture the new plan; then create an encoded vector index on the region column and rerun the grouped aggregate, capturing that plan too.",
+        "Write the closing note: which index helped which query shape, what each index will cost on writes, and which index you would drop if the workload changed to pure order-entry lookups — and why."
+      ],
+      "checks": [
+        "The two engine routings are demonstrated from captured plans, with the cause stated correctly",
+        "Index creation decisions cite Index Advisor output or plan evidence, not instinct",
+        "The closing note states a write cost and a drop candidate for the indexes created"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "midrange-database-sql-dds-query-sim-1",
+      "title": "One database, two vocabularies",
+      "kind": "troubleshoot",
+      "domain_id": "d1",
+      "difficulty": 1,
+      "brief": "Db2 for i Architecture in practice. A new developer, hired from a Linux background, asks where to install the Db2 server and what port it listens on before she can create her first table. The team lead stops her before she opens a change ticket for software that does not exist as a separate product.",
+      "steps": [
+        {
+          "symptom": "A new developer, hired from a Linux background, asks where to install the Db2 server and what port it listens on before she can create her first table. The team lead stops her before she opens a change ticket for software that does not exist as a separate product.",
+          "evidence": [
+            [
+              "One database, two vocabularies",
+              "What is the correct architectural picture?"
+            ],
+            [
+              "hint",
+              "What does DSPFD show you immediately after a CREATE TABLE succeeds?"
+            ]
+          ],
+          "options": [
+            "Db2 for i runs as a started subsystem job that must be ended and restarted for configuration changes, like a database service on other platforms",
+            "SQL tables and physical files are separate stores that are synchronized by a background replication job",
+            "The database listens only on its DRDA port, so all local access is really network access in disguise",
+            "Db2 for i is integrated into the IBM i operating system itself: there is no separate database server to install — an SQL schema is a library, an SQL table is a physical file, and the same data is reachable through SQL, native file access and client drivers"
+          ],
+          "correct": 3,
+          "explain": "Integration is the defining fact of Db2 for i: the database manager is part of the operating system, objects are system objects, and security, work management and storage all come from IBM i itself. SQL and DDS are two definition languages over one store, which is why a table created with CREATE TABLE appears as a physical file to DSPFD. Treating it as a bolt-on server leads to wrong operational decisions about starting, securing and backing it up."
+        },
+        {
+          "symptom": "A developer creates a new SQL schema for an application and is surprised to find more in it than she asked for: alongside the library she expected there is a journal and a journal receiver she never explicitly created. A colleague suggests deleting both to keep the library tidy.",
+          "evidence": [
+            [
+              "The schema that arrived with a journal",
+              "What are those objects, and what should happen to them?"
+            ],
+            [
+              "hint",
+              "Which later features — rollback, audit, replication — read from exactly those two object types?"
+            ]
+          ],
+          "options": [
+            "They belong there: creating an SQL schema (collection) also creates a journal and journal receiver in it, and tables created in that schema are journaled automatically — deleting them would strip the application's files of recovery and commitment-control capability",
+            "They are leftovers from an earlier installation and are safe to delete once the schema is in use",
+            "They are created only when the first trigger is defined, so their presence signals a misconfiguration",
+            "They are the schema's recycle bin and can be cleared like temporary objects"
+          ],
+          "correct": 0,
+          "explain": "SQL collections were designed so that recovery discipline comes by default: the schema carries its own journal, and new tables in it are journaled without a separate STRJRNPF step. DDS-created libraries behave differently — journaling there is an explicit, often forgotten, step. Deleting the journal objects removes the before/after image trail that rollbacks, audits and high-availability tools depend on."
+        },
+        {
+          "symptom": "An auditor asks for proof of who changed a supplier's bank details in a DDS-defined physical file during the last quarter. The file was never journaled, no trigger exists, and the application writes no history records of its own. The operations manager proposes turning journaling on now and re-running the audit question next week.",
+          "evidence": [
+            [
+              "The audit that found no journal",
+              "What is the honest technical position?"
+            ],
+            [
+              "hint",
+              "Can a recording device tell you what happened before it was switched on?"
+            ]
+          ],
+          "options": [
+            "Start journaling and use the journal's backfill option to regenerate last quarter's images from the current data",
+            "The history does not exist and cannot be reconstructed retroactively: journaling records changes only from the moment it is started, so the correct response is to start journaling now (STRJRNPF), accept the gap for the past period, and disclose it as an audit finding",
+            "Recover the changes from the file's access path, which keeps a shadow copy of every update",
+            "The job logs of updating programs always contain before images, so the audit can be answered from QHST instead"
+          ],
+          "correct": 1,
+          "explain": "A journal is a forward-looking record: receivers collect images as changes happen, and nothing in the system secretly kept a copy beforehand. Access paths index current data, not history, and job logs do not store row before-images. The professional answer pairs remediation (journal the file, manage receivers, retain them per policy) with candour about the unrecoverable window — exactly the journaling-gap finding the brief for this domain predicts."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Integration is the defining fact of Db2 for i: the database manager is part of the operating system, objects are system objects, and security, work management and storage all come from IBM i itself.",
+      "points": 30
+    },
+    {
+      "id": "midrange-database-sql-dds-query-sim-2",
+      "title": "UNIQUE means the database says no",
+      "kind": "troubleshoot",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "DDS: Physical & Logical Files in practice. Duplicate customer numbers keep appearing in a DDS physical file, and each cleanup is followed by another bad load. The file's DDS has no UNIQUE keyword, and every loading program was assumed to check for duplicates itself — an assumption that has now failed three times.",
+      "steps": [
+        {
+          "symptom": "Duplicate customer numbers keep appearing in a DDS physical file, and each cleanup is followed by another bad load. The file's DDS has no UNIQUE keyword, and every loading program was assumed to check for duplicates itself — an assumption that has now failed three times.",
+          "evidence": [
+            [
+              "UNIQUE means the database says no",
+              "What is the durable fix at the file level?"
+            ],
+            [
+              "hint",
+              "Which layer still enforces the rule the day a new interface starts writing to the file?"
+            ]
+          ],
+          "options": [
+            "Add UNIQUE to the physical file's keyed definition (or enforce the key through a unique index/constraint) so the database itself rejects a duplicate key on any write path — program-by-program checking always misses the one path nobody remembered",
+            "Sort the file nightly and delete duplicates in batch; uniqueness is an operational hygiene task",
+            "Add a CHECK keyword to each field so duplicates are caught at keying time",
+            "Make the loading program the single writer by revoking all other programs' authority to the file, which achieves the same guarantee"
+          ],
+          "correct": 0,
+          "explain": "Uniqueness is a data invariant, and invariants belong in the database definition where every interface — RPG, SQL, DFU, imports — is subject to them. A unique access path makes a duplicate insert fail loudly at the moment of the write, whoever issues it. Nightly cleanups and single-writer conventions are social controls; they decay, and the data carries the cost when they do."
+        },
+        {
+          "symptom": "A review of a busy library finds a DDS logical file keyed on customer number and order date — and, created last year for a reporting project, an SQL index with exactly the same key columns in the same order. Both access paths are maintained on every insert into the underlying physical file. Storage is not the complaint; write overhead is.",
+          "evidence": [
+            [
+              "The logical file that duplicated an index",
+              "What is the sound consolidation move?"
+            ],
+            [
+              "hint",
+              "What does a logical file give a program that a bare index does not — and does anything here use it?"
+            ]
+          ],
+          "options": [
+            "Keep both: an SQL index and a DDS logical file never share an access path, so the overhead is unavoidable",
+            "Establish whether the two access paths are truly identical in key, order and attributes, then retire one of them: the system can share a single access path between a logical file and an index with matching definitions, so the duplicate should be removed after checking which programs name the logical file's record format",
+            "Delete the SQL index immediately, because DDS objects always take precedence on this platform",
+            "Convert the logical file to a view, which eliminates access path maintenance entirely"
+          ],
+          "correct": 1,
+          "explain": "An index and a keyed logical file are both, physically, access paths over the same data — when their keys and attributes match, Db2 for i can share one path rather than maintain two. The caution in the correct answer matters: programs may open the logical file by name and depend on its record format (field selection, renaming, select/omit), which an index does not provide. Verify dependencies, keep the object that carries the format contract, drop the redundant path, and measure the write improvement."
+        },
+        {
+          "symptom": "An order system stores headers, detail lines and shipment notes in three physical files that share the order-number key. An inquiry program needs to walk them in key sequence as if they were one stream, the way the legacy application always has. The developer proposes a nightly merged copy file.",
+          "evidence": [
+            [
+              "One file, three record formats",
+              "What DDS construct was designed for exactly this?"
+            ],
+            [
+              "hint",
+              "Does the program need fields combined into one record, or records from several files interleaved by key?"
+            ]
+          ],
+          "options": [
+            "A join logical file, which merges the three files' fields into one combined record format",
+            "An SQL view with UNION ALL, renamed with a ten-character name so native programs can open it",
+            "A multi-format logical file: one logical file whose DDS names a record format for each underlying physical file, all sharing the key, so a program reads the merged key sequence natively and always sees live data",
+            "A distributed file, which is the DDS mechanism for presenting several files as one"
+          ],
+          "correct": 2,
+          "explain": "Multi-format logicals are a distinctive DDS facility: the logical file carries several record formats, one per physical file, united by a common key, and the reading program distinguishes formats as records arrive in key order. A join logical file does something different — it combines fields from multiple files into a single format — and a copied merge file is stale the moment it is built. Note the boundary too: multi-format logicals are a native-access construct; SQL does not process them the way it processes a table."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Uniqueness is a data invariant, and invariants belong in the database definition where every interface — RPG, SQL, DFU, imports — is subject to them.",
+      "points": 30
+    },
+    {
+      "id": "midrange-database-sql-dds-query-sim-3",
+      "title": "The recreation that renamed everything",
+      "kind": "troubleshoot",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "SQL DDL & the SQL/DDS Duality in practice. A team modernizes a DDS physical file by recreating it with CREATE TABLE, using descriptive column names such as CUSTOMER_NUMBER and ORDER_ENTRY_DATE. The SQL side works at once, but overnight RPG jobs fail: the programs refer to the file's fields and record format by the old ten-character system names, which no longer exist.",
+      "steps": [
+        {
+          "symptom": "A team modernizes a DDS physical file by recreating it with CREATE TABLE, using descriptive column names such as CUSTOMER_NUMBER and ORDER_ENTRY_DATE. The SQL side works at once, but overnight RPG jobs fail: the programs refer to the file's fields and record format by the old ten-character system names, which no longer exist.",
+          "evidence": [
+            [
+              "The recreation that renamed everything",
+              "What did the recreation omit, and what is the corrective pattern for the next file?"
+            ],
+            [
+              "hint",
+              "A file has two names on this system. Which one did the overnight jobs use, and who chose its replacement?"
+            ]
+          ],
+          "options": [
+            "Nothing was omitted; RPG programs must simply be rewritten to use the long SQL names",
+            "It omitted system-name control: SQL names over ten characters get system-generated short names, so the recreation should have paired each long name with FOR SYSTEM NAME (and given the table and record format explicit system names with FOR SYSTEM NAME and RCDFMT) to preserve the names existing programs are compiled against",
+            "The error is that CREATE TABLE cannot recreate a DDS file with the same record format name under any circumstances",
+            "The fix is to rename the columns back afterwards with RNMOBJ, which updates field names inside a file"
+          ],
+          "correct": 1,
+          "explain": "On IBM i every SQL object carries two names: the SQL name, which may be long, and the system name, limited to ten characters, which native tools and programs use. When the DDL does not specify the system name, the system generates one — valid, but not the one decades of programs expect. FOR SYSTEM NAME on columns and the table, plus an explicit record format name, lets a file gain SQL definition while keeping its native identity intact; that pairing is the standard bridge in DDS-to-SQL migration."
+        },
+        {
+          "symptom": "A DDS file whose key was assigned by application code is being recreated with an identity column. Historical rows must be loaded with their existing key values preserved, but from go-live onward no application should ever supply its own value. The designer must pick the identity flavour before the load, not after.",
+          "evidence": [
+            [
+              "ALWAYS or BY DEFAULT is a data decision",
+              "Which definition serves both halves of that requirement?"
+            ],
+            [
+              "hint",
+              "Which flavour lets the load in, and which flavour keeps the future out? You need both, in sequence."
+            ]
+          ],
+          "options": [
+            "GENERATED ALWAYS from the start, because the loader can override it with an ordinary INSERT",
+            "A plain integer primary key with a sequence object the applications must remember to call",
+            "Define the column GENERATED BY DEFAULT AS IDENTITY for the load so existing values can be inserted explicitly, then alter it to GENERATED ALWAYS afterwards (restarting the identity at the correct next value) — or load under BY DEFAULT and tighten it as a planned second step; a pure ALWAYS definition would reject the historical values outright",
+            "BY DEFAULT permanently, accepting that any future program can insert arbitrary keys without consequence"
+          ],
+          "correct": 2,
+          "explain": "The two identity flavours differ exactly on explicit values: ALWAYS refuses them, BY DEFAULT accepts them when supplied. Migrations need BY DEFAULT's permissiveness precisely once — during the load — and ALWAYS's strictness forever after, plus a restart value set above the highest loaded key so generation cannot collide with history. Leaving BY DEFAULT in place keeps a permanent hole that some future interface will eventually fall through."
+        },
+        {
+          "symptom": "Business rule: an order's discount percentage must be between 0 and 40, and every order must reference an existing customer. In the DDS world the first rule lives in three programs (a fourth was found not enforcing it) and the second is checked by a validation routine that batch loads bypass. The team is recreating the files in SQL.",
+          "evidence": [
+            [
+              "The rule DDS cannot state",
+              "What does SQL DDL offer that closes both holes at the database?"
+            ],
+            [
+              "hint",
+              "Which mechanism still holds when the writer is a tool nobody on the team has ever seen?"
+            ]
+          ],
+          "options": [
+            "DDS CHECK and RNG keywords on the fields, which are equivalent to SQL check constraints",
+            "A trigger is required for both rules, because constraints cannot express ranges or references",
+            "Constraints are documentation only in Db2 for i; enforcement still belongs in the application",
+            "Declarative constraints on the tables themselves: a CHECK constraint for the discount range and a FOREIGN KEY constraint for the customer reference, both enforced by Db2 for i on every write regardless of which program, tool or load path issues it"
+          ],
+          "correct": 3,
+          "explain": "This is the sharpest practical difference between the two definition languages. DDS field keywords such as COMP or VALUES guide data entry and compilation, but they are not database-enforced check constraints; only SQL DDL (or ADDPFCST) attaches primary key, unique, referential and check constraints that the database enforces for all writers. Triggers can do the job too, but using procedural code for what a declarative constraint states exactly is more code, more failure modes and no optimizer-visible integrity information."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: On IBM i every SQL object carries two names: the SQL name, which may be long, and the system name, limited to ten characters, which native tools and programs use.",
+      "points": 30
+    },
+    {
+      "id": "midrange-database-sql-dds-query-sim-4",
+      "title": "The customers who vanished from the report",
+      "kind": "troubleshoot",
+      "domain_id": "d4",
+      "difficulty": 3,
+      "brief": "SQL Queries & Data Manipulation in practice. A sales report rewritten in SQL lists customers with their order totals. Finance spots that forty customers with no orders this year have disappeared entirely, although the report's specification says every active customer must appear, with zero where they have no orders. The new query joins customers to orders and groups the result.",
+      "steps": [
+        {
+          "symptom": "A sales report rewritten in SQL lists customers with their order totals. Finance spots that forty customers with no orders this year have disappeared entirely, although the report's specification says every active customer must appear, with zero where they have no orders. The new query joins customers to orders and groups the result.",
+          "evidence": [
+            [
+              "The customers who vanished from the report",
+              "What two changes restore the specified report?"
+            ],
+            [
+              "hint",
+              "Two defects, one in row survival and one in arithmetic. Which join preserves rows, and which function converts absence to zero?"
+            ]
+          ],
+          "options": [
+            "Add the missing customers back with a second query run manually each month",
+            "Change the GROUP BY to include a literal zero row for each region, which re-creates the customers",
+            "Use a LEFT OUTER JOIN from customers to orders so customers without orders survive the join, and wrap the summed amount in COALESCE so their total reports as 0 rather than NULL — the INNER JOIN discarded them and the bare SUM would have left the survivors' totals blank",
+            "The data is at fault: create zero-value orders for inactive customers so the inner join finds them"
+          ],
+          "correct": 2,
+          "explain": "Join type is where report specifications live or die. An inner join is a filter as much as a match — unmatched primary rows cease to exist in the result. A left outer join preserves them with NULLs on the missing side, which then propagate into aggregates: SUM over all-NULL is NULL, not zero, so COALESCE is the second half of the same fix. Manufacturing zero-value orders pollutes real data to satisfy one report's shape."
+        },
+        {
+          "symptom": "A query selecting products not in a discontinued list returns no rows at all one morning, though most products are plainly not discontinued. Investigation shows a single NULL product code was loaded into the discontinued table overnight. The query uses NOT IN with a subquery.",
+          "evidence": [
+            [
+              "The IN list that emptied a query",
+              "Why did one NULL empty the result, and what is the robust rewrite?"
+            ],
+            [
+              "hint",
+              "What does 'X <> NULL' evaluate to — and how many times must it be true for NOT IN to keep a row?"
+            ]
+          ],
+          "options": [
+            "The query optimizer chose a bad access path; adding an index on the discontinued table restores the rows",
+            "NOT IN fails only when the outer table also contains NULLs, so the products table should be checked instead",
+            "The result is correct behaviour: a NULL code means all products might be discontinued, so caution emptied the list by design",
+            "NOT IN against a list containing NULL can never be proven true — every comparison evaluates to UNKNOWN — so the robust rewrite is NOT EXISTS with a correlated subquery (or filtering the NULLs out of the subquery), which tests presence rather than comparing against an unknown value"
+          ],
+          "correct": 3,
+          "explain": "Three-valued logic is the quiet engine under SQL: any comparison with NULL yields UNKNOWN, and WHERE keeps only TRUE. With NOT IN, each product must be unequal to every listed code; one NULL makes that unprovable for all of them. NOT EXISTS asks a different, safer question — does a matching row exist — and NULL codes in the subquery simply never match. Experienced Db2 for i developers reach for EXISTS by habit precisely because this failure mode is silent: no error, just an empty report."
+        },
+        {
+          "symptom": "A price-adjustment program opens a cursor over 200,000 items and updates each row individually, committing every thousand rows. It runs for hours, holds locks unpredictably, and twice a year leaves a half-adjusted price list when it fails mid-run. The logic is simple: raise prices 4 percent for one category, effective for items not on promotion.",
+          "evidence": [
+            [
+              "Retire the cursor loop",
+              "What is the set-based replacement and its transaction shape?"
+            ],
+            [
+              "hint",
+              "Can the whole rule be stated as one sentence about a set? Then it can be one statement about a set."
+            ]
+          ],
+          "options": [
+            "A single UPDATE statement with the category and promotion conditions in its WHERE clause, executed as one unit of work under commitment control: the statement is atomic, the engine uses its best access path, and a failure rolls the whole adjustment back instead of leaving a priced half-and-half file",
+            "Keep the cursor but commit every row, which shortens lock time and solves the consistency problem",
+            "Split the cursor loop across ten parallel jobs, one per category segment, to finish sooner",
+            "Export the file, adjust it in a spreadsheet, and reload it — the simplest set operation available"
+          ],
+          "correct": 0,
+          "explain": "Row-at-a-time processing imports procedural habits into a set-based engine: 200,000 round trips, 200,000 lock events, and a failure window as wide as the run. One UPDATE states the rule once, lets the optimizer pick the access path, and — under commitment control — either lands completely or not at all, which is what a price list requires. Parallel cursor jobs multiply the locking and consistency problems they were meant to outrun."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Join type is where report specifications live or die.",
+      "points": 30
+    },
+    {
+      "id": "midrange-database-sql-dds-query-sim-5",
+      "title": "Migrate the totals, not just the query",
+      "kind": "troubleshoot",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "Query/400 & Legacy Query Tools in practice. A Query/400 accounts-receivable aging report must become an SQL query for a new dashboard. The first SQL version runs, looks plausible, and its grand total is 1.8 percent higher than the Query/400 original on the same day's data. The developer proposes shipping it, calling the difference rounding.",
+      "steps": [
+        {
+          "symptom": "A Query/400 accounts-receivable aging report must become an SQL query for a new dashboard. The first SQL version runs, looks plausible, and its grand total is 1.8 percent higher than the Query/400 original on the same day's data. The developer proposes shipping it, calling the difference rounding.",
+          "evidence": [
+            [
+              "Migrate the totals, not just the query",
+              "What is the professional migration procedure from here?"
+            ],
+            [
+              "hint",
+              "A wrong total is evidence. Which definition element most often changes row counts without changing a single selected field?"
+            ]
+          ],
+          "options": [
+            "Ship it: a 1.8 percent difference on a management report is within normal rounding tolerance",
+            "Adjust the SQL with a fudge factor so the totals agree this month, then revisit later",
+            "Assume the Query/400 report was wrong for years and the SQL total is the correction",
+            "Treat the discrepancy as unexplained until it is explained: compare the two definitions element by element — record selection, join type (Query/400's matched versus matched-with-missing options change row counts), summary breaks and collating — run both against the same data snapshot, and reconcile every total difference to a named cause before anyone cuts over"
+          ],
+          "correct": 3,
+          "explain": "Legacy reports encode business rules nobody wrote down: a join option that keeps customers with no invoices, a selection that excludes a status code, a level break that subtotals differently than GROUP BY. A total mismatch is the migration doing its job — surfacing a semantic difference while both versions still exist to interrogate. Reconciliation to a named cause (usually join type or selection) is what makes the new report trusted; shipping on plausibility converts a discovered difference into a future finance dispute."
+        },
+        {
+          "symptom": "A scheduler asks for 'the source member' of a nightly Query/400 report so it can be put into the change-management system. The report was built interactively through WRKQRY years ago and runs nightly from a CL program. There is no source member to hand over, and the scheduler suspects the report is undocumented folklore.",
+          "evidence": [
+            [
+              "Where does a Query/400 definition live?",
+              "What is the accurate account of where the definition lives and how it is governed?"
+            ],
+            [
+              "hint",
+              "What object type does DSPOBJD show for the thing RUNQRY names?"
+            ]
+          ],
+          "options": [
+            "The definition is itself an object — a *QRYDFN in a library, named by the CL program's RUNQRY — maintained through WRKQRY rather than compiled from source; governance means inventorying the object, documenting its selection/join/output from its definition display, and treating changes to it as changes, since it is production code in object form",
+            "Query/400 definitions are stored inside the CL program that runs them, so the CL source is the documentation",
+            "The definition lives in the user profile of its creator and disappears if that profile is deleted",
+            "Query/400 keeps definitions in the QGPL library's source file QQRYSRC by default"
+          ],
+          "correct": 0,
+          "explain": "Query/400 predates the source-centric habits newer tooling assumes: you define a query through panels and the system stores a *QRYDFN object. That is why legacy query estates are invisible to source scans and must be inventoried as objects (WRKQRY, DSPOBJD) and documented from the definition itself. The governance gap is real and common; the remedy is inventory, documentation and change control over the objects — and, where a query matters enough, migration to SQL source that does live in the change system."
+        },
+        {
+          "symptom": "A Query Manager report — a *QMQRY paired with a *QMFORM — must be modernized, and the team wants the SQL it actually runs as the starting point rather than re-deriving it from the printed output. A suggestion is made to retype the query from a screenshot of the report.",
+          "evidence": [
+            [
+              "Retrieving SQL from a Query Manager query",
+              "What is the direct route to the query's SQL?"
+            ],
+            [
+              "hint",
+              "Which of the pair — *QMQRY or *QMFORM — holds logic, and which command hands you its text?"
+            ]
+          ],
+          "options": [
+            "Query Manager objects contain no SQL; the report must be re-derived from its output",
+            "Use RTVQMQRY to retrieve the SQL source held in the *QMQRY object into a source member, then work from that text — separating the query (data logic, in the *QMQRY) from the form (presentation, in the *QMFORM) so the migration edits the logic and re-implements the presentation deliberately",
+            "RTVQMQRY works only on Query/400 definitions, converting *QRYDFN objects to SQL automatically",
+            "The SQL can be recovered by running the query with STRDBG and reading the job log"
+          ],
+          "correct": 1,
+          "explain": "Query Manager queries are SQL under the covers — that is their defining difference from Query/400 — and RTVQMQRY exists precisely to surface that source for editing, documentation or migration. Keeping query and form conceptually separate matters in the migration: teams routinely mistake a form's grouping and formatting for data logic, or lose real selection logic because it was invisible in the printed layout. Note the contrast the wrong answers blur: there is no equivalent one-command full conversion for a *QRYDFN, whose definition must be re-expressed."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Legacy reports encode business rules nobody wrote down: a join option that keeps customers with no invoices, a selection that excludes a status code, a level break that subtotals differently than GROUP BY.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "midrange-database-sql-dds-query-csim-1",
+      "title": "Query with the preserving join",
+      "console": "sql-studio",
+      "domain_id": "d4",
+      "difficulty": 1,
+      "brief": "Decisions logged; now run the shape of query they describe. In SQL Studio, run a SELECT that reads customers with a left outer join to their orders so customers without orders still appear.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Run a SELECT query joining customers to orders with a LEFT OUTER JOIN.",
+          "validate": {
+            "action": "run-query",
+            "params": {
+              "match": "SELECT"
+            }
+          },
+          "hint": "Type a query containing SELECT, e.g. SELECT * FROM customers LEFT OUTER JOIN orders ON customers.id = orders.customer_id."
+        }
+      ],
+      "debrief": "The result now matches the business statement: every customer present, order columns NULL where no order exists — absence shown as NULL, not as a missing customer."
+    },
+    {
+      "id": "midrange-database-sql-dds-query-csim-t2codeeditor1",
+      "title": "Debug the DDS: Physical & Logical Files exercise",
+      "console": "code-editor",
+      "domain_id": "d2",
+      "difficulty": 1,
+      "brief": "The DDS: Physical & Logical Files exercise file misbehaves. Open app.py in the editor, breakpoint the fault line, and apply the correction the lesson notes describe.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file app.py.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "app.py"
+            }
+          },
+          "hint": "Open app.py in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set a breakpoint on line 4 of app.py - the line at fault.",
+          "validate": {
+            "action": "toggle-breakpoint",
+            "params": {
+              "file": "app.py",
+              "line": 4
+            }
+          },
+          "hint": "Toggle a breakpoint: FILE=app.py, LINE=4."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 4 in app.py: apply the DDS: Physical & Logical Files correction described in the lesson notes.",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "app.py",
+              "line": 4
+            }
+          },
+          "hint": "Fix the line: FILE=app.py, LINE=4."
+        }
+      ],
+      "debrief": "The fault line was found by inspection, not by guessing - breakpoint first, then the fix."
+    },
+    {
+      "id": "midrange-database-sql-dds-query-csim-t2cicdpipeline2",
+      "title": "Ship the SQL DDL & the SQL/DDS Duality change",
+      "console": "cicd-pipeline",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "The SQL DDL & the SQL/DDS Duality material ships through the pipeline. Trigger a build, record which domain this run covers, and retry the test stage if it flakes.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Trigger a build.",
+          "validate": {
+            "action": "trigger-build",
+            "params": {}
+          },
+          "hint": "Click Trigger build / Run pipeline."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the pipeline variable D3_REVIEW to 'd3'.",
+          "validate": {
+            "action": "set-variable",
+            "params": {
+              "key": "D3_REVIEW",
+              "value": "d3"
+            }
+          },
+          "hint": "Set variable: KEY=D3_REVIEW, VALUE=d3."
+        },
+        {
+          "id": "t3",
+          "instruction": "Retry the test stage.",
+          "validate": {
+            "action": "retry-stage",
+            "params": {
+              "stage": "test"
+            }
+          },
+          "hint": "Retry stage: STAGE=test."
+        }
+      ],
+      "debrief": "Build triggered, scope recorded in D3_REVIEW, test stage retried - the pipeline tells the story of the release."
+    },
+    {
+      "id": "midrange-database-sql-dds-query-csim-t2siemdashboard3",
+      "title": "Triage the SQL Queries & Data Manipulation alert",
+      "console": "siem-dashboard",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "An alert touching SQL Queries & Data Manipulation lands in the queue. Acknowledge the seeded alert, assign its follow-up, and leave a detection rule behind.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Acknowledge alert ALT-101.",
+          "validate": {
+            "action": "acknowledge-alert",
+            "params": {
+              "id": "ALT-101"
+            }
+          },
+          "hint": "Acknowledge alert: ID=ALT-101."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign alert ALT-102 to analyst sam.",
+          "validate": {
+            "action": "assign-alert",
+            "params": {
+              "id": "ALT-102",
+              "analyst": "sam"
+            }
+          },
+          "hint": "Assign alert: ID=ALT-102, ANALYST=sam."
+        },
+        {
+          "id": "t3",
+          "instruction": "Create a detection rule named 'SQL Queries & Data Manipulation detection review'.",
+          "validate": {
+            "action": "create-rule",
+            "params": {
+              "name": "SQL Queries & Data Manipulation detection review"
+            }
+          },
+          "hint": "Create rule: NAME='SQL Queries & Data Manipulation detection review'."
+        }
+      ],
+      "debrief": "Alert acknowledged, follow-up owned, and a rule named for SQL Queries & Data Manipulation now watches for the next one."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "midrange-database-sql-dds-query-mission-1",
+      "title": "The report where customers vanished",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "A sales report rebuilt in SQL is missing every customer who has not ordered yet — the rewrite used an inner join where the business meaning demands every row of the primary table be preserved. Join type is a business statement: choose the LEFT OUTER JOIN. Then dodge the second trap in the same query: a NULL inside an IN list can empty a result, while EXISTS tests presence and is immune — log both decisions.",
+      "objectives": [
+        "Declare the join decision: a LEFT OUTER JOIN preserves every customer row, so unmatched customers appear instead of vanishing from the report.",
+        "Log the predicate decision: EXISTS chosen over IN because a NULL in the IN list can collapse the result, while EXISTS tests presence only."
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \"JOIN\\ choice=left\\-outer\\ unmatched\\-customers=preserved\\ :\\ ROWS\\-NOT\\-VANISHED",
+          "expect_contains": "ROWS-NOT-VANISHED",
+          "hint": "Type exactly: echo \"JOIN choice=left-outer unmatched-customers=preserved : ROWS-NOT-VANISHED $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \"NULL\\-TRAP\\ in\\-list=null\\-risk\\ exists=presence\\-tested\\ :\\ EXISTS\\-CHOSEN",
+          "expect_contains": "EXISTS-CHOSEN",
+          "hint": "Type exactly: echo \"NULL-TRAP in-list=null-risk exists=presence-tested : EXISTS-CHOSEN $(date +%F)\""
+        }
+      ],
+      "success_message": "Report repaired at the semantic level: the join preserves the primary table's rows, and the predicate is immune to the NULL trap that empties IN lists."
+    },
+    {
+      "id": "midrange-database-sql-dds-query-mission-2",
+      "title": "The customers who vanished from the report",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "A sales report rewritten in SQL lists customers with their order totals. Finance spots that forty customers with no orders this year have disappeared entirely, although the report's specification says every active customer must appear, with zero where they have no orders. The new query joins customers to orders and groups the result.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: The customers who vanished from the report (MIDRANGE-DATABASE-SQL-DDS-QUERY-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MIDRANGE\\-DATABASE\\-SQL\\-DDS\\-QUERY\\-SC16.*$",
+          "expect_contains": "MIDRANGE-DATABASE-SQL-DDS-QUERY-SC16",
+          "hint": "Type exactly: echo \"The customers who vanished from the report logged : MIDRANGE-DATABASE-SQL-DDS-QUERY-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: The customers who vanished from the report - the case record is filed under MIDRANGE-DATABASE-SQL-DDS-QUERY-SC16."
+    },
+    {
+      "id": "midrange-database-sql-dds-query-mission-3",
+      "title": "Retire the cursor loop",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "A price-adjustment program opens a cursor over 200,000 items and updates each row individually, committing every thousand rows. It runs for hours, holds locks unpredictably, and twice a year leaves a half-adjusted price list when it fails mid-run. The logic is simple: raise prices 4 percent for one category, effective for items not on promotion.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: Retire the cursor loop (MIDRANGE-DATABASE-SQL-DDS-QUERY-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MIDRANGE\\-DATABASE\\-SQL\\-DDS\\-QUERY\\-SC18.*$",
+          "expect_contains": "MIDRANGE-DATABASE-SQL-DDS-QUERY-SC18",
+          "hint": "Type exactly: echo \"Retire the cursor loop logged : MIDRANGE-DATABASE-SQL-DDS-QUERY-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: Retire the cursor loop - the case record is filed under MIDRANGE-DATABASE-SQL-DDS-QUERY-SC18."
+    },
+    {
+      "id": "midrange-database-sql-dds-query-mission-4",
+      "title": "Update from another table's values",
+      "domain_id": "d4",
+      "difficulty": 3,
+      "brief": "Each row of a stock file must be set to the quantity recorded in the latest physical count, held in a separate counts table keyed by item and warehouse. A developer starts writing a two-cursor program: read a count, chain to stock, update, repeat — for 80,000 items.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: Update from another tables values (MIDRANGE-DATABASE-SQL-DDS-QUERY-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MIDRANGE\\-DATABASE\\-SQL\\-DDS\\-QUERY\\-SC20.*$",
+          "expect_contains": "MIDRANGE-DATABASE-SQL-DDS-QUERY-SC20",
+          "hint": "Type exactly: echo \"Update from another tables values logged : MIDRANGE-DATABASE-SQL-DDS-QUERY-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: Update from another tables values - the case record is filed under MIDRANGE-DATABASE-SQL-DDS-QUERY-SC20."
+    },
+    {
+      "id": "midrange-database-sql-dds-query-mission-5",
+      "title": "Where does a Query/400 definition live?",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "A scheduler asks for 'the source member' of a nightly Query/400 report so it can be put into the change-management system. The report was built interactively through WRKQRY years ago and runs nightly from a CL program. There is no source member to hand over, and the scheduler suspects the report is undocumented folklore.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: Where does a Query400 definition live (MIDRANGE-DATABASE-SQL-DDS-QUERY-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MIDRANGE\\-DATABASE\\-SQL\\-DDS\\-QUERY\\-SC22.*$",
+          "expect_contains": "MIDRANGE-DATABASE-SQL-DDS-QUERY-SC22",
+          "hint": "Type exactly: echo \"Where does a Query400 definition live logged : MIDRANGE-DATABASE-SQL-DDS-QUERY-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: Where does a Query400 definition live - the case record is filed under MIDRANGE-DATABASE-SQL-DDS-QUERY-SC22."
+    },
+    {
+      "id": "midrange-database-sql-dds-query-mission-6",
+      "title": "The collating sequence changed the groups",
+      "domain_id": "d5",
+      "difficulty": 3,
+      "brief": "A migrated inventory report groups by a code field. Under Query/400 the codes 'AB', 'Ab' and 'ab' formed one group; the SQL version shows three — and a different report, sorted by name, now orders entries differently than the printed original ever did. No data changed and both queries select the same rows.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: The collating sequence changed the groups (MIDRANGE-DATABASE-SQL-DDS-QUERY-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MIDRANGE\\-DATABASE\\-SQL\\-DDS\\-QUERY\\-SC24.*$",
+          "expect_contains": "MIDRANGE-DATABASE-SQL-DDS-QUERY-SC24",
+          "hint": "Type exactly: echo \"The collating sequence changed the groups logged : MIDRANGE-DATABASE-SQL-DDS-QUERY-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: The collating sequence changed the groups - the case record is filed under MIDRANGE-DATABASE-SQL-DDS-QUERY-SC24."
+    },
+    {
+      "id": "midrange-database-sql-dds-query-mission-7",
+      "title": "Why did this query fall back to the old engine?",
+      "domain_id": "d6",
+      "difficulty": 2,
+      "brief": "A new SQL report performs far below expectations. Visual Explain and the job's messages show it was optimized by the Classic Query Engine rather than SQE. The SQL statement itself is ordinary — but it selects from a DDS keyed logical file with select/omit logic instead of from the underlying table. The developer asks what, short of rewriting the application, gets this query onto the modern engine.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: Why did this query fall back to the old engine (MIDRANGE-DATABASE-SQL-DDS-QUERY-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MIDRANGE\\-DATABASE\\-SQL\\-DDS\\-QUERY\\-SC26.*$",
+          "expect_contains": "MIDRANGE-DATABASE-SQL-DDS-QUERY-SC26",
+          "hint": "Type exactly: echo \"Why did this query fall back to the old engine logged : MIDRANGE-DATABASE-SQL-DDS-QUERY-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: Why did this query fall back to the old engine - the case record is filed under MIDRANGE-DATABASE-SQL-DDS-QUERY-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "midrange-database-sql-dds-query-sec",
+      "title": "Db2 for i — architecture, DDS, SQL, Query/400 and modernization",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "midrange-database-sql-dds-query-lab1",
+        "midrange-database-sql-dds-query-lab2",
+        "midrange-database-sql-dds-query-lab3",
+        "midrange-database-sql-dds-query-lab4"
+      ],
+      "drill_domain_ids": [
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a change you made to a production database definition — a file, a table, a shared logical file — where other programs depended on the object exactly as it was. How did you control the change?",
+      "framework": "STAR",
+      "points": [
+        "Inventories dependents before touching the definition, not after the first failure",
+        "Describes the compatibility preserved (names, formats, semantics) and how it was proven",
+        "Gives the deployment timing and the rollback that existed if proof failed",
+        "States the change-control habit they now apply to any shared definition"
+      ]
+    },
+    {
+      "prompt": "Describe a time a report or query you produced turned out to be wrong — wrong join, wrong selection, wrong totals. How did it surface and what did you do?",
+      "framework": "STAR",
+      "points": [
+        "Names the semantic error precisely (join type, selection, collation, NULL handling)",
+        "Explains how the error was detected and who was told, in what order",
+        "Describes the reconciliation performed against the trusted version",
+        "States the verification step added so the same class of error is caught before release"
+      ]
+    },
+    {
+      "prompt": "Tell me about inheriting a legacy system — DDS files, Query/400 reports, undocumented batch jobs — that nobody fully understood. How did you build reliable knowledge of it?",
+      "framework": "STAR",
+      "points": [
+        "Describes inventorying objects and definitions rather than trusting folklore",
+        "Gives a specific discovery that changed their mental model of the system",
+        "Explains how they documented findings so the knowledge outlived them",
+        "Notes what they deliberately did not change while still learning"
+      ]
+    },
+    {
+      "prompt": "Give an example of a performance problem on a database you supported. How did you move from 'it is slow' to a cause you could act on?",
+      "framework": "STAR",
+      "points": [
+        "States the evidence gathered first (plans, monitors, advisor output) before any change",
+        "Identifies the mechanism — routing, missing or redundant index, formulation — not just the symptom",
+        "Quantifies the improvement and the cost paid elsewhere (for example write overhead)",
+        "Describes the re-measurement that proved the fix rather than assuming it"
+      ]
+    },
+    {
+      "prompt": "Describe a migration or modernization you were part of where a big-bang cutover was tempting. What did you argue for, and what happened?",
+      "framework": "STAR",
+      "points": [
+        "Names the concrete risks the cutover concentrated (naming, level checks, semantics)",
+        "Explains the incremental alternative and its per-step proof and rollback",
+        "Reports the outcome honestly, including any step that still went wrong",
+        "States the principle they now use to size a migration step"
+      ]
+    },
+    {
+      "prompt": "Tell me about a data-integrity rule that lived in application code and failed — a duplicate key, an orphan record, an out-of-range value. What was your response?",
+      "framework": "STAR",
+      "points": [
+        "Describes the failure's blast radius in data terms, not just the incident",
+        "Explains the move of the rule into the database (constraint, unique path) and why that layer",
+        "Covers the cleanup of existing violations the new rule exposed",
+        "States how they check for code-enforced rules when inheriting a file now"
+      ]
+    },
+    {
+      "prompt": "Give an example of explaining a platform difference — SQL versus DDS behaviour, naming, nulls, engine routing — to a colleague whose mental model came from another database. How did you make it land?",
+      "framework": "STAR",
+      "points": [
+        "Identifies the exact point where the imported mental model diverged",
+        "Uses a demonstration or minimal example rather than assertion",
+        "Connects the difference to a decision the colleague had to make",
+        "Checks understanding by the colleague's next correct decision, not by their nod"
+      ]
+    },
+    {
+      "prompt": "Describe your documentation practice for database work: the definitions, migrations or queries a successor would need from you. Tell me about a time it paid off — or a time its absence hurt.",
+      "framework": "STAR",
+      "points": [
+        "Names the artefacts kept (definition captures, reconciliation sheets, migration notes, decision reasons)",
+        "Gives the payoff or the cost in a concrete incident",
+        "Explains where the documentation lives so others actually find it",
+        "States the rule they now follow for what must be written before a change is called done"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Equivalences: SQL schema = library; SQL table = physical file; view = non-keyed logical file; index = keyed logical file (access path). One database, two vocabularies.",
+            "CREATE SCHEMA also creates a journal (QSQJRN) and receiver; tables created in a schema are journaled automatically. DDS files need STRJRNPF — and journaling is never retroactive.",
+            "DDS logical files store no rows: format + access path only. Every keyed logical over a file charges maintenance to every write to that file.",
+            "Recreating DDS as SQL: pair every long name with FOR SYSTEM NAME, fix the format with RCDFMT, state NOT NULL and DEFAULT explicitly — or native programs and data semantics break quietly.",
+            "Identity: GENERATED ALWAYS = only the database supplies values; BY DEFAULT = programs may override (right for the history load, then restart the identity and tighten it).",
+            "Constraints are enforced for every writer; DDS field keywords (COMP, VALUES) are not check constraints.",
+            "NOT IN plus one NULL in the subquery equals an empty result. Anti-joins belong in NOT EXISTS.",
+            "LEFT OUTER JOIN preserves the left side; aggregates over the preserved rows need COALESCE where zero is the meaning.",
+            "Production DML rule: SELECT with the same WHERE first, check the affected-row count, COMMIT only then. No Commit means no rollback.",
+            "Query/400 definitions are *QRYDFN objects (WRKQRY/RUNQRY); Query Manager is *QMQRY (SQL — retrieve it with RTVQMQRY) plus *QMFORM (presentation).",
+            "Migration proof: parallel-run old and new on the same data and reconcile every total to a named cause — join type first, then selection, then collation.",
+            "SQE serves SQL against tables; DDS logical files, Query/400 and OPNQRYF route to CQE. Radix indexes order and join; EVIs group and aggregate low-cardinality columns. Ask Index Advisor before creating either."
+          ]
+        }
+      ]
+    },
+    "required_texts": [],
+    "links": [
+      {
+        "label": "IBM — www.ibm.com",
+        "url": "https://www.ibm.com/docs/en/i/7.6"
+      },
+      {
+        "label": "IBM — www.ibm.com",
+        "url": "https://www.ibm.com/training/"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Db2 for i Architecture",
+        "def": "Db2 for i is not a server installed on top of IBM i; it is woven into the operating system itself. This domain covers the schema/library model that organizes database objects, journaling as the database's memory of change, and single-level storage, which removes physical disk placement from the database administrator's concerns."
+      },
+      {
+        "term": "DDS: Physical & Logical Files",
+        "def": "Data Description Specifications are the original definition language of the platform: source members that describe physical files and the logical files — keyed, joined, selected — built over them. This domain covers DDS keywords, how keyed access paths are defined and maintained, and multi-format logical files that present several physical files through one object."
+      },
+      {
+        "term": "SQL DDL & the SQL/DDS Duality",
+        "def": "Every object in Db2 for i can be described in DDS or in SQL, and the two descriptions are not interchangeable in their details. This domain covers CREATE TABLE versus DDS physical files, identity columns and constraints that DDS expresses poorly or not at all, and the naming conventions — long SQL names beside ten-character system names, *SYS versus *SQL naming — where recreations quietly break working programs."
+      },
+      {
+        "term": "SQL Queries & Data Manipulation",
+        "def": "Set-based SQL against live Db2 for i data: joins that preserve or discard unmatched rows on purpose, subqueries whose NULL behaviour is understood rather than discovered, updates written as single statements instead of cursor loops, and commitment control so a half-finished unit of work can be rolled back instead of explained."
+      },
+      {
+        "term": "Query/400 & Legacy Query Tools",
+        "def": "Generations of IBM i reporting live in Query/400 definitions and Query Manager objects rather than in SQL source. This domain covers WRKQRY and the *QRYDFN object, Query Manager's *QMQRY and *QMFORM pair, and the discipline of migrating a legacy report to SQL while proving — total by total — that the new version says the same thing."
+      },
+      {
+        "term": "Performance & Modernization",
+        "def": "Two query engines, one database: the SQL Query Engine handles modern SQL while the Classic Query Engine still serves Query/400, OPNQRYF and certain query shapes. This domain covers choosing SQE-friendly formulations, radix indexes and encoded vector indexes, the database tools inside Access Client Solutions — Run SQL Scripts, Visual Explain, Index Advisor — and migrating DDS definitions to SQL DDL without breaking level checks."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Db2 for i Architecture: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one DDS: Physical & Logical Files lab from scratch without looking at the steps.",
+      "Recite the key SQL DDL & the SQL/DDS Duality terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a veteran Db2 for i database engineer who has lived on both sides of the duality: you wrote DDS before you wrote DDL, you still maintain Query/400 estates, and you migrate them to SQL one proven file at a time. You teach with precise platform facts — schema and library, table and physical file, SQE and CQE, FOR SYSTEM NAME, level identifiers — you insist on reconciliation over plausibility when reports are migrated, and you make clear this companion is independent of IBM and confers no IBM credential.",
+    "topics": [
+      {
+        "id": "d1",
+        "name": "Db2 for i Architecture",
+        "key_points": [
+          "There is one database, many interfaces: DDS files, SQL tables, native record-level access and ODBC/JDBC all see the same underlying data.",
+          "An SQL schema and an IBM i library are two names for the same container; an SQL table is a physical file and an SQL index is a keyed logical file at the system level.",
+          "Journaling records before and after images to a journal receiver and underpins recovery, replication and commitment control.",
+          "Single-level storage gives every object an address in one vast address space; the system, not the administrator, decides which disk unit holds the pages.",
+          "Db2 for i ships and is serviced with the operating system — there is no separately installed database engine to start, stop or license apart from IBM i."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d2",
+        "name": "DDS: Physical & Logical Files",
+        "key_points": [
+          "A DDS physical file defines fields, an optional key, and file-level keywords such as UNIQUE, REF (field reference) and TEXT; it is compiled with CRTPF into the object programs open.",
+          "A logical file is an access path plus an optional record format over one or more physical files — it stores no data rows of its own, only the path (and any select/omit view of the records).",
+          "Select/omit logic, join specifications and multiple record formats let one logical file reshape how existing data appears without copying it.",
+          "Access paths have a maintenance cost on every write and a rebuild cost after restore or damage; access path recovery settings are a planning decision, not an afterthought.",
+          "Field reference files centralize field definitions so DDS and downstream programs share one description of each field."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d3",
+        "name": "SQL DDL & the SQL/DDS Duality",
+        "key_points": [
+          "CREATE TABLE creates a physical file; DDS CRTPF creates the same class of object — the choice of language changes available features (constraints, identity columns, long names), not the kind of object produced.",
+          "SQL identifiers longer than ten characters receive generated system names unless you specify FOR SYSTEM NAME — the single most common cause of breakage when a DDS file is recreated with SQL.",
+          "Constraints (primary key, unique, foreign key, check) are database objects enforced by Db2 for i; DDS alone offers no check-constraint definition in the file itself.",
+          "An identity column generates values under database control: GENERATED ALWAYS forbids explicit values, GENERATED BY DEFAULT allows them — a migration decision with duplicate-key consequences.",
+          "Naming convention is semantic: *SQL naming resolves unqualified objects using the path-like rules and dotted syntax, *SYS naming uses the library list and slash syntax — scripts moved between the two can silently point at different libraries."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d4",
+        "name": "SQL Queries & Data Manipulation",
+        "key_points": [
+          "Join type is a business statement: INNER JOIN reports matches, LEFT OUTER JOIN preserves every row of the primary table — choosing between them decides whether unmatched customers vanish from the report.",
+          "IN and EXISTS diverge on NULL: a NULL inside an IN list can turn a result empty, while EXISTS tests presence and is immune to that trap.",
+          "Set-based DML (one UPDATE with a WHERE clause and expressions) replaces row-at-a-time cursor loops: shorter, faster, and atomic as a single statement.",
+          "Commitment control groups statements into a unit of work: COMMIT publishes them together, ROLLBACK erases them together — and it requires journaled files.",
+          "Aggregates ignore NULLs (except COUNT(*)), so outer joins plus aggregation need deliberate COALESCE handling where zero, not absence, is the business meaning."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d5",
+        "name": "Query/400 & Legacy Query Tools",
+        "key_points": [
+          "A Query/400 definition is an object (*QRYDFN) created and maintained through WRKQRY; RUNQRY can also run an ad-hoc query straight against a file with no saved definition.",
+          "Query Manager separates the query (*QMQRY, which holds SQL) from its report form (*QMFORM, which holds presentation) — and RTVQMQRY can retrieve the SQL source from a *QMQRY.",
+          "Query/400 join specifications, record selection and collating sequence are semantics, not cosmetics: each can change which rows appear and therefore the totals.",
+          "A faithful migration is proven by reconciliation: run old and new in parallel on the same data and explain every differing total to its cause before cutover.",
+          "Legacy queries are production assets with owners and schedules; batch runs through RUNQRY in CL jobs deserve the same change control as programs."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d6",
+        "name": "Performance & Modernization",
+        "key_points": [
+          "SQE is the engine for SQL interfaces; queries referencing DDS logical files, and legacy interfaces such as Query/400 and OPNQRYF, are routed to CQE — formulation and interface choices decide the engine.",
+          "A radix index (CREATE INDEX) serves selection, ordering, joins and MIN/MAX; an encoded vector index excels at star-schema grouping and selection over low-cardinality columns but cannot order rows or satisfy a join by itself.",
+          "Index Advisor, fed by the query engine's own observations, recommends indexes for the workload that actually runs — advice beats guessing indexes column by column.",
+          "Visual Explain in ACS shows the plan the optimizer chose; a table scan on a large table is a finding to explain, not a default to accept.",
+          "Recreating a DDS file as an SQL table changes its record format level identifier, so dependent programs hit level checks until recompiled — migration plans the recompile rather than reaching for LVLCHK(*NO)."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 10,
+    "minutes": 180,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "IBM i object and library literacy (libraries, *FILE objects, library lists, authority)",
+      "why_needed": "Db2 for i objects are system objects: every database decision is also an object, naming and library-list decision, and the duality cannot be understood without that layer."
+    },
+    {
+      "track": "Relational fundamentals (keys, normalization, set logic, three-valued logic)",
+      "why_needed": "Joins, constraints, NULL behaviour and set-based DML are relational ideas before they are platform features; the scenarios test whether the idea or the syntax is doing the work."
+    },
+    {
+      "track": "CL and job basics (batch jobs, job logs, commitment definitions)",
+      "why_needed": "Queries and DDL run inside jobs with naming, isolation and library-list settings that silently shape results; production literacy means reading those settings."
+    },
+    {
+      "track": "Save/restore and recovery concepts",
+      "why_needed": "Journaling, access path recovery and receiver retention are database topics on this platform precisely because the database is integrated with the system's recovery machinery."
+    }
+  ],
+  "math": [
+    "selectivity and cardinality estimation for index and join decisions",
+    "percentage and ratio arithmetic for reconciling report totals to named causes",
+    "growth arithmetic: access-path size and write-cost estimation as files scale",
+    "date and interval arithmetic for aging reports and retention windows"
+  ],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "d1",
+        "lesson_title": "One Database Inside the Operating System: Schemas, Journals and Single-Level Storage",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "e85771597db8dbfa7b3809e8c6d99b0dc66834bf077fc70bf0e3e5c95b58b1a1",
+        "words": 187,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 77.193,
+        "rms_db": -24.45,
+        "audio_sha256": "0e5623b7c58eb462953430931113c828f9da479f9d219e6a163747f0b48577b2"
+      },
+      {
+        "lesson_ref": "d2",
+        "lesson_title": "DDS in Practice: Physical Files, Logical Files and the Access Paths Between Them",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "98ac08e0a694230e207b2d5d94730cdceb610bc6d6b247fef7602178f4364c02",
+        "words": 188,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 74.378,
+        "rms_db": -24.49,
+        "audio_sha256": "fbc59cd179e1bd819e3543601e79bd51d7e1d0d52ad2a41d26a14c465feed8a8"
+      },
+      {
+        "lesson_ref": "d3",
+        "lesson_title": "SQL DDL and the Duality: Names, Constraints and Identity, Stated Explicitly",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "9c82743723feb1ce803e456d245c221f1a14665651197e44f16fb22464422055",
+        "words": 185,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 81.119,
+        "rms_db": -24.42,
+        "audio_sha256": "83eb4e454d5a01ec6da09ad00759d5c626311c496d7b12549a2f44b1326ef712"
+      },
+      {
+        "lesson_ref": "d4",
+        "lesson_title": "Querying and Changing Data as Sets: Joins, Subqueries and Commitment Control",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "a2b29131058a5dce7e4e3a5e5b6ebfdb9ccd96a11f71ce33e38e25b0843980a5",
+        "words": 182,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 72.543,
+        "rms_db": -24.32,
+        "audio_sha256": "a74594b49d77faa3eccc7e344fde502e31de0ccff875c1c1f4d6eb96ccb2eb72"
+      },
+      {
+        "lesson_ref": "d5",
+        "lesson_title": "Query/400 and Query Manager: Reading the Legacy Estate Before Replacing It",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "32337fead5c81d7de03ec43db01dd14d90b7118f99726687942efffe30d12f1d",
+        "words": 186,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 81.503,
+        "rms_db": -24.48,
+        "audio_sha256": "c3880a6a5bf0a31dd7c2c51e16bbd5ef802670d7a00a8d58fa945eee435083cc"
+      },
+      {
+        "lesson_ref": "d6",
+        "lesson_title": "Engines, Indexes and the Road from DDS to SQL: Performance as Evidence",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "35bdd3073a5d94b4e70cd22e210b54325f386894478ac4f2b33757c810a05f7a",
+        "words": 188,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 81.033,
+        "rms_db": -24.48,
+        "audio_sha256": "61c3a730574f9e51bbb5edf3541b859ca8cef04ce359dd807e3ba5cd365d3484"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "One Database, Two Descriptions",
+      "url": "/assets/videos/bc-bbg-rw55-mdb-dds.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Midrange Database: DDS in Practice lesson, in the DDS by Hand lab. (Baseline rework wave 55 (Soul Rework Wave 15) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-rw55-mdb-dds.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-rw55-mdb-dds.narration.md",
+      "verifiedUtc": "2026-10-28T01:39:54Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Recreate It In SQL, Break Nothing",
+      "url": "/assets/videos/bc-fireship-rw55-mdb-sql.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Midrange Database: SQL DDL and the Duality lesson, in the Recreate a DDS File in SQL lab. (Baseline rework wave 55 (Soul Rework Wave 15) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-fireship-rw55-mdb-sql.vtt",
+      "narrationUrl": "/assets/videos/bc-fireship-rw55-mdb-sql.narration.md",
+      "verifiedUtc": "2026-10-28T01:39:54Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Prove The Totals, Then Migrate",
+      "url": "/assets/videos/bc-story-rw55-mdb-capstone.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Midrange Database capstone: Query/400 migration and performance, in the Migrate a Query/400 Report and ACS Performance Investigation labs. (Baseline rework wave 55 (Soul Rework Wave 15) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-rw55-mdb-capstone.vtt",
+      "narrationUrl": "/assets/videos/bc-story-rw55-mdb-capstone.narration.md",
+      "verifiedUtc": "2026-10-28T01:39:54Z",
+      "httpStatus": 200
+    }
+  ]
+}

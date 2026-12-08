@@ -1,0 +1,1627 @@
+{
+ "resources": [
+  {
+   "id": "cbt-django-django-models",
+   "treatment": "tracer",
+   "title": "Models, the ORM & Migrations",
+   "subtitle": "Build production Django the current way — verified against djangoproject.com: Django 6.1 is the latest official release (6.1.2), with Django 5.2 LTS supported to April 2028. Models and migrations, views and templates, forms, admin and auth, DRF APIs, and the testing-to-deployment path.",
+   "kicker": "DJANGO — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Django — domain “Models, the ORM & Migrations”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Models, the ORM & Migrations",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "How Django models become database schema, how QuerySets stay lazy until evaluated, how relationships and constraints are declared, and how migrations record schema change as reviewable, reversible history. This is the data foundation every other Django skill builds on."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Models as the Source of Truth: ORM Mechanics and Migration Discipline"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "A Django model class is simultaneously a Python API and a schema declaration. Field definitions carry type, nullability, defaults and constraints, and makemigrations diffs the model state against the previous migration state to generate operations.",
+        "QuerySets are lazy and chainable. filter(), exclude(), annotate() and order_by() build a query object without touching the database; SQL runs only on evaluation — iteration, len(), bool(), indexing with a step, or an explicit list().",
+        "Relationship loading is the performance centre of the ORM. A forward ForeignKey access inside a loop is the N+1 pattern: one query for the list, one per row for the relation.",
+        "Deletion semantics deserve the same care as creation. on_delete forces an explicit answer for every ForeignKey — CASCADE for true composition, PROTECT when dependents must block deletion, SET_NULL when the dependent outlives the reference, SET_DEFAULT and DO_NOTHING for specialised cases.",
+        "Constraints live in the database, not in your Python. unique=True, UniqueConstraint with conditions, and CheckConstraint are enforced for every writer — forms, admin, shell, raw SQL, future services."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "QuerySets are lazy — no SQL runs until iteration, len(), bool() or another evaluation trigger",
+        "on_delete is mandatory on every ForeignKey: CASCADE, PROTECT, SET_NULL (needs null=True), SET_DEFAULT or DO_NOTHING is always a conscious choice",
+        "select_related follows forward FK/one-to-one with a JOIN; prefetch_related batches reverse FK and many-to-many in separate queries"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Evaluating a queryset early (list() in a helper) and losing chainability plus paying for queries the caller may never use",
+        "Using prefetch_related for a forward FK (works, but wastes the JOIN select_related would have done in one query) or select_related on a many-to-many (raises/duplicates rows)",
+        "Editing an applied migration or squashing carelessly, corrupting the migration history other environments rely on"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Models as the Source of Truth: ORM Mechanics and Migration Discipline",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — class Author(models.Model): name = models.CharField(max_length=200) class Book(models.Model): title = models.CharField(max_length=200) author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='books') price = models.DecimalField(max_digits=8, decimal_places=2) class Meta: constraints = [models.UniqueConstraint( fields=['title','author'], name='uniq_title_per_author')] # One query instead of 501: books = Book.objects.select_related('author').order_by('title')"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** In a scratch project, model Author/Book as in the example, seed 50 books, and use django.db.connection.queries (or the debug toolbar) to count queries for a list template with and without select_related. Then add a field, run makemigrations, read the generated file, and only then migrate."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Five hundred books, five hundred queries** — A catalogue page lists 500 books with each author's name and the debug toolbar reports 501 queries. The view uses Book.objects.all() and the template touches book.author.name in the loop."
+      },
+      {
+       "t": "check",
+       "q": "What causes the extra queries and what fixes it?",
+       "options": [
+        "Use select_related('author') on the queryset — it JOINs the author in the initial query, collapsing the N+1 pattern to one query",
+        "Add db_index=True to the title field — indexes eliminate per-row relation queries",
+        "Call list() on the queryset before the loop — materialising it batches the author lookups",
+        "Cache the template fragment — the queries stay but users stop noticing"
+       ],
+       "answer": 0,
+       "why": "N+1 happens because each book.author access lazily fires its own query. select_related follows forward foreign keys with a JOIN; prefetch_related is the counterpart for reverse and many-to-many relations, which cannot JOIN cleanly."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Five hundred books, five hundred queries",
+         "Domain — Models & ORM: efficient relationship loading"
+        ],
+        [
+         "The author who must not vanish",
+         "Domain — Models & ORM: ForeignKey on_delete behaviour"
+        ],
+        [
+         "The duplicate that slipped through",
+         "Domain — Models & ORM: uniqueness and race conditions"
+        ],
+        [
+         "Twenty thousand updates",
+         "Domain — Models & ORM: bulk updates with QuerySet.update()"
+        ],
+        [
+         "The migration that didn't migrate",
+         "Domain — Migrations: makemigrations vs migrate"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "QuerySets are lazy — SQL runs on evaluation, not on chaining",
+        "select_related = JOIN for FK/O2O; prefetch_related = batched queries for reverse FK/M2M",
+        "on_delete is mandatory and explicit on every ForeignKey",
+        "makemigrations writes files; migrate applies them; never edit applied migrations"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-django-django-views-urls",
+   "treatment": "tracer",
+   "title": "Views, URL Routing & Templates",
+   "subtitle": "Build production Django the current way — verified against djangoproject.com: Django 6.1 is the latest official release (6.1.2), with Django 5.2 LTS supported to April 2028. Models and migrations, views and templates, forms, admin and auth, DRF APIs, and the testing-to-deployment path.",
+   "kicker": "DJANGO — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Django — domain “Views, URL Routing & Templates”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Views, URL Routing & Templates",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "How requests travel from URLconf through path converters into function- and class-based views, how responses and redirects are built, and how the template language renders context with inheritance, filters and automatic escaping. Routing discipline here decides whether bad URLs 404 early or crash deep in a view."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "From URL to Response: Routing, Views and Template Rendering"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "The URLconf is a contract. path() patterns with converters declare what shapes of URL exist; everything else 404s before application code runs. Name every route and reverse by name everywhere — templates, redirects, tests",
+        "A view's job is orchestration: authenticate the request's right to proceed (usually via decorators/mixins), fetch or mutate through the ORM or a service layer, and return a response.",
+        "Redirects are semantic. A successful POST that changes state should end in a redirect (POST/Redirect/GET) so refresh, back-button and bookmarks operate on a safe GET. redirect() reversing a named route is the idiomatic spelling;",
+        "Templates render context, they do not compute. Autoescaping is on by default and is the XSS boundary: {{ value }} is safe for arbitrary user text, and |safe/mark_safe are deliberate, auditable exceptions for markup your own code produced.",
+        "Inheritance structures the presentation layer. A base template owns the document skeleton and named blocks; children override blocks. Includes compose reusable partials (a card, a pagination bar) that do not need overriding."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Path converters ( , , , ) validate and convert segments before the view runs; non-matches fall through to 404",
+        "Reverse URLs by name with reverse()/url template tag — never hardcode paths that can drift",
+        "POST/Redirect/GET: answer a successful POST with a redirect so refresh repeats only the harmless GET"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Hardcoding paths in templates and redirects instead of reversing named routes",
+        "Answering a state-changing POST with a rendered page instead of a redirect",
+        "Applying |safe to user-generated content to 'fix' HTML showing as text — that is the escaping working, not a bug"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Templates autoescape {{ }} output by default; |safe/mark_safe on user content re-opens stored XSS",
+        "Template inheritance ({% extends %}/{% block %}) keeps one canonical layout; {% include %} composes partials but cannot be overridden"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — From URL to Response: Routing, Views and Template Rendering",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — # urls.py urlpatterns = [ path('stories/ /', views.story_detail, name='story-detail'), path('stories/ /', views.story_by_slug, name='story-slug'), ] # views.py def story_detail(request, pk): story = get_object_or_404(Story, pk=pk) return render(request, 'stories/detail.html', {'story': story}) # template: {% extends 'base.html' %}{% block content %} # {{ story.title }} {# autoescaped #} # permalink"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Build two routes for the same detail view — one , one — name both, and link each from the other using {% url %}. Then rename the path prefix in urls.py only, and confirm every link still works."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The year that wasn't a number** — An archive route path('archive/ /', ...) accepts /archive/abcd/ and the view crashes converting year to int. The team wants non-numeric years to 404."
+      },
+      {
+       "t": "check",
+       "q": "How should the URL pattern enforce this?",
+       "options": [
+        "Wrap the view body in try/except ValueError and return HttpResponseNotFound manually on every route",
+        "Use path('archive/ /', ...) — the int converter validates the segment and passes a real int, and non-matching URLs fall through to a 404",
+        "Switch every route to re_path with hand-written regexes — path() cannot validate segments",
+        "Add a middleware that rejects any URL containing letters"
+       ],
+       "answer": 1,
+       "why": "Converters are Django's typed URL segments: they validate, convert, and cause a fall-through 404 on mismatch. Hand-rolled try/except in every view duplicates what the router already guarantees."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The year that wasn't a number",
+         "Domain — URL routing: path converters"
+        ],
+        [
+         "The double-charged refresh",
+         "Domain — Views: POST/Redirect/GET"
+        ],
+        [
+         "The review with a script tag",
+         "Domain — Templates: autoescaping and XSS"
+        ],
+        [
+         "Forty lines, three times",
+         "Domain — Templates: inheritance with extends/block"
+        ],
+        [
+         "The link that broke on rename",
+         "Domain — URL routing: named routes and reversing"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "QuerySets are lazy — SQL runs on evaluation, not on chaining",
+        "select_related = JOIN for FK/O2O; prefetch_related = batched queries for reverse FK/M2M",
+        "on_delete is mandatory and explicit on every ForeignKey",
+        "makemigrations writes files; migrate applies them; never edit applied migrations"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-django-django-forms",
+   "treatment": "tracer",
+   "title": "Forms & Class-Based Views",
+   "subtitle": "Build production Django the current way — verified against djangoproject.com: Django 6.1 is the latest official release (6.1.2), with Django 5.2 LTS supported to April 2028. Models and migrations, views and templates, forms, admin and auth, DRF APIs, and the testing-to-deployment path.",
+   "kicker": "DJANGO — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Django — domain “Forms & Class-Based Views”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Forms & Class-Based Views",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "How Django forms own the input pipeline — field conversion, validation, cleaned_data and error rendering — how ModelForm binds forms to models, and how class-based generic views factor list/detail/edit flows without hiding the hooks you override. The rule throughout: never hand-parse request.POST."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Forms Own the Input Pipeline — and Generic Views Own the Repetition"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Every value arriving from a browser is a string and a claim, not a fact. A Django form converts those strings to typed Python values, runs field and form-level validators, and either yields cleaned_data or a structured set of errors tied to fields.",
+        "ModelForm is a form whose fields are projected from a model. Its power is also its hazard: the declared fields list is the complete set of attributes a submission may touch.",
+        "Class-based generic views factor the CRUD shapes every project repeats. ListView owns pagination and context naming; DetailView owns single-object lookup and 404s; Create/Update/Delete own the form-display/validate/save/redirect cycle.",
+        "MRO is behaviour. Access mixins like LoginRequiredMixin and PermissionRequiredMixin work by overriding dispatch, so they must appear before the view class in the base list.",
+        "A form's failure path is part of its design. On invalid input the correct response is the same form re-rendered, errors attached, the user's input preserved — status 200 (or 422 in some conventions), never a crash, a blank form, or a lost submission."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "A form's job is conversion plus validation: is_valid() gates processing and cleaned_data holds converted Python values, not raw strings",
+        "ModelForm derives fields from a model and gives create/update for free, but exclude sensitive fields explicitly rather than using fields='__all__' blindly",
+        "Class-based generic views (ListView, DetailView, CreateView, UpdateView, DeleteView) expose hooks like get_queryset, form_valid and get_success_url — override the hook, not dispatch"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Reading request.POST in a view 'just this once' — the exception becomes the pattern and validation quietly disappears",
+        "fields='__all__' on a ModelForm whose model later gains a privileged field",
+        "Putting an access mixin after the view class and concluding mixins are unreliable"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "LoginRequiredMixin must precede the view class in the MRO, and permission mixins/tests beat hand-rolled checks in get()",
+        "Form errors belong back on the rendered form with the user's input preserved — never a bare 400 or a crash"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Forms Own the Input Pipeline — and Generic Views Own the Repetition",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — class ProfileForm(forms.ModelForm): class Meta: model = Profile fields = ['display_name', 'bio', 'website'] # explicit class ProfileUpdate(LoginRequiredMixin, UpdateView): model = Profile form_class = ProfileForm def get_success_url(self): return reverse('profile', kwargs={'pk': self.object.pk}) # POST flow: is_valid() -> form_valid() -> redirect (PRG) # invalid -> same form, errors + entered values preserved"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Write an RSVP form twice: once parsing request.POST by hand with try/except, once as a Form class. Feed both 'abc' as the guest count and compare what the user sees; then convert the form to a ModelForm and try submitting an undeclared field to prove it is ignored."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Parsing POST by hand** — An RSVP view reads request.POST directly; entering 'abc' for guests crashes int() conversion and invalid input shows a 500 instead of an error. The team asks for the idiomatic replacement."
+      },
+      {
+       "t": "check",
+       "q": "What should replace the hand-parsing?",
+       "options": [
+        "Keep hand-parsing but wrap every conversion in try/except and flash a generic error",
+        "Validate in JavaScript only — the server can trust a browser that passed client checks",
+        "Define a Form (or ModelForm), instantiate it with request.POST, call is_valid(), and work from cleaned_data — conversion, validation and per-field errors come from the form",
+        "Read request.POST but store everything as strings and convert at query time"
+       ],
+       "answer": 2,
+       "why": "Django forms exist precisely for this pipeline: typed fields convert strings, validators enforce rules, and the form re-renders with errors and input intact. Hand-parsing reimplements it badly, and client-side validation is a convenience, never a control."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Parsing POST by hand",
+         "Domain — Forms: validation and cleaned_data"
+        ],
+        [
+         "The mass-assignment surprise",
+         "Domain — Forms: ModelForm field selection"
+        ],
+        [
+         "The view that grew to 200 lines",
+         "Domain — Class-based views: generic views and hooks"
+        ],
+        [
+         "The login check that never ran",
+         "Domain — Class-based views: mixin ordering and access control"
+        ],
+        [
+         "The silent success",
+         "Domain — Class-based views: success URLs"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "QuerySets are lazy — SQL runs on evaluation, not on chaining",
+        "select_related = JOIN for FK/O2O; prefetch_related = batched queries for reverse FK/M2M",
+        "on_delete is mandatory and explicit on every ForeignKey",
+        "makemigrations writes files; migrate applies them; never edit applied migrations"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-django-django-admin-auth",
+   "treatment": "tracer",
+   "title": "The Admin, Authentication & Security",
+   "subtitle": "Build production Django the current way — verified against djangoproject.com: Django 6.1 is the latest official release (6.1.2), with Django 5.2 LTS supported to April 2028. Models and migrations, views and templates, forms, admin and auth, DRF APIs, and the testing-to-deployment path.",
+   "kicker": "DJANGO — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Django — domain “The Admin, Authentication & Security”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "The Admin, Authentication & Security",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "How the admin site is configured and locked down, how Django's authentication system hashes passwords, manages sessions and permissions, and the security defaults — CSRF, clickjacking, host validation and secure settings — that production deployments must keep switched on."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Authentication, Permissions and the Admin — Django's Security Spine"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Django's auth system separates identity, credentials and authority. The user model holds identity; password hashers (PBKDF2 default, Argon2 and bcrypt available) store credentials as salted, iterated hashes that are upgraded transparently when algorithms or iteration counts improve;",
+        "authenticate() and login() are distinct steps with distinct jobs: verification against the configured backends, then session persistence with key rotation on login to defeat session fixation. logout() flushes appropriately.",
+        "The admin is a data-operating console for trusted staff, generated from model registrations you shape with ModelAdmin: list_display, search, filters, readonly fields, inlines and custom actions. Shape it deliberately — and grant access through staff status plus per-model permissions and groups.",
+        "CSRF protection is architectural: CsrfViewMiddleware compares a per-session token rendered into forms (or supplied as a header for AJAX) against the cookie. That is why hand-written forms need {% csrf_token %}, why APIs use token auth instead, and why @csrf_exempt is a security decision requiring…",
+        "Production security is a checklist with names: DEBUG=False, ALLOWED_HOSTS set, SECRET_KEY from the environment, SESSION/CSRF cookie Secure flags over HTTPS, clickjacking and content-type middleware left enabled."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Password storage is salted, slow hashing (PBKDF2 by default, Argon2/bcrypt configurable) — never plaintext, reversible encryption, or fast hashes like MD5/SHA-256",
+        "authenticate() verifies credentials; login() persists identity in the session; @login_required / permission checks guard views",
+        "The admin is a trusted-operator tool: restrict it with strong auth, permissions and readonly fields — never expose model admin to untrusted users as your app UI"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Storing or logging raw passwords anywhere — including 'temporary' debug prints that reach log aggregation",
+        "Granting superuser to make an admin task work instead of finding the missing model permission",
+        "Disabling CSRF middleware or adding csrf_exempt to silence a 403 instead of supplying the token"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Authentication, Permissions and the Admin — Django's Security Spine",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — # Registration the framework way: user = User(username=name) user.set_password(raw) # salted PBKDF2 hash stored user.save() # Sign-in: from django.contrib.auth import authenticate, login user = authenticate(request, username=name, password=raw) if user is not None: login(request, user) # session key rotates here # Guarding: @login_required @permission_required('shop.change_order', raise_exception=True) def refund(request, pk): ..."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Create three users — superuser, staff with only view permission on one model, staff with change permission — and sign into the admin as each, cataloguing what each can see and do. Then run manage.py check --deploy on a DEBUG=True settings file and fix every warning it lists."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Storing passwords for a custom flow** — A custom registration endpoint stores the submitted password in a CharField and compares strings at sign-in, 'because the database is private'. A security review flags it."
+      },
+      {
+       "t": "check",
+       "q": "What is the correct storage?",
+       "options": [
+        "Encrypt with AES and keep the key in settings — support can then recover forgotten passwords",
+        "Hash with a single round of SHA-256 — it is a standard, fast hash",
+        "Base64-encode the password so it is not stored in plain sight",
+        "Hash with Django's password hashers (make_password / set_password, PBKDF2 by default) and verify with check_password — salted, deliberately slow, and never reversible"
+       ],
+       "answer": 3,
+       "why": "A database leak must not hand over usable passwords. Slow salted hashes make bulk cracking expensive; reversible encryption falls with its key, and fast hashes fall to brute force in hours. Django's hashers also upgrade algorithms transparently."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Storing passwords for a custom flow",
+         "Domain — Authentication: password hashing"
+        ],
+        [
+         "The form Django wouldn't trust",
+         "Domain — Security: CSRF protection"
+        ],
+        [
+         "Admin for everyone",
+         "Domain — Admin: permissions and least privilege"
+        ],
+        [
+         "DEBUG in production",
+         "Domain — Security: production deployment settings"
+        ],
+        [
+         "Rolling your own roles",
+         "Domain — Authentication: permissions and groups"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "QuerySets are lazy — SQL runs on evaluation, not on chaining",
+        "select_related = JOIN for FK/O2O; prefetch_related = batched queries for reverse FK/M2M",
+        "on_delete is mandatory and explicit on every ForeignKey",
+        "makemigrations writes files; migrate applies them; never edit applied migrations"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-django-django-apis",
+   "treatment": "tracer",
+   "title": "APIs with Django REST Framework",
+   "subtitle": "Build production Django the current way — verified against djangoproject.com: Django 6.1 is the latest official release (6.1.2), with Django 5.2 LTS supported to April 2028. Models and migrations, views and templates, forms, admin and auth, DRF APIs, and the testing-to-deployment path.",
+   "kicker": "DJANGO — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Django — domain “APIs with Django REST Framework”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "APIs with Django REST Framework",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "How DRF layers serializers, viewsets, routers, authentication and permissions onto Django, how pagination, filtering and throttling shape an API's contract, and how versioning and error shapes keep clients stable. Serializer validation is to an API what form validation is to HTML — the boundary where untrusted data earns trust."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Building APIs with DRF: Serializers, ViewSets and Contracts"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "A DRF serializer is a two-way contract: it declares which fields may enter (and their validation) and which fields may leave (and their representation). ModelSerializer projects from a model like ModelForm does, with the same allowlist discipline",
+        "ViewSets collapse the CRUD family (list, create, retrieve, update, destroy) onto one queryset + serializer pair, and routers generate the URL surface and route names from it.",
+        "Authentication and authorization answer different questions and fail with different status codes: unauthenticated is 401, authenticated-but-not-allowed is 403. DRF separates them into authentication_classes (who: session, token, JWT via add-ons) and permission_classes (may they: IsAuthenticated,…",
+        "List behaviour is part of the contract. Pagination bounds payload size; filter backends and ordering_fields make querying explicit and index-friendly; throttling classes protect expensive endpoints.",
+        "Errors are an interface. DRF's exception handling turns validation failures into field-keyed 400 documents, permission failures into 403s, and missing objects into 404s — uniformly across resources."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Serializers own input validation and output shaping: a field not declared on the serializer is neither accepted nor leaked — declare fields explicitly",
+        "ViewSets + routers generate the URL surface from a queryset and serializer; permissions are checked per-action and default to closed when configured so",
+        "Token/session/JWT authentication identifies the caller; permission classes (IsAuthenticated, object-level has_object_permission) decide what they may do — authentication is not authorization"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "fields='__all__' on a serializer, leaking or accepting whatever the model grows next",
+        "AllowAny copied from a tutorial into a production viewset with write actions",
+        "Returning hand-built error dicts in some views, breaking the uniform error contract clients rely on"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "List endpoints need pagination and deliberate filtering/ordering — an unpaginated queryset endpoint is a denial-of-service and a data-dump waiting to happen",
+        "Return consistent error shapes and correct status codes (400 validation, 401 unauthenticated, 403 forbidden, 404 missing) — clients code against them"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Building APIs with DRF: Serializers, ViewSets and Contracts",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — class ProductSerializer(serializers.ModelSerializer): class Meta: model = Product fields = ['id', 'name', 'price', 'in_stock'] read_only_fields = ['id'] class ProductViewSet(viewsets.ModelViewSet): queryset = Product.objects.order_by('id') serializer_class = ProductSerializer permission_classes = [IsAuthenticatedOrReadOnly] pagination_class = PageNumberPagination # bounded pages router = DefaultRouter() router.register(r'products', ProductViewSet)"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Build a small viewset, then probe it as a client: POST invalid data and read the 400 body, DELETE anonymously and note the status code, and GET a 200-row list with and without pagination configured. Record each behaviour as the contract your clients will depend on."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The field that leaked** — An API response for users includes password hashes and internal notes because the serializer was defined with fields = '__all__' 'to save time during the prototype'."
+      },
+      {
+       "t": "check",
+       "q": "What is the fix and the principle?",
+       "options": [
+        "Declare the serializer's fields explicitly as an allowlist — DRF serializes exactly what is declared, so unlisted model fields are never exposed or accepted",
+        "Hide the fields in the frontend — API consumers only see what the UI shows",
+        "Rename the sensitive model fields so API clients cannot guess them",
+        "Add a post-processing middleware that strips keys named 'password' from JSON responses"
+       ],
+       "answer": 0,
+       "why": "Serializers are the API's contract surface. '__all__' silently expands that surface whenever the model grows; an explicit field list makes every exposed or writable field a reviewed decision."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The field that leaked",
+         "Domain — DRF: serializers and field exposure"
+        ],
+        [
+         "Everyone can delete everything",
+         "Domain — DRF: authentication vs permissions"
+        ],
+        [
+         "The endpoint that returns the whole table",
+         "Domain — DRF: pagination and ordering"
+        ],
+        [
+         "The 500 that should be a 400",
+         "Domain — DRF: serializer validation and error handling"
+        ],
+        [
+         "Versions without breaking clients",
+         "Domain — DRF: API versioning"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "QuerySets are lazy — SQL runs on evaluation, not on chaining",
+        "select_related = JOIN for FK/O2O; prefetch_related = batched queries for reverse FK/M2M",
+        "on_delete is mandatory and explicit on every ForeignKey",
+        "makemigrations writes files; migrate applies them; never edit applied migrations"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-django-django-testing-deploy",
+   "treatment": "tracer",
+   "title": "Testing, Caching, Signals & Deployment",
+   "subtitle": "Build production Django the current way — verified against djangoproject.com: Django 6.1 is the latest official release (6.1.2), with Django 5.2 LTS supported to April 2028. Models and migrations, views and templates, forms, admin and auth, DRF APIs, and the testing-to-deployment path.",
+   "kicker": "DJANGO — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Django — domain “Testing, Caching, Signals & Deployment”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Testing, Caching, Signals & Deployment",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "How Django projects are tested with the test client and factories of assertions, how the cache framework and per-view/fragment caching trade freshness for speed, how signals decouple senders from receivers (and when they hide logic), and the deployment checklist — static files, WSGI/ASGI serving, environment settings — that separates a demo from a service."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Proof and Production: Tests, Caches, Signals and the Deploy Checklist"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Django's test framework gives you a test client that exercises the full request stack — URL routing, middleware, view, template — without a live server, plus database isolation per test case.",
+        "The cache framework offers scopes with different blast radii: low-level cache API for computed values, per-view caching for expensive public pages, template-fragment caching for one costly block, and per-site caching only for genuinely public, identical-for-everyone pages.",
+        "Signals are Django's publish/subscribe inside a process: post_save, pre_delete, request signals and custom signals decouple sender from receiver. That decoupling is right for cross-cutting, optional reactions — metrics, cache invalidation, audit hooks",
+        "Deployment separates the artefacts: code, schema, static files and configuration. collectstatic builds the static tree the proxy or CDN serves; migrations run as a release step sequenced before new code takes traffic, written expand-then-contract so mixed versions coexist during rollout;",
+        "Serving is a stack, not a command: a process manager keeps gunicorn (sync WSGI) or uvicorn/daphne (ASGI) workers alive, a reverse proxy terminates TLS and serves static files, and Django sits behind both with DEBUG off and hosts locked down."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Test behaviour through the test client and database assertions; use Django's test runner discovery and keep tests independent of order and external services",
+        "Cache deliberately: per-site, per-view, template-fragment and low-level cache APIs trade staleness for speed — cache the expensive and slow-changing, invalidate on write paths you control",
+        "Signals (post_save etc.) decouple apps but hide control flow — prefer explicit service calls for core business logic; reserve signals for cross-cutting, optional reactions"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Per-site caching switched on for a site with logged-in pages — the first user's page becomes everyone's page",
+        "Core business steps hidden in post_save receivers, invisible at the call site and firing inside unrelated tests",
+        "Shipping code that needs a migration and running migrate 'shortly after', guaranteeing a 500 window"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Proof and Production: Tests, Caches, Signals and the Deploy Checklist",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — $ python manage.py check --deploy # audit settings $ python manage.py collectstatic --noinput $ python manage.py migrate # BEFORE traffic $ gunicorn config.wsgi:application \\ --bind 127.0.0.1:8000 --workers 3 # behind nginx # nginx serves /static/ from STATIC_ROOT, proxies the rest # Cache a fragment, not a private page: # {% load cache %}{% cache 300 sidebar %}...{% endcache %}"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Take a toy project live locally the production way: DEBUG=False, collectstatic, gunicorn behind any proxy you have, and check --deploy clean. Then write a test-client test that creates an object and asserts the list page shows it — and run the suite in random order (or twice) to prove the test is order-independent."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The test that only passes on Tuesdays** — A test asserts a list page shows 'the newest article first' and fails intermittently in CI depending on which other tests ran before it. It creates articles without explicit timestamps."
+      },
+      {
+       "t": "check",
+       "q": "What is the underlying flaw?",
+       "options": [
+        "Mark the test as expected-failure in CI — intermittent tests are normal at scale",
+        "The test depends on implicit ordering and shared timing — make ordering explicit in the queryset (order_by) and control timestamps in the test, so the assertion holds regardless of execution order or creation speed",
+        "Run that test file first alphabetically so it always sees a clean database",
+        "Add a sleep between article creations so timestamps differ more"
+       ],
+       "answer": 1,
+       "why": "Tests that pass based on run order or wall-clock luck are asserting on accidents. A list with no order_by has no guaranteed order at all — the fix belongs in both the query (explicit ordering) and the test (controlled data)."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The test that only passes on Tuesdays",
+         "Domain — Testing: deterministic tests and ordering"
+        ],
+        [
+         "Cache everything",
+         "Domain — Caching: cache scope and personalisation"
+        ],
+        [
+         "The invisible side effect",
+         "Domain — Signals: explicit flow vs signal receivers"
+        ],
+        [
+         "runserver in production",
+         "Domain — Deployment: production serving and static files"
+        ],
+        [
+         "The deploy that broke on the missing column",
+         "Domain — Deployment: migration sequencing"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "QuerySets are lazy — SQL runs on evaluation, not on chaining",
+        "select_related = JOIN for FK/O2O; prefetch_related = batched queries for reverse FK/M2M",
+        "on_delete is mandatory and explicit on every ForeignKey",
+        "makemigrations writes files; migrate applies them; never edit applied migrations"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,2077 @@
+{
+  "slug": "mtech-embedded-systems",
+  "title": "M.Tech. Embedded Systems — Interstitium Labs Degree-Map CBT",
+  "tagline": "Processor architecture and SoC design, HW-SW co-design and model-based verification, real-time control, distributed embedded systems, and the advanced electives in AI/ML accelerators, EMC and chiplets — taught as original engineering practice aligned to the published four-semester WILP structure.",
+  "vendor": {
+    "name": "BITS Pilani — Work Integrated Learning Programmes (WILP)",
+    "certs": [],
+    "docs": [
+      "http://bits-pilani-wilp.ac.in/m-tech/embedded-systems.php"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the publicly published structure/documentation of M.Tech. Embedded Systems — Interstitium Labs Degree-Map CBT. Not affiliated with, endorsed by, or sponsored by BITS Pilani — Work Integrated Learning Programmes (WILP). This companion does not provide admission, enrolment, remote-lab access, or assessment for the programme. Completion confers no certification, credit, degree, or credential. All scenarios and lessons are original practice content.",
+  "accent": "#1b4f9c",
+  "domains": [
+    {
+      "id": "d1",
+      "name": "Processor Architecture & SoC Design",
+      "summary": "How a modern embedded SoC is actually put together: pipelines and hazards, caches and coherence, on-chip interconnect such as AMBA AXI, DMA, clock and power domains, and the memory map that software and hardware must agree on. The emphasis is judgment under constraint — performance, power and verification cost are traded together, never optimised one at a time.",
+      "key_points": [
+        "A cache is a contract, not just a speedup: once DMA or another core can write memory, coherence and cache maintenance become correctness issues.",
+        "Interconnect is a performance decision: a shared bus serialises masters, while a crossbar or network-on-chip buys parallelism at area, timing and verification cost.",
+        "Pipelines gain throughput by overlapping work; hazards, branch cost and stalls — not clock rate alone — decide delivered performance.",
+        "Clock and power domains are architectural boundaries: crossing them safely needs synchronisers, isolation and level shifting designed in, not patched later.",
+        "The memory map is a hardware-software contract: address decode, protection and alignment must be frozen and documented before drivers are written against it."
+      ],
+      "scenarios": [
+        {
+          "id": "mtech-embedded-systems-sc1",
+          "title": "The DMA buffer that reads stale data",
+          "situation": "On an STM32-class SoC a DMA engine fills a receive buffer in SRAM, yet the CPU repeatedly processes the previous frame even though the DMA completion interrupt fires correctly. The buffer sits in a cacheable region and no cache maintenance is performed around the transfer.",
+          "prompt": "What is the most likely root cause and the correct fix?",
+          "evidence": [],
+          "choices": [
+            "The DMA interrupt is firing too early, so adding a short delay before reading the buffer will fix it reliably",
+            "The buffer needs to be declared volatile, which alone guarantees the CPU sees DMA-written data",
+            "The SRAM is faulty and the buffer should simply be moved to a different bank",
+            "Cache incoherence: the CPU reads cached stale lines while DMA wrote main memory directly — invalidate the cache lines for the buffer after DMA completes (and clean them before a DMA reads CPU-produced data), or place the buffers in a non-cacheable region"
+          ],
+          "answer": 3,
+          "why": "DMA bypasses the CPU cache. After a device-to-memory transfer the cache may still hold old lines, so reads hit stale data even though memory is correct; before a memory-to-device transfer, dirty cached lines must be cleaned or the device reads old memory. Volatile forces the compiler to re-read memory locations but does not perform cache maintenance, and a delay only masks a race. Invalidate/clean at the right points in the transfer lifecycle, or mark the region non-cacheable, is the engineering fix.",
+          "hint": "Who wrote the memory, who is reading it, and whose private copy sits in between?",
+          "objectives": [
+            "Diagnose cache-coherence failures in DMA systems",
+            "Apply clean/invalidate at the correct points in a transfer"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "mtech-embedded-systems-sc2",
+          "title": "One bus, four hungry masters",
+          "situation": "A vision SoC prototype misses frame deadlines. Profiling shows the CPU, camera DMA, display controller and accelerator all arbitrate for a single shared bus, and the accelerator stalls for long bursts while display refresh monopolises transfers. The datapath logic itself is fast enough.",
+          "prompt": "What architectural change addresses the bottleneck, and what does it cost?",
+          "evidence": [],
+          "choices": [
+            "Move from a single shared bus to a layered crossbar / multi-layer AXI interconnect (or NoC) so independent master-slave pairs transfer in parallel, with quality-of-service arbitration for the latency-critical masters — accepting more area, harder timing closure and more verification",
+            "Raise the shared bus clock until the contention disappears, keeping the topology unchanged",
+            "Give the display controller permanently highest priority so at least the screen never tears",
+            "Add a larger FIFO at the accelerator and leave the interconnect as it is"
+          ],
+          "answer": 0,
+          "why": "A shared bus allows one transaction at a time, so aggregate bandwidth is capped regardless of clock once contention dominates; raising frequency also raises power and timing pressure. Parallel interconnect layers let non-conflicting transfers proceed simultaneously, and QoS protects real deadlines. FIFOs absorb bursts but cannot create sustained bandwidth. The honest cost is area, routing, timing closure and a larger verification space — the standard SoC trade.",
+          "hint": "Is the problem burst absorption, or sustained aggregate bandwidth under contention?",
+          "objectives": [
+            "Recognise interconnect-bound bandwidth limits",
+            "Weigh crossbar/NoC benefits against area and verification cost"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc3",
+          "title": "The branch-heavy control loop",
+          "situation": "A team raises a microcontroller core's clock by 30 percent, expecting a proportional gain in a branch-heavy state-machine workload, but measures under 8 percent. The code contains frequent unpredictable branches and several load-use sequences.",
+          "prompt": "Why did the clock increase deliver so little, and what should be profiled first?",
+          "evidence": [],
+          "choices": [
+            "The measurement must be wrong, because performance always scales linearly with clock frequency",
+            "Delivered performance is clock rate divided by cycles per instruction: branch mispredictions flush the pipeline and load-use hazards stall it, so CPI — not frequency — dominates this workload; profile stall and misprediction counts, then restructure code or prediction before chasing frequency",
+            "The cache must be disabled, since caches always slow deterministic control code",
+            "The compiler should be replaced; only hand-written assembly can run state machines efficiently"
+          ],
+          "answer": 1,
+          "why": "Performance equals frequency times instructions times CPI. A deeper or faster pipeline does not remove misprediction flushes or data-hazard stalls; unpredictable branches in a state machine are the classic CPI problem. Profiling stall reasons tells the team whether to reduce branch unpredictability, reorder loads, or unroll work. Disabling the cache generally worsens memory latency, and assembly without a hazard analysis treats the wrong variable.",
+          "hint": "Write the performance equation. Which term did the team change, and which term is actually large?",
+          "objectives": [
+            "Apply the processor performance equation",
+            "Distinguish frequency limits from CPI limits using profiling"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "mtech-embedded-systems-sc4",
+          "title": "Crossing into a sleeping domain",
+          "situation": "A peripheral block is power-gated to save energy while the always-on domain continues running. After wake-up, occasional single-bit errors appear on a status signal that crosses directly from the gated block into the always-on logic, with no synchroniser or isolation cell in the path.",
+          "prompt": "What design discipline was missed?",
+          "evidence": [],
+          "choices": [
+            "The errors are software race conditions, so a mutex in the driver will resolve them",
+            "The gated block should never be powered down in a working product, so power gating should be removed",
+            "Power-domain crossing discipline: isolate outputs of a powered-down block so they cannot float into live logic, level-shift where voltage levels differ, and synchronise asynchronous crossings (typically a two-flop synchroniser for single-bit signals) to control metastability",
+            "Increasing the always-on domain voltage will make the crossing signal reliable"
+          ],
+          "answer": 2,
+          "why": "When a block loses power its outputs become undefined and can corrupt live logic or draw crowbar current, which is why isolation cells clamp them to a known value. Signals crossing clock or voltage boundaries also need synchronisation and level shifting as applicable. No software lock can fix an electrically undefined signal, and abandoning power gating throws away a legitimate energy technique instead of implementing its known rules.",
+          "hint": "What is the electrical state of an output whose power supply is off — and what receives it?",
+          "objectives": [
+            "Identify isolation, level-shifting and synchronisation requirements",
+            "Explain metastability risk at domain crossings"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc5",
+          "title": "Freezing the memory map",
+          "situation": "Driver development starts while the hardware team is still moving peripheral base addresses and interrupt assignments weekly to ease routing. Each hardware change silently breaks working drivers, and bring-up time is being consumed by re-debugging software that was previously correct.",
+          "prompt": "What process and artefact should the SoC team establish?",
+          "evidence": [],
+          "choices": [
+            "Ask software to hard-code addresses flexibly with search code that locates peripherals at runtime",
+            "Let each driver team keep its own copy of the addresses so hardware can keep optimising freely",
+            "Stop all driver work until final silicon arrives, then write everything at once",
+            "Freeze and version a single hardware-software interface specification — memory map, register definitions, interrupt map and reset values — generated where possible from one source (for example a register description) so headers, documentation and RTL decode cannot drift apart"
+          ],
+          "answer": 3,
+          "why": "The memory map and register interface are the contract between two teams; an uncontrolled contract makes every software failure ambiguous between code and shifting ground truth. A versioned, single-source interface with controlled changes lets both sides proceed in parallel and makes regressions attributable. Runtime address hunting is not how memory-mapped peripherals are identified, and duplicated private copies guarantee drift. Serialising all software until silicon wastes the entire co-development window.",
+          "hint": "Which single document, if versioned and generated from one source, would make both teams faster?",
+          "objectives": [
+            "Treat the memory map as a versioned HW-SW contract",
+            "Use single-source register generation to prevent drift"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d2",
+      "name": "HW-SW Co-Design & Model-Based Verification",
+      "summary": "Deciding what belongs in hardware, what belongs in software, and proving the combined system behaves — before silicon or boards exist. The toolkit spans profiling-driven partitioning, SystemC and transaction-level modelling, GEM5-style architectural simulation, and disciplined verification with constrained-random stimulus and functional coverage rather than a handful of directed tests.",
+      "key_points": [
+        "Partition by measurement, not intuition: profile where time and energy actually go, then accelerate the hot, regular, parallelisable kernel — not the whole application.",
+        "Model at the cheapest abstraction that answers the question: transaction-level models trade cycle accuracy for the simulation speed needed to explore architecture and develop software early.",
+        "A test that passes proves little; verification closes on coverage — the planned functional scenarios, crosses and corner cases demonstrably exercised, with gaps reviewed.",
+        "Every model has a fidelity limit: GEM5, SystemC TLM and FPGA prototypes answer different questions, and results must not be quoted beyond the model's accuracy.",
+        "The HW-SW interface (registers, interrupts, DMA descriptors, error behaviour) is designed and verified as a contract from both sides at once."
+      ],
+      "scenarios": [
+        {
+          "id": "mtech-embedded-systems-sc6",
+          "title": "Accelerate what the profile indicts",
+          "situation": "A software-defined radio prototype misses its throughput target. A junior engineer proposes building a hardware accelerator for the entire protocol stack. Profiling shows 82 percent of cycles in one regular, data-parallel filtering kernel, while the remaining stack is branchy control code that changes with every standard update.",
+          "prompt": "What is the sound co-design decision?",
+          "evidence": [],
+          "choices": [
+            "Accelerate the profiled filtering kernel in hardware — it is hot, regular and parallelisable — and keep the branchy, evolving control stack in software where it stays changeable; verify the combined system against the same golden reference",
+            "Accelerate the whole stack in hardware for maximum speed, since hardware is always faster",
+            "Keep everything in software and buy a faster processor, because partitioning is too risky",
+            "Accelerate the control code first, since it is the most complex part of the system"
+          ],
+          "answer": 0,
+          "why": "Hardware pays when a kernel is hot, regular and stable; it punishes change, because a respin or FPGA rework is far slower than recompiling. The filtering kernel fits the hardware profile and the control stack fits software's flexibility — Amdahl's law also says accelerating the 82 percent dominates the gain. Accelerating complexity rather than measured cost, or refusing to partition at all, both ignore the profile that should drive the decision.",
+          "hint": "Which part is hot, regular and stable — and which part changes every time the standard moves?",
+          "objectives": [
+            "Use profiling and Amdahl reasoning for HW-SW partitioning",
+            "Match kernel character to hardware or software placement"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "mtech-embedded-systems-sc7",
+          "title": "Choosing a model to explore with",
+          "situation": "Six months before any board exists, a team must choose between three interconnect configurations and let firmware engineers start work. A cycle-accurate RTL simulation of the full SoC runs at a few hundred instructions per second. A transaction-level SystemC model is available but models timing approximately.",
+          "prompt": "Which modelling strategy fits the decision at hand?",
+          "evidence": [],
+          "choices": [
+            "Insist on cycle-accurate RTL for everything, because approximate timing makes every result worthless",
+            "Use the transaction-level model for architecture exploration and early software development — its speed allows many configurations and real workloads to run — and reserve cycle-accurate RTL for later, targeted timing confirmation of the chosen design",
+            "Skip modelling and decide the interconnect from vendor datasheets alone",
+            "Use the TLM results as final sign-off timing numbers for the product datasheet"
+          ],
+          "answer": 1,
+          "why": "Modelling is matching fidelity to question. Early exploration needs speed and observability across alternatives, which TLM provides; its approximate timing is adequate to rank configurations and start firmware. Demanding RTL accuracy at this stage makes the exploration computationally impossible, while treating TLM output as sign-off overclaims its fidelity. Mature flows use both, each at the stage where its trade-off is right.",
+          "hint": "What question is being asked this month — ranking options, or signing off nanoseconds?",
+          "objectives": [
+            "Select modelling abstraction by decision need",
+            "State the fidelity limits of TLM versus RTL simulation"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc8",
+          "title": "All tests pass, nothing is proven",
+          "situation": "A verification engineer reports that all 400 directed tests for a DMA controller pass. Review shows no coverage model exists: nobody can say whether descriptor-chaining errors, back-to-back transfers, unaligned accesses or abort-during-transfer were ever exercised, and stimulus was entirely hand-written happy-path sequences.",
+          "prompt": "What is the professional verdict on verification completeness?",
+          "evidence": [],
+          "choices": [
+            "Verification is complete: 400 passing tests is a large number and quantity demonstrates thoroughness",
+            "The fix is to write 400 more directed tests of the same kind",
+            "Verification is not complete: passing directed tests shows only that those cases work — completeness requires a coverage model derived from the specification (features, crosses, corner cases), constrained-random stimulus to explore beyond hand-picked cases, and reviewed coverage closure",
+            "Coverage tools are optional decoration; experienced engineers know when testing feels done"
+          ],
+          "answer": 2,
+          "why": "Directed tests exercise what the author already thought of — the bugs live in the interactions and corners nobody enumerated. A spec-derived coverage model makes the verification intent explicit and measurable, constrained-random stimulus explores combinations at scale, and assertions catch illegal behaviour even in unplanned scenarios. Doubling the same directed approach doubles effort without closing the unknown gaps that coverage exists to expose.",
+          "hint": "What does a passing test prove — and what list would tell you what was never tried?",
+          "objectives": [
+            "Distinguish test pass counts from coverage closure",
+            "Apply constrained-random stimulus and functional coverage"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc9",
+          "title": "What the simulator can and cannot say",
+          "situation": "Using a GEM5-style architectural simulator, a student finds configuration B is 12 percent faster than A on a benchmark and proposes publishing the figure as the expected product performance. The simulator models cores and caches in detail but uses simplified DRAM timing and no peripheral or thermal behaviour.",
+          "prompt": "How should the result be reported and used?",
+          "evidence": [],
+          "choices": [
+            "As an absolute product claim, because a detailed CPU model makes all outputs equally trustworthy",
+            "Discard the result entirely, because an imperfect model can say nothing useful",
+            "Report whichever single number favours the preferred design without stating assumptions",
+            "As a comparative architectural result under stated modelling assumptions — B outranks A on this workload in the model — not as an absolute product performance claim, because simplified memory, peripheral and thermal models bound what the simulation can establish"
+          ],
+          "answer": 3,
+          "why": "Simulation results inherit the fidelity of the least accurate relevant model. Architectural simulators are powerful for ranking design points and finding bottlenecks, which is exactly the use here, but absolute numbers depend on unmodelled effects. Discarding comparative evidence because it is imperfect is as wrong as overstating it. The defensible report names the workload, the model limits and the comparative — not absolute — conclusion.",
+          "hint": "A result is only as strong as the weakest modelled component that affects it. Which components are simplified here?",
+          "objectives": [
+            "Report simulation results with fidelity limits",
+            "Use architectural simulation for ranking, not absolute claims"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "mtech-embedded-systems-sc10",
+          "title": "The error case nobody specified",
+          "situation": "Hardware and software teams each implement a new accelerator interface from the same one-page description. At integration, software polls a status bit that hardware clears on read in one interpretation and requires an explicit write-to-clear in another, and neither side specified what happens when a job is submitted while the accelerator is busy — so busy submissions corrupt the running job.",
+          "prompt": "What interface-design failure does integration expose?",
+          "evidence": [],
+          "choices": [
+            "The contract was underspecified: register semantics (read-to-clear versus write-to-clear), busy/error behaviour and interrupt conditions must be defined precisely in a shared interface specification and verified from both sides before integration, because unspecified behaviour will be implemented twice, differently",
+            "A coding bug on one side only; whichever implementation was written first should simply win",
+            "Integration problems are inevitable and best solved by adding retries in the driver at the end",
+            "The fix is a faster integration schedule so mismatches are discovered by testing sooner"
+          ],
+          "answer": 0,
+          "why": "Interfaces fail at their unspecified edges — error paths, concurrency and clearing semantics — far more than at their happy paths. A precise, shared, versioned specification with both teams verifying against it (driver tests against a model, RTL assertions against the same rules) catches divergence when it is cheap. Retries cannot repair a corrupted in-flight job, and precedence-by-seniority leaves the ambiguity in place for the next feature.",
+          "hint": "List what the one page did not say: busy behaviour, error behaviour, clearing semantics. Who filled each gap, and how?",
+          "objectives": [
+            "Specify register, error and concurrency semantics in interface contracts",
+            "Verify interfaces from both hardware and software sides"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d3",
+      "name": "Real-Time Systems & Embedded Control",
+      "summary": "Systems where late is wrong: fixed-priority and rate-monotonic scheduling, schedulability analysis, worst-case execution time, priority inversion, and digital control loops whose stability depends on sampling period, jitter and arithmetic. The discipline is to prove timing on paper and in analysis before demonstrating it — hopefully — on the bench.",
+      "key_points": [
+        "Schedulability is analysed, not observed: for fixed-priority rate-monotonic scheduling, response-time analysis (or the utilisation bound as a quick screen) decides whether deadlines hold under worst-case load.",
+        "Priority inversion is a designed-in hazard wherever tasks share resources: priority inheritance (or ceiling protocols) bounds the blocking a high-priority task can suffer.",
+        "A control loop is a sampled system: sampling period, computation delay and jitter all consume phase margin — a controller stable in continuous simulation can oscillate when implemented carelessly.",
+        "Worst-case execution time, not average time, is the number scheduling is built on; averages hide the interference, cache and blocking effects that miss deadlines.",
+        "Fixed-point arithmetic is a design choice with failure modes — overflow, quantisation and limit cycles — that must be scaled and analysed, not discovered in the field."
+      ],
+      "scenarios": [
+        {
+          "id": "mtech-embedded-systems-sc11",
+          "title": "Will this task set meet its deadlines?",
+          "situation": "Three periodic tasks run under fixed-priority rate-monotonic assignment (shortest period gets highest priority): periods and worst-case execution times are (10 ms, 3 ms), (20 ms, 4 ms) and (50 ms, 10 ms). A teammate declares the set safe because average CPU load during a demo hour was only 40 percent.",
+          "prompt": "What is the correct way to judge this task set?",
+          "evidence": [],
+          "choices": [
+            "The demo average settles it: 40 percent average load means deadlines will always be met",
+            "Analyse worst case, not averages: total utilisation is 0.30 + 0.20 + 0.20 = 0.70, which passes the three-task rate-monotonic bound of about 0.78 as a screen — but the defensible judgement comes from response-time analysis including blocking and jitter, using WCET figures throughout",
+            "Any utilisation below 100 percent guarantees all deadlines under rate-monotonic scheduling",
+            "Schedulability cannot be assessed until the system has run for a month in the field"
+          ],
+          "answer": 1,
+          "why": "Real-time correctness is a worst-case property: an average over an hour conceals the phasing in which all tasks release together and the lowest-priority task's response time peaks. Utilisation below 100 percent is necessary but not sufficient under fixed priorities, which is why the RM bound and, properly, response-time analysis exist. The figures given do pass the standard screen, but the method — WCET-based analysis — is the answer, not the demo anecdote.",
+          "hint": "Deadlines are missed at the worst instant, not the average one. What phasing creates that instant?",
+          "objectives": [
+            "Apply utilisation bounds and response-time thinking",
+            "Reject average-load evidence for deadline claims"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc12",
+          "title": "The medium task that starved the critical one",
+          "situation": "A high-priority motor-control task blocks on a mutex held by a low-priority logging task. While the logger holds the lock, a medium-priority communications task preempts it for an extended burst, and motor control misses its deadline. The RTOS mutex is configured with no priority-inheritance behaviour.",
+          "prompt": "What phenomenon is this, and what is the standard remedy?",
+          "evidence": [],
+          "choices": [
+            "A deadlock: the tasks are waiting on each other in a circular dependency",
+            "The logger should simply be made the highest-priority task in the system permanently",
+            "Unbounded priority inversion: the high-priority task is effectively delayed by an unrelated medium-priority task — enable priority inheritance (or use a priority-ceiling protocol) so the lock holder temporarily runs at the blocked task's priority and finishes its critical section promptly",
+            "The remedy is to remove all mutexes and share data without protection"
+          ],
+          "answer": 2,
+          "why": "This is the classic three-task inversion pattern: blocking becomes unbounded because the holder can be preempted by tasks irrelevant to the resource. Priority inheritance bounds the inversion to the length of the critical section by boosting the holder; ceiling protocols additionally prevent certain deadlocks and repeated blocking. It is not a deadlock — no circular wait exists — and unprotected sharing trades a timing bug for data corruption.",
+          "hint": "Who is running while the highest-priority task waits — and why is that task allowed to run at all?",
+          "objectives": [
+            "Recognise unbounded priority inversion",
+            "Select priority inheritance or ceiling protocols as the remedy"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc13",
+          "title": "The loop that oscillated only on hardware",
+          "situation": "A PID controller tuned and stable in continuous-time simulation oscillates when deployed. Investigation shows the implemented loop samples more slowly than the design assumed, the computation and PWM update add nearly a full sample of delay, and sampling instants jitter by up to 20 percent of the period depending on other system load.",
+          "prompt": "What is the control-engineering explanation?",
+          "evidence": [],
+          "choices": [
+            "The PID gains are simply wrong and should be halved repeatedly until the oscillation stops",
+            "Oscillation proves the sensor is faulty, since a stable simulation guarantees a stable loop",
+            "Jitter cannot affect control performance because the average sampling period is unchanged",
+            "The implementation changed the loop the design analysed: slower sampling plus a sample of delay plus jitter all erode phase margin, so a marginally stable design oscillates — the controller must be designed (or re-tuned) in the discrete domain with the real sampling period, delay and jitter budget included"
+          ],
+          "answer": 3,
+          "why": "Sampling and delay insert phase lag proportional to frequency; a controller with little margin in the idealised model has none left once discretisation, computation delay and jitter are real. Control design for embedded systems is done on the sampled model with its actual period and delay budget, and jitter is a margin consumer, not a cosmetic flaw. Blind gain-halving may stop oscillation by destroying performance and teaches nothing about the mechanism.",
+          "hint": "Phase margin is spent by delay. List every delay the simulation omitted.",
+          "objectives": [
+            "Connect sampling, delay and jitter to phase margin",
+            "Design controllers on the discrete, implemented model"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc14",
+          "title": "The watchdog that cried reset",
+          "situation": "A product resets unpredictably in the field, roughly weekly. The watchdog is serviced from the main application loop; under a rare combination of a slow flash write and a burst of network interrupts, the loop is starved long enough for the watchdog to expire, even though no task has actually hung.",
+          "prompt": "What is the sound redesign of watchdog servicing?",
+          "evidence": [],
+          "choices": [
+            "Service the watchdog from a health-monitoring scheme, not a single loop: each critical task checks in (or a supervisor verifies task progress, deadlines and stack health) and the watchdog is kicked only when the system is demonstrably alive — with the timeout budgeted against worst-case legitimate blocking",
+            "Disable the watchdog in production, since it causes more resets than it prevents",
+            "Kick the watchdog from a high-priority timer interrupt so it can never expire",
+            "Lengthen the watchdog timeout to one hour so rare starvation cannot trigger it"
+          ],
+          "answer": 0,
+          "why": "A watchdog kicked unconditionally — from an interrupt or an arbitrary loop — proves nothing about system health and fails at its one job. A watchdog kicked without a time budget for legitimate worst-case work produces false resets, as here. The professional pattern monitors evidence of progress from the tasks that matter and sizes the timeout from analysed worst cases: the watchdog then catches real hangs without punishing real workloads.",
+          "hint": "What should a watchdog kick actually certify — that an interrupt ran, or that the work is progressing?",
+          "objectives": [
+            "Design watchdog supervision around task health evidence",
+            "Budget watchdog timeouts from worst-case blocking analysis"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "mtech-embedded-systems-sc15",
+          "title": "Fixed-point overflow at the worst moment",
+          "situation": "A fixed-point current controller behaves perfectly at moderate loads but produces violent output spikes at maximum demand. Analysis shows an intermediate product in Q1.15 arithmetic exceeds the representable range during transients and wraps around, flipping the sign of the control signal.",
+          "prompt": "What design failure caused the spikes, and how is it prevented?",
+          "evidence": [],
+          "choices": [
+            "Fixed-point arithmetic is inherently unsafe and must be replaced with floating point everywhere",
+            "Insufficient dynamic-range design: fixed-point formats must be scaled so worst-case intermediate values fit (with headroom), using wider accumulators and deliberate saturation rather than wraparound — overflow behaviour must be designed and tested at the extremes, not at nominal load",
+            "The spikes are a tuning problem: reducing controller gain until overflow never occurs is the fix",
+            "Wraparound is acceptable because transients are brief and the loop will recover"
+          ],
+          "answer": 1,
+          "why": "Two's-complement wraparound turns the largest positive value into the most negative — in a controller, a sign flip at full demand is the worst possible output. Fixed-point design is explicit range engineering: choose Q formats from worst-case magnitudes, accumulate in wider words, saturate rather than wrap where saturation is the safe failure, and test at range extremes. Floating point is a legitimate alternative in some systems but not a substitute for range analysis, and gain reduction sacrifices specified performance to hide an arithmetic bug.",
+          "hint": "What does the largest representable value wrap to — and what does the actuator do when its command flips sign?",
+          "objectives": [
+            "Design fixed-point scaling with headroom",
+            "Choose saturation over wraparound for control paths"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "name": "Distributed & Networked Embedded Systems",
+      "summary": "Many nodes, one system: field buses such as CAN, time synchronisation, deterministic Ethernet ideas, gateways, and the hard problems of distributed embedded design — partial failure, message loss and duplication, secure fleet updates, and behaviour that emerges only when nodes interact. Correctness here is a property of the whole network, not of any single node.",
+      "key_points": [
+        "On a shared bus, identity is priority: CAN arbitration makes the numerically lowest identifier win, so identifier assignment is a real-time scheduling decision, not an addressing convenience.",
+        "Distributed nodes need a shared notion of time before they can share anything else: synchronisation accuracy (NTP versus PTP class) must match the coordination the application assumes.",
+        "Networks lose, duplicate and reorder messages: protocols and application handlers must be idempotent and tolerant by design, not by hope.",
+        "An update mechanism is a safety mechanism: atomic install, verified images and automatic rollback decide whether a fleet update improves the fleet or bricks it.",
+        "Segmentation is the embedded security baseline: a compromised infotainment or telemetry node must not gain a path to control networks."
+      ],
+      "scenarios": [
+        {
+          "id": "mtech-embedded-systems-sc16",
+          "title": "The alarm that always lost arbitration",
+          "situation": "On a CAN network, a rare but critical fault-alarm frame is consistently delayed during bus load peaks because periodic status frames dominate arbitration. The alarm node was assigned a high numerical identifier when addresses were handed out alphabetically by subsystem name.",
+          "prompt": "What is the design error and its fix?",
+          "evidence": [],
+          "choices": [
+            "The alarm node needs a faster microcontroller so it can transmit sooner",
+            "Increase the CAN bit rate until all frames fit, keeping identifiers unchanged",
+            "Identifier assignment ignored CAN arbitration: on CAN the numerically lowest identifier wins the bus, so time-critical frames must receive low identifiers by criticality and timing analysis — reassign identifiers as a priority scheme and verify worst-case latency under load",
+            "Send the alarm frame repeatedly many times so one copy eventually gets through"
+          ],
+          "answer": 2,
+          "why": "CAN arbitration is non-destructive and priority-based on the identifier itself; processing speed at the node does not change who wins the wire. Raising bit rate helps capacity but leaves a systematic priority inversion in place, and flooding repeats wastes the bus and still guarantees nothing. Treating identifiers as designed priorities — with response-time analysis for frames, as for tasks — is the correct engineering move.",
+          "hint": "When two nodes transmit together on CAN, which frame continues — and what property decides it?",
+          "objectives": [
+            "Explain CAN identifier arbitration as priority",
+            "Assign bus priorities from timing criticality"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "mtech-embedded-systems-sc17",
+          "title": "Two sensors, two clocks, one event",
+          "situation": "A distributed vibration-monitoring system correlates measurements from sensors on different machines to reconstruct event order, but reconstruction is unreliable at the required 100-microsecond scale. Nodes synchronise clocks over the general office network using a protocol delivering roughly 10-millisecond accuracy.",
+          "prompt": "What is mismatched, and what class of solution fits?",
+          "evidence": [],
+          "choices": [
+            "The sensors need faster ADCs; sampling rate is what limits correlation accuracy",
+            "Average the two nodes' clocks at the server and correlation will become reliable",
+            "Correlation at that scale is impossible in principle, so the requirement should be abandoned without analysis",
+            "Synchronisation accuracy versus application requirement: millisecond-class network time cannot support microsecond-scale correlation — the design needs a precision time approach (IEEE 1588 PTP-class synchronisation with hardware timestamping on a suitable network) or local timestamping against a common distributed reference"
+          ],
+          "answer": 3,
+          "why": "You cannot order events more finely than your clocks agree. The requirement is 100 microseconds; the synchronisation delivers about 10 milliseconds — two orders of magnitude short — so no amount of downstream processing recovers the ordering. PTP with hardware timestamping exists precisely for sub-microsecond to microsecond coordination on engineered networks. The ADC rate governs each node's local sampling, not the agreement between nodes' time bases.",
+          "hint": "What is the finest event ordering you can claim when your clocks disagree by 10 ms?",
+          "objectives": [
+            "Match time-synchronisation accuracy to application needs",
+            "Identify PTP-class solutions for precise distributed time"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc18",
+          "title": "The command executed twice",
+          "situation": "A gateway sends an actuator command over an unreliable link using a retry-until-acknowledged scheme. An acknowledgement is lost, the gateway retries, and a non-idempotent 'toggle output' command executes twice — returning a valve to exactly the state the operator was trying to leave, with both executions logged as successes.",
+          "prompt": "What protocol-design lesson does this incident teach?",
+          "evidence": [],
+          "choices": [
+            "Retries make duplication normal, so commands must be safe to repeat: use idempotent, state-setting commands (set output to a named state, with a sequence number or command identifier the receiver deduplicates) instead of relative toggle commands whose effect depends on execution count",
+            "Remove retries so each command is sent exactly once, accepting occasional lost commands",
+            "Make acknowledgements larger and more detailed so they are less likely to be lost",
+            "Log duplicates more clearly so operators can manually correct double executions"
+          ],
+          "answer": 0,
+          "why": "Over an unreliable link, at-least-once delivery plus lost acknowledgements guarantees duplicates will occur; correctness must therefore live in the command semantics. Absolute state-setting with deduplication makes any number of deliveries converge to one effect. Removing retries trades duplication for silent loss — worse for an actuator — and no acknowledgement format survives a link that drops whole frames. Logging documents the failure without preventing it.",
+          "hint": "After a lost acknowledgement, what does the sender know? Design the command for exactly that state of knowledge.",
+          "objectives": [
+            "Design idempotent commands for unreliable links",
+            "Use sequence numbers and deduplication against retries"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc19",
+          "title": "The update that bricked the fleet",
+          "situation": "A fleet firmware update writes the new image directly over the running firmware in single-bank flash. Power is lost on a subset of devices mid-write; those devices have neither a complete old image nor a complete new one and cannot boot, requiring physical recovery across a deployed fleet.",
+          "prompt": "What update architecture prevents this failure class?",
+          "evidence": [],
+          "choices": [
+            "Write updates faster so the vulnerable window is shorter",
+            "A verified, atomic update design: download to a second bank (or staging area), verify signature and integrity before activation, switch boot selection only to a complete verified image, confirm successful boot, and roll back automatically to the previous image if confirmation fails",
+            "Send updates only on sunny days and stable power, as a matter of operations policy",
+            "Keep single-bank update but add a warning in the release notes about power loss"
+          ],
+          "answer": 1,
+          "why": "Any in-place overwrite has an interval in which no valid image exists, and at fleet scale some device will find that interval. A/B or staged update with cryptographic verification, boot confirmation and rollback makes interruption survivable at every point in the sequence — the standard pattern for remote embedded update. Speed and policy shrink probability without changing the failure's nature, and a warning transfers a design duty to luck.",
+          "hint": "At every instant during the update — before, during, after the write — is there a complete bootable image? Design until the answer is always yes.",
+          "objectives": [
+            "Design atomic A/B firmware update with verification",
+            "Provide automatic rollback on failed boot confirmation"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc20",
+          "title": "One network, two trust levels",
+          "situation": "A product connects a cellular telemetry unit — which parses complex, internet-facing protocols — directly onto the same internal network segment as motor controllers, for wiring convenience. A security review objects even though all firmware is currently believed bug-free.",
+          "prompt": "What architectural principle is the review applying?",
+          "evidence": [],
+          "choices": [
+            "The review is wrong: if the firmware has no known vulnerabilities, a flat network is safe",
+            "Encrypting the internal bus traffic alone removes the need for segmentation",
+            "Segmentation and least privilege: internet-facing, complex parsers are the most likely compromise point, so they belong on their own segment behind a gateway that permits only defined messages toward control networks — architecture must assume a component can fail or be compromised, not that it never will",
+            "The fix is to make the telemetry unit run the motor control as well, reducing the node count"
+          ],
+          "answer": 2,
+          "why": "Security architecture is designed against the failure you have not found yet. Protocol parsers facing the internet carry the highest exposure; placing them on the control segment gives any compromise of that unit a direct path to actuation. Segmentation with a narrowly defined gateway limits blast radius even when — not if — a component falls. Encryption protects confidentiality and integrity in transit but does not stop a legitimately connected, compromised node from sending valid harmful commands.",
+          "hint": "Assume the telemetry unit is compromised tomorrow. Draw what it can reach. Is that picture acceptable?",
+          "objectives": [
+            "Apply network segmentation to embedded systems",
+            "Reason with assume-breach / least-privilege architecture"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d5",
+      "name": "Advanced Electives — AI/ML Accelerators, EMC & Chiplets",
+      "summary": "The frontier electives: how AI/ML accelerators turn data movement — not arithmetic — into the bottleneck, what quantisation really trades, why electromagnetic compatibility and signal integrity are decided by return paths and edges rather than schematics alone, and how chiplet architectures re-trade yield, cost and interconnect at package level.",
+      "key_points": [
+        "Accelerators are memory systems with arithmetic attached: roofline reasoning — arithmetic intensity versus memory bandwidth — predicts utilisation better than peak TOPS figures.",
+        "Quantisation trades numeric range and precision for area, energy and bandwidth: INT8 inference works when scaling and calibration are engineered, and fails silently on outlier-sensitive workloads when they are not.",
+        "EMC is physics, not paperwork: fast edges, return-current paths and decoupling decide emissions and immunity long before a product reaches the test chamber.",
+        "Signal integrity failures are analogue events in digital clothing: reflections from impedance discontinuities corrupt edges at high data rates regardless of logic correctness.",
+        "Chiplets trade monolithic yield for packaging complexity: partitioning a die raises effective yield and enables process-node mixing, at the cost of die-to-die interconnect, known-good-die testing and package design."
+      ],
+      "scenarios": [
+        {
+          "id": "mtech-embedded-systems-sc21",
+          "title": "Peak TOPS, tenth of the speed",
+          "situation": "A neural-network accelerator rated at high peak throughput delivers only about a tenth of it on a small-batch inference workload. Analysis shows the processing array stalls most cycles waiting for weights and activations, because each byte fetched from external memory is used in very few multiply-accumulate operations.",
+          "prompt": "What analysis explains the gap, and what improves it?",
+          "evidence": [],
+          "choices": [
+            "The array is defective; peak throughput should be achievable on any workload",
+            "Raise the accelerator clock until delivered throughput matches the peak rating",
+            "Use a larger neural network model so the accelerator has more work to do",
+            "Roofline / arithmetic-intensity analysis: the workload is memory-bandwidth-bound, not compute-bound — improve data reuse (tiling, on-chip buffering, batching, weight-stationary dataflows) so each fetched byte feeds more operations, rather than adding more arithmetic units"
+          ],
+          "answer": 3,
+          "why": "Delivered performance is the minimum of compute capacity and bandwidth times arithmetic intensity. Low reuse means the memory system is the ceiling, and idle multipliers are the symptom. Dataflow and tiling choices that keep data on chip and reuse it many times raise effective intensity — the central design discipline of ML accelerators. More clock or more units widen the gap between peak and delivered numbers.",
+          "hint": "For each byte arriving from DRAM, how many operations does the workload perform? Multiply that by bandwidth — what ceiling do you get?",
+          "objectives": [
+            "Apply roofline and arithmetic-intensity reasoning",
+            "Improve accelerator utilisation through data reuse and dataflow"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc22",
+          "title": "INT8 accuracy that vanished on one layer",
+          "situation": "A floating-point model quantised to INT8 keeps almost all its accuracy overall, but one layer with occasional large-magnitude activations produces severe errors after quantisation, because a single per-tensor scale must span both the outliers and the small typical values.",
+          "prompt": "What quantisation refinement addresses this failure mode?",
+          "evidence": [],
+          "choices": [
+            "Finer-grained scaling: per-channel (per-output-channel) scales for weights, and calibration or clipping chosen from representative data for activations — so typical values retain resolution instead of being crushed by a range set by rare outliers",
+            "Quantisation is unsuitable for this model; return everything to full floating point",
+            "Increase the dataset size; more training data automatically fixes quantisation error",
+            "Round all small values to zero, since they contribute little individually"
+          ],
+          "answer": 0,
+          "why": "Per-tensor INT8 gives one scale for an entire tensor: outliers set the range and ordinary values quantise to a few coarse steps. Per-channel scales and data-driven calibration are the standard, well-understood refinements that recover most of the loss while keeping INT8's area and bandwidth benefits. Abandoning quantisation forfeits the deployment target, and zeroing small values discards exactly the signal the layer computes.",
+          "hint": "One scale must cover both the outlier and the typical value. What happens to the typical value's resolution — and what if each channel had its own scale?",
+          "objectives": [
+            "Diagnose per-tensor quantisation failure from outliers",
+            "Apply per-channel scaling and calibration"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc23",
+          "title": "The board that radiated at the clock harmonic",
+          "situation": "A product fails radiated-emissions testing with strong peaks at harmonics of its main clock. Review of the layout shows a high-speed signal routed across a split in its ground return plane, forcing its return current on a long detour, and sparse decoupling near the switching devices.",
+          "prompt": "What is the physical mechanism, and the layout-level fix?",
+          "evidence": [],
+          "choices": [
+            "The clock frequency itself is illegal and must be changed to a non-harmonic value",
+            "The split plane broke the return path: high-frequency return current must flow directly beneath its signal, and the detour created a large loop area that radiates efficiently — route over a continuous reference plane, restore tight return paths, and place effective local decoupling so switching currents loop locally",
+            "Enclose the finished board in a metal box; layout changes are unnecessary if shielding is added later",
+            "Emissions are a test-lab artefact; requesting a retest at another lab is the appropriate response"
+          ],
+          "answer": 1,
+          "why": "At high frequency, current returns on the path of least inductance — directly under the trace on a solid plane. A split forces a loop, loop area is an antenna's effectiveness, and the harmonics of fast edges carry the energy. Continuous reference planes, controlled routing and local decoupling are primary design controls; shielding a radiating structure treats the symptom at higher cost and weight, and the harmonics follow the edge rate and clock wherever they are tested.",
+          "hint": "Where does the return current want to flow at high frequency — and what did the split plane make it do instead?",
+          "objectives": [
+            "Explain return-path discontinuity as an EMC mechanism",
+            "Apply continuous-plane routing and local decoupling"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc24",
+          "title": "Clean logic, corrupted edges",
+          "situation": "A high-speed serial link passes all logic-level simulation but shows intermittent bit errors on hardware. Oscilloscope traces show ringing and a non-monotonic edge at the receiver, worst on the longest trace, which changes width and layer partway along its route with no termination strategy.",
+          "prompt": "What signal-integrity diagnosis fits?",
+          "evidence": [],
+          "choices": [
+            "Reflections from impedance discontinuities: the trace is a transmission line at these edge rates, and changes in geometry and layer alter its characteristic impedance — control impedance consistently end to end, terminate appropriately for the topology, and verify with channel simulation / measurement",
+            "The protocol logic must have a rare bug, since digital signals are either high or low",
+            "Slowing every system clock in the product is the only possible remedy",
+            "Bit errors on long traces are unavoidable physics and must be accepted in the specification"
+          ],
+          "answer": 0,
+          "why": "When rise time is short relative to trace delay, interconnect behaves as a transmission line and discontinuities reflect energy back, producing exactly the ringing and threshold re-crossing observed. Controlled-impedance routing, consistent stack-up and correct termination are the standard controls — a design discipline, not an acceptance criterion. Logic simulation cannot see the effect because it models none of the analogue behaviour, which is why the failure appears only on hardware.",
+          "hint": "What is the trace, electrically, once the edge is fast and the line is long — a wire, or something else?",
+          "objectives": [
+            "Recognise reflections from impedance discontinuity",
+            "Apply controlled impedance and termination practice"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc25",
+          "title": "Split the die, save the product?",
+          "situation": "A large monolithic SoC design has poor manufacturing yield because a single defect anywhere scraps the whole expensive die, and its analogue blocks gain nothing from the most advanced logic process. A chiplet proposal would build the design from smaller dies, mixing process nodes, connected by a standard die-to-die interface in one package.",
+          "prompt": "What does the chiplet approach genuinely trade?",
+          "evidence": [],
+          "choices": [
+            "Chiplets are strictly superior: the same design simply becomes cheaper with no new engineering",
+            "It trades monolithic yield loss and forced single-node design for packaging complexity: smaller dies yield better and can each use the process that suits them, at the cost of die-to-die interconnect design (for example UCIe-class links), known-good-die testing, and more complex package and power/thermal engineering",
+            "Chiplets eliminate interconnect concerns, since dies in a package are effectively one die",
+            "Yield problems should be solved by making the monolithic die even larger to amortise cost"
+          ],
+          "answer": 1,
+          "why": "Die yield falls steeply with area, so partitioning raises the fraction of good silicon and lets analogue, memory and logic each use an appropriate node — real, quantifiable gains. In exchange, the links between dies consume power and latency budget, dies must be tested before assembly (a bad die now scraps a package), and package design becomes a first-order discipline. A bigger monolith moves yield in exactly the wrong direction.",
+          "hint": "Yield falls with die area. What do you gain by splitting — and what entirely new interfaces and tests appear in exchange?",
+          "objectives": [
+            "Weigh chiplet yield and node-mixing benefits",
+            "Identify die-to-die interconnect and known-good-die costs"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d6",
+      "name": "Remote Labs, Toolchain Practice & Dissertation",
+      "summary": "The working professional's craft: extracting real hardware learning from remote laboratories on STM32, Raspberry Pi and Xilinx FPGA platforms, keeping toolchains (Keil, STM32CubeIDE, Vivado-class flows and open alternatives such as GEM5) reproducible, debugging with limited physical access, and shaping a semester-4 dissertation from a vague interest into a question with a baseline, a method and evidence.",
+      "key_points": [
+        "Remote hardware rewards preparation: simulate and desk-check first, arrive at the booked session with a test plan, instrumented code and known expected outputs.",
+        "A toolchain is part of the experiment: pinned versions, scripted builds and recorded configurations are what make a result repeatable by anyone, including your future self.",
+        "Debugging without hands on the board is a discipline: structured logging, assertions, watchdogs and built-in self-test replace the oscilloscope probe you do not have.",
+        "A dissertation is a question, not a topic: it needs a baseline, a controlled comparison or evaluation, and metrics decided before results are seen.",
+        "Simulator-to-hardware gaps are data, not embarrassment: timing closure, unmodelled peripherals and real sensor behaviour explain discrepancies that must be investigated, not averaged away."
+      ],
+      "scenarios": [
+        {
+          "id": "mtech-embedded-systems-sc26",
+          "title": "Two booked hours, one blinking LED",
+          "situation": "A working professional books a two-hour remote STM32 lab slot to validate an interrupt-driven design, but spends the session installing tools, discovering a version mismatch, and hand-clicking experiments, leaving with no recorded measurements. The next slot is a week away.",
+          "prompt": "What working method should replace this approach?",
+          "evidence": [],
+          "choices": [
+            "Book longer and more frequent slots until the tool problems stop occurring",
+            "Do all work inside the remote session so local and remote environments never diverge",
+            "Prepare the session like an experiment: install and pin the toolchain in advance, develop and simulate what can be simulated locally, arrive with scripted builds, a written test sequence with expected results, and automated logging — so scarce remote-hardware time is spent collecting evidence, not setting up",
+            "Remote labs are inherently inefficient; accept that little can be validated in them"
+          ],
+          "answer": 2,
+          "why": "The constraint — scheduled access to shared physical hardware — is exactly the industrial condition of shared lab rigs and hardware-in-the-loop farms. The professional response is front-loading: reproducible environments, preparation in simulation, scripted rather than manual procedures, and captured data that can be analysed offline all week. Booking more time multiplies an unprepared process; the method, not the minutes, is the bottleneck.",
+          "hint": "Which parts of that session needed physical hardware at all? Move everything else earlier.",
+          "objectives": [
+            "Plan remote-lab sessions as prepared experiments",
+            "Use scripting and logging to maximise scarce hardware time"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "mtech-embedded-systems-sc27",
+          "title": "It built on my machine last month",
+          "situation": "Returning to an FPGA project after a month, a student finds the same source now fails timing after a silent toolchain update changed defaults, and a teammate using a different tool version gets different synthesis results from identical RTL. No version information was recorded with the original results.",
+          "prompt": "What reproducibility practice was missing?",
+          "evidence": [],
+          "choices": [
+            "Always use the newest toolchain version immediately, so divergence cannot happen",
+            "Avoid FPGA tools entirely and evaluate designs only in RTL simulation",
+            "Accept divergence as normal: hardware tools are approximate and results vary",
+            "Toolchain provenance as part of the work: record and pin tool versions, constraints files and build options with the project (ideally scripted, non-interactive builds), so results can be regenerated and compared — an unrecorded environment makes past results unverifiable"
+          ],
+          "answer": 3,
+          "why": "Synthesis and place-and-route are heuristic tools whose results legitimately vary with version and options; that is precisely why the environment belongs in the record. Pinned versions and scripted builds turn 'works on my machine' into a checkable claim and make regressions attributable to source changes rather than tool drift. Chasing the newest version guarantees perpetual drift, and simulation alone cannot answer timing questions the project exists to ask.",
+          "hint": "If a result cannot be regenerated, what exactly was demonstrated? What record would let a stranger regenerate it?",
+          "objectives": [
+            "Pin and record toolchain versions and build options",
+            "Use scripted builds for repeatable hardware results"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "mtech-embedded-systems-sc28",
+          "title": "Debugging a board you cannot touch",
+          "situation": "Firmware on a remote Raspberry Pi / microcontroller rig intermittently stops producing sensor readings. There is no physical access, no attached oscilloscope, and the failure takes hours to appear. The student's only tool so far has been re-running and watching a console that shows nothing when the fault occurs.",
+          "prompt": "What instrumentation strategy fits remote debugging?",
+          "evidence": [],
+          "choices": [
+            "Instrument for the invisible failure: structured logging with timestamps and state transitions to persistent storage, health counters and a heartbeat, assertions/watchdog events recorded across resets, and a built-in self-test of the sensor interface — designing observability in because the fault must leave evidence while nobody watches",
+            "Re-run the experiment until the fault happens while someone is watching the console",
+            "Conclude the hardware is intermittently faulty and request a replacement rig",
+            "Add a very long delay at startup so the system is more stable when it begins"
+          ],
+          "answer": 0,
+          "why": "Intermittent faults are diagnosed from traces, not from vigilance. Persistent, timestamped evidence — what state the system was in, what the interface returned, whether a reset occurred and why — converts a heisenbug into a debuggable sequence, and is the standard practice for deployed embedded systems that also cannot be touched. Watching harder scales with neither the failure interval nor a professional's time, and blaming hardware without interface evidence is speculation.",
+          "hint": "When the fault occurs at 3 a.m. with no one present, what artefact should exist at 9 a.m. to explain it?",
+          "objectives": [
+            "Design logging, heartbeat and self-test for unattended systems",
+            "Capture reset and fault evidence persistently"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc29",
+          "title": "A topic is not a dissertation",
+          "situation": "A semester-4 dissertation proposal reads, in full: 'I will study FPGA acceleration of image processing and show it is faster.' There is no baseline implementation, no workload definition, no metric beyond an undefined 'faster', and no plan for comparing fairly.",
+          "prompt": "What must the proposal gain to become examinable research?",
+          "evidence": [],
+          "choices": [
+            "A larger scope: accelerate more algorithms so the dissertation looks more substantial",
+            "A researchable shape: a precise question (which kernel, which platform, what constraint), a defined baseline measured under stated conditions, a controlled comparison with pre-declared metrics (throughput, latency, energy, resource utilisation) and threats to validity considered — so the conclusion is evidence, not demonstration",
+            "More literature citations; examinability is mainly a referencing matter",
+            "A commitment to a positive result, since a dissertation must show the approach works"
+          ],
+          "answer": 1,
+          "why": "Examiners evaluate method: whether the comparison was fair, the baseline honest, the metrics meaningful and the limits stated. 'Faster' without a baseline, workload or conditions is unfalsifiable, and a guaranteed positive result is marketing, not research — a well-run study whose answer is 'not under these conditions' is perfectly examinable. Scope and citations support the work but cannot substitute for a question that evidence can answer.",
+          "hint": "What would a sceptical examiner ask first? Baseline, workload, metric — which of them exists in the proposal?",
+          "objectives": [
+            "Convert a topic into a question with baseline and metrics",
+            "Pre-declare evaluation criteria and validity threats"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "mtech-embedded-systems-sc30",
+          "title": "Simulation says yes, FPGA says no",
+          "situation": "An RTL design passes all functional simulation, but on the Xilinx FPGA target it produces wrong results at full clock speed while working correctly when the clock is halved. Static timing reports, initially unread, show failing paths that were never reviewed before programming the board.",
+          "prompt": "What is the diagnosis and the process fix?",
+          "evidence": [],
+          "choices": [
+            "The FPGA device is faulty, since the same RTL simulated correctly",
+            "Run the product permanently at half clock and record the design as complete",
+            "A timing-closure failure, not a logic failure: functional simulation does not model gate and routing delays, so the design can be logically right yet too slow — read and close static timing analysis (constrain the design properly, then pipeline, retime or floorplan the failing paths) and treat timing sign-off as a gate before board validation",
+            "Add more functional test vectors until simulation catches the problem"
+          ],
+          "answer": 2,
+          "why": "Simulation answers 'is the logic right assuming timing is met'; static timing analysis answers the second half. Clock-halving restoring function is the signature of marginal timing. The process failure is upstream: timing reports existed and were never a review gate. No number of zero-delay test vectors can expose a delay failure, and a permanently derated product quietly discards the performance the design was built to deliver.",
+          "hint": "The design is right at half speed and wrong at full speed, unchanged. Which property varies with speed — logic, or time?",
+          "objectives": [
+            "Distinguish functional correctness from timing closure",
+            "Use static timing analysis as a sign-off gate"
+          ],
+          "mins": 4
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "d1",
+      "title": "Inside the SoC: Pipelines, Caches, Interconnect and Domains",
+      "concepts": [
+        "Delivered performance is frequency times CPI times instruction count, and most embedded surprises live in the CPI term: pipeline hazards, branch mispredictions and memory stalls. Profile stall reasons before changing clocks.",
+        "Caches cooperate with the CPU only. Any other master — DMA, a second core, an accelerator — creates a coherence obligation: clean before a device reads, invalidate after a device writes, or use non-cacheable regions deliberately.",
+        "Interconnect decides sustained system bandwidth. A shared bus serialises; layered AXI crossbars allow parallel transfers between disjoint pairs, and QoS arbitration protects the masters whose deadlines are real.",
+        "Clock and power domains are electrical boundaries. Crossings need synchronisers for metastability, isolation for powered-down outputs and level shifting where rails differ — designed in the architecture, verified in the netlist."
+      ],
+      "example": {
+        "lang": "c",
+        "code": "// DMA receive on a cached core: memory is new, the cache is old.\n// 1) DMA writes frame into buf (main memory).\n// 2) On completion interrupt, BEFORE the CPU reads:\n//      invalidate_cache_range(buf, len);   // drop stale cached lines\n// 3) Now process buf.\n// Transmit is the mirror image: write buf, then\n//      clean_cache_range(buf, len);        // push dirty lines to memory\n//      start_dma_tx(buf, len);\n// Volatile does NOT do this: it constrains the compiler, not the cache."
+      },
+      "pitfalls": [
+        "Assuming volatile solves DMA visibility — it addresses compiler optimisation, not cache coherence.",
+        "Quoting clock frequency as performance while CPI is dominated by stalls and mispredictions.",
+        "Routing a signal out of a power-gated block with no isolation cell.",
+        "Letting the memory map live in two teams' private headers instead of one generated source."
+      ],
+      "try_it": [
+        "Take a DMA driver you know and annotate every point where a clean or invalidate belongs, with the direction of transfer as your guide.",
+        "Compute the utilisation and the arbitration order for four masters on one bus, then redraw the system with two interconnect layers and list which transfers can now overlap."
+      ]
+    },
+    {
+      "domain_id": "d2",
+      "title": "Partition by Profile, Model by Question, Verify by Coverage",
+      "concepts": [
+        "HW-SW partitioning starts from a profile: the hot, regular, stable kernel earns hardware; branchy, evolving control stays in software. Amdahl's law converts the profile into an expected gain before any RTL is written.",
+        "Transaction-level modelling trades timing detail for execution speed, which is the right trade when the questions are architectural — which interconnect, how much buffering, can firmware start now. Cycle-accurate models answer later, narrower questions.",
+        "Architectural simulators such as GEM5 support comparative claims under stated assumptions. Their simplified subsystems — memory timing, peripherals, thermals — bound every number they produce.",
+        "Verification completeness is measured against a coverage model built from the specification: features, crosses and corner cases, exercised by constrained-random stimulus and guarded by assertions. A pass count without coverage is an anecdote."
+      ],
+      "example": {
+        "lang": "systemc",
+        "code": "// TLM-2.0 style initiator: model the TRANSACTION, not the pins.\n// Question being answered: 'can this interconnect + buffering\n// sustain the sensor data rate?' -- not 'what is the cycle count?'\nvoid producer::run() {\n  tlm::tlm_generic_payload gp;\n  sc_time delay = sc_time(0, SC_NS);   // approximate, annotated timing\n  while (true) {\n    gp.set_command(tlm::TLM_WRITE_COMMAND);\n    gp.set_address(next_addr());\n    gp.set_data_ptr(frame_buf);\n    gp.set_data_length(FRAME_BYTES);\n    target_socket->b_transport(gp, delay);  // blocking transport\n    // Sweep buffer sizes / interconnect configs cheaply here;\n    // confirm the winner later against RTL timing."
+      },
+      "pitfalls": [
+        "Accelerating the most complex code instead of the most expensive code.",
+        "Quoting TLM or simulator output as sign-off timing.",
+        "Calling verification done at an arbitrary number of passing directed tests.",
+        "Leaving busy, error and clearing behaviour out of the HW-SW interface specification."
+      ],
+      "try_it": [
+        "Profile any familiar workload, identify the top kernel, and write the one-paragraph partitioning case for and against accelerating it.",
+        "Draft a coverage model for a simple DMA controller: list features, crosses (burst length x alignment x error injection) and the corner cases a directed test would never find."
+      ]
+    },
+    {
+      "domain_id": "d3",
+      "title": "Timing You Can Prove: Scheduling, Inversion and Sampled Control",
+      "concepts": [
+        "Fixed-priority scheduling is analysed in the worst case. Utilisation bounds give a fast screen for rate-monotonic assignments; response-time analysis — including blocking and release jitter — gives the defensible answer, always from WCET figures.",
+        "Shared resources couple priorities. Without inheritance or a ceiling protocol, a medium-priority task can delay a critical one without bound; with them, blocking becomes a bounded, analysable term.",
+        "A digital controller is a sampled-data system. Sampling period, computation delay and jitter consume phase margin, so controllers are designed and tuned on the discrete model that will actually run — not on the continuous idealisation.",
+        "Fixed-point arithmetic makes range a design variable: choose Q formats from worst-case magnitudes, accumulate wide, saturate deliberately, and test at the extremes where overflow lives."
+      ],
+      "example": {
+        "lang": "c",
+        "code": "// Rate-monotonic quick screen (necessary thinking, not the proof):\n//   Tasks: (C=3ms,T=10ms) (C=4ms,T=20ms) (C=10ms,T=50ms)\n//   U = 3/10 + 4/20 + 10/50 = 0.30 + 0.20 + 0.20 = 0.70\n//   RM bound for n=3: 3*(2^(1/3)-1) ~= 0.78  -> 0.70 < 0.78 passes\n//   the SCREEN. Sign-off still needs response-time analysis:\n//   R_i = C_i + blocking_i + sum over higher-priority j of\n//         ceil(R_i / T_j) * C_j      (iterate to a fixed point)\n// Mutex rule that keeps blocking bounded:\n//   use an RTOS mutex WITH priority inheritance for shared data."
+      },
+      "pitfalls": [
+        "Arguing deadlines from average CPU load observed in a demo.",
+        "Sharing data between priorities with no inheritance and no blocking analysis.",
+        "Tuning a controller in continuous simulation and deploying it at an unmodelled sample rate.",
+        "Testing fixed-point code only at nominal values, where overflow never occurs."
+      ],
+      "try_it": [
+        "Run response-time analysis by hand for a three-task set, including a 1 ms blocking term, and find the lowest-priority task's worst-case response.",
+        "Re-tune a simple PID in a discrete simulation twice — once with ideal sampling, once with a one-sample delay and 10 percent jitter — and compare stability margins."
+      ]
+    },
+    {
+      "domain_id": "d4",
+      "title": "Systems of Systems: Buses, Time, Retries and Trust Boundaries",
+      "concepts": [
+        "On CAN, the identifier is the priority: arbitration is bitwise and the lowest identifier wins. Assign identifiers from timing analysis, the way priorities are assigned to tasks, and compute worst-case frame latency under load.",
+        "Coordination quality is capped by clock agreement. Millisecond-class synchronisation supports millisecond-class claims; microsecond correlation needs PTP-class discipline with hardware timestamping on an engineered network.",
+        "Unreliable links deliver at least once. Commands must therefore be idempotent — absolute state-setting, sequence numbers, receiver deduplication — because a lost acknowledgement makes duplication a certainty, not a risk.",
+        "Updates and security are architectural: staged, signed, atomic firmware update with rollback, and segmentation that keeps internet-facing complexity away from control paths, together define whether a fleet survives its worst day."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "SAFE ACTUATOR COMMAND (idempotent, deduplicated)\n  BAD:  'TOGGLE valve'            -> twice delivered = wrong state\n  GOOD: 'SET valve = OPEN, cmd_id = 1042'\n        receiver: if cmd_id <= last_applied: acknowledge, do nothing\n                  else: apply, record cmd_id, acknowledge\n  Retries, duplicates and reordering now converge to ONE effect.\n\nSAFE UPDATE, AT EVERY INSTANT A BOOTABLE IMAGE EXISTS\n  download -> verify signature/hash -> mark bank B ready ->\n  reboot into B -> application confirms health -> commit B\n  (no confirmation? bootloader returns to bank A automatically)"
+      },
+      "pitfalls": [
+        "Assigning CAN identifiers alphabetically or by connector position instead of criticality.",
+        "Claiming event correlation finer than the clock synchronisation that supports it.",
+        "Using toggle or increment commands across a retrying link.",
+        "Writing firmware in place over the only bootable image."
+      ],
+      "try_it": [
+        "Reassign identifiers for a six-message CAN schedule by deadline and compute the alarm frame's worst-case latency at 70 percent bus load.",
+        "Rewrite three relative commands from any API you know (toggle, increment, append-without-key) as idempotent state-setting operations with deduplication keys."
+      ]
+    },
+    {
+      "domain_id": "d5",
+      "title": "Frontier Electives: Data Movement, Edges, and Dies",
+      "concepts": [
+        "ML accelerators are bounded by whichever is smaller: arithmetic capacity or memory bandwidth multiplied by arithmetic intensity. Roofline analysis identifies the binding constraint, and dataflow design — tiling, buffering, stationarity — exists to raise reuse until compute binds.",
+        "Quantisation is range engineering for learned models. Per-tensor scales fail on outlier-heavy tensors; per-channel scales and representative calibration recover accuracy while keeping the INT8 efficiency that justified quantising.",
+        "EMC and signal integrity are the same subject at different scales: high-frequency energy follows return paths and transmission-line rules whether the designer models them or not. Continuous reference planes, local decoupling and controlled impedance are design inputs, not test-phase repairs.",
+        "Chiplets convert a yield problem into a packaging problem: smaller dies and mixed process nodes, exchanged for die-to-die interconnect budgets, known-good-die test strategy and package-level power and thermal design."
+      ],
+      "example": {
+        "lang": "python",
+        "code": "# Roofline in five lines: which ceiling is lower?\npeak_tops   = 10.0      # accelerator peak, TOPS\nbw_gbs      = 64.0      # external memory bandwidth, GB/s\nintensity   = 4.0       # operations performed per byte fetched\nceiling_by_bw = bw_gbs * intensity / 1000.0   # TOPS\nachievable = min(peak_tops, ceiling_by_bw)\nprint(achievable)       # 0.256 TOPS -- memory-bound, not compute-bound\n# Remedy is reuse (tiling / on-chip buffering / batching),\n# raising intensity -- NOT more multipliers."
+      },
+      "pitfalls": [
+        "Comparing accelerators by peak TOPS without asking about bandwidth or reuse.",
+        "Blaming a quantised model globally when one outlier layer needs per-channel scales.",
+        "Routing fast signals over plane splits and meeting the return current in the test chamber.",
+        "Presenting chiplets as a free win while ignoring interconnect, test and package costs."
+      ],
+      "try_it": [
+        "Compute the roofline ceiling for a workload you know at two intensities, and state the tiling change that moves between them.",
+        "Sketch a chiplet partition of a familiar SoC and list, for each new die boundary, the interconnect budget and the test obligation it creates."
+      ]
+    },
+    {
+      "domain_id": "d6",
+      "title": "Working Like a Professional: Remote Rigs, Toolchains and the Dissertation",
+      "concepts": [
+        "Remote laboratories on STM32, Raspberry Pi and FPGA platforms reward the same method as industrial shared rigs: prepare locally, simulate first, script the procedure, instrument the code, and spend booked hardware time collecting recorded evidence.",
+        "Reproducibility is a deliverable. Pinned toolchain versions (Keil, STM32CubeIDE, Vivado-class or open flows), constraints and scripted builds recorded with the project are what separate a result from an anecdote about a result.",
+        "Unattended systems must explain themselves: persistent structured logs, health counters, reset-cause capture and built-in self-test are the remote engineer's substitute for standing at the bench.",
+        "The dissertation converts a topic into a question with a baseline, a controlled method and pre-declared metrics. Examiners reward honest comparisons and stated limits over demonstrations engineered to succeed."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "REMOTE SESSION PLAN (2-hour STM32 / Pi / FPGA slot)\n  BEFORE : toolchain pinned + scripted build green locally;\n           simulation / desk check passed; test table written\n           (step, stimulus, EXPECTED result, log file name)\n  DURING : run the table, change ONE variable at a time,\n           save raw logs + tool versions for every run\n  AFTER  : analyse offline; every discrepancy becomes either\n           a bug report against the design or a question about\n           the model -- never a shrug\nDISSERTATION SHAPE: question -> baseline -> method -> metrics\n           (declared in advance) -> results -> threats to validity"
+      },
+      "pitfalls": [
+        "Spending booked hardware time on installation and improvisation.",
+        "Recording results without the tool versions and options that produced them.",
+        "Debugging intermittents by watching a console instead of capturing traces.",
+        "Writing a dissertation proposal with no baseline, no metric and a guaranteed conclusion."
+      ],
+      "try_it": [
+        "Write the full test table for your next hardware session before booking it, including expected results and log filenames.",
+        "Take a past project result and list everything a stranger would need to reproduce it exactly; note which items were never recorded."
+      ]
+    }
+  ],
+  "labs": [
+    {
+      "id": "mtech-embedded-systems-lab1",
+      "domain_id": "d1",
+      "title": "Cache and Interconnect Exploration with GEM5",
+      "objective": "Use the freely available GEM5 architectural simulator to show, with measurements, how cache configuration and memory behaviour — not clock alone — decide delivered performance on a small embedded workload.",
+      "steps": [
+        "Install GEM5 from its public source / documented build and run the supplied introductory configuration to confirm the flow works end to end.",
+        "Choose a small benchmark (a filtering or sorting kernel) and record instructions, cycles and CPI at a baseline cache configuration.",
+        "Vary one parameter at a time — L1 size, associativity, then memory latency — and tabulate CPI and miss rates for each configuration.",
+        "Introduce a DMA-like competing traffic pattern or a second core workload if the configuration supports it, and observe the effect on the first workload's performance.",
+        "Write the roofline-style summary: for each configuration, state whether the workload was compute-, cache- or memory-bound, citing the counters."
+      ],
+      "checks": [
+        "A table of CPI and miss rates across at least four configurations exists",
+        "Each performance change is attributed to a named mechanism, not just reported",
+        "The conclusion states the simulator's modelling limits explicitly"
+      ]
+    },
+    {
+      "id": "mtech-embedded-systems-lab2",
+      "domain_id": "d2",
+      "title": "A Transaction-Level Model and a Coverage Plan in SystemC",
+      "objective": "Build a small SystemC TLM-2.0 model of a producer-accelerator-consumer path with the freely available SystemC reference implementation, use it to compare two buffering choices, and write the coverage model a real verification plan would close against.",
+      "steps": [
+        "Install the open SystemC library and build the standard hello-world / simple-bus example to validate the toolchain.",
+        "Model an initiator, a memory and a simple accelerator target using blocking transport, with annotated approximate timing.",
+        "Run a fixed workload and measure modelled throughput with single buffering, then with double buffering, keeping all other parameters constant.",
+        "Add a deliberately modelled error case (target busy on submission) and define the specified behaviour for it in one paragraph.",
+        "Draft the functional coverage model for the accelerator interface: features, crosses and corner cases, and mark which your model can and cannot exercise."
+      ],
+      "checks": [
+        "Both buffering configurations are measured under an identical workload",
+        "The busy/error behaviour is specified in writing, not left implicit",
+        "The coverage model names crosses and corner cases beyond happy-path transfers"
+      ]
+    },
+    {
+      "id": "mtech-embedded-systems-lab3",
+      "domain_id": "d3",
+      "title": "Priority Inversion, Reproduced and Fixed with FreeRTOS",
+      "objective": "Using FreeRTOS (freely available) on a simulator, QEMU target or STM32CubeIDE-supported board flow, reproduce unbounded priority inversion, measure it, and demonstrate priority inheritance bounding the same blocking.",
+      "steps": [
+        "Set up three tasks — high-priority control, low-priority logger holding a shared resource, medium-priority busy task — with the logger and control task sharing data.",
+        "First protect the shared data with a plain binary semaphore (no inheritance) and instrument timestamps around the control task's blocking interval.",
+        "Trigger the inversion scenario and record the worst observed blocking while the medium task runs.",
+        "Switch to a FreeRTOS mutex (which implements priority inheritance) with no other change, repeat the identical stimulus, and record the new worst-case blocking.",
+        "Relate both measurements to the length of the logger's critical section and to the response-time analysis prediction for the task set."
+      ],
+      "checks": [
+        "The inversion is demonstrably worse without inheritance under identical stimulus",
+        "Blocking with inheritance is bounded by roughly the critical-section length",
+        "Measurements are compared against the analytical prediction, with differences explained"
+      ]
+    },
+    {
+      "id": "mtech-embedded-systems-lab4",
+      "domain_id": "d6",
+      "title": "Timing Closure on an Open FPGA Flow",
+      "objective": "Take a small Verilog design through a free simulation and synthesis flow (Icarus Verilog / Verilator plus Yosys or a vendor WebPACK-class free edition) and practise the discipline the programme's FPGA labs demand: constrain, read the timing report, and close timing by design change.",
+      "steps": [
+        "Write or select a small pipelinable datapath (for example a FIR filter stage) and verify it functionally with Icarus Verilog or Verilator.",
+        "Synthesise with an explicit clock constraint and record the worst negative slack and the identity of the critical path.",
+        "Explain the critical path in plain language: which logic levels and routing dominate it.",
+        "Apply one structural fix — pipelining, register balancing or logic restructuring — without changing the design's function or its testbench expectations.",
+        "Re-run synthesis and simulation: confirm identical functional results and improved slack, and record tool versions, constraints and options alongside both reports."
+      ],
+      "checks": [
+        "Before/after timing reports are recorded with tool versions and constraints",
+        "The critical path is explained, not just quoted",
+        "Functional results are bit-identical after the timing fix"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "mtech-embedded-systems-sim-1",
+      "title": "The DMA buffer that reads stale data",
+      "kind": "troubleshoot",
+      "domain_id": "d1",
+      "difficulty": 1,
+      "brief": "Processor Architecture & SoC Design in practice. On an STM32-class SoC a DMA engine fills a receive buffer in SRAM, yet the CPU repeatedly processes the previous frame even though the DMA completion interrupt fires correctly. The buffer sits in a cacheable region and n",
+      "steps": [
+        {
+          "symptom": "On an STM32-class SoC a DMA engine fills a receive buffer in SRAM, yet the CPU repeatedly processes the previous frame even though the DMA completion interrupt fires correctly. The buffer sits in a cacheable region and no cache maintenance is performed around the transfer.",
+          "evidence": [
+            [
+              "The DMA buffer that reads stale data",
+              "What is the most likely root cause and the correct fix?"
+            ],
+            [
+              "hint",
+              "Who wrote the memory, who is reading it, and whose private copy sits in between?"
+            ]
+          ],
+          "options": [
+            "The DMA interrupt is firing too early, so adding a short delay before reading the buffer will fix it reliably",
+            "The buffer needs to be declared volatile, which alone guarantees the CPU sees DMA-written data",
+            "The SRAM is faulty and the buffer should simply be moved to a different bank",
+            "Cache incoherence: the CPU reads cached stale lines while DMA wrote main memory directly — invalidate the cache lines for the buffer after DMA completes (and clean them before a DMA reads CPU-produced data), or place the buffers in a non-cacheable region"
+          ],
+          "correct": 3,
+          "explain": "DMA bypasses the CPU cache. After a device-to-memory transfer the cache may still hold old lines, so reads hit stale data even though memory is correct; before a memory-to-device transfer, dirty cached lines must be cleaned or the device reads old memory. Volatile forces the compiler to re-read memory locations but does not perform cache maintenance, and a delay only masks a race. Invalidate/clean at the right points in the transfer lifecycle, or mark the region non-cacheable, is the engineering fix."
+        },
+        {
+          "symptom": "A vision SoC prototype misses frame deadlines. Profiling shows the CPU, camera DMA, display controller and accelerator all arbitrate for a single shared bus, and the accelerator stalls for long bursts while display refresh monopolises transfers. The datapath logic itself is fast enough.",
+          "evidence": [
+            [
+              "One bus, four hungry masters",
+              "What architectural change addresses the bottleneck, and what does it cost?"
+            ],
+            [
+              "hint",
+              "Is the problem burst absorption, or sustained aggregate bandwidth under contention?"
+            ]
+          ],
+          "options": [
+            "Move from a single shared bus to a layered crossbar / multi-layer AXI interconnect (or NoC) so independent master-slave pairs transfer in parallel, with quality-of-service arbitration for the latency-critical masters — accepting more area, harder timing closure and more verification",
+            "Raise the shared bus clock until the contention disappears, keeping the topology unchanged",
+            "Give the display controller permanently highest priority so at least the screen never tears",
+            "Add a larger FIFO at the accelerator and leave the interconnect as it is"
+          ],
+          "correct": 0,
+          "explain": "A shared bus allows one transaction at a time, so aggregate bandwidth is capped regardless of clock once contention dominates; raising frequency also raises power and timing pressure. Parallel interconnect layers let non-conflicting transfers proceed simultaneously, and QoS protects real deadlines. FIFOs absorb bursts but cannot create sustained bandwidth. The honest cost is area, routing, timing closure and a larger verification space — the standard SoC trade."
+        },
+        {
+          "symptom": "A team raises a microcontroller core's clock by 30 percent, expecting a proportional gain in a branch-heavy state-machine workload, but measures under 8 percent. The code contains frequent unpredictable branches and several load-use sequences.",
+          "evidence": [
+            [
+              "The branch-heavy control loop",
+              "Why did the clock increase deliver so little, and what should be profiled first?"
+            ],
+            [
+              "hint",
+              "Write the performance equation. Which term did the team change, and which term is actually large?"
+            ]
+          ],
+          "options": [
+            "The measurement must be wrong, because performance always scales linearly with clock frequency",
+            "Delivered performance is clock rate divided by cycles per instruction: branch mispredictions flush the pipeline and load-use hazards stall it, so CPI — not frequency — dominates this workload; profile stall and misprediction counts, then restructure code or prediction before chasing frequency",
+            "The cache must be disabled, since caches always slow deterministic control code",
+            "The compiler should be replaced; only hand-written assembly can run state machines efficiently"
+          ],
+          "correct": 1,
+          "explain": "Performance equals frequency times instructions times CPI. A deeper or faster pipeline does not remove misprediction flushes or data-hazard stalls; unpredictable branches in a state machine are the classic CPI problem. Profiling stall reasons tells the team whether to reduce branch unpredictability, reorder loads, or unroll work. Disabling the cache generally worsens memory latency, and assembly without a hazard analysis treats the wrong variable."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: DMA bypasses the CPU cache.",
+      "points": 30
+    },
+    {
+      "id": "mtech-embedded-systems-sim-2",
+      "title": "Accelerate what the profile indicts",
+      "kind": "troubleshoot",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "HW-SW Co-Design & Model-Based Verification in practice. A software-defined radio prototype misses its throughput target. A junior engineer proposes building a hardware accelerator for the entire protocol stack. Profiling shows 82 percent of cycles in one regular, data-paralle",
+      "steps": [
+        {
+          "symptom": "A software-defined radio prototype misses its throughput target. A junior engineer proposes building a hardware accelerator for the entire protocol stack. Profiling shows 82 percent of cycles in one regular, data-parallel filtering kernel, while the remaining stack is branchy control code that changes with every standard update.",
+          "evidence": [
+            [
+              "Accelerate what the profile indicts",
+              "What is the sound co-design decision?"
+            ],
+            [
+              "hint",
+              "Which part is hot, regular and stable — and which part changes every time the standard moves?"
+            ]
+          ],
+          "options": [
+            "Accelerate the profiled filtering kernel in hardware — it is hot, regular and parallelisable — and keep the branchy, evolving control stack in software where it stays changeable; verify the combined system against the same golden reference",
+            "Accelerate the whole stack in hardware for maximum speed, since hardware is always faster",
+            "Keep everything in software and buy a faster processor, because partitioning is too risky",
+            "Accelerate the control code first, since it is the most complex part of the system"
+          ],
+          "correct": 0,
+          "explain": "Hardware pays when a kernel is hot, regular and stable; it punishes change, because a respin or FPGA rework is far slower than recompiling. The filtering kernel fits the hardware profile and the control stack fits software's flexibility — Amdahl's law also says accelerating the 82 percent dominates the gain. Accelerating complexity rather than measured cost, or refusing to partition at all, both ignore the profile that should drive the decision."
+        },
+        {
+          "symptom": "Six months before any board exists, a team must choose between three interconnect configurations and let firmware engineers start work. A cycle-accurate RTL simulation of the full SoC runs at a few hundred instructions per second. A transaction-level SystemC model is available but models timing approximately.",
+          "evidence": [
+            [
+              "Choosing a model to explore with",
+              "Which modelling strategy fits the decision at hand?"
+            ],
+            [
+              "hint",
+              "What question is being asked this month — ranking options, or signing off nanoseconds?"
+            ]
+          ],
+          "options": [
+            "Insist on cycle-accurate RTL for everything, because approximate timing makes every result worthless",
+            "Use the transaction-level model for architecture exploration and early software development — its speed allows many configurations and real workloads to run — and reserve cycle-accurate RTL for later, targeted timing confirmation of the chosen design",
+            "Skip modelling and decide the interconnect from vendor datasheets alone",
+            "Use the TLM results as final sign-off timing numbers for the product datasheet"
+          ],
+          "correct": 1,
+          "explain": "Modelling is matching fidelity to question. Early exploration needs speed and observability across alternatives, which TLM provides; its approximate timing is adequate to rank configurations and start firmware. Demanding RTL accuracy at this stage makes the exploration computationally impossible, while treating TLM output as sign-off overclaims its fidelity. Mature flows use both, each at the stage where its trade-off is right."
+        },
+        {
+          "symptom": "A verification engineer reports that all 400 directed tests for a DMA controller pass. Review shows no coverage model exists: nobody can say whether descriptor-chaining errors, back-to-back transfers, unaligned accesses or abort-during-transfer were ever exercised, and stimulus was entirely hand-written happy-path sequences.",
+          "evidence": [
+            [
+              "All tests pass, nothing is proven",
+              "What is the professional verdict on verification completeness?"
+            ],
+            [
+              "hint",
+              "What does a passing test prove — and what list would tell you what was never tried?"
+            ]
+          ],
+          "options": [
+            "Verification is complete: 400 passing tests is a large number and quantity demonstrates thoroughness",
+            "The fix is to write 400 more directed tests of the same kind",
+            "Verification is not complete: passing directed tests shows only that those cases work — completeness requires a coverage model derived from the specification (features, crosses, corner cases), constrained-random stimulus to explore beyond hand-picked cases, and reviewed coverage closure",
+            "Coverage tools are optional decoration; experienced engineers know when testing feels done"
+          ],
+          "correct": 2,
+          "explain": "Directed tests exercise what the author already thought of — the bugs live in the interactions and corners nobody enumerated. A spec-derived coverage model makes the verification intent explicit and measurable, constrained-random stimulus explores combinations at scale, and assertions catch illegal behaviour even in unplanned scenarios. Doubling the same directed approach doubles effort without closing the unknown gaps that coverage exists to expose."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Hardware pays when a kernel is hot, regular and stable; it punishes change, because a respin or FPGA rework is far slower than recompiling.",
+      "points": 30
+    },
+    {
+      "id": "mtech-embedded-systems-sim-3",
+      "title": "Will this task set meet its deadlines?",
+      "kind": "troubleshoot",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "Real-Time Systems & Embedded Control in practice. Three periodic tasks run under fixed-priority rate-monotonic assignment (shortest period gets highest priority): periods and worst-case execution times are (10 ms, 3 ms), (20 ms, 4 ms) and (50 ms, 10 ms). A teammate decl",
+      "steps": [
+        {
+          "symptom": "Three periodic tasks run under fixed-priority rate-monotonic assignment (shortest period gets highest priority): periods and worst-case execution times are (10 ms, 3 ms), (20 ms, 4 ms) and (50 ms, 10 ms). A teammate declares the set safe because average CPU load during a demo hour was only 40 percent.",
+          "evidence": [
+            [
+              "Will this task set meet its deadlines?",
+              "What is the correct way to judge this task set?"
+            ],
+            [
+              "hint",
+              "Deadlines are missed at the worst instant, not the average one. What phasing creates that instant?"
+            ]
+          ],
+          "options": [
+            "The demo average settles it: 40 percent average load means deadlines will always be met",
+            "Analyse worst case, not averages: total utilisation is 0.30 + 0.20 + 0.20 = 0.70, which passes the three-task rate-monotonic bound of about 0.78 as a screen — but the defensible judgement comes from response-time analysis including blocking and jitter, using WCET figures throughout",
+            "Any utilisation below 100 percent guarantees all deadlines under rate-monotonic scheduling",
+            "Schedulability cannot be assessed until the system has run for a month in the field"
+          ],
+          "correct": 1,
+          "explain": "Real-time correctness is a worst-case property: an average over an hour conceals the phasing in which all tasks release together and the lowest-priority task's response time peaks. Utilisation below 100 percent is necessary but not sufficient under fixed priorities, which is why the RM bound and, properly, response-time analysis exist. The figures given do pass the standard screen, but the method — WCET-based analysis — is the answer, not the demo anecdote."
+        },
+        {
+          "symptom": "A high-priority motor-control task blocks on a mutex held by a low-priority logging task. While the logger holds the lock, a medium-priority communications task preempts it for an extended burst, and motor control misses its deadline. The RTOS mutex is configured with no priority-inheritance behaviour.",
+          "evidence": [
+            [
+              "The medium task that starved the critical one",
+              "What phenomenon is this, and what is the standard remedy?"
+            ],
+            [
+              "hint",
+              "Who is running while the highest-priority task waits — and why is that task allowed to run at all?"
+            ]
+          ],
+          "options": [
+            "A deadlock: the tasks are waiting on each other in a circular dependency",
+            "The logger should simply be made the highest-priority task in the system permanently",
+            "Unbounded priority inversion: the high-priority task is effectively delayed by an unrelated medium-priority task — enable priority inheritance (or use a priority-ceiling protocol) so the lock holder temporarily runs at the blocked task's priority and finishes its critical section promptly",
+            "The remedy is to remove all mutexes and share data without protection"
+          ],
+          "correct": 2,
+          "explain": "This is the classic three-task inversion pattern: blocking becomes unbounded because the holder can be preempted by tasks irrelevant to the resource. Priority inheritance bounds the inversion to the length of the critical section by boosting the holder; ceiling protocols additionally prevent certain deadlocks and repeated blocking. It is not a deadlock — no circular wait exists — and unprotected sharing trades a timing bug for data corruption."
+        },
+        {
+          "symptom": "A PID controller tuned and stable in continuous-time simulation oscillates when deployed. Investigation shows the implemented loop samples more slowly than the design assumed, the computation and PWM update add nearly a full sample of delay, and sampling instants jitter by up to 20 percent of the period depending on other system load.",
+          "evidence": [
+            [
+              "The loop that oscillated only on hardware",
+              "What is the control-engineering explanation?"
+            ],
+            [
+              "hint",
+              "Phase margin is spent by delay. List every delay the simulation omitted."
+            ]
+          ],
+          "options": [
+            "The PID gains are simply wrong and should be halved repeatedly until the oscillation stops",
+            "Oscillation proves the sensor is faulty, since a stable simulation guarantees a stable loop",
+            "Jitter cannot affect control performance because the average sampling period is unchanged",
+            "The implementation changed the loop the design analysed: slower sampling plus a sample of delay plus jitter all erode phase margin, so a marginally stable design oscillates — the controller must be designed (or re-tuned) in the discrete domain with the real sampling period, delay and jitter budget included"
+          ],
+          "correct": 3,
+          "explain": "Sampling and delay insert phase lag proportional to frequency; a controller with little margin in the idealised model has none left once discretisation, computation delay and jitter are real. Control design for embedded systems is done on the sampled model with its actual period and delay budget, and jitter is a margin consumer, not a cosmetic flaw. Blind gain-halving may stop oscillation by destroying performance and teaches nothing about the mechanism."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Real-time correctness is a worst-case property: an average over an hour conceals the phasing in which all tasks release together and the lowest-priority task's response time peaks.",
+      "points": 30
+    },
+    {
+      "id": "mtech-embedded-systems-sim-4",
+      "title": "The alarm that always lost arbitration",
+      "kind": "troubleshoot",
+      "domain_id": "d4",
+      "difficulty": 3,
+      "brief": "Distributed & Networked Embedded Systems in practice. On a CAN network, a rare but critical fault-alarm frame is consistently delayed during bus load peaks because periodic status frames dominate arbitration. The alarm node was assigned a high numerical identifier when addr",
+      "steps": [
+        {
+          "symptom": "On a CAN network, a rare but critical fault-alarm frame is consistently delayed during bus load peaks because periodic status frames dominate arbitration. The alarm node was assigned a high numerical identifier when addresses were handed out alphabetically by subsystem name.",
+          "evidence": [
+            [
+              "The alarm that always lost arbitration",
+              "What is the design error and its fix?"
+            ],
+            [
+              "hint",
+              "When two nodes transmit together on CAN, which frame continues — and what property decides it?"
+            ]
+          ],
+          "options": [
+            "The alarm node needs a faster microcontroller so it can transmit sooner",
+            "Increase the CAN bit rate until all frames fit, keeping identifiers unchanged",
+            "Identifier assignment ignored CAN arbitration: on CAN the numerically lowest identifier wins the bus, so time-critical frames must receive low identifiers by criticality and timing analysis — reassign identifiers as a priority scheme and verify worst-case latency under load",
+            "Send the alarm frame repeatedly many times so one copy eventually gets through"
+          ],
+          "correct": 2,
+          "explain": "CAN arbitration is non-destructive and priority-based on the identifier itself; processing speed at the node does not change who wins the wire. Raising bit rate helps capacity but leaves a systematic priority inversion in place, and flooding repeats wastes the bus and still guarantees nothing. Treating identifiers as designed priorities — with response-time analysis for frames, as for tasks — is the correct engineering move."
+        },
+        {
+          "symptom": "A distributed vibration-monitoring system correlates measurements from sensors on different machines to reconstruct event order, but reconstruction is unreliable at the required 100-microsecond scale. Nodes synchronise clocks over the general office network using a protocol delivering roughly 10-millisecond accuracy.",
+          "evidence": [
+            [
+              "Two sensors, two clocks, one event",
+              "What is mismatched, and what class of solution fits?"
+            ],
+            [
+              "hint",
+              "What is the finest event ordering you can claim when your clocks disagree by 10 ms?"
+            ]
+          ],
+          "options": [
+            "The sensors need faster ADCs; sampling rate is what limits correlation accuracy",
+            "Average the two nodes' clocks at the server and correlation will become reliable",
+            "Correlation at that scale is impossible in principle, so the requirement should be abandoned without analysis",
+            "Synchronisation accuracy versus application requirement: millisecond-class network time cannot support microsecond-scale correlation — the design needs a precision time approach (IEEE 1588 PTP-class synchronisation with hardware timestamping on a suitable network) or local timestamping against a common distributed reference"
+          ],
+          "correct": 3,
+          "explain": "You cannot order events more finely than your clocks agree. The requirement is 100 microseconds; the synchronisation delivers about 10 milliseconds — two orders of magnitude short — so no amount of downstream processing recovers the ordering. PTP with hardware timestamping exists precisely for sub-microsecond to microsecond coordination on engineered networks. The ADC rate governs each node's local sampling, not the agreement between nodes' time bases."
+        },
+        {
+          "symptom": "A gateway sends an actuator command over an unreliable link using a retry-until-acknowledged scheme. An acknowledgement is lost, the gateway retries, and a non-idempotent 'toggle output' command executes twice — returning a valve to exactly the state the operator was trying to leave, with both executions logged as successes.",
+          "evidence": [
+            [
+              "The command executed twice",
+              "What protocol-design lesson does this incident teach?"
+            ],
+            [
+              "hint",
+              "After a lost acknowledgement, what does the sender know? Design the command for exactly that state of knowledge."
+            ]
+          ],
+          "options": [
+            "Retries make duplication normal, so commands must be safe to repeat: use idempotent, state-setting commands (set output to a named state, with a sequence number or command identifier the receiver deduplicates) instead of relative toggle commands whose effect depends on execution count",
+            "Remove retries so each command is sent exactly once, accepting occasional lost commands",
+            "Make acknowledgements larger and more detailed so they are less likely to be lost",
+            "Log duplicates more clearly so operators can manually correct double executions"
+          ],
+          "correct": 0,
+          "explain": "Over an unreliable link, at-least-once delivery plus lost acknowledgements guarantees duplicates will occur; correctness must therefore live in the command semantics. Absolute state-setting with deduplication makes any number of deliveries converge to one effect. Removing retries trades duplication for silent loss — worse for an actuator — and no acknowledgement format survives a link that drops whole frames. Logging documents the failure without preventing it."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: CAN arbitration is non-destructive and priority-based on the identifier itself; processing speed at the node does not change who wins the wire.",
+      "points": 30
+    },
+    {
+      "id": "mtech-embedded-systems-sim-5",
+      "title": "Peak TOPS, tenth of the speed",
+      "kind": "troubleshoot",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "Advanced Electives — AI/ML Accelerators, EMC & Chiplets in practice. A neural-network accelerator rated at high peak throughput delivers only about a tenth of it on a small-batch inference workload. Analysis shows the processing array stalls most cycles waiting for weights and activations",
+      "steps": [
+        {
+          "symptom": "A neural-network accelerator rated at high peak throughput delivers only about a tenth of it on a small-batch inference workload. Analysis shows the processing array stalls most cycles waiting for weights and activations, because each byte fetched from external memory is used in very few multiply-accumulate operations.",
+          "evidence": [
+            [
+              "Peak TOPS, tenth of the speed",
+              "What analysis explains the gap, and what improves it?"
+            ],
+            [
+              "hint",
+              "For each byte arriving from DRAM, how many operations does the workload perform? Multiply that by bandwidth — what ceiling do you get?"
+            ]
+          ],
+          "options": [
+            "The array is defective; peak throughput should be achievable on any workload",
+            "Raise the accelerator clock until delivered throughput matches the peak rating",
+            "Use a larger neural network model so the accelerator has more work to do",
+            "Roofline / arithmetic-intensity analysis: the workload is memory-bandwidth-bound, not compute-bound — improve data reuse (tiling, on-chip buffering, batching, weight-stationary dataflows) so each fetched byte feeds more operations, rather than adding more arithmetic units"
+          ],
+          "correct": 3,
+          "explain": "Delivered performance is the minimum of compute capacity and bandwidth times arithmetic intensity. Low reuse means the memory system is the ceiling, and idle multipliers are the symptom. Dataflow and tiling choices that keep data on chip and reuse it many times raise effective intensity — the central design discipline of ML accelerators. More clock or more units widen the gap between peak and delivered numbers."
+        },
+        {
+          "symptom": "A floating-point model quantised to INT8 keeps almost all its accuracy overall, but one layer with occasional large-magnitude activations produces severe errors after quantisation, because a single per-tensor scale must span both the outliers and the small typical values.",
+          "evidence": [
+            [
+              "INT8 accuracy that vanished on one layer",
+              "What quantisation refinement addresses this failure mode?"
+            ],
+            [
+              "hint",
+              "One scale must cover both the outlier and the typical value. What happens to the typical value's resolution — and what if each channel had its own scale?"
+            ]
+          ],
+          "options": [
+            "Finer-grained scaling: per-channel (per-output-channel) scales for weights, and calibration or clipping chosen from representative data for activations — so typical values retain resolution instead of being crushed by a range set by rare outliers",
+            "Quantisation is unsuitable for this model; return everything to full floating point",
+            "Increase the dataset size; more training data automatically fixes quantisation error",
+            "Round all small values to zero, since they contribute little individually"
+          ],
+          "correct": 0,
+          "explain": "Per-tensor INT8 gives one scale for an entire tensor: outliers set the range and ordinary values quantise to a few coarse steps. Per-channel scales and data-driven calibration are the standard, well-understood refinements that recover most of the loss while keeping INT8's area and bandwidth benefits. Abandoning quantisation forfeits the deployment target, and zeroing small values discards exactly the signal the layer computes."
+        },
+        {
+          "symptom": "A product fails radiated-emissions testing with strong peaks at harmonics of its main clock. Review of the layout shows a high-speed signal routed across a split in its ground return plane, forcing its return current on a long detour, and sparse decoupling near the switching devices.",
+          "evidence": [
+            [
+              "The board that radiated at the clock harmonic",
+              "What is the physical mechanism, and the layout-level fix?"
+            ],
+            [
+              "hint",
+              "Where does the return current want to flow at high frequency — and what did the split plane make it do instead?"
+            ]
+          ],
+          "options": [
+            "The clock frequency itself is illegal and must be changed to a non-harmonic value",
+            "The split plane broke the return path: high-frequency return current must flow directly beneath its signal, and the detour created a large loop area that radiates efficiently — route over a continuous reference plane, restore tight return paths, and place effective local decoupling so switching currents loop locally",
+            "Enclose the finished board in a metal box; layout changes are unnecessary if shielding is added later",
+            "Emissions are a test-lab artefact; requesting a retest at another lab is the appropriate response"
+          ],
+          "correct": 1,
+          "explain": "At high frequency, current returns on the path of least inductance — directly under the trace on a solid plane. A split forces a loop, loop area is an antenna's effectiveness, and the harmonics of fast edges carry the energy. Continuous reference planes, controlled routing and local decoupling are primary design controls; shielding a radiating structure treats the symptom at higher cost and weight, and the harmonics follow the edge rate and clock wherever they are tested."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Delivered performance is the minimum of compute capacity and bandwidth times arithmetic intensity.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "mtech-embedded-systems-csim-1",
+      "title": "Stub the SoC bring-up",
+      "console": "code-editor",
+      "domain_id": "d1",
+      "difficulty": 1,
+      "debrief": "Bring-up stubbed. The memory map gets frozen and documented next — drivers are written against that contract, not against guesses.",
+      "brief": "Driver work cannot start until the bring-up skeleton in soc_init.c actually links and runs — right now main never returns control cleanly to the board support code. Debug it: breakpoint main and fix the minimal stub the memory-map contract will be written against.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file soc_init.c.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "soc_init.c"
+            }
+          },
+          "hint": "Open soc_init.c in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set a breakpoint on line 5 of soc_init.c — the line at fault.",
+          "validate": {
+            "action": "toggle-breakpoint",
+            "params": {
+              "file": "soc_init.c",
+              "line": 5
+            }
+          },
+          "hint": "Toggle a breakpoint: FILE=soc_init.c, LINE=5."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 5 in soc_init.c: the bring-up main stub does not return cleanly as the board support contract requires. Replace the line with: int main(void) { return 0; }",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "soc_init.c",
+              "line": 5,
+              "text": "int main(void) { return 0; }"
+            }
+          },
+          "hint": "Fix the line: FILE=soc_init.c, LINE=5, TEXT=int main(void) { return 0; }"
+        }
+      ]
+    },
+    {
+      "id": "mtech-embedded-systems-csim-t2-git-1",
+      "title": "Review the Distributed & Networked Embedded Systems pull request",
+      "console": "git-host",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "The Distributed & Networked Embedded Systems worked examples go through review like everything else. Branch them and open the pull request into main.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a branch named feat/mtech-embedded-systems-examples.",
+          "validate": {
+            "action": "create-branch",
+            "params": {
+              "name": "feat/mtech-embedded-systems-examples"
+            }
+          },
+          "hint": "Open Branches and create: NAME=feat/mtech-embedded-systems-examples."
+        },
+        {
+          "id": "t2",
+          "instruction": "Open a pull request titled 'Distributed & Networked Embedded Systems worked examples' from feat/mtech-embedded-systems-examples into main.",
+          "validate": {
+            "action": "open-pr",
+            "params": {
+              "title": "Distributed & Networked Embedded Systems worked examples",
+              "base": "main",
+              "head": "feat/mtech-embedded-systems-examples"
+            }
+          },
+          "hint": "Open a PR: TITLE='Distributed & Networked Embedded Systems worked examples', BASE=main, HEAD=feat/mtech-embedded-systems-examples."
+        }
+      ],
+      "debrief": "Examples branched and reviewed like production work - because examples teach habits."
+    },
+    {
+      "id": "mtech-embedded-systems-csim-t2-siem-1",
+      "title": "Triage the Processor Architecture & SoC Design alert",
+      "console": "siem-dashboard",
+      "domain_id": "d1",
+      "difficulty": 2,
+      "brief": "An alert touching Processor Architecture & SoC Design lands in the queue. Acknowledge the seeded alert ALT-101 and assign ALT-102 for follow-up.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Acknowledge alert ALT-101.",
+          "validate": {
+            "action": "acknowledge-alert",
+            "params": {
+              "id": "ALT-101"
+            }
+          },
+          "hint": "Acknowledge alert: ID=ALT-101."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign alert ALT-102 to analyst sam.",
+          "validate": {
+            "action": "assign-alert",
+            "params": {
+              "id": "ALT-102",
+              "analyst": "sam"
+            }
+          },
+          "hint": "Assign alert: ID=ALT-102, ANALYST=sam."
+        }
+      ],
+      "debrief": "Alert acknowledged, follow-up owned - the queue moves because someone works it."
+    },
+    {
+      "id": "mtech-embedded-systems-csim-t2-tick-1",
+      "title": "Track the Processor Architecture & SoC Design review",
+      "console": "ticketing",
+      "domain_id": "d1",
+      "difficulty": 1,
+      "brief": "Work on Processor Architecture & SoC Design starts as tracked work. Raise the review ticket for M.Tech. Embedded Systems — Interstitium Labs Degree-Map CBT, take ownership of the seeded ticket INC-9001, and log the evidence pass.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a ticket titled 'Processor Architecture & SoC Design - review and remediation' with priority P2.",
+          "validate": {
+            "action": "create-ticket",
+            "params": {
+              "title": "Processor Architecture & SoC Design - review and remediation",
+              "priority": "P2"
+            }
+          },
+          "hint": "Open New ticket: TITLE='Processor Architecture & SoC Design - review and remediation', PRIORITY=P2."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign ticket INC-9001 to candidate.",
+          "validate": {
+            "action": "assign-ticket",
+            "params": {
+              "id": "INC-9001",
+              "assignee": "candidate"
+            }
+          },
+          "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+        },
+        {
+          "id": "t3",
+          "instruction": "Add a note to INC-9001: 'Processor Architecture & SoC Design: evidence reviewed and logged.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "Processor Architecture & SoC Design: evidence reviewed and logged."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        }
+      ],
+      "debrief": "The Processor Architecture & SoC Design review is now tracked, owned and evidenced - not a hallway conversation."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "mtech-embedded-systems-mission-1",
+      "title": "Make the cache coherent, decide the interconnect",
+      "domain_id": "d1",
+      "difficulty": 2,
+      "brief": "A new SoC board corrupts DMA buffers intermittently and the team blames the driver. The architecture block says otherwise: a cache is a contract, not just a speedup — once DMA or another core can write memory, coherence and cache maintenance become correctness issues. Record the cache decision, then the interconnect decision, where a shared bus serialises masters while a crossbar or network-on-chip buys parallelism at area, timing and verification cost.",
+      "objectives": [
+        "Log the cache-maintenance decision required before DMA transfers run.",
+        "Log the interconnect decision with its parallelism and cost trade recorded."
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \"SOC cache maintenance before DMA transfer : CACHE-COHERENT",
+          "expect_contains": "CACHE-COHERENT",
+          "hint": "Type exactly: echo \"SOC cache maintenance before DMA transfer : CACHE-COHERENT $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \"INTERCONNECT crossbar parallelism area cost recorded : BUS-DECIDED",
+          "expect_contains": "BUS-DECIDED",
+          "hint": "Type exactly: echo \"INTERCONNECT crossbar parallelism area cost recorded : BUS-DECIDED $(date +%F)\""
+        }
+      ],
+      "success_message": "Mission complete: coherence handled and interconnect decided — both are architecture contracts, not driver patches."
+    },
+    {
+      "id": "mtech-embedded-systems-mission-2",
+      "title": "The alarm that always lost arbitration",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "On a CAN network, a rare but critical fault-alarm frame is consistently delayed during bus load peaks because periodic status frames dominate arbitration. The alarm node was assigned a high numerical identifier when addresses were handed out alphabetically by subsystem name.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: The alarm that always lost arbitration (MTECH-EMBEDDED-SYSTEMS-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MTECH\\-EMBEDDED\\-SYSTEMS\\-SC16.*$",
+          "expect_contains": "MTECH-EMBEDDED-SYSTEMS-SC16",
+          "hint": "Type exactly: echo \"The alarm that always lost arbitration logged : MTECH-EMBEDDED-SYSTEMS-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: The alarm that always lost arbitration - the case record is filed under MTECH-EMBEDDED-SYSTEMS-SC16."
+    },
+    {
+      "id": "mtech-embedded-systems-mission-3",
+      "title": "The command executed twice",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "A gateway sends an actuator command over an unreliable link using a retry-until-acknowledged scheme. An acknowledgement is lost, the gateway retries, and a non-idempotent 'toggle output' command executes twice — returning a valve to exactly the state the operator was trying to leave, with both executions logged as successes.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: The command executed twice (MTECH-EMBEDDED-SYSTEMS-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MTECH\\-EMBEDDED\\-SYSTEMS\\-SC18.*$",
+          "expect_contains": "MTECH-EMBEDDED-SYSTEMS-SC18",
+          "hint": "Type exactly: echo \"The command executed twice logged : MTECH-EMBEDDED-SYSTEMS-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: The command executed twice - the case record is filed under MTECH-EMBEDDED-SYSTEMS-SC18."
+    },
+    {
+      "id": "mtech-embedded-systems-mission-4",
+      "title": "One network, two trust levels",
+      "domain_id": "d4",
+      "difficulty": 3,
+      "brief": "A product connects a cellular telemetry unit — which parses complex, internet-facing protocols — directly onto the same internal network segment as motor controllers, for wiring convenience. A security review objects even though all firmware is currently believed bug-free.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: One network two trust levels (MTECH-EMBEDDED-SYSTEMS-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MTECH\\-EMBEDDED\\-SYSTEMS\\-SC20.*$",
+          "expect_contains": "MTECH-EMBEDDED-SYSTEMS-SC20",
+          "hint": "Type exactly: echo \"One network two trust levels logged : MTECH-EMBEDDED-SYSTEMS-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: One network two trust levels - the case record is filed under MTECH-EMBEDDED-SYSTEMS-SC20."
+    },
+    {
+      "id": "mtech-embedded-systems-mission-5",
+      "title": "INT8 accuracy that vanished on one layer",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "A floating-point model quantised to INT8 keeps almost all its accuracy overall, but one layer with occasional large-magnitude activations produces severe errors after quantisation, because a single per-tensor scale must span both the outliers and the small typical values.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: INT8 accuracy that vanished on one layer (MTECH-EMBEDDED-SYSTEMS-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MTECH\\-EMBEDDED\\-SYSTEMS\\-SC22.*$",
+          "expect_contains": "MTECH-EMBEDDED-SYSTEMS-SC22",
+          "hint": "Type exactly: echo \"INT8 accuracy that vanished on one layer logged : MTECH-EMBEDDED-SYSTEMS-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: INT8 accuracy that vanished on one layer - the case record is filed under MTECH-EMBEDDED-SYSTEMS-SC22."
+    },
+    {
+      "id": "mtech-embedded-systems-mission-6",
+      "title": "Clean logic, corrupted edges",
+      "domain_id": "d5",
+      "difficulty": 3,
+      "brief": "A high-speed serial link passes all logic-level simulation but shows intermittent bit errors on hardware. Oscilloscope traces show ringing and a non-monotonic edge at the receiver, worst on the longest trace, which changes width and layer partway along its route with no termination strategy.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: Clean logic corrupted edges (MTECH-EMBEDDED-SYSTEMS-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MTECH\\-EMBEDDED\\-SYSTEMS\\-SC24.*$",
+          "expect_contains": "MTECH-EMBEDDED-SYSTEMS-SC24",
+          "hint": "Type exactly: echo \"Clean logic corrupted edges logged : MTECH-EMBEDDED-SYSTEMS-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: Clean logic corrupted edges - the case record is filed under MTECH-EMBEDDED-SYSTEMS-SC24."
+    },
+    {
+      "id": "mtech-embedded-systems-mission-7",
+      "title": "Two booked hours, one blinking LED",
+      "domain_id": "d6",
+      "difficulty": 2,
+      "brief": "A working professional books a two-hour remote STM32 lab slot to validate an interrupt-driven design, but spends the session installing tools, discovering a version mismatch, and hand-clicking experiments, leaving with no recorded measurements. The next slot is a week away.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: Two booked hours one blinking LED (MTECH-EMBEDDED-SYSTEMS-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*MTECH\\-EMBEDDED\\-SYSTEMS\\-SC26.*$",
+          "expect_contains": "MTECH-EMBEDDED-SYSTEMS-SC26",
+          "hint": "Type exactly: echo \"Two booked hours one blinking LED logged : MTECH-EMBEDDED-SYSTEMS-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: Two booked hours one blinking LED - the case record is filed under MTECH-EMBEDDED-SYSTEMS-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "mtech-embedded-systems-sec",
+      "title": "M.Tech. Embedded Systems — architecture, co-design, control and the dissertation",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "mtech-embedded-systems-lab1",
+        "mtech-embedded-systems-lab2",
+        "mtech-embedded-systems-lab3",
+        "mtech-embedded-systems-lab4"
+      ],
+      "drill_domain_ids": [
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a design review in which your architecture choice was challenged. How did you defend it — or change it?",
+      "framework": "STAR",
+      "points": [
+        "Names the specific decision and the strongest objection raised against it",
+        "Shows the evidence brought to the discussion (profile, analysis, prototype) rather than seniority or preference",
+        "Distinguishes what was defended successfully from what was rightly changed",
+        "States the review habit adopted afterwards"
+      ]
+    },
+    {
+      "prompt": "Describe a hardware bring-up or remote-lab session that went badly. What did your preparation miss, and what does your session plan look like now?",
+      "framework": "STAR",
+      "points": [
+        "Identifies the concrete preparation gap (toolchain, test plan, instrumentation)",
+        "Explains the cost in scarce hardware time, in specific terms",
+        "Describes the checklist or scripted procedure now used before booked sessions",
+        "Shows how evidence captured in later sessions improved"
+      ]
+    },
+    {
+      "prompt": "Give an example of a deadline-versus-scope decision on an embedded project. What did you cut, protect, and how did you decide?",
+      "framework": "STAR",
+      "points": [
+        "States the deadline, the scope pressure and the non-negotiable functions protected",
+        "Explains the criterion used (safety, timing proof, customer-visible behaviour)",
+        "Describes how the trade-off was communicated to stakeholders before it was made",
+        "Reports the outcome and what the decision cost"
+      ]
+    },
+    {
+      "prompt": "Tell me about a bug that simulation missed and hardware found. How did you root-cause it?",
+      "framework": "STAR",
+      "points": [
+        "Contrasts what the model assumed with what the hardware did (timing, analogue, peripheral behaviour)",
+        "Describes the evidence trail — traces, timing reports, measurements — not just the fix",
+        "Names the verification or sign-off step added so the class cannot recur silently",
+        "States the corrected mental model now applied to models generally"
+      ]
+    },
+    {
+      "prompt": "Describe documenting a hardware-software interface for another engineer or team. What did you include beyond the register list?",
+      "framework": "STAR",
+      "points": [
+        "Covers semantics: clearing behaviour, busy/error cases, interrupt conditions, reset values",
+        "Explains versioning and how changes are communicated and controlled",
+        "Gives an example of an ambiguity the documentation prevented or, once, caused",
+        "States how the document is kept generated or checked against the implementation"
+      ]
+    },
+    {
+      "prompt": "Tell me about teaching or handing over an embedded subsystem to a colleague. How did you know the transfer had actually worked?",
+      "framework": "STAR",
+      "points": [
+        "Describes artefacts transferred (design notes, test harnesses, known-limitations list)",
+        "Explains the check used — the colleague performing a change or diagnosis unaided",
+        "Names what was initially misunderstood and how the material was revised",
+        "States the handover standard now applied"
+      ]
+    },
+    {
+      "prompt": "Give an example of a measurement that contradicted your expectation — a profile, a timing report, an emissions result. What did you do next?",
+      "framework": "STAR",
+      "points": [
+        "States the expectation, the measurement and why the gap mattered",
+        "Resists both failure modes: discarding the measurement and discarding the model without investigation",
+        "Describes the discriminating experiment run to decide between them",
+        "Reports the updated design or model that resulted"
+      ]
+    },
+    {
+      "prompt": "Describe shaping a vague project or dissertation idea into a defensible plan. What did the plan gain?",
+      "framework": "STAR",
+      "points": [
+        "Shows the before state (topic, hope, undefined success) honestly",
+        "Names the added structure: precise question, baseline, method, pre-declared metrics",
+        "Explains how validity threats and limitations were identified in advance",
+        "States how the structure changed day-to-day decisions during the work"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Performance = frequency x 1/CPI x instructions: profile stalls and mispredictions before raising clocks.",
+            "DMA rule: clean cache before device reads memory; invalidate after device writes memory — or use non-cacheable buffers.",
+            "CAN identifiers are priorities: lowest wins arbitration. Assign by deadline, verify worst-case frame latency.",
+            "Rate-monotonic screen for n tasks: U <= n(2^(1/n) - 1); sign-off needs response-time analysis with blocking, from WCET.",
+            "Priority inversion remedy: priority inheritance (or ceiling) on every mutex shared across priorities.",
+            "Partitioning rule: hardware for hot, regular, stable kernels; software for branchy, evolving control — decided by profile.",
+            "Modelling rule: TLM/GEM5 for ranking options under stated assumptions; RTL + static timing for sign-off.",
+            "Verification closes on coverage against a spec-derived model — never on a count of passing directed tests.",
+            "Control rule: design on the sampled model; sampling period, computation delay and jitter all spend phase margin.",
+            "Distributed rule: retries guarantee duplicates — commands idempotent, state-setting, deduplicated by sequence or ID.",
+            "Update rule: staged, signed, atomic A/B install with boot confirmation and automatic rollback — never overwrite the only image.",
+            "Electives rule: accelerators are roofline-bound by reuse; EMC/SI are return-path and impedance problems; chiplets trade yield for packaging."
+          ]
+        }
+      ]
+    },
+    "required_texts": [],
+    "links": [
+      {
+        "label": "BITS Pilani — Work Integrated Learning Programmes (WILP) — bits-pilani-wilp.ac.in",
+        "url": "http://bits-pilani-wilp.ac.in/m-tech/embedded-systems.php"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Processor Architecture & SoC Design",
+        "def": "How a modern embedded SoC is actually put together: pipelines and hazards, caches and coherence, on-chip interconnect such as AMBA AXI, DMA, clock and power domains, and the memory map that software and hardware must agree on. The emphasis is judgment under constraint — performance, power and verification cost are traded together, never optimised one at a time."
+      },
+      {
+        "term": "HW-SW Co-Design & Model-Based Verification",
+        "def": "Deciding what belongs in hardware, what belongs in software, and proving the combined system behaves — before silicon or boards exist. The toolkit spans profiling-driven partitioning, SystemC and transaction-level modelling, GEM5-style architectural simulation, and disciplined verification with constrained-random stimulus and functional coverage rather than a handful of directed tests."
+      },
+      {
+        "term": "Real-Time Systems & Embedded Control",
+        "def": "Systems where late is wrong: fixed-priority and rate-monotonic scheduling, schedulability analysis, worst-case execution time, priority inversion, and digital control loops whose stability depends on sampling period, jitter and arithmetic. The discipline is to prove timing on paper and in analysis before demonstrating it — hopefully — on the bench."
+      },
+      {
+        "term": "Distributed & Networked Embedded Systems",
+        "def": "Many nodes, one system: field buses such as CAN, time synchronisation, deterministic Ethernet ideas, gateways, and the hard problems of distributed embedded design — partial failure, message loss and duplication, secure fleet updates, and behaviour that emerges only when nodes interact. Correctness here is a property of the whole network, not of any single node."
+      },
+      {
+        "term": "Advanced Electives — AI/ML Accelerators, EMC & Chiplets",
+        "def": "The frontier electives: how AI/ML accelerators turn data movement — not arithmetic — into the bottleneck, what quantisation really trades, why electromagnetic compatibility and signal integrity are decided by return paths and edges rather than schematics alone, and how chiplet architectures re-trade yield, cost and interconnect at package level."
+      },
+      {
+        "term": "Remote Labs, Toolchain Practice & Dissertation",
+        "def": "The working professional's craft: extracting real hardware learning from remote laboratories on STM32, Raspberry Pi and Xilinx FPGA platforms, keeping toolchains (Keil, STM32CubeIDE, Vivado-class flows and open alternatives such as GEM5) reproducible, debugging with limited physical access, and shaping a semester-4 dissertation from a vague interest into a question with a baseline, a method and evidence."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Processor Architecture & SoC Design: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one HW-SW Co-Design & Model-Based Verification lab from scratch without looking at the steps.",
+      "Recite the key Real-Time Systems & Embedded Control terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are an embedded-systems engineering tutor for the BITS Pilani (WILP) M.Tech. Embedded Systems companion: fluent in processor architecture and SoC design, HW-SW co-design with SystemC/TLM and GEM5-style modelling, model-based verification, real-time scheduling and embedded control, distributed embedded networking, and the AI/ML accelerator, EMC/signal-integrity and chiplet electives. You teach working professionals with original examples and free tools (SystemC, GEM5, FreeRTOS, Icarus/Verilator), respect the constraints of remote STM32, Raspberry Pi and FPGA laboratories, and are explicit that this companion is independent of BITS Pilani and confers no degree, credit or credential.",
+    "topics": [
+      {
+        "id": "d1",
+        "name": "Processor Architecture & SoC Design",
+        "key_points": [
+          "A cache is a contract, not just a speedup: once DMA or another core can write memory, coherence and cache maintenance become correctness issues.",
+          "Interconnect is a performance decision: a shared bus serialises masters, while a crossbar or network-on-chip buys parallelism at area, timing and verification cost.",
+          "Pipelines gain throughput by overlapping work; hazards, branch cost and stalls — not clock rate alone — decide delivered performance.",
+          "Clock and power domains are architectural boundaries: crossing them safely needs synchronisers, isolation and level shifting designed in, not patched later.",
+          "The memory map is a hardware-software contract: address decode, protection and alignment must be frozen and documented before drivers are written against it."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d2",
+        "name": "HW-SW Co-Design & Model-Based Verification",
+        "key_points": [
+          "Partition by measurement, not intuition: profile where time and energy actually go, then accelerate the hot, regular, parallelisable kernel — not the whole application.",
+          "Model at the cheapest abstraction that answers the question: transaction-level models trade cycle accuracy for the simulation speed needed to explore architecture and develop software early.",
+          "A test that passes proves little; verification closes on coverage — the planned functional scenarios, crosses and corner cases demonstrably exercised, with gaps reviewed.",
+          "Every model has a fidelity limit: GEM5, SystemC TLM and FPGA prototypes answer different questions, and results must not be quoted beyond the model's accuracy.",
+          "The HW-SW interface (registers, interrupts, DMA descriptors, error behaviour) is designed and verified as a contract from both sides at once."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d3",
+        "name": "Real-Time Systems & Embedded Control",
+        "key_points": [
+          "Schedulability is analysed, not observed: for fixed-priority rate-monotonic scheduling, response-time analysis (or the utilisation bound as a quick screen) decides whether deadlines hold under worst-case load.",
+          "Priority inversion is a designed-in hazard wherever tasks share resources: priority inheritance (or ceiling protocols) bounds the blocking a high-priority task can suffer.",
+          "A control loop is a sampled system: sampling period, computation delay and jitter all consume phase margin — a controller stable in continuous simulation can oscillate when implemented carelessly.",
+          "Worst-case execution time, not average time, is the number scheduling is built on; averages hide the interference, cache and blocking effects that miss deadlines.",
+          "Fixed-point arithmetic is a design choice with failure modes — overflow, quantisation and limit cycles — that must be scaled and analysed, not discovered in the field."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d4",
+        "name": "Distributed & Networked Embedded Systems",
+        "key_points": [
+          "On a shared bus, identity is priority: CAN arbitration makes the numerically lowest identifier win, so identifier assignment is a real-time scheduling decision, not an addressing convenience.",
+          "Distributed nodes need a shared notion of time before they can share anything else: synchronisation accuracy (NTP versus PTP class) must match the coordination the application assumes.",
+          "Networks lose, duplicate and reorder messages: protocols and application handlers must be idempotent and tolerant by design, not by hope.",
+          "An update mechanism is a safety mechanism: atomic install, verified images and automatic rollback decide whether a fleet update improves the fleet or bricks it.",
+          "Segmentation is the embedded security baseline: a compromised infotainment or telemetry node must not gain a path to control networks."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d5",
+        "name": "Advanced Electives — AI/ML Accelerators, EMC & Chiplets",
+        "key_points": [
+          "Accelerators are memory systems with arithmetic attached: roofline reasoning — arithmetic intensity versus memory bandwidth — predicts utilisation better than peak TOPS figures.",
+          "Quantisation trades numeric range and precision for area, energy and bandwidth: INT8 inference works when scaling and calibration are engineered, and fails silently on outlier-sensitive workloads when they are not.",
+          "EMC is physics, not paperwork: fast edges, return-current paths and decoupling decide emissions and immunity long before a product reaches the test chamber.",
+          "Signal integrity failures are analogue events in digital clothing: reflections from impedance discontinuities corrupt edges at high data rates regardless of logic correctness.",
+          "Chiplets trade monolithic yield for packaging complexity: partitioning a die raises effective yield and enables process-node mixing, at the cost of die-to-die interconnect, known-good-die testing and package design."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d6",
+        "name": "Remote Labs, Toolchain Practice & Dissertation",
+        "key_points": [
+          "Remote hardware rewards preparation: simulate and desk-check first, arrive at the booked session with a test plan, instrumented code and known expected outputs.",
+          "A toolchain is part of the experiment: pinned versions, scripted builds and recorded configurations are what make a result repeatable by anyone, including your future self.",
+          "Debugging without hands on the board is a discipline: structured logging, assertions, watchdogs and built-in self-test replace the oscilloscope probe you do not have.",
+          "A dissertation is a question, not a topic: it needs a baseline, a controlled comparison or evaluation, and metrics decided before results are seen.",
+          "Simulator-to-hardware gaps are data, not embarrassment: timing closure, unmodelled peripherals and real sensor behaviour explain discrepancies that must be investigated, not averaged away."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 10,
+    "minutes": 180,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "Digital logic, computer architecture and C programming",
+      "why_needed": "Pipelines, caches, memory maps and register-level drivers assume fluency in how hardware and C meet; every later domain builds on it."
+    },
+    {
+      "track": "Signals, sampling and introductory control theory",
+      "why_needed": "Embedded control and distributed sensing are sampled-data disciplines: aliasing, phase margin and jitter budgets cannot be reasoned about without them."
+    },
+    {
+      "track": "Probability, queues and discrete mathematics",
+      "why_needed": "Schedulability margins, bus latency under load, retry behaviour and reliability claims are quantitative arguments, not intuitions."
+    },
+    {
+      "track": "Operating systems and concurrency fundamentals",
+      "why_needed": "RTOS scheduling, priority inversion, DMA and distributed coordination all reduce to shared-state and timing reasoning under concurrency."
+    }
+  ],
+  "math": [
+    "Timing budgets and schedulability: utilisation, response-time recurrence and WCET arithmetic",
+    "Fixed-point arithmetic: Q-format scaling, quantisation error, overflow and saturation analysis",
+    "Sampling theory: Nyquist limits, discretisation, delay and phase-margin accounting",
+    "Bandwidth and roofline arithmetic: arithmetic intensity, bus utilisation and worst-case latency under load"
+  ],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "d1",
+        "lesson_title": "Inside the SoC: Pipelines, Caches, Interconnect and Domains",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "30ee7d780f8745314a242515c8de150cb8c15d60819e2b91d5c8dc0b5d252f4d",
+        "words": 187,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 87.641,
+        "rms_db": -24.29,
+        "audio_sha256": "59b4bd997fd41198fc9f0ac1611f63330a08e0a054560d83b9193f2045744e66"
+      },
+      {
+        "lesson_ref": "d2",
+        "lesson_title": "Partition by Profile, Model by Question, Verify by Coverage",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "e0be6fe6f26a38bc653f4a71d7843b06ff8334dbab25e250ea912568acf28657",
+        "words": 181,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 86.426,
+        "rms_db": -24.3,
+        "audio_sha256": "a1bcd4622254271cb2b5db0e2666a75f1fe2423adae8b8d325701c14f33f7864"
+      },
+      {
+        "lesson_ref": "d3",
+        "lesson_title": "Timing You Can Prove: Scheduling, Inversion and Sampled Control",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "579586dac4c1927f952877b440cc3805faae9cb02781aa2917cfa08059820618",
+        "words": 180,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 81.46,
+        "rms_db": -24.45,
+        "audio_sha256": "9816775d1560eb6e4dfbc9b581b4189f9932dc9ffe041607bd4ebc028809d5e7"
+      },
+      {
+        "lesson_ref": "d4",
+        "lesson_title": "Systems of Systems: Buses, Time, Retries and Trust Boundaries",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "3850e951a57463aff5125564d47402ef8e1d3311c1bb56fcce919cf454b2cafb",
+        "words": 184,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 87.578,
+        "rms_db": -24.33,
+        "audio_sha256": "a231116de6eb64d309143cb55ca2ba93612efac40c8019eee6d31de1126f4475"
+      },
+      {
+        "lesson_ref": "d5",
+        "lesson_title": "Frontier Electives: Data Movement, Edges, and Dies",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "dfc6435f28e75bc0db07c71a25d2fd9b6f027a3ae146be3de594dc52b6fc81b7",
+        "words": 185,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 91.31,
+        "rms_db": -24.34,
+        "audio_sha256": "149ac3813d1dc8f186cb01d5af2e1e4d7ebf7b7b608d9568ad353a03a34dca44"
+      },
+      {
+        "lesson_ref": "d6",
+        "lesson_title": "Working Like a Professional: Remote Rigs, Toolchains and the Dissertation",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "a676a3042d5b44b357103e1f8e918315b1b736d9d38446dfee66bda25c6d2a35",
+        "words": 179,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 77.684,
+        "rms_db": -24.22,
+        "audio_sha256": "5c9b5626d373bf9f0c34dc46dd0380da8dbb0ad98830967c00d1321ed3794dcc"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Inside the SoC",
+      "url": "/assets/videos/bc-fireship-b48-memb-soc.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "The M.Tech. Embedded Systems program opens inside the SoC: pipelines and hazards, caches and coherence, AMBA AXI-class interconnect, DMA, clock and power domains, and the memory map software and hardware must agree on. (Build-to-baseline Batch B48 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-fireship-b48-memb-soc.vtt",
+      "narrationUrl": "/assets/videos/bc-fireship-b48-memb-soc.narration.md",
+      "verifiedUtc": "2026-10-25T08:25:02Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Partition by Profile",
+      "url": "/assets/videos/bc-bbg-b48-memb-codesign.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "The M.Tech. co-design strand teaches partitioning by measured profile, modeling by question, verification by coverage - and real-time control whose timing is proved: scheduling, inversion and sampled control. (Build-to-baseline Batch B48 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-b48-memb-codesign.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-b48-memb-codesign.narration.md",
+      "verifiedUtc": "2026-10-25T08:25:02Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Systems of Systems",
+      "url": "/assets/videos/bc-story-b48-memb-dist.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "The M.Tech. finishes with distributed embedded systems - buses, time, retries, trust boundaries - advanced electives in AI/ML accelerators, EMC and chiplets, and a dissertation executed with professional toolchains and remote rigs. (Build-to-baseline Batch B48 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-b48-memb-dist.vtt",
+      "narrationUrl": "/assets/videos/bc-story-b48-memb-dist.narration.md",
+      "verifiedUtc": "2026-10-25T08:25:02Z",
+      "httpStatus": 200
+    }
+  ]
+}

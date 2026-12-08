@@ -1,0 +1,1648 @@
+{
+ "resources": [
+  {
+   "id": "cbt-tensorflow-tf-tensors",
+   "treatment": "tracer",
+   "title": "Tensors, Eager Execution, Variables & Automatic Differentiation",
+   "subtitle": "Build, train, and ship machine learning the current way — verified against tensorflow.org and keras.io: TensorFlow 2.21 with Keras 3 (multi-backend, .keras format), tf.data pipelines, TF Serving, and LiteRT for on-device inference. Note: the Google TensorFlow Developer Certificate was discontinued in 2024; this is a skills program, not certificate prep.",
+   "kicker": "TENSORFLOW & KERAS — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from TensorFlow & Keras — domain “Tensors, Eager Execution, Variables & Automatic Differentiation”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Tensors, Eager Execution, Variables & Automatic Differentiation",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Tensors are TensorFlow's core data structure — typed, shaped, immutable n-dimensional arrays that flow through operations. This domain follows the TensorFlow Guide's basics: eager execution, tensor and variable semantics, and automatic differentiation with GradientTape, the mechanism every training loop is built on. Built for TensorFlow 2.21 with Keras 3."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Values, State & Gradients: How TensorFlow Computes"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Everything in TensorFlow is a tensor: a rectangular array with a shape (the size of each axis) and a dtype (float32, int32, string, ...). Operations consume tensors and produce new tensors — tensors themselves never change.",
+        "State lives in tf.Variable, the deliberate exception: a variable wraps a tensor, is mutable through assign/assign_add/assign_sub, and is tracked by the machinery that needs state — optimizers update variables, checkpoints save them, Keras layers hold their weights as variables.",
+        "Eager execution is the default mode: each operation runs as Python reaches it, returning concrete values you can print, inspect, and debug with ordinary tools (print, pdb, asserts). This is the development experience of TensorFlow 2.",
+        "Automatic differentiation is provided by tf.GradientTape: inside the tape's context, operations on watched tensors (variables are watched automatically; plain tensors need tape.watch) are recorded, and afterwards tape.gradient(target, sources) replays the recording backwards to produce exact…",
+        "Shapes and broadcasting deserve respect bordering on suspicion. Broadcasting aligns trailing dimensions that are equal or 1, stretching the 1s — so (32,1) against (32,10) silently produces (32,32)-style surprises in the wrong pairing, and a loss can train beautifully toward the wrong quantity."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "A tf.Tensor is immutable: operations return new tensors. tf.Variable is the mutable, stateful counterpart used for model weights — assign/assign_add change it in place.",
+        "Shape and dtype are contract: most silent ML bugs are shape bugs (broadcasting surprises) or dtype bugs (int where float was expected); print/assert shapes at pipeline boundaries.",
+        "Eager execution runs operations immediately, which makes debugging ordinary Python debugging; tf.function traces code into a graph for performance and export once the logic is right."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Storing trainable weights as tf.constant and wondering why nothing learns",
+        "Trusting broadcasting where an explicit reshape would state intent",
+        "Reusing a non-persistent tape for a second gradient call"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "GradientTape records operations on watched tensors/variables so gradients can be computed; tapes are single-use by default (persistent=True for multiple gradient calls) and non-persistent tapes free their graph when consumed.",
+        "Broadcasting follows NumPy-compatible rules — powerful and dangerous: a (batch,1) against (batch,features) mismatch can silently produce a wrong-but-plausible tensor instead of an error."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Values, State & Gradients: How TensorFlow Computes",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — import tensorflow as tf x = tf.constant([[1.0, 2.0], [3.0, 4.0]]) # immutable tensor w = tf.Variable(tf.zeros([2, 2])) # mutable, tracked state with tf.GradientTape() as tape: y = tf.reduce_sum(x @ w) ** 2 # recorded forward pass # dy/dw — tape is consumed by this call grad = tape.gradient(y, w) print(w.shape, grad.shape) # (2,2) (2,2) @tf.function(input_signature=[tf.TensorSpec([None, 2], tf.float32)]) def step(batch): # traced graph for export/speed return tf.reduce_mean(batch @ w, axis=0)"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** In a notebook: build a tiny linear regression by hand (Variable w and b, GradientTape loop, no Keras). Print shapes at every step, break it once by feeding labels with shape (N,1) vs (N,), and observe how broadcasting changes the loss — then add shape asserts that catch it."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Loss that trains the wrong thing** — A binary classifier's loss decreases smoothly, yet accuracy never moves. Inspection shows the prediction tensor has shape (batch,1) and labels (batch,), and broadcasting quietly computed the loss against a (batch,batch) pairwise matrix."
+      },
+      {
+       "t": "check",
+       "q": "Why did nothing raise an error, and what is the durable fix?",
+       "options": [
+        "The optimizer learning rate was too small to ever move accuracy",
+        "Broadcasting made the mismatched shapes legal, producing plausible-but-wrong values — fix by making shapes explicit (squeeze/reshape predictions to (batch,)) and adding shape assertions at the model/loss boundary",
+        "The dataset was shuffled incorrectly",
+        "GradientTape was not persistent, so gradients were lost"
+       ],
+       "answer": 1,
+       "why": "Both shapes broadcast together without complaint, so the pipeline computed a mathematically valid, semantically wrong loss. Optimizer and shuffling issues degrade learning; only the shape mismatch makes training target a different quantity while looking healthy — hence explicit shape discipline."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Loss that trains the wrong thing",
+         "TensorFlow basics — tensor shapes and broadcasting"
+        ],
+        [
+         "Weights that never update",
+         "Tensors & Variables — tf.Variable and weight tracking"
+        ],
+        [
+         "Second gradient call explodes",
+         "Automatic differentiation — GradientTape persistence"
+        ],
+        [
+         "Eager prototype, production too slow",
+         "Eager execution & tf.function — graph tracing"
+        ],
+        [
+         "Integer division surprise in a metric",
+         "Tensors — dtypes and casting"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Tensors are immutable; weights must be tf.Variable / add_weight to be tracked and updated",
+        "Broadcasting never errors on compatible-but-wrong shapes — assert shapes at boundaries",
+        "GradientTape is single-use unless persistent=True",
+        "Sequential = linear stack; Functional = graph (multi-input/output, shared layers); subclass = imperative freedom, opaque summary"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-tensorflow-tf-keras-models",
+   "treatment": "tracer",
+   "title": "Keras Models — Sequential, Functional API & Subclassing",
+   "subtitle": "Build, train, and ship machine learning the current way — verified against tensorflow.org and keras.io: TensorFlow 2.21 with Keras 3 (multi-backend, .keras format), tf.data pipelines, TF Serving, and LiteRT for on-device inference. Note: the Google TensorFlow Developer Certificate was discontinued in 2024; this is a skills program, not certificate prep.",
+   "kicker": "TENSORFLOW & KERAS — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from TensorFlow & Keras — domain “Keras Models — Sequential, Functional API & Subclassing”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Keras Models — Sequential, Functional API & Subclassing",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Keras 3 is the high-level model-building API for TensorFlow (and, as a standalone package, for JAX and PyTorch backends too; tf.keras in TF 2.21 is Keras 3). This domain follows the Keras Guides: choosing between Sequential, the Functional API, and full subclassing — and the layer, weight, and serialization contracts that come with each style."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Three Ways to Build a Model — and When Each Earns Its Keep"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Sequential is a declaration that your model is a list: Input, then layers in a straight line to one output. Its virtues are real — minimal code, full summary/plot support, trivial serialization — and its boundary is sharp.",
+        "The Functional API declares the model as a graph: you create Input tensors and call layers on them like functions, wiring any directed acyclic topology — encoders feeding multiple heads, shared layers used in several places (the same instance, therefore the same weights), auxiliary inputs injected…",
+        "Subclassing moves the definition into Python code: a Model subclass whose call() runs whatever logic it likes — loops, conditionals on tensor values, calls into other models.",
+        "Custom layers follow one contract regardless of style: __init__ stores configuration only; build(input_shape) creates weights with add_weight (so they are tracked for gradients, saving, and regularization); call(inputs) computes; get_config() returns everything __init__ needs to rebuild the layer.",
+        "Keras 3's serialization model ties this together: model.save('x.keras') stores architecture (from config), weights, and training configuration; loading reconstructs objects by registered name, so custom layers/metrics need @keras.saving.register_keras_serializable or a custom_objects mapping."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Sequential fits a single-input, single-output linear stack; the moment a model needs branches, shared layers, multiple inputs/outputs, or residual connections, it has outgrown Sequential.",
+        "The Functional API builds models as a directed graph of layer calls on tensors — it supports multi-input/multi-output, shared layers, and non-sequential topologies while staying declarative and serializable.",
+        "Subclassing (custom Model/Layer with call()) gives full imperative freedom at a cost: the graph is defined by Python code, so serialization, shape inference, and some tooling need more care."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Forcing multi-input problems into Sequential with offline concatenation",
+        "Creating layer weights in __init__ instead of build()",
+        "Shipping a saved model whose load path was never tested in a clean process"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Custom layers implement __init__ for configuration, build(input_shape) to create weights with add_weight, call() for the forward computation, and get_config() so the layer can be saved and reloaded.",
+        "Keras 3 saves whole models in the .keras format (architecture + weights + optimizer state); weights-only saves use .weights.h5 — and custom objects must be registered/provided for loading to reconstruct them."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Three Ways to Build a Model — and When Each Earns Its Keep",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — import keras from keras import layers # Functional: two inputs, shared encoder, two outputs text_in = keras.Input(shape=(128,), name=\"text\") meta_in = keras.Input(shape=(16,), name=\"meta\") enc = layers.Embedding(5000, 64)(text_in) enc = layers.GlobalAveragePooling1D()(enc) # shared sub-stack features = layers.Concatenate()([enc, meta_in]) score = layers.Dense(1, activation=\"sigmoid\", name=\"score\")(features) embed = layers.Dense(32, name=\"embedding\")(features) model = keras.Model([text_in, meta_in], [score, embed]) model.save(\"ranker.keras\") # round-trip test in a fresh process"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Build the same small network three ways (Sequential, Functional, subclassed). Compare summary() output and save/load behavior for each, then add one custom layer with get_config and prove a fresh-process load reproduces predictions exactly."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Two inputs, one stubborn stack** — A ranking model must take a user-profile vector and a document vector, score them with shared subnetworks, and output both a score and an explanation embedding. The team keeps fighting Sequential to express it."
+      },
+      {
+       "t": "check",
+       "q": "What is the right tool?",
+       "options": [
+        "The Functional API — declare two Inputs, route them through shared layers, and build a Model with two outputs; this topology is exactly what Functional exists for",
+        "Stack both inputs into one Sequential by concatenating the datasets offline",
+        "Subclass everything from scratch because Functional cannot share layers",
+        "Train two separate Sequential models and average their files"
+       ],
+       "answer": 0,
+       "why": "Shared layers and multiple inputs/outputs are Functional's home ground — declarative, inspectable (plot_model works), and serializable. Subclassing would also work but gives up guarantees for no need; offline concatenation destroys the two-input structure."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Two inputs, one stubborn stack",
+         "Keras Guides — Functional API and model topologies"
+        ],
+        [
+         "Custom layer loses its weights on reload",
+         "Keras Layers — build(), add_weight and serialization"
+        ],
+        [
+         "Shared encoder, divergent training",
+         "Keras — shared layers and weight sharing"
+        ],
+        [
+         "Subclassed model that cannot be inspected",
+         "Keras Models — subclassing trade-offs"
+        ],
+        [
+         "Reload fails on a custom metric",
+         "Keras Saving — custom objects and registration"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Tensors are immutable; weights must be tf.Variable / add_weight to be tracked and updated",
+        "Broadcasting never errors on compatible-but-wrong shapes — assert shapes at boundaries",
+        "GradientTape is single-use unless persistent=True",
+        "Sequential = linear stack; Functional = graph (multi-input/output, shared layers); subclass = imperative freedom, opaque summary"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-tensorflow-tf-data",
+   "treatment": "tracer",
+   "title": "Data Pipelines — tf.data, Preprocessing & Augmentation",
+   "subtitle": "Build, train, and ship machine learning the current way — verified against tensorflow.org and keras.io: TensorFlow 2.21 with Keras 3 (multi-backend, .keras format), tf.data pipelines, TF Serving, and LiteRT for on-device inference. Note: the Google TensorFlow Developer Certificate was discontinued in 2024; this is a skills program, not certificate prep.",
+   "kicker": "TENSORFLOW & KERAS — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from TensorFlow & Keras — domain “Data Pipelines — tf.data, Preprocessing & Augmentation”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Data Pipelines — tf.data, Preprocessing & Augmentation",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Models are only as good as their input pipelines. This domain follows the TensorFlow Guide's data section: building tf.data datasets that load, decode, shuffle, batch, prefetch and augment efficiently, plus Keras preprocessing layers that travel with the model so training and serving see identical transformations."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Feeding the Beast: Pipelines That Keep Accelerators Busy"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "A tf.data.Dataset is a stream definition, not data: each transformation (map, filter, shuffle, batch, prefetch) wraps the previous stream, and elements materialize only as training pulls them.",
+        "Throughput engineering follows the guide's formula: parallelize the expensive per-element work (map with num_parallel_calls=AUTOTUNE), let the framework tune buffer sizes (AUTOTUNE everywhere it is offered), and overlap host work with device work (prefetch as the final stage).",
+        "Randomness lives in two places: shuffle (buffer-based: the buffer is a sliding window over the stream, so buffer size relative to dataset size is the randomness guarantee",
+        "Keras preprocessing layers move the other half of the pipeline — deterministic transforms (rescaling, normalization, resizing/cropping) and random augmentation layers — into a form that can be inserted at the head of the model itself.",
+        "Format choices set the ceiling: TFRecord (optionally with tf.train.Example protos) streams large datasets from disk/network storage efficiently and is the format distributed training shards; in-memory from_tensor_slices suits small data;"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "A tf.data pipeline is a chain of transformations (from_tensor_slices / TFRecordDataset → map → shuffle → batch → prefetch); order matters — shuffle before batch, cache after expensive decoding, prefetch last.",
+        "map with num_parallel_calls=tf.data.AUTOTUNE parallelizes decoding/augmentation; prefetch(AUTOTUNE) overlaps data production with training so the accelerator is not starved.",
+        "Shuffle buffers must be large relative to the dataset for real randomness (buffer ≈ dataset size for full shuffling); a tiny buffer yields locally-shuffled, still-correlated batches."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Shuffle buffer far smaller than the dataset on class-ordered files",
+        "Augmenting validation/test data through a shared map",
+        "Caching after the random augmentation, freezing one augmented copy per image"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Keras preprocessing layers (Rescaling, Normalization adapted on training data, RandomFlip/RandomRotation) can be baked into the model — eliminating train/serve skew because the same layers run in both places.",
+        "TFRecord + tf.data.TFRecordDataset is the scalable on-disk format for large datasets; small in-memory data can start from tensors/NumPy, and tf.data performance guidance (deterministic options, snapshot/cache) governs the tuning."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Feeding the Beast: Pipelines That Keep Accelerators Busy",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — import tensorflow as tf AUTOTUNE = tf.data.AUTOTUNE files = tf.data.Dataset.list_files(\"data/train/*.jpg\", shuffle=True) ds = (files .map(load_and_decode, num_parallel_calls=AUTOTUNE) .cache() # decoded once per run .shuffle(buffer_size=10_000, reshuffle_each_iteration=True) .map(augment, num_parallel_calls=AUTOTUNE) # random, training only .batch(64) .prefetch(AUTOTUNE)) # overlap host & device print(ds.element_spec) # the contract the model will actually see"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Take a slow pipeline and profile it: time 200 steps raw, then add parallel map, then prefetch, then cache, recording step time after each change. Separately, demonstrate the shuffle-buffer effect on class-ordered data by printing per-batch class histograms for buffer 100 vs 10,000."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**GPU idles at 30%** — Training a vision model, the GPU sits at ~30% utilization while CPU is pegged: image decoding and augmentation run in a single-threaded map, and there is no prefetch stage."
+      },
+      {
+       "t": "check",
+       "q": "What does the tf.data guide prescribe?",
+       "options": [
+        "Buy a larger GPU so utilization percentage looks better",
+        "Parallelize the map (num_parallel_calls=tf.data.AUTOTUNE) and add prefetch(tf.data.AUTOTUNE) at the end so batches are prepared while the GPU trains — measure with the input pipeline's own timing, not guesswork",
+        "Move augmentation onto the GPU model itself without measuring",
+        "Reduce the dataset until the CPU can keep up"
+       ],
+       "answer": 1,
+       "why": "Utilization shows a starved accelerator: the bottleneck is single-threaded host preprocessing and no overlap. AUTOTUNE parallelism + prefetch is the canonical fix and it preserves the dataset rather than shrinking it."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "GPU idles at 30%",
+         "tf.data — performance: parallel map and prefetch"
+        ],
+        [
+         "Batches that arrive pre-sorted",
+         "tf.data — shuffle buffers and dataset ordering"
+        ],
+        [
+         "Train/serve skew in preprocessing",
+         "Keras preprocessing layers — eliminating train/serve skew"
+        ],
+        [
+         "Augmentation applied to validation",
+         "tf.data — separate pipelines for train/eval"
+        ],
+        [
+         "Re-decoding the same JPEGs every epoch",
+         "tf.data — caching placement and semantics"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Tensors are immutable; weights must be tf.Variable / add_weight to be tracked and updated",
+        "Broadcasting never errors on compatible-but-wrong shapes — assert shapes at boundaries",
+        "GradientTape is single-use unless persistent=True",
+        "Sequential = linear stack; Functional = graph (multi-input/output, shared layers); subclass = imperative freedom, opaque summary"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-tensorflow-tf-training",
+   "treatment": "tracer",
+   "title": "Training Loops, Callbacks, Metrics & Transfer Learning",
+   "subtitle": "Build, train, and ship machine learning the current way — verified against tensorflow.org and keras.io: TensorFlow 2.21 with Keras 3 (multi-backend, .keras format), tf.data pipelines, TF Serving, and LiteRT for on-device inference. Note: the Google TensorFlow Developer Certificate was discontinued in 2024; this is a skills program, not certificate prep.",
+   "kicker": "TENSORFLOW & KERAS — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from TensorFlow & Keras — domain “Training Loops, Callbacks, Metrics & Transfer Learning”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Training Loops, Callbacks, Metrics & Transfer Learning",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Fitting a model is a controlled experiment: compile with an optimizer, loss and metrics; fit with validation; watch it with callbacks; and stop or adapt before it memorizes. This domain follows the Keras training guide — built-in loops versus custom GradientTape loops, callback discipline (EarlyStopping, ModelCheckpoint, ReduceLROnPlateau, TensorBoard), and transfer learning with pretrained backbones."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Training as an Experiment: Loops, Callbacks & Transfer"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Compile is a contract-signing ceremony: optimizer (algorithm + learning rate), loss (must match label encoding and whether outputs are logits or probabilities), and metrics (reported, not optimized).",
+        "Fit runs the loop with discipline the naive hand-loop forgets: per-epoch validation, metric aggregation weighted by batch size, callback hooks at every boundary, and consistent behavior under distribution strategies.",
+        "Callbacks convert watching into control: EarlyStopping with restore_best_weights makes 'the best epoch' the deliverable instead of the last; ModelCheckpoint persists that best (save_best_only) to disk so a crashed 40-epoch run is resumable value, not ash;",
+        "Transfer learning works because early layers of a trained network learn general features (edges, textures, then parts). The protocol respects that: phase one, freeze the base entirely and train only the new head to competence;",
+        "Custom loops (GradientTape, optimizer.apply_gradients, metric update_state calls) buy control — exotic losses, multi-optimizer schemes, adversarial steps — at the price of reimplementing what fit does: metrics bookkeeping, callback plumbing, distribution correctness, and the train/test asymmetry of…"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "model.compile binds optimizer, loss, and metrics; loss choice must match the label encoding and output activation (sparse vs one-hot categorical, logits vs probabilities) — mismatches train silently wrong.",
+        "Callbacks are the control room: EarlyStopping (monitor val_loss, restore_best_weights), ModelCheckpoint (save best only), ReduceLROnPlateau, and TensorBoard for traces — configure them before long runs, not after an overfit run is wasted.",
+        "Overfitting signature: training loss falls while validation loss rises. Remedies in order of usual value: more/better data and augmentation, regularization (dropout, weight decay), smaller model, earlier stopping."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Compiling with a loss that mismatches the label encoding or logits",
+        "Fine-tuning the whole backbone at head-training learning rates",
+        "Running long trainings with no checkpointing callback"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Transfer learning has two phases: freeze the pretrained base and train the new head, then optionally fine-tune the top of the base at a much lower learning rate. Unfreezing everything at full rate destroys the pretrained features (catastrophic forgetting).",
+        "Custom training loops (GradientTape + optimizer.apply_gradients) are for research-grade control — custom losses per sample, multiple optimizers, exotic schedules; the built-in fit loop is the default and already handles metrics, callbacks, and distribution."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Training as an Experiment: Loops, Callbacks & Transfer",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — callbacks = [ keras.callbacks.EarlyStopping(monitor=\"val_loss\", patience=5, restore_best_weights=True), keras.callbacks.ModelCheckpoint(\"best.keras\", monitor=\"val_loss\", save_best_only=True), keras.callbacks.ReduceLROnPlateau(monitor=\"val_loss\", factor=0.5, patience=2, min_lr=1e-6), ] # Transfer protocol: phase 1 — frozen base, train head only base = keras.applications.EfficientNetV2B0(include_top=False, weights=\"imagenet\") base.trainable = False # ... build head, compile at lr=1e-3, fit ... # Phase 2 — unfreeze top slice, recompile MUCH lower # base.trainable = True; for l in base.layers[:-30]: l.trainable = False # model.compile(optimizer=keras.optimizers.Adam(1e-5), ...)"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Run the two-phase transfer protocol on a small image dataset: record frozen-base accuracy, then fine-tuned accuracy at a low rate, then deliberately repeat phase two at full rate and document the damage. Plot all three History curves."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Val loss climbs, training loss dives** — By epoch 12 a classifier's training accuracy is 99% while validation accuracy peaked at epoch 5 and has fallen since. The run has no early stopping and saved only the final model."
+      },
+      {
+       "t": "check",
+       "q": "What should the training setup have included?",
+       "options": [
+        "EarlyStopping monitoring validation loss with restore_best_weights=True, plus ModelCheckpoint saving the best epoch — so the run returns the epoch-5 model instead of the memorized epoch-12 one",
+        "A higher learning rate so it converges before it can overfit",
+        "Training for more epochs until validation recovers",
+        "Removing the validation set so the signal cannot distract"
+       ],
+       "answer": 0,
+       "why": "The divergence is textbook overfitting; the tooling answer is to detect and keep the best point automatically. More epochs deepen the problem, and removing validation removes the only honest signal."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Val loss climbs, training loss dives",
+         "Keras Callbacks — EarlyStopping and ModelCheckpoint"
+        ],
+        [
+         "Fine-tuning that erases the backbone",
+         "Transfer Learning — freezing, staged fine-tuning, learning rates"
+        ],
+        [
+         "Sparse labels, wrong loss",
+         "Keras Training — losses, label encodings and logits"
+        ],
+        [
+         "When fit() is not enough",
+         "Keras — custom training loops and train_step"
+        ],
+        [
+         "Plateau for twenty epochs",
+         "Keras Callbacks — ReduceLROnPlateau"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Tensors are immutable; weights must be tf.Variable / add_weight to be tracked and updated",
+        "Broadcasting never errors on compatible-but-wrong shapes — assert shapes at boundaries",
+        "GradientTape is single-use unless persistent=True",
+        "Sequential = linear stack; Functional = graph (multi-input/output, shared layers); subclass = imperative freedom, opaque summary"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-tensorflow-tf-serving",
+   "treatment": "tracer",
+   "title": "Saving & Serving — SavedModel, TF Serving & LiteRT/TFLite",
+   "subtitle": "Build, train, and ship machine learning the current way — verified against tensorflow.org and keras.io: TensorFlow 2.21 with Keras 3 (multi-backend, .keras format), tf.data pipelines, TF Serving, and LiteRT for on-device inference. Note: the Google TensorFlow Developer Certificate was discontinued in 2024; this is a skills program, not certificate prep.",
+   "kicker": "TENSORFLOW & KERAS — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from TensorFlow & Keras — domain “Saving & Serving — SavedModel, TF Serving & LiteRT/TFLite”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Saving & Serving — SavedModel, TF Serving & LiteRT/TFLite",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "A trained model is not a product until it is saved, versioned, and served. This domain follows the TensorFlow Guide's save/serve path: the .keras format and SavedModel for full programs, TensorFlow Serving for production inference, and the on-device path — TensorFlow Lite, now succeeded by LiteRT as the current runtime (tf.lite is being replaced; plan migrations accordingly)."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "From Notebook to Product: Saving, Serving & On-Device"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Saving is a spectrum of commitments. Weights-only (.weights.h5, or tf.train.Checkpoint for optimizer-inclusive state) assumes the architecture code travels separately — right for research iteration, fragile for handoffs.",
+        "Signatures are the serving API. When you export (model.export for Keras 3, tf.saved_model.save with signatures, or a tf.Module with @tf.function(input_signature=...)), you define named entry points — serving_default by convention — each with exact input names, dtypes, and shapes.",
+        "TensorFlow Serving operationalizes SavedModel: a model directory of numbered versions, a config naming the model and its version policy (latest N, or specific labels like 'stable'/'canary'), REST and gRPC front ends, request batching and warm-up files so the first real request is not the cold one.",
+        "On-device inference has its own physics: model size is install size, memory is shared, and the accelerators are phone GPUs/NPUs behind delegates. The TFLite converter (now the LiteRT path",
+        "Every conversion is a hypothesis to verify, not a file rename: keep a golden set of inputs with expected outputs from the original model, run them through each artifact (SavedModel, served endpoint, .tflite on-device), and compare within stated tolerances."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Save the whole model (.keras for Keras models; SavedModel for the full TF program incl. serving signatures) when you need reload-and-serve; save weights-only when architecture lives in code and only parameters travel.",
+        "SavedModel carries signatures (serving_default) that define the inference contract — inspect them (saved_model_cli) before deploying; the signature, not the training code, is what clients call.",
+        "TensorFlow Serving serves SavedModels with versioned model directories, warm-up, batching, and REST/gRPC endpoints — new versions are dropped in and traffic shifts without restarting the server."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Shipping training checkpoints as the deployment artifact",
+        "Integrating against assumed input names/shapes instead of the inspected signature",
+        "Quantizing without a representative dataset or a post-conversion accuracy check"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "On-device: convert to TFLite/LiteRT format (.tflite) with optimizations — post-training quantization (float16, or full-integer with a representative dataset) trades a little accuracy for large size/latency wins on mobile and edge hardware.",
+        "Checkpoints (ModelCheckpoint / tf.train.Checkpoint) are for resuming training, not for serving — they capture state, not necessarily a self-contained inference program."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — From Notebook to Product: Saving, Serving & On-Device",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — model.export(\"vision_model\") # SavedModel with serving signature # Inspect the contract BEFORE anyone integrates: # $ saved_model_cli show --dir vision_model --all # signature: serving_default inputs: {'input': float32 (None, 224, 224, 3)} converter = tf.lite.TFLiteConverter.from_saved_model(\"vision_model\") converter.optimizations = [tf.lite.Optimize.DEFAULT] converter.representative_dataset = representative_gen # ~300 real samples converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8] converter.inference_input_type = tf.int8 converter.inference_output_type = tf.int8 open(\"vision_int8.tflite\", \"wb\").write(converter.convert()) # Then: golden-set comparison original vs .tflite within tolerance"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Export one model three ways (.keras, SavedModel, int8 .tflite). Inspect the SavedModel signature, serve it locally (or load and call the signature), run a 100-sample golden set through all three artifacts, and tabulate size, latency, and max prediction drift."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Serving a checkpoint by mistake** — A deployment pipeline ships training checkpoints to production and the serving team must reconstruct the model architecture from the training repo, guess the input preprocessing, and hand-write an inference wrapper that keeps drifting from training."
+      },
+      {
+       "t": "check",
+       "q": "What should have been exported instead?",
+       "options": [
+        "A screenshot of model.summary for the serving team",
+        "A SavedModel (or the .keras model) with its serving signature and preprocessing included — a self-contained artifact whose signature is the contract, loadable by TF Serving without the training code",
+        "The training script zipped alongside the checkpoints",
+        "A CSV of the final weights"
+       ],
+       "answer": 1,
+       "why": "Checkpoints are resumable state for the training process; SavedModel is the deployable program — graph, weights, and signatures together. Hand-wrapping checkpoints recreates (and skews) the model at every consumer."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Serving a checkpoint by mistake",
+         "Save & Serve — SavedModel vs checkpoints"
+        ],
+        [
+         "New model version without downtime",
+         "TensorFlow Serving — model versioning and policies"
+        ],
+        [
+         "Mobile model four times too big",
+         "LiteRT/TFLite — post-training quantization"
+        ],
+        [
+         "Signature surprise at integration",
+         "SavedModel — signatures and saved_model_cli"
+        ],
+        [
+         "Edge runtime decision, 2026",
+         "LiteRT — successor to TFLite, migration direction (TF 2.20+)"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Tensors are immutable; weights must be tf.Variable / add_weight to be tracked and updated",
+        "Broadcasting never errors on compatible-but-wrong shapes — assert shapes at boundaries",
+        "GradientTape is single-use unless persistent=True",
+        "Sequential = linear stack; Functional = graph (multi-input/output, shared layers); subclass = imperative freedom, opaque summary"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-tensorflow-tf-scale",
+   "treatment": "tracer",
+   "title": "Distributed Training, Mixed Precision & Performance",
+   "subtitle": "Build, train, and ship machine learning the current way — verified against tensorflow.org and keras.io: TensorFlow 2.21 with Keras 3 (multi-backend, .keras format), tf.data pipelines, TF Serving, and LiteRT for on-device inference. Note: the Google TensorFlow Developer Certificate was discontinued in 2024; this is a skills program, not certificate prep.",
+   "kicker": "TENSORFLOW & KERAS — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from TensorFlow & Keras — domain “Distributed Training, Mixed Precision & Performance”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Distributed Training, Mixed Precision & Performance",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Scaling is a systems discipline: distribute the data (or the model) across accelerators, keep numerics stable at reduced precision, and profile before optimizing. This domain follows the TensorFlow Guide's distributed training and performance sections — tf.distribute strategies, mixed precision with loss scaling, XLA, and TensorBoard profiling."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Scale Without Superstition: Distribution, Precision & Profiling"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Data parallelism is the workhorse: replicate the model per device, split each global batch across replicas, compute gradients locally, all-reduce (average) them so every replica applies the identical update.",
+        "When a single replica cannot hold the model, the axis changes to partitioning: model parallelism places different layers on different devices (simple, often pipeline-bubbly), tensor parallelism shards individual operations, and sharded data parallelism (ZeRO-style, via modern optimizers/mesh…",
+        "Mixed precision is controlled numerics: the mixed_float16 policy keeps master weights in float32 while matmuls run in float16 (or bfloat16 on TPUs/newer GPUs, which trades mantissa for exponent range and usually needs no loss scaling).",
+        "XLA compiles whole step functions into fused device programs: fewer kernel launches, fused elementwise chains, sometimes dramatically faster steps — at the cost of compile time, recompilation on shape changes, and opaque kernels when profiling.",
+        "Profiling closes the loop. The TensorBoard profiler's overview and trace viewer decompose step time into input, host, and device; operator stats name the expensive kernels; memory profile shows peak and fragmentation."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "MirroredStrategy replicates the model on each GPU of one machine and all-reduces gradients — the default first step for single-node multi-GPU; batch size is global (per-replica batch × replicas).",
+        "MultiWorkerMirroredStrategy extends data parallelism across machines with collective communication; TPUStrategy targets TPUs and demands tf.data inputs and steps compiled inside the strategy scope.",
+        "Mixed precision (float16 compute, float32 master weights via the mixed_float16 policy) speeds modern GPUs/TPUs and halves activation memory; dynamic loss scaling prevents float16 gradient underflow."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Assuming more replicas keep per-replica batch constant (global batch silently grows)",
+        "Enabling mixed precision without loss scaling on float16 hardware",
+        "Optimizing interconnect/XLA before a profiler trace names the bottleneck"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Model parallelism / sharding (and parameter servers in legacy setups) enter when a single replica cannot hold the model — a different problem from data parallelism, with communication costs to match.",
+        "Profile first: the TensorBoard profiler shows whether time goes to input, host, or device kernels. XLA (jit_compile / tf.function(jit_compile=True)) can fuse operations into faster device code once the workload is correct."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Scale Without Superstition: Distribution, Precision & Profiling",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — strategy = tf.distribute.MirroredStrategy() print(\"replicas:\", strategy.num_replicas_in_sync) # e.g. 8 GLOBAL_BATCH = 32 * strategy.num_replicas_in_sync # per-replica 32 ds = make_dataset().batch(GLOBAL_BATCH) # split by strategy with strategy.scope(): keras.mixed_precision.set_global_policy(\"mixed_float16\") model = build_model() opt = keras.optimizers.Adam(1e-3 * strategy.num_replicas_in_sync) model.compile(optimizer=opt, loss=..., metrics=[...]) model.fit(ds, epochs=...) # loss scaling handled by the policy path # Profile: TensorBoard callback with profile_batch='10,20' — # read the trace before changing anything."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** On any available GPU (or CPU simulation with a virtual device): baseline a training step, capture a TensorBoard profile, then apply one change (mixed precision or jit_compile) and re-profile. Report step time, peak memory, and final accuracy for both configurations."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Eight GPUs, batch confusion** — Moving a training job from 1 GPU to a MirroredStrategy across 8 GPUs, a developer keeps the per-step dataset batch at 32 and is surprised that throughput per epoch changes character and the effective batch is much larger than intended."
+      },
+      {
+       "t": "check",
+       "q": "What is the strategy's batch semantics?",
+       "options": [
+        "Each replica always receives the full batch of 32 regardless",
+        "The strategy multiplies epochs by the replica count",
+        "Batch size is ignored under distribution",
+        "Under MirroredStrategy the global batch (32 as given to the dataset/fit) is split across replicas — each replica sees 4; to keep a per-replica batch of 32 the global batch must be 256, and learning-rate scaling should be considered with it"
+       ],
+       "answer": 3,
+       "why": "Data parallelism divides the batch: replicas process shards and synchronize gradients. Global vs per-replica batch confusion is the classic first-run bug — it silently changes both optimization dynamics and memory per device."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Eight GPUs, batch confusion",
+         "Distributed Training — MirroredStrategy and global batch"
+        ],
+        [
+         "Mixed precision, gradients vanish",
+         "Performance — mixed precision and loss scaling"
+        ],
+        [
+         "Profile before you optimize",
+         "Performance — TensorBoard profiler workflow"
+        ],
+        [
+         "Model does not fit on one device",
+         "Distributed Training — data vs model parallelism"
+        ],
+        [
+         "TPU job fed by Python generators",
+         "Distributed Training — TPUStrategy input requirements"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Tensors are immutable; weights must be tf.Variable / add_weight to be tracked and updated",
+        "Broadcasting never errors on compatible-but-wrong shapes — assert shapes at boundaries",
+        "GradientTape is single-use unless persistent=True",
+        "Sequential = linear stack; Functional = graph (multi-input/output, shared layers); subclass = imperative freedom, opaque summary"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  }
+ ]
+}

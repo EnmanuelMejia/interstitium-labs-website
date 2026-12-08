@@ -1,0 +1,3 @@
+# Endpoint Detection — AV, EDR & the JD's Anti-Virus Duty — narration script (Kokoro am_michael, staged)
+
+The JD says anti-virus twice, so let's be precise about the modern stack. Signature antivirus catches the known-bad. EDR watches behavior — process trees, a Word document spawning PowerShell — and lets you isolate a host from the console. But the control underneath both is agent health: current definitions, tamper protection on, every endpoint reporting. An attacker does not need to beat your EDR; he needs one machine where it silently died. When an alert fires, your playbook is isolate, preserve, escalate with context. Never reimage on instinct — the analysts need that disk exactly as it is.

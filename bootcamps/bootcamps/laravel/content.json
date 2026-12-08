@@ -1,0 +1,2051 @@
+{
+  "slug": "laravel",
+  "title": "Laravel (PHP)",
+  "tagline": "Build Laravel the current way — verified against laravel.com/docs release notes: Laravel 13 (released March 17, 2026) on PHP 8.3+. Routing and the request lifecycle, Blade, Eloquent, validation and policies, queues and caching, and testing-to-deployment — the platform's PHP anchor CBT.",
+  "vendor": {
+    "name": "Laravel",
+    "certs": [],
+    "docs": [
+      "https://laravel.com/docs"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public documentation of Laravel. Not affiliated with, endorsed by, or sponsored by Laravel. Confers no certificate. All scenarios and lessons are original practice content.",
+  "accent": "#e0261a",
+  "domains": [
+    {
+      "id": "laravel-routing",
+      "name": "Routing, Middleware, Controllers & the Request Lifecycle",
+      "summary": "How a Laravel 13 request travels: the HTTP kernel boots the framework, middleware layers process the request, the router matches routes defined in routes/web.php and routes/api.php to controllers, and a response unwinds back through middleware. Includes the PHP language essentials Laravel presumes — types, namespaces and Composer autoloading.",
+      "key_points": [
+        "Laravel 13 requires PHP 8.3+; modern PHP in Laravel code means typed properties/parameters, namespaces resolved by Composer's PSR-4 autoloader, and declare-level discipline in framework code",
+        "Routes map verbs+URIs to controller actions or closures; route parameters ({id}) are validated/shaped with where constraints and route-model binding",
+        "Route model binding resolves a parameter to an Eloquent model automatically (implicit binding by id, or a custom route key) — a missing model becomes a 404 before the controller runs",
+        "Middleware wraps requests in layers (groups like 'web' and 'api' carry session/CSRF or stateless defaults); order matters and route middleware guards specific routes",
+        "Named routes + route() helper generate URLs; hardcoding paths repeats the drift problem every framework solves by naming"
+      ],
+      "scenarios": [
+        {
+          "id": "laravel-sc1",
+          "title": "The controller that queries by hand",
+          "situation": "Every controller action repeats Post::findOrFail($id) for its {post} parameter, and one action forgets — returning a null error page instead of a 404 for missing posts.",
+          "prompt": "What Laravel mechanism removes the repetition?",
+          "evidence": [],
+          "choices": [
+            "Implicit route model binding: type-hint the model in the action (function show(Post $post)) with the parameter named to match — Laravel resolves it and 404s automatically when no model matches",
+            "A base controller constructor that loads every model on every request just in case",
+            "Try/catch in each action converting null to abort(404) manually",
+            "A middleware that preloads all posts into the request attributes"
+          ],
+          "answer": 0,
+          "why": "Route model binding is Laravel's answer to the load-or-404 ritual: matching parameter name plus model type-hint triggers resolution through the router, with a uniform 404 on a miss. Hand-rolled findOrFail in every action is the boilerplate binding exists to delete.",
+          "hint": "Load, 404-if-missing, repeat in 30 actions — which component already does exactly that?",
+          "objectives": [
+            "Domain — Routing: implicit route model binding"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc2",
+          "title": "The slug that must be the key",
+          "situation": "Posts are addressed publicly by slug (/posts/my-first-post), but implicit binding looks records up by id, so every pretty URL 404s.",
+          "prompt": "How is binding customised to the slug?",
+          "evidence": [],
+          "choices": [
+            "Parse the slug in each controller and query where('slug', ...) manually",
+            "Define the route key: override getRouteKeyName() on the model to return 'slug' (or scope binding per-route with {post:slug}) — implicit binding then resolves by slug everywhere",
+            "Store the slug in the id column so the default lookup works",
+            "Add a middleware rewriting slug URLs to id URLs before routing"
+          ],
+          "answer": 1,
+          "why": "getRouteKeyName is the model's declaration of its public identity for routing; per-parameter {post:slug} covers one-off cases. Scattering manual slug queries re-creates the repetition binding removed, one lookup per action.",
+          "hint": "One declaration on the model, or one query in every action?",
+          "objectives": [
+            "Domain — Routing: custom route keys"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc3",
+          "title": "State-changing GET",
+          "situation": "A 'delete post' action is wired to a GET route because 'the admin clicks a link'. A crawler (and later a prefetch) deletes content.",
+          "prompt": "What is wrong at the routing level?",
+          "evidence": [],
+          "choices": [
+            "GET is fine if the route is inside the admin prefix where crawlers do not go",
+            "Rename the route to /destroy-post so automated tools cannot guess it",
+            "Deletes must use the DELETE verb (with method spoofing via @method('DELETE') / _method from HTML forms) behind CSRF protection — safe verbs must never mutate state, and CSRF tokens do not guard GET",
+            "Require a confirm() dialog in JavaScript before the link is followed"
+          ],
+          "answer": 2,
+          "why": "HTTP verbs are semantics other software relies on: crawlers, prefetchers and browsers freely follow GET. Laravel's resource routing, method spoofing for forms, and CSRF middleware (which covers unsafe verbs) form one system — a mutating GET steps outside all three protections at once.",
+          "hint": "Who else follows GET links besides your admin?",
+          "objectives": [
+            "Domain — Routing: verbs, resource routes and CSRF scope"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc4",
+          "title": "Guarding a route group",
+          "situation": "Premium content routes each repeat an identical 'is the user subscribed?' check inside their controllers; a new premium route ships without it.",
+          "prompt": "Where does the check belong?",
+          "evidence": [],
+          "choices": [
+            "In a shared trait each controller must remember to call in every action",
+            "In the Blade layout, hiding premium links from unsubscribed users",
+            "In the .env file as a feature flag the controllers consult individually",
+            "In middleware assigned to the route group — define the subscription check once and apply it to the group (Route::middleware('subscribed')->group(...)) so every route in the group is guarded by construction"
+          ],
+          "answer": 3,
+          "why": "Middleware is the request-lifecycle layer built for cross-cutting guards: it runs before controllers, composes into groups, and applies uniformly — a forgotten check becomes impossible rather than merely discouraged. View-level hiding is presentation, never authorization.",
+          "hint": "A guard every route must pass belongs in which layer of the lifecycle?",
+          "objectives": [
+            "Domain — Middleware: route groups and guards"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc5",
+          "title": "The URL in the email",
+          "situation": "Notification emails hardcode https://example.com/posts/… links; after the routes were reorganised under /articles, every emailed link 404s and nobody noticed for a month.",
+          "prompt": "What practice prevents this?",
+          "evidence": [],
+          "choices": [
+            "Generate URLs from named routes with route('posts.show', $post) (and URL::signedRoute where tamper-proof links matter) — the route table stays the single source of URL truth for views, mail and redirects alike",
+            "Keep a spreadsheet of current URLs updated at each route change",
+            "Redirect every old path permanently and keep the hardcoded links",
+            "Send links as relative paths so the domain move is the only breakage"
+          ],
+          "answer": 0,
+          "why": "Named routes make path changes a one-place edit that propagates to every generated link — including asynchronous surfaces like queued mail, where breakage is silent and discovered late. Redirect chains are a migration aid, not a linking strategy.",
+          "hint": "Which links break silently — the ones you click daily, or the ones in queued mail?",
+          "objectives": [
+            "Domain — Routing: named routes and URL generation"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "laravel-blade",
+      "name": "Blade Templates, Views & Frontend Integration",
+      "summary": "How Blade compiles to PHP: layouts and components, escaped vs raw output, view composers and shared data, and how Laravel integrates the frontend build (Vite) and asset helpers. Blade's security boundary is the same as every template engine's: {{ }} escapes, {!! !!} trusts.",
+      "key_points": [
+        "{{ $value }} is escaped output; {!! $value !!} is raw — raw output of user content is stored XSS, the Blade equivalent of |safe misuse",
+        "Layouts use @extends/@section/@yield (or class-based/anonymous components with slots) — one chrome definition, per-page sections",
+        "Components (<x-alert>, anonymous or class-based) are the reusable unit for UI pieces, with props and slots as their interface",
+        "View composers / shared data supply variables a layout always needs, instead of every controller passing the same menu data",
+        "Vite integration (@vite directive) builds and versions JS/CSS assets; asset() and mix-era helpers differ — know which pipeline the project uses"
+      ],
+      "scenarios": [
+        {
+          "id": "laravel-sc6",
+          "title": "The raw echo",
+          "situation": "A comment system renders comment bodies with {!! $comment->body !!} 'so that line breaks and emphasis show'. A comment containing a script payload executes for readers.",
+          "prompt": "What is the correct rendering?",
+          "evidence": [],
+          "choices": [
+            "Raw echo is safe for comments because they pass through Eloquent before rendering",
+            "Escape by default with {{ $comment->body }} — if limited formatting is genuinely required, sanitize server-side with an allowlist purifier and only then output the sanitized result raw",
+            "Strip only the word 'script' from comment bodies at save time",
+            "Move comments into an iframe so scripts run in isolation from the page"
+          ],
+          "answer": 1,
+          "why": "{!! !!} is a trust assertion identical in meaning to Django's |safe: it states 'this is already-safe markup'. Applied to arbitrary user text it is stored XSS verbatim. Escaped output plus deliberate sanitization for the rich-text case is the only defensible pair.",
+          "hint": "Escaped is the default for a reason. What does raw output promise about the string?",
+          "objectives": [
+            "Domain — Blade: escaping and raw output"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc7",
+          "title": "Copy-pasted chrome",
+          "situation": "Every Blade view repeats the same header, nav and footer markup; a rebrand touches 40 files and misses three.",
+          "prompt": "What structure consolidates the chrome?",
+          "evidence": [],
+          "choices": [
+            "Include the header file at the top of each view with @include of the entire page skeleton — includes support section overriding",
+            "Store the chrome as a string in config and echo it from each view",
+            "A layout with @yield regions that views @extends and fill via @section (or a component-based layout with slots) — the chrome is defined once and every page inherits it",
+            "Generate final HTML files with a build script that inlines the chrome at deploy time"
+          ],
+          "answer": 2,
+          "why": "@extends/@section/@yield is Blade's inheritance: the layout owns the skeleton, sections are the named holes. @include composes fixed partials (a card, a nav fragment) but cannot be section-overridden — using includes for whole layouts is the category error behind copy-paste persistence.",
+          "hint": "Skeleton with named regions — which directives pair up?",
+          "objectives": [
+            "Domain — Blade: layouts, sections and inheritance"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "laravel-sc8",
+          "title": "The variable every controller passes",
+          "situation": "Site navigation categories are loaded and passed to the view in 25 controllers, because the layout's menu needs them. Two controllers forget, and their pages 500 on an undefined variable.",
+          "prompt": "What mechanism supplies layout data centrally?",
+          "evidence": [],
+          "choices": [
+            "Default the variable in Blade with ?? and let the menu silently render empty when forgotten",
+            "Load categories in the base controller constructor and merge into every response by hand in each action",
+            "Query the database directly inside the Blade template — Blade is PHP, so it works",
+            "A view composer (or View::share for truly global data) bound to the layout — Laravel calls it whenever that view renders, so controllers stop ferrying layout data"
+          ],
+          "answer": 3,
+          "why": "Composers exist precisely for data whose consumer is a view, not an action: they attach to views/layouts and run at render time. Querying from Blade buries data access in presentation; per-controller passing guarantees eventual omission. The composer is the scoped, testable middle.",
+          "hint": "Who needs this data — the action, or the layout? Supply it at that level.",
+          "objectives": [
+            "Domain — Views: view composers and shared data"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc9",
+          "title": "The unversioned bundle",
+          "situation": "Production loads app.js via a hardcoded <script src='/js/app.js'>; after deployments, browsers serve the stale cached bundle for days and users run mismatched frontend/backend versions.",
+          "prompt": "What does the Vite integration provide here?",
+          "evidence": [],
+          "choices": [
+            "@vite('resources/js/app.js') emits the built asset URLs from the Vite manifest — fingerprinted filenames per build — so new deploys produce new URLs and caches invalidate naturally",
+            "Append ?v=time() to the script URL in Blade so every request bypasses cache",
+            "Serve app.js with no-cache headers from the web server permanently",
+            "Rename app.js manually at each release (app2.js, app3.js) and update templates"
+          ],
+          "answer": 0,
+          "why": "Content-hashed filenames are the cache-correct pattern: unchanged assets cache forever, changed assets get new names. The manifest-driven @vite directive wires Laravel to the build output; query-string hacks either bust caching entirely or fail against CDNs that ignore query strings.",
+          "hint": "New build, new filename — who knows the new name? The manifest does.",
+          "objectives": [
+            "Domain — Frontend: Vite asset integration"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc10",
+          "title": "Component or copy-paste",
+          "situation": "A styled alert box (four variants) is pasted into 15 Blade files with slight divergences creeping in; updating the design means hunting all copies.",
+          "prompt": "What is Blade's reusable unit for this?",
+          "evidence": [],
+          "choices": [
+            "A CSS class alone — visual consistency is a styling problem, not a markup problem",
+            "A Blade component — class-based or anonymous — invoked as <x-alert type='error'> with props for variants and a slot for content, so markup and variant logic live in one file",
+            "A helper function returning the alert's HTML string from a helpers file",
+            "Text snippets saved in the editor for the team to paste consistently"
+          ],
+          "answer": 1,
+          "why": "Components are to Blade what components are to frontend frameworks: encapsulated markup with a props/slots interface. Helper-string builders work but abandon Blade syntax, escaping discipline and slot ergonomics; the component keeps the piece in the templating system where it belongs.",
+          "hint": "Fifteen copies, one design. What turns the copies into call sites?",
+          "objectives": [
+            "Domain — Blade: components and slots"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "laravel-eloquent",
+      "name": "Eloquent ORM, Relationships, Migrations & Seeders",
+      "summary": "How Eloquent models map tables with conventions and overrides, declare relationships (hasMany, belongsTo, belongsToMany, polymorphic), load them eagerly to avoid N+1, protect attributes with fillable/guarded, and evolve schema through migrations with factories and seeders for data.",
+      "key_points": [
+        "Eloquent conventions (plural snake_case tables, id keys, timestamps) hold until explicitly overridden ($table, $primaryKey, $timestamps) — know when you are on convention vs configuration",
+        "Mass assignment is guarded: only $fillable attributes may be mass-assigned via create()/fill(); $guarded is the inverse — leaving a model totally unguarded invites privilege-field injection",
+        "Eager loading with with() prevents N+1: lazy relationship access in loops is the Eloquent N+1 pattern, measurable with query logging/Telescope",
+        "Migrations are versioned schema history (up/down, or anonymous-class migrations in modern Laravel); seeders + factories generate repeatable dev/test data — never hand-maintained SQL dumps",
+        "Query scopes, accessors/mutators (Attribute in modern Laravel) and casts centralise repeated query fragments and value transformations on the model"
+      ],
+      "scenarios": [
+        {
+          "id": "laravel-sc11",
+          "title": "The N+1 in the index page",
+          "situation": "An index lists 100 posts with author names; the query log shows 101 queries. The code loops posts and touches $post->user->name in Blade.",
+          "prompt": "What is the Eloquent fix?",
+          "evidence": [],
+          "choices": [
+            "Add an index on users.name — the per-post queries will be fast enough to ignore",
+            "Cache the rendered page for an hour; the queries still run only hourly",
+            "Eager load the relationship — Post::with('user')->get() — so authors arrive in one additional query instead of one per post",
+            "Convert the loop to a raw SQL JOIN written by hand in the controller"
+          ],
+          "answer": 2,
+          "why": "Lazy loading per model instance is Eloquent's default convenience and its classic cost. with() declares the access pattern up front and collapses the loop's queries to a constant — the same N+1 physics as Django's select_related and SQLAlchemy's selectinload, in Eloquent spelling.",
+          "hint": "One list query plus one per row means the template is driving queries. Load ahead instead.",
+          "objectives": [
+            "Domain — Eloquent: eager loading and N+1"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc12",
+          "title": "Mass assignment surprise",
+          "situation": "User::create($request->all()) powers registration. A crafted request adds is_admin=1 to the payload and the new account is an administrator.",
+          "prompt": "What controls this, and what was missing?",
+          "evidence": [],
+          "choices": [
+            "Validate the request and unset is_admin in the controller before every create call",
+            "Rename the column to admin_flag so attackers cannot guess its name",
+            "Hash the admin flag so its submitted value cannot match",
+            "Eloquent's mass-assignment guard: define $fillable on the model with only the intended attributes — non-fillable keys in create()/fill() input are ignored, so privilege fields cannot be set from request data"
+          ],
+          "answer": 3,
+          "why": "$fillable is an allowlist enforced by the model for every mass-assignment path — controller, seeder, tinker, future code. Per-call unsetting is a convention that fails once, silently, on the call site that forgets; the model-level guard cannot be forgotten because it is not a step.",
+          "hint": "An allowlist on the model, or vigilance in every controller forever?",
+          "objectives": [
+            "Domain — Eloquent: mass assignment and $fillable"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "laravel-sc13",
+          "title": "The migration edited in production",
+          "situation": "A column needs renaming on a table with live data. A developer edits the original create-table migration from last year and re-runs it on a fresh checkout — while production keeps the old file's state.",
+          "prompt": "What is the migration discipline?",
+          "evidence": [],
+          "choices": [
+            "Schema change gets a new migration: write a forward migration performing the rename (with a proper down()), run it as the deploy step — applied migrations are shared history and are never edited",
+            "Edit the old migration and run migrate:fresh on production too — consistency above all",
+            "Rename the column directly in the database console and update the model to match",
+            "Drop the column in one migration and re-add it under the new name in a second, copying data by hand in SQL later"
+          ],
+          "answer": 0,
+          "why": "migrate:fresh on production would destroy the data the exercise exists to preserve. Migrations are an append-only log every environment replays; a new migration expressing the rename (database-native rename preserves data) moves every environment, old and new, to the same state.",
+          "hint": "History is append-only. Does your change edit history, or extend it?",
+          "objectives": [
+            "Domain — Migrations: append-only schema history"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc14",
+          "title": "Factories vs the SQL dump",
+          "situation": "New developers set up by importing a 2GB production SQL dump (real user emails included) 'because the app needs realistic data to run'.",
+          "prompt": "What replaces the dump?",
+          "evidence": [],
+          "choices": [
+            "Anonymise the dump with a script and keep using it — realistic beats generated",
+            "Factories + seeders: model factories generate realistic fake data at any scale, seeders compose them into the dataset each environment needs, and migrate:fresh --seed rebuilds a clean environment in minutes — with no real personal data anywhere",
+            "Commit a small SQLite file with hand-made rows to the repository",
+            "Skip local data entirely; develop against the staging database"
+          ],
+          "answer": 1,
+          "why": "Factories make data a build artefact: versioned, regenerable, privacy-clean and sized to the task (10 rows for a test, 10,000 for a perf check). A production dump is a data-breach distribution mechanism with a side effect of also seeding a database.",
+          "hint": "Should your sample data be authored, or exfiltrated?",
+          "objectives": [
+            "Domain — Seeders & factories: repeatable datasets"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc15",
+          "title": "The repeated where clause",
+          "situation": "'Published posts' logic (status = published AND published_at in the past) is re-typed in six queries across controllers and an API resource; a definition change must be made six times.",
+          "prompt": "Where does the fragment belong?",
+          "evidence": [],
+          "choices": [
+            "In a global helper function returning the conditions array for each query to spread in",
+            "In a config file as a raw SQL string each query concatenates",
+            "As a local query scope on the model (scopePublished) — Post::published() then composes everywhere, and the definition lives exactly once on the model it describes",
+            "In the base controller as a protected method every subclass inherits"
+          ],
+          "answer": 2,
+          "why": "Scopes are Eloquent's named, composable query fragments — chainable with other constraints and testable as part of the model. String config and helper arrays drift from the query builder's type safety; controller inheritance couples queries to the HTTP layer that merely uses them.",
+          "hint": "A query rule about posts belongs on… the Post model, as what?",
+          "objectives": [
+            "Domain — Eloquent: query scopes"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "laravel-forms-auth",
+      "name": "Validation, Authentication & Authorization (Gates & Policies)",
+      "summary": "How Laravel validates requests (Form Requests, validator rules, error bags), how authentication is provided (session guard, starter kits/Breeze/Jetstream concepts, hashing), and how authorization is expressed as Gates and model Policies checked with can(), @can and middleware — the authorize layer distinct from login.",
+      "key_points": [
+        "Form Request classes own authorization + validation for an endpoint: authorize() decides if the user may, rules() declares the data shape; controllers receive pre-validated input via $request->validated()",
+        "Validation rules are declarative and composable (required, email, max, unique, exists, custom Rule objects); failures redirect back with the error bag and old input for HTML, or 422 JSON for APIs",
+        "Authentication identifies (session guard for web, hashed passwords via Hash::make/Hash::check — bcrypt/argon2); authentication never implies permission",
+        "Gates define abilities as closures for non-model actions; Policies bind abilities to a model (view/update/delete per instance) — check with $user->can(), @can in Blade, or can middleware",
+        "authorize() in controllers/Form Requests turns a failed check into a 403 centrally; hiding buttons is UX, policies are the enforcement"
+      ],
+      "scenarios": [
+        {
+          "id": "laravel-sc16",
+          "title": "Validation in the controller, again",
+          "situation": "A store() action opens with 30 lines of $request->validate([...]) copied with variations into five controllers; one copy misses the unique email rule and duplicate accounts slip through the API path.",
+          "prompt": "What structure makes the rules singular and enforced?",
+          "evidence": [],
+          "choices": [
+            "A shared trait with the validate call that each controller must remember to use",
+            "Validation rules stored in a database table editable by admins at runtime",
+            "Rely on database unique constraints alone and translate their exceptions per controller",
+            "A dedicated Form Request per operation: rules() declared once, authorize() beside it, and the framework runs it before the controller — every entry point using that request class gets identical validation"
+          ],
+          "answer": 3,
+          "why": "Form Requests turn validation from a per-action habit into a type the endpoint declares: Laravel resolves it, runs authorize() then rules(), and only then invokes the action with validated data. The missed rule happened because five copies can diverge; one class cannot diverge from itself.",
+          "hint": "Five copies, one divergence. How many copies should exist?",
+          "objectives": [
+            "Domain — Validation: Form Requests"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc17",
+          "title": "Logged in, therefore allowed",
+          "situation": "Any authenticated user can edit any post by guessing its id in the URL; the controller checks only that a user is logged in. The team proposes hiding edit links from non-authors in Blade.",
+          "prompt": "Why is that insufficient, and what enforces ownership?",
+          "evidence": [],
+          "choices": [
+            "Authorization is a separate layer: a PostPolicy with an update() method comparing $user->id to $post->user_id, enforced via $this->authorize('update', $post) (or can middleware) — hidden links do nothing against a directly requested URL",
+            "Authentication middleware already blocks non-authors when the route is in the web group",
+            "Encrypt post ids in URLs so they cannot be guessed",
+            "Check ownership in the Blade edit form before rendering the submit button"
+          ],
+          "answer": 0,
+          "why": "Policies bind abilities to model instances — exactly the granularity 'may THIS user modify THIS post' requires — and authorize() converts failure into a uniform 403 before the action body runs. URL obscurity and hidden UI are not checks an attacker is obliged to respect.",
+          "hint": "The attacker types the URL directly. What code runs before your action?",
+          "objectives": [
+            "Domain — Authorization: policies and authorize()"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "laravel-sc18",
+          "title": "Passwords with md5",
+          "situation": "A legacy import stores some passwords as md5 hashes 'temporarily'. Login compares md5(input) to the stored value. The values are still there two years later.",
+          "prompt": "What is the correct handling?",
+          "evidence": [],
+          "choices": [
+            "Keep md5 but add a global salt from .env — the combination is strong enough",
+            "Verify-and-upgrade transparently: on login, detect the legacy hash, verify it once, then rehash with Hash::make (bcrypt/argon2) and store the modern hash — and never let new passwords be written with a fast hash at all",
+            "Force-reset every legacy account immediately regardless of user impact — the only safe option regardless of context",
+            "Encrypt the md5 hashes at rest so the fast hash no longer matters"
+          ],
+          "answer": 1,
+          "why": "Laravel's Hash facade provides slow, salted password hashing with needsRehash support — the designed migration path for legacy stores is rehash-on-successful-login, which upgrades users without lockouts. Fast unsalted-era hashes in a leaked table fall in bulk; encrypting a fast hash leaves the fast hash.",
+          "hint": "Temporary fast hashes have a half-life of forever. What upgrade path touches each user exactly once, at login?",
+          "objectives": [
+            "Domain — Authentication: password hashing and rehash"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "laravel-sc19",
+          "title": "The 422 the client can't read",
+          "situation": "An API consumer posts invalid JSON and receives a redirect to an HTML error page with a session flash — because the endpoint validates like a web form and the client did not send an Accept header the framework expects.",
+          "prompt": "What governs the two response shapes?",
+          "evidence": [],
+          "choices": [
+            "APIs should disable validation redirects by catching ValidationException globally and always emitting HTML for consistency",
+            "Return 200 with the errors embedded in a success envelope so clients have one shape",
+            "Laravel returns redirect+error bag for browser form flows and 422 JSON (with per-field errors) for API/JSON requests — driven by the request's expectations (Accept: application/json / expectsJson, e.g. via api routes) — so the endpoint must live in the api route group or the client must declare JSON",
+            "Force all clients through the web routes; the api group is optional decoration"
+          ],
+          "answer": 2,
+          "why": "The dual behaviour is deliberate: browsers need their form back with errors and old input; machines need a machine-readable 422. Putting the endpoint in routes/api.php (stateless, JSON-expecting) is the structural choice; fighting the exception handler per endpoint recreates it inconsistently.",
+          "hint": "Same invalid data, two audiences. Which request property decides the shape?",
+          "objectives": [
+            "Domain — Validation: error responses for web vs API"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc20",
+          "title": "Gate or policy?",
+          "situation": "The team must express two rules: 'only finance staff may export reports' (no model involved) and 'users may delete only their own comments' (a specific model instance). One mechanism is proposed for both.",
+          "prompt": "Which mechanism fits each rule?",
+          "evidence": [],
+          "choices": [
+            "Policies for both — create a dummy Report model so the export rule has somewhere to live",
+            "Gates for both — closure checks inline wherever needed, including per-comment ownership",
+            "Middleware for both rules, registered globally on all routes",
+            "A Gate for the export ability (a closure about the user, no model) and a Comment Policy for deletion (abilities evaluated against a Comment instance) — Gates suit non-model abilities, Policies organise model-bound abilities per model class"
+          ],
+          "answer": 3,
+          "why": "Choosing correctly keeps authorization discoverable: policy classes map one-to-one with models and are auto-discovered, while gates hold the genuinely model-less abilities. Dummy models and scattered closures both dissolve the map a reviewer needs to audit 'who can do what'.",
+          "hint": "Does the rule judge a user alone, or a user against a specific instance?",
+          "objectives": [
+            "Domain — Authorization: Gates vs Policies"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "laravel-services",
+      "name": "Queues, Events, Notifications, Caching & Scheduling",
+      "summary": "How Laravel's service layer moves work out of the request: queued jobs on connections (database/Redis) with workers, events and listeners, multi-channel notifications (mail, database, SMS), the cache store with locks and tags, and the scheduler defining cron in code. The recurring judgement: what may be deferred, and what must be durable.",
+      "key_points": [
+        "Queued jobs (ShouldQueue) are serialized and processed by workers (queue:work) on a connection; failed jobs land in failed_jobs with retry/backoff controls — in-request sending of slow work is a latency and reliability bug",
+        "Events decouple 'something happened' from its reactions via listeners (optionally queued); overuse hides flow exactly as signals do — keep the critical path explicit",
+        "Notifications unify channels behind one notify() call (mail, database, broadcast, SMS via drivers) with per-user routing preferences",
+        "Cache::remember is the read-through pattern; cache locks prevent stampede on regeneration; cache tags group invalidation where the store supports them",
+        "The scheduler (routes/console.php or Kernel in classic layout, schedule() definitions) declares periodic tasks in code — run via a single cron entry invoking schedule:run every minute"
+      ],
+      "scenarios": [
+        {
+          "id": "laravel-sc21",
+          "title": "The 8-second checkout",
+          "situation": "Checkout blocks for ~8 seconds while the app composes and sends three emails and calls a slow invoicing API inline, synchronously, before responding. Timeouts cause duplicate orders as users retry.",
+          "prompt": "What is the Laravel-shaped fix?",
+          "evidence": [],
+          "choices": [
+            "Dispatch the emails and the invoicing call as queued jobs (ShouldQueue) and return after the order commits — workers process them asynchronously with retries, and the request path stays fast and non-duplicative",
+            "Increase PHP's max_execution_time so the 8 seconds completes comfortably",
+            "Send the emails with a faster SMTP provider; the API call is the smaller part",
+            "Wrap the sends in a try/catch so failures stop surfacing — the delay is acceptable"
+          ],
+          "answer": 0,
+          "why": "Anything slow, external and not needed to form the response belongs behind the queue: jobs are serialized, retried and observable in failed_jobs when they fail, instead of failing as user-facing timeouts that trigger duplicate submissions. Speeding up the synchronous path treats the symptom at best.",
+          "hint": "Does the response depend on the email having been sent? Then why is it in the response's path?",
+          "objectives": [
+            "Domain — Queues: dispatching deferred work"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc22",
+          "title": "The job that ran twice",
+          "situation": "A queued payment-capture job executes, the worker's acknowledgement is lost in a restart, and the job runs again — capturing the customer's card twice.",
+          "prompt": "What property must this job (and its handler) have?",
+          "evidence": [],
+          "choices": [
+            "Exactly-once delivery is guaranteed if the queue connection is Redis instead of database",
+            "Idempotency: the job must be safe to run more than once — e.g. keyed by a unique capture record/unique job (ShouldBeUnique) plus a state check before capturing — because queues deliver at-least-once, not exactly-once",
+            "Wrap the job in a database transaction — transactions prevent duplicate external charges",
+            "Set tries=1 so a failed job can never be attempted again"
+          ],
+          "answer": 1,
+          "why": "Queue semantics are at-least-once: retries, timeouts and restarts all create second executions. Jobs that touch money or external systems must converge safely on re-run — uniqueness constraints and check-then-act on durable state are the standard defences. tries=1 sacrifices reliability without removing the duplicate path (timeouts retry too).",
+          "hint": "Delivery is at-least-once. What must the handler therefore be?",
+          "objectives": [
+            "Domain — Queues: idempotency and uniqueness"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "laravel-sc23",
+          "title": "Event spaghetti",
+          "situation": "Registering an order now triggers — via events — inventory reservation, loyalty points, three emails, a webhook and a report regeneration. None of it is visible in the order code, and a listener exception during a sale leaves the order half-processed.",
+          "prompt": "What is the design correction?",
+          "evidence": [],
+          "choices": [
+            "Add more events so each reaction gets its own event class and the flow is fully decoupled",
+            "Catch all exceptions in every listener so the sale always succeeds silently",
+            "Pull the critical, must-complete steps back into the explicit order-placement flow (a service/action class), keeping events only for genuinely optional, decoupled reactions — and queue those listeners so their failures cannot fail the sale",
+            "Document the event map in the wiki and require reading it before touching orders"
+          ],
+          "answer": 2,
+          "why": "Events trade visibility for decoupling — the right price for optional reactions, the wrong price for steps whose completion defines the transaction. A hybrid (explicit core flow + queued listeners for the periphery) keeps both the audit trail and the failure isolation this incident shows are missing.",
+          "hint": "Can a reader of 'place order' list everything placing an order does — and what may fail independently?",
+          "objectives": [
+            "Domain — Events: explicit flow vs listeners"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "laravel-sc24",
+          "title": "The stampede",
+          "situation": "A popular report is cached with Cache::remember for 10 minutes. On expiry during peak traffic, 300 concurrent requests all miss simultaneously and regenerate it together, crushing the database.",
+          "prompt": "What cache mechanism addresses the stampede?",
+          "evidence": [],
+          "choices": [
+            "Lengthen the TTL to a day — stampedes then happen only daily",
+            "Move the report to a faster cache store; Redis regeneration is cheaper under stampede",
+            "Pre-warm by having the first user each morning run it manually",
+            "Cache locks (Cache::lock) around regeneration — one request rebuilds while others wait/serve per the lock strategy — or an early-refresh/stale-serving pattern; the plain remember pattern has a known thundering-herd edge at expiry"
+          ],
+          "answer": 3,
+          "why": "The stampede is a coordination problem, not a speed problem: locks make regeneration single-flight. TTL games only reschedule the herd. This is the same physics as every framework's cache-expiry edge — Laravel's lock API is the provided coordination primitive.",
+          "hint": "At expiry, how many requests should regenerate — all of them, or one?",
+          "objectives": [
+            "Domain — Caching: locks and stampede control"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "laravel-sc25",
+          "title": "The cron sprawl",
+          "situation": "Nine server crontab entries run nine artisan commands on hand-maintained schedules; two drift after a server migration and a billing task silently stops for a week.",
+          "prompt": "What does Laravel's scheduler change?",
+          "evidence": [],
+          "choices": [
+            "Define all periodic tasks in code with the scheduler (daily(), hourly(), cron expressions, withoutOverlapping, onOneServer) and keep exactly one cron entry — * * * * * php artisan schedule:run — so schedules are versioned, reviewed and monitored with the application",
+            "Keep crontab but store a copy in the repo for reference during migrations",
+            "Run the billing task from a queued job that reschedules itself — cron is obsolete",
+            "Move all schedules into the hosting panel's UI where they are visible"
+          ],
+          "answer": 0,
+          "why": "The scheduler's value is configuration-as-code for time: one bootstrap entry, every task's cadence and overlap behaviour declared beside the code it runs, deployable and reviewable. Nine hand entries distribute that truth across a server nobody versions.",
+          "hint": "Where should the schedule for application tasks live — on a server, or in the application?",
+          "objectives": [
+            "Domain — Scheduling: the Laravel scheduler"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "laravel-testing-deploy",
+      "name": "Testing, API Resources, Sanctum & Deployment",
+      "summary": "How Laravel applications are tested (PHPUnit, feature tests, factories, RefreshDatabase), how API Resources shape JSON output deliberately, how Sanctum provides token authentication for SPAs and APIs, and how a Laravel app is deployed — environment configuration, optimization commands, queues and scheduler under supervision.",
+      "key_points": [
+        "Feature tests drive the app through HTTP (get/postJson, assertStatus, assertJsonPath) against a refreshed test database; factories make arranging data trivial — this is the primary test layer for Laravel apps",
+        "API Resources (JsonResource/ResourceCollection) are the transformation layer between Eloquent models and JSON: explicit fields, conditional attributes, relationship inclusion — the API's allowlist, like a serializer",
+        "Sanctum issues personal access tokens for mobile/CLI clients and cookie-based auth for first-party SPAs; abilities (token scopes) are checked per token — it is not a full OAuth2 server (that is Passport)",
+        "Deployment: .env per environment (never committed), config:cache/route:cache/view:cache optimizations, migrations run at deploy, queue workers and the scheduler supervised (Supervisor/systemd/Horizon)",
+        "php artisan optimize and APP_DEBUG=false with a real APP_KEY from the environment are baseline; debug output in production leaks the same way every framework's does"
+      ],
+      "scenarios": [
+        {
+          "id": "laravel-sc26",
+          "title": "Tests against the dev database",
+          "situation": "The test suite runs against the developer's local database: it truncates real dev data twice, passes only when run in a certain order, and nobody dares run it in CI.",
+          "prompt": "What is the standard Laravel test setup?",
+          "evidence": [],
+          "choices": [
+            "Mark the destructive tests as a separate suite run only on Fridays",
+            "RefreshDatabase (or DatabaseMigrations) with a dedicated testing database (sqlite in-memory/file or a test MySQL schema), factories for data, and .env.testing — tests rebuild their world each run and are order-independent by construction",
+            "Snapshot the dev database before tests and restore it afterwards",
+            "Accept order dependence and document the required sequence in the README"
+          ],
+          "answer": 1,
+          "why": "Test isolation is a framework feature here, not a discipline: RefreshDatabase migrates a throwaway schema per run, factories make seeding cheap, and phpunit.xml/.env.testing pin the environment. Suites that share mutable state with development fail socially before they fail technically — nobody runs them.",
+          "hint": "Whose data may a test destroy? Only data the test created, in a database built for it.",
+          "objectives": [
+            "Domain — Testing: RefreshDatabase and isolation"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc27",
+          "title": "The model as the API",
+          "situation": "API endpoints return Eloquent models directly with response()->json($post). The JSON now includes internal columns, relationship shapes change whenever the model does, and the mobile team files a bug for each surprise.",
+          "prompt": "What layer is missing?",
+          "evidence": [],
+          "choices": [
+            "Hide internal columns via the model's $hidden array only — that fully defines the API contract",
+            "Version the database schema alongside the API so model changes are tracked",
+            "API Resources: a PostResource declaring exactly the fields, formats and conditional relationships the API publishes — the transformation layer that decouples the wire contract from the table shape",
+            "Rename internal columns with a z_ prefix so clients learn to ignore them"
+          ],
+          "answer": 2,
+          "why": "$hidden is a denylist on the model — better than nothing, blind to formatting, conditionals and nested shapes. Resources are the allowlist transformation layer built for APIs: the contract is declared in one class, insulated from model evolution, and testable field by field.",
+          "hint": "The table is not the contract. Which class declares the contract?",
+          "objectives": [
+            "Domain — API Resources: transformation layer"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc28",
+          "title": "Token abilities ignored",
+          "situation": "Sanctum tokens are issued to a mobile app with abilities ['posts:read'], but a token with read-only abilities can also delete posts — the delete endpoint checks only that the user is authenticated.",
+          "prompt": "What check is missing?",
+          "evidence": [],
+          "choices": [
+            "Sanctum applies abilities automatically to resource controllers when named conventionally",
+            "Issue separate tokens per screen of the app so a read token is never sent to delete routes",
+            "Abilities are documentation metadata; enforcement requires switching to Passport",
+            "Ability enforcement on the token: verify $token->can('posts:delete') (via middleware/authorization on the endpoint) — Sanctum records abilities, but endpoints must check them; authentication alone treats every token as full-access"
+          ],
+          "answer": 3,
+          "why": "Sanctum's abilities are claims the application must evaluate — tokenCan()/can() checks or ability middleware — exactly as JWT scopes require a server-side check. An unchecked scope is the honour system again, now in token form.",
+          "hint": "A claim recorded but never checked enforces… what, precisely?",
+          "objectives": [
+            "Domain — Sanctum: token abilities"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "laravel-sc29",
+          "title": "Debug page in production",
+          "situation": "Production error pages render Laravel's rich exception page — file paths, code snippets and environment values — visible to any visitor who triggers an error.",
+          "prompt": "What configuration is wrong, and what accompanies the fix?",
+          "evidence": [],
+          "choices": [
+            "APP_DEBUG=true in the production .env — set it false, ensure APP_ENV=production, cache configuration (config:cache), and route errors to logs/monitoring; the pretty page is a development tool with the app's internals inside it",
+            "The web server is missing an error document mapping — Laravel's page is only a fallback",
+            "Only the environment values are sensitive; file paths and code are harmless to expose",
+            "It happens because LOG_LEVEL is unset; configuring logging replaces the page"
+          ],
+          "answer": 0,
+          "why": "Every framework's debug surface is a reconnaissance gift: settings, paths, snippets and sometimes credentials-adjacent values. APP_DEBUG=false plus cached config is baseline hygiene — and a reminder that .env contents are production secrets deserving the same handling.",
+          "hint": "Whose convenience is that page built for — the visitor's, or the developer's?",
+          "objectives": [
+            "Domain — Deployment: APP_DEBUG and environment config"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "laravel-sc30",
+          "title": "The queue that stops at deploy",
+          "situation": "After each deploy, queued jobs stop processing until someone SSHs in and restarts the worker by hand; twice, a stale worker ran old code for a day.",
+          "prompt": "What deployment mechanics fix this?",
+          "evidence": [],
+          "choices": [
+            "Workers read code per job, so restarts are only a superstition — the stalls must be the network",
+            "Run workers under a supervisor (Supervisor/systemd, or Horizon for Redis) and make deploys signal them: php artisan queue:restart (graceful, after current job) as a deploy step — workers are long-lived processes holding old code in memory until restarted",
+            "Schedule a cron that kills all workers hourly and let them respawn manually",
+            "Process jobs synchronously in requests during the hour after each deploy"
+          ],
+          "answer": 1,
+          "why": "Long-running workers load the codebase once; without a restart signal they execute yesterday's jobs with yesterday's code, and without supervision a dead worker is a silent outage. Graceful restart-on-deploy plus supervision is the standard production shape — the deploy checklist item this team is missing.",
+          "hint": "A worker is a process with memory. When does it learn new code — and who tells it?",
+          "objectives": [
+            "Domain — Deployment: queue workers under supervision"
+          ],
+          "mins": 4
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "laravel-routing",
+      "title": "The Request Lifecycle — and the PHP Laravel Presumes",
+      "concepts": [
+        "Every Laravel request follows one path: the web server hands off to public/index.php, the HTTP kernel bootstraps the framework (configuration, facades, providers), global middleware processes the request, the router matches it to a route and its middleware group, the controller (or closure) runs, and the response unwinds back through the middleware. Knowing the path tells you where any behaviour lives: a check that must run for a whole group is middleware; per-action logic is the controller; boot-time wiring is a service provider.",
+        "PHP-the-language underpins all of it, and Laravel 13 presumes modern PHP (8.3+). Code is organised in namespaces (App\\Models\\Post) mapped to files by Composer's PSR-4 autoloader — the class name is the path, which is why a misnamed class 'cannot be found'. Scalar and return type declarations, typed properties, enums, readonly, null coalescing and arrow functions are the everyday vocabulary of current Laravel code; reading framework-era PHP requires them.",
+        "Routes are declared, grouped and named in routes/web.php (session state, CSRF, cookies — the 'web' middleware group) and routes/api.php (stateless, token-oriented — the 'api' group). Route groups share prefixes, middleware, namespaces and name prefixes; resource routes generate the seven conventional CRUD actions in one declaration. The file split is your first architectural signal about how a request will be treated.",
+        "Route model binding is where router meets database: a parameter whose name matches a type-hinted model is resolved through Eloquent before the controller runs, with a 404 on a miss and getRouteKeyName() (or {param:column}) choosing the lookup column. Scoped bindings extend the rule to nested resources, verifying a child belongs to its parent — a whole class of authorization-adjacent bugs removed by declaration.",
+        "Controllers should stay thin coordinators: accept the (validated, Form-) request, call the domain operation, return a response — view, redirect with flash data, or JSON. Fat controllers duplicating the same query, check or transformation across actions are the signal to extract: to a Form Request, a policy, a scope, an action class. The lifecycle gives each concern a home; thin controllers are what happens when concerns live in theirs."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "<?php\n// routes/web.php\nuse App\\Http\\Controllers\\PostController;\nRoute::middleware(['auth', 'subscribed'])\n    ->group(function () {\n        Route::resource('posts', PostController::class);\n    });\n// PostController — implicit binding + named route\npublic function show(Post $post)   // resolved by id (or route key)\n{\n    return view('posts.show', compact('post'));\n}\n$url = route('posts.show', $post); // generated, never hardcoded\n// PHP 8.3: typed property + enum in the model\n// public PostStatus $status;  enum PostStatus: string { case Draft='draft'; ... }"
+      },
+      "pitfalls": [
+        "Hand-writing findOrFail in every action instead of route model binding",
+        "Mutating state on GET routes — outside CSRF's protection and every crawler's restraint",
+        "A misnamed/mis-cased class file blamed on Laravel when Composer's PSR-4 mapping cannot find it"
+      ],
+      "try_it": "Register a resource route, run php artisan route:list, and map each of the seven routes to its controller action. Add implicit binding and a custom route key (slug), then verify a missing slug returns 404 without any lookup code in the controller. Finally generate a URL by route name, rename the URI, and watch the generated link follow."
+    },
+    {
+      "domain_id": "laravel-blade",
+      "title": "Blade as a Compilation Target: Escaping, Layouts and Components",
+      "concepts": [
+        "Blade templates compile to plain PHP and are cached as compiled views — directives are not interpreted at runtime, they are translated. That is why Blade costs essentially nothing in performance, why syntax errors surface as PHP errors in compiled files, and why anything PHP can do, Blade can do (which is a capability to use sparingly: logic in templates is still logic in the wrong layer).",
+        "Escaping is the core contract: {{ }} compiles to an escaped echo (htmlspecialchars under the hood), {!! !!} to a raw echo. The choice between them is a security decision made per value. Data from users defaults to escaped — always — and the rare raw case follows sanitization, never precedes it. The audit question for any Blade codebase is mechanical: list every {!! !!} and justify each.",
+        "Structure scales through three mechanisms with distinct jobs. Layouts (@extends/@section/@yield) define page skeletons. Components encapsulate reusable fragments with props and slots — the design-system layer. Includes inline a fixed partial in place. Using each for its job keeps a template tree navigable; using includes for layouts or copy-paste for components is how template debt announces itself.",
+        "Data reaches views through controllers, view composers and shared data — in that order of preference. Controllers pass action-specific data; composers supply view-specific data (a sidebar's contents, a layout's menu) at render time; View::share is for genuinely universal values. The anti-pattern to refuse is querying from inside Blade: technically possible, architecturally a leak of the data layer into presentation.",
+        "Frontend integration in current Laravel is Vite: @vite directives read the build manifest and emit fingerprinted asset tags, the dev server provides hot module replacement in development, and asset() covers public files outside the pipeline. Knowing which system a project uses — and not mixing eras (webpack.mix artefacts beside Vite) — is part of reading a Laravel codebase's age and habits."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "{{-- layouts/app.blade.php --}}\n<title>@yield('title', 'Dashboard')</title>\n@vite(['resources/css/app.css', 'resources/js/app.js'])\n<nav>…</nav>\n<main>@yield('content')</main>\n{{-- posts/show.blade.php --}}\n@extends('layouts.app')\n@section('title', $post->title)\n@section('content')\n  <h1>{{ $post->title }}</h1>        {{-- escaped --}}\n  <x-alert type=\"success\" :message=\"$status\" />\n  <article>{{ $post->body }}</article>\n@endsection"
+      },
+      "pitfalls": [
+        "{!! !!} on any user-influenced value — the audit that finds one usually finds the incident",
+        "Querying models inside Blade templates, hiding data access from tests and query counts",
+        "Copy-pasted components drifting into fifteen near-identical variants"
+      ],
+      "try_it": "Convert a standalone page into a layout + section structure, extract one repeated fragment into an anonymous component with a prop and a slot, and wire @vite for the page's assets. Then grep the result for {!! and $ occurrences of model queries in templates — both lists should be empty or justified in writing."
+    },
+    {
+      "domain_id": "laravel-eloquent",
+      "title": "Eloquent in Depth: Relationships, Guarding and Schema as History",
+      "concepts": [
+        "An Eloquent model is a table's object interface plus its relationship graph. hasOne/hasMany express ownership from the parent side; belongsTo from the child; belongsToMany carries a pivot (withPivot, timestamps on the pivot); polymorphic relations let one model attach to many types (comments on posts and videos). Relationship method names are queries waiting to happen — $post->comments is a lazy query the first time it is touched, which is why loading strategy is a property of the access pattern, not an afterthought.",
+        "Eager loading is the deliberate version of that access: with() for the standard case, withCount for aggregates without hydrating relations, lazy() / load() for conditional loading after the fact, and eagerLoad constraints (with(['comments' => fn($q) => ...])) when relations need filtering. The debugbar/Telescope query count is the scoreboard; a list view's budget should be a known, small number.",
+        "Mass assignment guarding is the model's input contract. $fillable declares what may be set in bulk; everything else requires explicit property assignment. This mirrors serializer/form allowlists in other frameworks because it is the same idea: bulk input is attacker-shaped until an allowlist says otherwise. Totally unguarded models ($guarded = []) are a decision someone should have to defend in review.",
+        "Casts, accessors and mutators keep representation honest: dates as Carbon instances, JSON columns as arrays, money as integer cents, booleans as booleans — declared once on the model instead of re-parsed at every call site. Modern Laravel expresses computed/formatted attributes with the Attribute class, keeping both get and set transformations in one definition.",
+        "Migrations, factories and seeders are the data lifecycle trio: migrations evolve schema as append-only, reviewed history (with data migrations when values must move, not just columns); factories generate model states fluently (Post::factory()->published()->count(50)); seeders compose factories and reference data into the datasets each environment needs. A project that can rebuild its world with migrate:fresh --seed owns its data; one that cannot, rents it from a dump."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "<?php\nclass Post extends Model {\n    protected $fillable = ['title', 'body', 'status'];\n    protected function casts(): array {\n        return ['published_at' => 'datetime', 'meta' => 'array'];\n    }\n    public function author() { return $this->belongsTo(User::class, 'user_id'); }\n    public function tags()   { return $this->belongsToMany(Tag::class)->withTimestamps(); }\n    public function scopePublished($q) { return $q->whereNotNull('published_at'); }\n}\n$posts = Post::published()->with('author', 'tags')\n             ->withCount('comments')->latest()->paginate(20);\n// factory: Post::factory()->count(50)->for($user)->create()"
+      },
+      "pitfalls": [
+        "Model totally unguarded ($guarded = []) 'during development' and shipped",
+        "N+1 discovered in production because dev data had five rows",
+        "Editing an applied migration instead of writing a new one"
+      ],
+      "try_it": "Model a blog (User/Post/Tag with a pivot), seed 500 posts with factories, and produce an index query under a strict budget: prove with query logging that the count is constant as rows grow. Then rename a column via a new migration and confirm production-shaped data survives migrate (not fresh)."
+    },
+    {
+      "domain_id": "laravel-forms-auth",
+      "title": "Validation, Identity and Permission — Laravel's Three Separate Questions",
+      "concepts": [
+        "Validation in Laravel is declarative and located. Form Requests concentrate an endpoint's authorize() and rules() in one class the framework resolves before the controller; inline validate() suits small cases; the Validator facade serves non-HTTP contexts. Rules compose from a large built-in vocabulary (unique/exists against the database, conditional sometimes/required_if, array and nested rules) plus custom Rule objects for domain checks — and validated() returns only the ruled subset, which is itself a mass-assignment control.",
+        "Errors are a designed response in both audiences: browsers get a redirect back with the error bag and old input (old() in Blade, @error directives per field), APIs get a 422 JSON document. The same rules power both — one definition of valid, two presentations. Rule messages and attribute names are customisable per Form Request, which is where user-facing quality is won.",
+        "Authentication answers 'who': the session guard for web requests, password hashing through the Hash facade (bcrypt default, argon2 available, needsRehash for algorithm upgrades), and the surrounding flows (registration, verification, reset) typically from a starter kit (Breeze/Jetstream) or Fortify rather than hand-rolled. Remember-me, throttling on login attempts, and session regeneration on login are the details hand-rolled versions forget.",
+        "Authorization answers 'may they', separately and structurally: Gates hold model-less abilities as named closures resolvable through the Gate facade and @can; Policies hold per-model abilities in classes auto-discovered by convention, exposing viewAny/view/create/update/delete/restore/forceDelete. Enforcement points — authorize() in controllers and Form Requests, can middleware on routes, @can in Blade for display — all consult the same definitions.",
+        "The review discipline that ties the three together: for every mutating endpoint, name (1) its Form Request, (2) the authentication guard, (3) the policy/gate ability checked. An endpoint missing any answer is unfinished — validation without authorization is the classic Laravel vulnerability shape, and authorization without validation is its twin."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "<?php\n// Form Request\nclass StorePostRequest extends FormRequest {\n    public function authorize(): bool {\n        return $this->user()->can('create', Post::class);\n    }\n    public function rules(): array {\n        return ['title' => ['required','string','max:200'],\n                'slug'  => ['required', Rule::unique('posts','slug')],\n                'tags'  => ['array'], 'tags.*' => ['integer','exists:tags,id']];\n    }\n}\n// Policy\nclass PostPolicy {\n    public function update(User $user, Post $post): bool {\n        return $user->id === $post->user_id;   // instance-level rule\n    }\n}\n// Controller: $this->authorize('update', $post);  // 403 before body"
+      },
+      "pitfalls": [
+        "Authentication checks presented as authorization — logged-in is not allowed",
+        "Validation duplicated inline per controller while a Form Request would be shared",
+        "$request->all() passed to create() instead of $request->validated() — the validated subset is the safe input"
+      ],
+      "try_it": "Implement post CRUD with a Form Request per write operation, a PostPolicy for update/delete, and @can-gated buttons in Blade. Then attack it: edit another user's post by direct URL (expect 403), submit an undeclared field (expect it ignored), and post invalid data as JSON (expect a field-keyed 422)."
+    },
+    {
+      "domain_id": "laravel-services",
+      "title": "Out of the Request: Queues, Events, Notifications, Cache and Time",
+      "concepts": [
+        "The queue is Laravel's reliability boundary. Jobs are plain classes (ShouldQueue) serialized onto a connection (database for simple setups, Redis for scale), executed by workers under supervision, with tries, backoff, timeouts, unique-job protection and a failed_jobs table as the dead-letter of record. Dispatch returns immediately; dispatchAfterCommit aligns job visibility with transaction commit — the detail that prevents workers racing ahead of the data they were sent to process.",
+        "Events and notifications handle fan-out. An event announces; listeners react, optionally queued themselves. Notifications abstract the channel: one Notifiable call delivers mail, database entries, broadcasts or SMS according to the notification's via() and each user's preferences/routes. Used well, both keep the initiating action readable; used for the critical path, they reproduce the hidden-flow problem — the rule from the scenarios applies: explicit for what defines the operation, events for what merely reacts to it.",
+        "The cache is a store abstraction (file/Redis/Memcached/database drivers) with read-through remember(), atomic add() for dogpile control, locks for single-flight regeneration, and tags where the driver supports grouped invalidation. Cache keys are a namespace design problem; invalidation ownership (who forgets what, when) should be decided with the key, not after the first stale-content incident.",
+        "Scheduling brings time under the same discipline: tasks declared in code with cadence helpers and guardrails (withoutOverlapping, onOneServer for multi-server fleets, runInBackground, environments), executed by one cron-driven schedule:run heartbeat. Output handling (appendOutputTo, emailOutputOnFailure) turns silent cron failures into visible ones — the property the hand-maintained crontab sprawl lacked.",
+        "All four services share an operational signature: they move work to places requests cannot see, which makes observability part of the design — queue monitoring (Horizon for Redis), failed-job alerts, cache hit visibility, scheduler output capture. A Laravel service you cannot observe is a Laravel service that will fail quietly; the tooling exists, and wiring it is the difference between a feature and a liability."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "<?php\n// Job — serialized, retried, unique\nclass CapturePayment implements ShouldQueue, ShouldBeUnique {\n    public int $tries = 3; public int $backoff = 30;\n    public function uniqueId(): string { return (string) $this->orderId; }\n    public function handle(PaymentGateway $gw): void { /* idempotent */ }\n}\nCapturePayment::dispatch($order)->afterCommit();\n// Cache single-flight\n$value = Cache::lock('report-lock', 10)->block(5, function () {\n    return Cache::remember('daily-report', 600, fn() => buildReport());\n});\n// Schedule (routes/console.php / Kernel)\nSchedule::command('billing:charge')->dailyAt('02:00')\n         ->withoutOverlapping()->onOneServer();"
+      },
+      "pitfalls": [
+        "Slow external calls left inline in checkout 'because the queue adds complexity' — the complexity is already there, unmanaged",
+        "Jobs written as if delivery were exactly-once; no idempotency, no uniqueness",
+        "Events carrying the critical path, so the real flow is invisible at the call site"
+      ],
+      "try_it": "Queue a notification job with afterCommit, run a supervised worker locally, and kill the worker mid-job to watch retry/failed behaviour. Add ShouldBeUnique and an idempotency key to a payment-shaped job and prove a double dispatch captures once. Finish by moving one crontab-style task into the scheduler with withoutOverlapping."
+    },
+    {
+      "domain_id": "laravel-testing-deploy",
+      "title": "Proof and Production for Laravel: Tests, Resources, Sanctum, Deploy",
+      "concepts": [
+        "Laravel's testing layer is feature-first: HTTP tests through the framework (get, postJson, assertStatus, assertJsonPath, assertRedirect) with RefreshDatabase isolating state and factories arranging data in one line. Unit tests cover pure classes; browser tests (Dusk) are the expensive tip. The suite's shape mirrors the app's risk: most behaviour lives behind HTTP, so most tests should too — with assertDatabaseHas closing the loop between response and persistence.",
+        "API Resources define the JSON contract explicitly. A resource class selects fields, formats values, conditionally includes relationships (whenLoaded), and wraps collections with pagination metadata intact. Clients code against this contract; the model can evolve beneath it. Returning models directly couples the public API to the schema — the same anti-pattern as Django's unfiltered serializer or FastAPI's missing response model, wearing Eloquent clothes.",
+        "Sanctum covers the common token cases pragmatically: personal access tokens (hashed at rest, abilities recorded, last-used tracked) for mobile and third-party scripts, and cookie/session-based authentication for first-party SPAs on the same domain. It deliberately is not OAuth2 — when a project needs authorization-code grants and third-party delegation, that is Passport's territory, and choosing between them is an architecture decision to make by requirements, not by familiarity.",
+        "Deployment is a checklist with commands: dependencies from the lock file (composer install --no-dev), .env present with a generated APP_KEY and APP_DEBUG=false, migrations run, then the optimize trio — config:cache, route:cache, view:cache — noting that cached config freezes env() reads outside config files. Queue workers restart gracefully (queue:restart) and the scheduler heartbeat runs under the same supervision as the workers.",
+        "Serving topology completes it: PHP-FPM (or Octane for long-lived application servers, with its own state caveats) behind nginx/Apache, the document root on public/, storage permissions correct, and HTTPS in front. Each element maps to a failure the scenarios rehearsed — debug pages, stale workers, unwritable storage, frozen config — which is why the checklist is executed, not remembered."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "<?php\n// Feature test\npublic function test_owner_can_update_post(): void {\n    $user = User::factory()->create();\n    $post = Post::factory()->for($user)->create();\n    $this->actingAs($user)\n         ->patchJson(\"/api/posts/{$post->id}\", ['title' => 'New'])\n         ->assertOk()->assertJsonPath('data.title', 'New');\n    $this->assertDatabaseHas('posts', ['id' => $post->id, 'title' => 'New']);\n}\n// Deploy sequence\n// composer install --no-dev --optimize-autoloader\n// php artisan migrate --force\n// php artisan config:cache && php artisan route:cache\n// php artisan view:cache && php artisan queue:restart"
+      },
+      "pitfalls": [
+        "Returning Eloquent models directly from API endpoints and calling $hidden a contract",
+        "Sanctum abilities recorded but never checked on the endpoints they scope",
+        "Deploying without queue:restart — yesterday's code executing today's jobs indefinitely"
+      ],
+      "try_it": "Write feature tests for one resource covering owner/non-owner/anonymous cases, wrap its API output in a Resource, protect it with a Sanctum token and an ability check, and run the full deploy sequence against a staging-like environment (debug off, caches built, worker supervised) — then verify each scenario failure from this domain is now impossible or loudly visible."
+    }
+  ],
+  "labs": [
+    {
+      "id": "laravel-lab1",
+      "domain_id": "laravel-eloquent",
+      "title": "Eloquent Under a Query Budget, with Factories and a Safe Migration",
+      "objective": "Seed a blog with factories, hold list pages to a constant query count, and evolve schema without losing data.",
+      "steps": [
+        "Create User/Post/Tag models with relationships and a pivot; define $fillable on each",
+        "Write factories with states (published/draft) and a seeder composing 500 posts",
+        "Build an index endpoint and count queries with the debugbar or query logging",
+        "Eager load with with()/withCount() until the count is constant regardless of rows; add a test asserting the budget",
+        "Add a slug column via a NEW migration with backfill in the migration; run migrate against the seeded data",
+        "Confirm all 500 rows survive with slugs populated, and route binding by slug works"
+      ],
+      "checks": [
+        "Index query count unchanged between 50 and 500 seeded posts",
+        "migrate (not fresh) preserves every row and populates the new column",
+        "A test fails if eager loading is removed"
+      ]
+    },
+    {
+      "id": "laravel-lab2",
+      "domain_id": "laravel-forms-auth",
+      "title": "Form Requests + Policies: CRUD That Resists Its Own Users",
+      "objective": "Build post CRUD where validation, authorization and mass-assignment protection are all structural.",
+      "steps": [
+        "Create Store/Update Form Requests with authorize() consulting the Post policy and complete rules()",
+        "Write PostPolicy (update/delete owner-only) and register/verify auto-discovery",
+        "Build controllers using $request->validated() only — never $request->all()",
+        "Add @can-gated action buttons in Blade for display correctness",
+        "Attack your own endpoints: cross-user edit by URL (403), privilege field in payload (ignored), invalid JSON payload (422 with field errors)",
+        "Encode each attack as a feature test"
+      ],
+      "checks": [
+        "All three attacks fail with the correct status/shape and are covered by tests",
+        "No controller contains inline validation or ownership checks",
+        "validated() is the only input source for create/update"
+      ]
+    },
+    {
+      "id": "laravel-lab3",
+      "domain_id": "laravel-testing-deploy",
+      "title": "Ship It Like Production: Resources, Sanctum and the Deploy Sequence",
+      "objective": "Wrap an API in Resources, protect it with Sanctum abilities, and execute a production-shaped deploy locally.",
+      "steps": [
+        "Create a PostResource and collection; confirm internal columns disappear from JSON",
+        "Issue Sanctum tokens with read vs write abilities; add ability checks to write endpoints and test both tokens",
+        "Write feature tests with RefreshDatabase covering CRUD, auth refusal and ability refusal",
+        "Assemble a staging .env (APP_DEBUG=false, real APP_KEY), run composer install --no-dev and the artisan optimize sequence",
+        "Run migrations, start a supervised-style queue worker, deploy a code change and issue queue:restart",
+        "Verify: debug page absent, cached config active, queued job processed by the restarted worker"
+      ],
+      "checks": [
+        "API JSON matches the Resource contract exactly, nothing more",
+        "Read-ability token cannot write (403) while write token succeeds",
+        "Post-deploy, a dispatched job is handled by a worker running the new code"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "laravel-sim-1",
+      "title": "The controller that queries by hand",
+      "kind": "troubleshoot",
+      "domain_id": "laravel-routing",
+      "difficulty": 1,
+      "brief": "Routing, Middleware, Controllers & the Request Lifecycle in practice. Every controller action repeats Post::findOrFail($id) for its {post} parameter, and one action forgets — returning a null error page instead of a 404 for missing posts.",
+      "steps": [
+        {
+          "symptom": "Every controller action repeats Post::findOrFail($id) for its {post} parameter, and one action forgets — returning a null error page instead of a 404 for missing posts.",
+          "evidence": [
+            [
+              "The controller that queries by hand",
+              "What Laravel mechanism removes the repetition?"
+            ],
+            [
+              "hint",
+              "Load, 404-if-missing, repeat in 30 actions — which component already does exactly that?"
+            ]
+          ],
+          "options": [
+            "Implicit route model binding: type-hint the model in the action (function show(Post $post)) with the parameter named to match — Laravel resolves it and 404s automatically when no model matches",
+            "A base controller constructor that loads every model on every request just in case",
+            "Try/catch in each action converting null to abort(404) manually",
+            "A middleware that preloads all posts into the request attributes"
+          ],
+          "correct": 0,
+          "explain": "Route model binding is Laravel's answer to the load-or-404 ritual: matching parameter name plus model type-hint triggers resolution through the router, with a uniform 404 on a miss. Hand-rolled findOrFail in every action is the boilerplate binding exists to delete."
+        },
+        {
+          "symptom": "Posts are addressed publicly by slug (/posts/my-first-post), but implicit binding looks records up by id, so every pretty URL 404s.",
+          "evidence": [
+            [
+              "The slug that must be the key",
+              "How is binding customised to the slug?"
+            ],
+            [
+              "hint",
+              "One declaration on the model, or one query in every action?"
+            ]
+          ],
+          "options": [
+            "Parse the slug in each controller and query where('slug', ...) manually",
+            "Define the route key: override getRouteKeyName() on the model to return 'slug' (or scope binding per-route with {post:slug}) — implicit binding then resolves by slug everywhere",
+            "Store the slug in the id column so the default lookup works",
+            "Add a middleware rewriting slug URLs to id URLs before routing"
+          ],
+          "correct": 1,
+          "explain": "getRouteKeyName is the model's declaration of its public identity for routing; per-parameter {post:slug} covers one-off cases. Scattering manual slug queries re-creates the repetition binding removed, one lookup per action."
+        },
+        {
+          "symptom": "A 'delete post' action is wired to a GET route because 'the admin clicks a link'. A crawler (and later a prefetch) deletes content.",
+          "evidence": [
+            [
+              "State-changing GET",
+              "What is wrong at the routing level?"
+            ],
+            [
+              "hint",
+              "Who else follows GET links besides your admin?"
+            ]
+          ],
+          "options": [
+            "GET is fine if the route is inside the admin prefix where crawlers do not go",
+            "Rename the route to /destroy-post so automated tools cannot guess it",
+            "Deletes must use the DELETE verb (with method spoofing via @method('DELETE') / _method from HTML forms) behind CSRF protection — safe verbs must never mutate state, and CSRF tokens do not guard GET",
+            "Require a confirm() dialog in JavaScript before the link is followed"
+          ],
+          "correct": 2,
+          "explain": "HTTP verbs are semantics other software relies on: crawlers, prefetchers and browsers freely follow GET. Laravel's resource routing, method spoofing for forms, and CSRF middleware (which covers unsafe verbs) form one system — a mutating GET steps outside all three protections at once."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Route model binding is Laravel's answer to the load-or-404 ritual: matching parameter name plus model type-hint triggers resolution through the router, with a uniform 404 on a miss.",
+      "points": 30
+    },
+    {
+      "id": "laravel-sim-2",
+      "title": "The raw echo",
+      "kind": "troubleshoot",
+      "domain_id": "laravel-blade",
+      "difficulty": 2,
+      "brief": "Blade Templates, Views & Frontend Integration in practice. A comment system renders comment bodies with {!! $comment->body !!} 'so that line breaks and emphasis show'. A comment containing a script payload executes for readers.",
+      "steps": [
+        {
+          "symptom": "A comment system renders comment bodies with {!! $comment->body !!} 'so that line breaks and emphasis show'. A comment containing a script payload executes for readers.",
+          "evidence": [
+            [
+              "The raw echo",
+              "What is the correct rendering?"
+            ],
+            [
+              "hint",
+              "Escaped is the default for a reason. What does raw output promise about the string?"
+            ]
+          ],
+          "options": [
+            "Raw echo is safe for comments because they pass through Eloquent before rendering",
+            "Escape by default with {{ $comment->body }} — if limited formatting is genuinely required, sanitize server-side with an allowlist purifier and only then output the sanitized result raw",
+            "Strip only the word 'script' from comment bodies at save time",
+            "Move comments into an iframe so scripts run in isolation from the page"
+          ],
+          "correct": 1,
+          "explain": "{!! !!} is a trust assertion identical in meaning to Django's |safe: it states 'this is already-safe markup'. Applied to arbitrary user text it is stored XSS verbatim. Escaped output plus deliberate sanitization for the rich-text case is the only defensible pair."
+        },
+        {
+          "symptom": "Every Blade view repeats the same header, nav and footer markup; a rebrand touches 40 files and misses three.",
+          "evidence": [
+            [
+              "Copy-pasted chrome",
+              "What structure consolidates the chrome?"
+            ],
+            [
+              "hint",
+              "Skeleton with named regions — which directives pair up?"
+            ]
+          ],
+          "options": [
+            "Include the header file at the top of each view with @include of the entire page skeleton — includes support section overriding",
+            "Store the chrome as a string in config and echo it from each view",
+            "A layout with @yield regions that views @extends and fill via @section (or a component-based layout with slots) — the chrome is defined once and every page inherits it",
+            "Generate final HTML files with a build script that inlines the chrome at deploy time"
+          ],
+          "correct": 2,
+          "explain": "@extends/@section/@yield is Blade's inheritance: the layout owns the skeleton, sections are the named holes. @include composes fixed partials (a card, a nav fragment) but cannot be section-overridden — using includes for whole layouts is the category error behind copy-paste persistence."
+        },
+        {
+          "symptom": "Site navigation categories are loaded and passed to the view in 25 controllers, because the layout's menu needs them. Two controllers forget, and their pages 500 on an undefined variable.",
+          "evidence": [
+            [
+              "The variable every controller passes",
+              "What mechanism supplies layout data centrally?"
+            ],
+            [
+              "hint",
+              "Who needs this data — the action, or the layout? Supply it at that level."
+            ]
+          ],
+          "options": [
+            "Default the variable in Blade with ?? and let the menu silently render empty when forgotten",
+            "Load categories in the base controller constructor and merge into every response by hand in each action",
+            "Query the database directly inside the Blade template — Blade is PHP, so it works",
+            "A view composer (or View::share for truly global data) bound to the layout — Laravel calls it whenever that view renders, so controllers stop ferrying layout data"
+          ],
+          "correct": 3,
+          "explain": "Composers exist precisely for data whose consumer is a view, not an action: they attach to views/layouts and run at render time. Querying from Blade buries data access in presentation; per-controller passing guarantees eventual omission. The composer is the scoped, testable middle."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: {!!",
+      "points": 30
+    },
+    {
+      "id": "laravel-sim-3",
+      "title": "The N+1 in the index page",
+      "kind": "troubleshoot",
+      "domain_id": "laravel-eloquent",
+      "difficulty": 2,
+      "brief": "Eloquent ORM, Relationships, Migrations & Seeders in practice. An index lists 100 posts with author names; the query log shows 101 queries. The code loops posts and touches $post->user->name in Blade.",
+      "steps": [
+        {
+          "symptom": "An index lists 100 posts with author names; the query log shows 101 queries. The code loops posts and touches $post->user->name in Blade.",
+          "evidence": [
+            [
+              "The N+1 in the index page",
+              "What is the Eloquent fix?"
+            ],
+            [
+              "hint",
+              "One list query plus one per row means the template is driving queries. Load ahead instead."
+            ]
+          ],
+          "options": [
+            "Add an index on users.name — the per-post queries will be fast enough to ignore",
+            "Cache the rendered page for an hour; the queries still run only hourly",
+            "Eager load the relationship — Post::with('user')->get() — so authors arrive in one additional query instead of one per post",
+            "Convert the loop to a raw SQL JOIN written by hand in the controller"
+          ],
+          "correct": 2,
+          "explain": "Lazy loading per model instance is Eloquent's default convenience and its classic cost. with() declares the access pattern up front and collapses the loop's queries to a constant — the same N+1 physics as Django's select_related and SQLAlchemy's selectinload, in Eloquent spelling."
+        },
+        {
+          "symptom": "User::create($request->all()) powers registration. A crafted request adds is_admin=1 to the payload and the new account is an administrator.",
+          "evidence": [
+            [
+              "Mass assignment surprise",
+              "What controls this, and what was missing?"
+            ],
+            [
+              "hint",
+              "An allowlist on the model, or vigilance in every controller forever?"
+            ]
+          ],
+          "options": [
+            "Validate the request and unset is_admin in the controller before every create call",
+            "Rename the column to admin_flag so attackers cannot guess its name",
+            "Hash the admin flag so its submitted value cannot match",
+            "Eloquent's mass-assignment guard: define $fillable on the model with only the intended attributes — non-fillable keys in create()/fill() input are ignored, so privilege fields cannot be set from request data"
+          ],
+          "correct": 3,
+          "explain": "$fillable is an allowlist enforced by the model for every mass-assignment path — controller, seeder, tinker, future code. Per-call unsetting is a convention that fails once, silently, on the call site that forgets; the model-level guard cannot be forgotten because it is not a step."
+        },
+        {
+          "symptom": "A column needs renaming on a table with live data. A developer edits the original create-table migration from last year and re-runs it on a fresh checkout — while production keeps the old file's state.",
+          "evidence": [
+            [
+              "The migration edited in production",
+              "What is the migration discipline?"
+            ],
+            [
+              "hint",
+              "History is append-only. Does your change edit history, or extend it?"
+            ]
+          ],
+          "options": [
+            "Schema change gets a new migration: write a forward migration performing the rename (with a proper down()), run it as the deploy step — applied migrations are shared history and are never edited",
+            "Edit the old migration and run migrate:fresh on production too — consistency above all",
+            "Rename the column directly in the database console and update the model to match",
+            "Drop the column in one migration and re-add it under the new name in a second, copying data by hand in SQL later"
+          ],
+          "correct": 0,
+          "explain": "migrate:fresh on production would destroy the data the exercise exists to preserve. Migrations are an append-only log every environment replays; a new migration expressing the rename (database-native rename preserves data) moves every environment, old and new, to the same state."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Lazy loading per model instance is Eloquent's default convenience and its classic cost.",
+      "points": 30
+    },
+    {
+      "id": "laravel-sim-4",
+      "title": "Validation in the controller, again",
+      "kind": "troubleshoot",
+      "domain_id": "laravel-forms-auth",
+      "difficulty": 3,
+      "brief": "Validation, Authentication & Authorization (Gates & Policies) in practice. A store() action opens with 30 lines of $request->validate([...]) copied with variations into five controllers; one copy misses the unique email rule and duplicate accounts slip through the API path.",
+      "steps": [
+        {
+          "symptom": "A store() action opens with 30 lines of $request->validate([...]) copied with variations into five controllers; one copy misses the unique email rule and duplicate accounts slip through the API path.",
+          "evidence": [
+            [
+              "Validation in the controller, again",
+              "What structure makes the rules singular and enforced?"
+            ],
+            [
+              "hint",
+              "Five copies, one divergence. How many copies should exist?"
+            ]
+          ],
+          "options": [
+            "A shared trait with the validate call that each controller must remember to use",
+            "Validation rules stored in a database table editable by admins at runtime",
+            "Rely on database unique constraints alone and translate their exceptions per controller",
+            "A dedicated Form Request per operation: rules() declared once, authorize() beside it, and the framework runs it before the controller — every entry point using that request class gets identical validation"
+          ],
+          "correct": 3,
+          "explain": "Form Requests turn validation from a per-action habit into a type the endpoint declares: Laravel resolves it, runs authorize() then rules(), and only then invokes the action with validated data. The missed rule happened because five copies can diverge; one class cannot diverge from itself."
+        },
+        {
+          "symptom": "Any authenticated user can edit any post by guessing its id in the URL; the controller checks only that a user is logged in. The team proposes hiding edit links from non-authors in Blade.",
+          "evidence": [
+            [
+              "Logged in, therefore allowed",
+              "Why is that insufficient, and what enforces ownership?"
+            ],
+            [
+              "hint",
+              "The attacker types the URL directly. What code runs before your action?"
+            ]
+          ],
+          "options": [
+            "Authorization is a separate layer: a PostPolicy with an update() method comparing $user->id to $post->user_id, enforced via $this->authorize('update', $post) (or can middleware) — hidden links do nothing against a directly requested URL",
+            "Authentication middleware already blocks non-authors when the route is in the web group",
+            "Encrypt post ids in URLs so they cannot be guessed",
+            "Check ownership in the Blade edit form before rendering the submit button"
+          ],
+          "correct": 0,
+          "explain": "Policies bind abilities to model instances — exactly the granularity 'may THIS user modify THIS post' requires — and authorize() converts failure into a uniform 403 before the action body runs. URL obscurity and hidden UI are not checks an attacker is obliged to respect."
+        },
+        {
+          "symptom": "A legacy import stores some passwords as md5 hashes 'temporarily'. Login compares md5(input) to the stored value. The values are still there two years later.",
+          "evidence": [
+            [
+              "Passwords with md5",
+              "What is the correct handling?"
+            ],
+            [
+              "hint",
+              "Temporary fast hashes have a half-life of forever. What upgrade path touches each user exactly once, at login?"
+            ]
+          ],
+          "options": [
+            "Keep md5 but add a global salt from .env — the combination is strong enough",
+            "Verify-and-upgrade transparently: on login, detect the legacy hash, verify it once, then rehash with Hash::make (bcrypt/argon2) and store the modern hash — and never let new passwords be written with a fast hash at all",
+            "Force-reset every legacy account immediately regardless of user impact — the only safe option regardless of context",
+            "Encrypt the md5 hashes at rest so the fast hash no longer matters"
+          ],
+          "correct": 1,
+          "explain": "Laravel's Hash facade provides slow, salted password hashing with needsRehash support — the designed migration path for legacy stores is rehash-on-successful-login, which upgrades users without lockouts. Fast unsalted-era hashes in a leaked table fall in bulk; encrypting a fast hash leaves the fast hash."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Form Requests turn validation from a per-action habit into a type the endpoint declares: Laravel resolves it, runs authorize() then rules(), and only then invokes the action with validated data.",
+      "points": 30
+    },
+    {
+      "id": "laravel-sim-5",
+      "title": "The 8-second checkout",
+      "kind": "troubleshoot",
+      "domain_id": "laravel-services",
+      "difficulty": 2,
+      "brief": "Queues, Events, Notifications, Caching & Scheduling in practice. Checkout blocks for ~8 seconds while the app composes and sends three emails and calls a slow invoicing API inline, synchronously, before responding. Timeouts cause duplicate orders as users retry.",
+      "steps": [
+        {
+          "symptom": "Checkout blocks for ~8 seconds while the app composes and sends three emails and calls a slow invoicing API inline, synchronously, before responding. Timeouts cause duplicate orders as users retry.",
+          "evidence": [
+            [
+              "The 8-second checkout",
+              "What is the Laravel-shaped fix?"
+            ],
+            [
+              "hint",
+              "Does the response depend on the email having been sent? Then why is it in the response's path?"
+            ]
+          ],
+          "options": [
+            "Dispatch the emails and the invoicing call as queued jobs (ShouldQueue) and return after the order commits — workers process them asynchronously with retries, and the request path stays fast and non-duplicative",
+            "Increase PHP's max_execution_time so the 8 seconds completes comfortably",
+            "Send the emails with a faster SMTP provider; the API call is the smaller part",
+            "Wrap the sends in a try/catch so failures stop surfacing — the delay is acceptable"
+          ],
+          "correct": 0,
+          "explain": "Anything slow, external and not needed to form the response belongs behind the queue: jobs are serialized, retried and observable in failed_jobs when they fail, instead of failing as user-facing timeouts that trigger duplicate submissions. Speeding up the synchronous path treats the symptom at best."
+        },
+        {
+          "symptom": "A queued payment-capture job executes, the worker's acknowledgement is lost in a restart, and the job runs again — capturing the customer's card twice.",
+          "evidence": [
+            [
+              "The job that ran twice",
+              "What property must this job (and its handler) have?"
+            ],
+            [
+              "hint",
+              "Delivery is at-least-once. What must the handler therefore be?"
+            ]
+          ],
+          "options": [
+            "Exactly-once delivery is guaranteed if the queue connection is Redis instead of database",
+            "Idempotency: the job must be safe to run more than once — e.g. keyed by a unique capture record/unique job (ShouldBeUnique) plus a state check before capturing — because queues deliver at-least-once, not exactly-once",
+            "Wrap the job in a database transaction — transactions prevent duplicate external charges",
+            "Set tries=1 so a failed job can never be attempted again"
+          ],
+          "correct": 1,
+          "explain": "Queue semantics are at-least-once: retries, timeouts and restarts all create second executions. Jobs that touch money or external systems must converge safely on re-run — uniqueness constraints and check-then-act on durable state are the standard defences. tries=1 sacrifices reliability without removing the duplicate path (timeouts retry too)."
+        },
+        {
+          "symptom": "Registering an order now triggers — via events — inventory reservation, loyalty points, three emails, a webhook and a report regeneration. None of it is visible in the order code, and a listener exception during a sale leaves the order half-processed.",
+          "evidence": [
+            [
+              "Event spaghetti",
+              "What is the design correction?"
+            ],
+            [
+              "hint",
+              "Can a reader of 'place order' list everything placing an order does — and what may fail independently?"
+            ]
+          ],
+          "options": [
+            "Add more events so each reaction gets its own event class and the flow is fully decoupled",
+            "Catch all exceptions in every listener so the sale always succeeds silently",
+            "Pull the critical, must-complete steps back into the explicit order-placement flow (a service/action class), keeping events only for genuinely optional, decoupled reactions — and queue those listeners so their failures cannot fail the sale",
+            "Document the event map in the wiki and require reading it before touching orders"
+          ],
+          "correct": 2,
+          "explain": "Events trade visibility for decoupling — the right price for optional reactions, the wrong price for steps whose completion defines the transaction. A hybrid (explicit core flow + queued listeners for the periphery) keeps both the audit trail and the failure isolation this incident shows are missing."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Anything slow, external and not needed to form the response belongs behind the queue: jobs are serialized, retried and observable in failed_jobs when they fail, instead of failing as user-facing timeouts that trigger duplicate submissions.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "laravel-csim-1",
+      "title": "Write the relationship",
+      "console": "code-editor",
+      "domain_id": "laravel-eloquent",
+      "difficulty": 1,
+      "debrief": "Conventions hold until explicitly overridden - declare the relationship once and every query inherits it.",
+      "brief": "Post.php's queries hand-join the comments table everywhere the ORM already knows the way. Debug it: breakpoint the model and fix the relationship declaration so Eloquent's conventions resolve comments for every query — declare the relationship once and every query inherits it, until explicitly overridden.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file Post.php.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "Post.php"
+            }
+          },
+          "hint": "Open Post.php in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set a breakpoint on line 11 of Post.php — the line at fault.",
+          "validate": {
+            "action": "toggle-breakpoint",
+            "params": {
+              "file": "Post.php",
+              "line": 11
+            }
+          },
+          "hint": "Toggle a breakpoint: FILE=Post.php, LINE=11."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 11 in Post.php: the model never declares its comments relationship, forcing hand-joins in every query. Replace the line with: public function comments() { return $this->hasMany(Comment::class); }",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "Post.php",
+              "line": 11,
+              "text": "public function comments() { return $this->hasMany(Comment::class); }"
+            }
+          },
+          "hint": "Fix the line: FILE=Post.php, LINE=11, TEXT=public function comments() { return $this->hasMany(Comment::class); }"
+        }
+      ]
+    },
+    {
+      "id": "laravel-csim-t2cicdpipeline1",
+      "title": "Ship the Blade Templates, Views & Frontend Integration change",
+      "console": "cicd-pipeline",
+      "domain_id": "laravel-blade",
+      "difficulty": 1,
+      "brief": "The Blade Templates, Views & Frontend Integration material ships through the pipeline. Trigger a build, record which domain this run covers, and retry the test stage if it flakes.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Trigger a build.",
+          "validate": {
+            "action": "trigger-build",
+            "params": {}
+          },
+          "hint": "Click Trigger build / Run pipeline."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the pipeline variable LARAVEL_BLADE_REVIEW to 'laravel-blade'.",
+          "validate": {
+            "action": "set-variable",
+            "params": {
+              "key": "LARAVEL_BLADE_REVIEW",
+              "value": "laravel-blade"
+            }
+          },
+          "hint": "Set variable: KEY=LARAVEL_BLADE_REVIEW, VALUE=laravel-blade."
+        },
+        {
+          "id": "t3",
+          "instruction": "Retry the test stage.",
+          "validate": {
+            "action": "retry-stage",
+            "params": {
+              "stage": "test"
+            }
+          },
+          "hint": "Retry stage: STAGE=test."
+        }
+      ],
+      "debrief": "Build triggered, scope recorded in LARAVEL_BLADE_REVIEW, test stage retried - the pipeline tells the story of the release."
+    },
+    {
+      "id": "laravel-csim-t2siemdashboard2",
+      "title": "Triage the Eloquent ORM, Relationships, Migrations & Seeders alert",
+      "console": "siem-dashboard",
+      "domain_id": "laravel-eloquent",
+      "difficulty": 2,
+      "brief": "An alert touching Eloquent ORM, Relationships, Migrations & Seeders lands in the queue. Acknowledge the seeded alert, assign its follow-up, and leave a detection rule behind.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Acknowledge alert ALT-101.",
+          "validate": {
+            "action": "acknowledge-alert",
+            "params": {
+              "id": "ALT-101"
+            }
+          },
+          "hint": "Acknowledge alert: ID=ALT-101."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign alert ALT-102 to analyst sam.",
+          "validate": {
+            "action": "assign-alert",
+            "params": {
+              "id": "ALT-102",
+              "analyst": "sam"
+            }
+          },
+          "hint": "Assign alert: ID=ALT-102, ANALYST=sam."
+        },
+        {
+          "id": "t3",
+          "instruction": "Create a detection rule named 'Eloquent ORM, Relationships, Migrations & Seeders detection review'.",
+          "validate": {
+            "action": "create-rule",
+            "params": {
+              "name": "Eloquent ORM, Relationships, Migrations & Seeders detection review"
+            }
+          },
+          "hint": "Create rule: NAME='Eloquent ORM, Relationships, Migrations & Seeders detection review'."
+        }
+      ],
+      "debrief": "Alert acknowledged, follow-up owned, and a rule named for Eloquent ORM, Relationships, Migrations & Seeders now watches for the next one."
+    },
+    {
+      "id": "laravel-csim-t2genericweb3",
+      "title": "Publish the Validation, Authentication & Authorization (Gates & Policies) notes page",
+      "console": "generic-web",
+      "domain_id": "laravel-forms-auth",
+      "difficulty": 2,
+      "brief": "The study page for Validation, Authentication & Authorization (Gates & Policies) needs its identity set before it goes live: site name, contact email, then submit.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set the site_name field to 'Validation, Authentication & Authorization (Gates & Policies) study notes'.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "site_name",
+              "value": "Validation, Authentication & Authorization (Gates & Policies) study notes"
+            }
+          },
+          "hint": "Set field: FIELD=site_name, VALUE='Validation, Authentication & Authorization (Gates & Policies) study notes'."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the admin_email field to 'keeper@example.com'.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "admin_email",
+              "value": "keeper@example.com"
+            }
+          },
+          "hint": "Set field: FIELD=admin_email, VALUE=keeper@example.com."
+        },
+        {
+          "id": "t3",
+          "instruction": "Submit the form.",
+          "validate": {
+            "action": "submit-form",
+            "params": {}
+          },
+          "hint": "Click Submit settings."
+        }
+      ],
+      "debrief": "A named, contactable page for Validation, Authentication & Authorization (Gates & Policies): small governance, applied to your own publishing."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "laravel-mission-1",
+      "title": "Move the rules into the Form Request",
+      "domain_id": "laravel-forms-auth",
+      "difficulty": 1,
+      "brief": "A controller mixes authorization, validation and business logic until none of it is testable. Form Request classes own the endpoint's contract: authorize decides if the user may, rules declares the data shape. Log the extraction and the escaped-output rule checked in the Blade view.",
+      "objectives": [
+        "Log authorize and rules moved into the Form Request",
+        "Log Blade output staying escaped for user content"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"form request owns authorize and rules : REQUEST-OK",
+          "expect_contains": "REQUEST-OK",
+          "hint": "Type exactly: echo \"form request owns authorize and rules : REQUEST-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"blade output escaped - no raw user content : ESCAPED-OK",
+          "expect_contains": "ESCAPED-OK",
+          "hint": "Type exactly: echo \"blade output escaped - no raw user content : ESCAPED-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Controller slimmed to its real job: the request class guards the door, the view escapes what it prints."
+    },
+    {
+      "id": "laravel-mission-2",
+      "title": "Validation in the controller, again",
+      "domain_id": "laravel-forms-auth",
+      "difficulty": 2,
+      "brief": "A store() action opens with 30 lines of $request->validate([...]) copied with variations into five controllers; one copy misses the unique email rule and duplicate accounts slip through the API path.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: Validation in the controller again (LARAVEL-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*LARAVEL\\-SC16.*$",
+          "expect_contains": "LARAVEL-SC16",
+          "hint": "Type exactly: echo \"Validation in the controller again logged : LARAVEL-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: Validation in the controller again - the case record is filed under LARAVEL-SC16."
+    },
+    {
+      "id": "laravel-mission-3",
+      "title": "Passwords with md5",
+      "domain_id": "laravel-forms-auth",
+      "difficulty": 2,
+      "brief": "A legacy import stores some passwords as md5 hashes 'temporarily'. Login compares md5(input) to the stored value. The values are still there two years later.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: Passwords with md5 (LARAVEL-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*LARAVEL\\-SC18.*$",
+          "expect_contains": "LARAVEL-SC18",
+          "hint": "Type exactly: echo \"Passwords with md5 logged : LARAVEL-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: Passwords with md5 - the case record is filed under LARAVEL-SC18."
+    },
+    {
+      "id": "laravel-mission-4",
+      "title": "Gate or policy?",
+      "domain_id": "laravel-forms-auth",
+      "difficulty": 3,
+      "brief": "The team must express two rules: 'only finance staff may export reports' (no model involved) and 'users may delete only their own comments' (a specific model instance). One mechanism is proposed for both.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: Gate or policy (LARAVEL-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*LARAVEL\\-SC20.*$",
+          "expect_contains": "LARAVEL-SC20",
+          "hint": "Type exactly: echo \"Gate or policy logged : LARAVEL-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: Gate or policy - the case record is filed under LARAVEL-SC20."
+    },
+    {
+      "id": "laravel-mission-5",
+      "title": "The job that ran twice",
+      "domain_id": "laravel-services",
+      "difficulty": 2,
+      "brief": "A queued payment-capture job executes, the worker's acknowledgement is lost in a restart, and the job runs again — capturing the customer's card twice.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: The job that ran twice (LARAVEL-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*LARAVEL\\-SC22.*$",
+          "expect_contains": "LARAVEL-SC22",
+          "hint": "Type exactly: echo \"The job that ran twice logged : LARAVEL-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: The job that ran twice - the case record is filed under LARAVEL-SC22."
+    },
+    {
+      "id": "laravel-mission-6",
+      "title": "The stampede",
+      "domain_id": "laravel-services",
+      "difficulty": 3,
+      "brief": "A popular report is cached with Cache::remember for 10 minutes. On expiry during peak traffic, 300 concurrent requests all miss simultaneously and regenerate it together, crushing the database.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: The stampede (LARAVEL-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*LARAVEL\\-SC24.*$",
+          "expect_contains": "LARAVEL-SC24",
+          "hint": "Type exactly: echo \"The stampede logged : LARAVEL-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: The stampede - the case record is filed under LARAVEL-SC24."
+    },
+    {
+      "id": "laravel-mission-7",
+      "title": "Tests against the dev database",
+      "domain_id": "laravel-testing-deploy",
+      "difficulty": 2,
+      "brief": "The test suite runs against the developer's local database: it truncates real dev data twice, passes only when run in a certain order, and nobody dares run it in CI.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: Tests against the dev database (LARAVEL-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*LARAVEL\\-SC26.*$",
+          "expect_contains": "LARAVEL-SC26",
+          "hint": "Type exactly: echo \"Tests against the dev database logged : LARAVEL-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: Tests against the dev database - the case record is filed under LARAVEL-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "laravel-sec",
+      "title": "Laravel (PHP) — core path",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "laravel-lab1",
+        "laravel-lab2",
+        "laravel-lab3"
+      ],
+      "drill_domain_ids": [
+        "laravel-routing",
+        "laravel-blade",
+        "laravel-eloquent",
+        "laravel-forms-auth",
+        "laravel-services",
+        "laravel-testing-deploy"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about an N+1 problem in Eloquent and how you proved the fix.",
+      "framework": "STAR",
+      "points": [
+        "Measurement first — query log/debugbar counts before the change",
+        "The relationship and loading strategy chosen (with, withCount, constrained eager loads)",
+        "The constant query count afterwards, ideally pinned by a test",
+        "What data volume exposed it and why dev data hid it"
+      ],
+      "pitfalls": [
+        "Adding indexes to make a thousand queries individually faster",
+        "Caching the page without fixing the loading pattern"
+      ]
+    },
+    {
+      "prompt": "Describe a time authorization was missing behind authentication in a Laravel app.",
+      "framework": "STAR",
+      "points": [
+        "How it was found — review, test, or incident — and the real exposure",
+        "The policy/gate design chosen and where enforcement lives (authorize, middleware)",
+        "Why UI hiding was explicitly rejected as the fix",
+        "Regression tests for owner/non-owner/anonymous per endpoint"
+      ],
+      "pitfalls": [
+        "Treating 'logged in' as 'allowed' in the retelling",
+        "Fixing one endpoint and not auditing the rest"
+      ]
+    },
+    {
+      "prompt": "Walk me through a Laravel deployment you owned.",
+      "framework": "STAR",
+      "points": [
+        "The sequence: lock-file install, env/APP_KEY, migrate, optimize caches, queue:restart",
+        "Worker and scheduler supervision in the target environment",
+        "APP_DEBUG and config-cache gotchas handled deliberately",
+        "Post-deploy verification and rollback readiness"
+      ],
+      "pitfalls": [
+        "'git pull on the server' as the entire deployment",
+        "No worker restart — stale code running jobs unnoticed"
+      ]
+    },
+    {
+      "prompt": "Tell me about moving work out of a request into the queue.",
+      "framework": "STAR",
+      "points": [
+        "The latency/reliability symptom measured in the request path",
+        "The job design: serialization boundaries, afterCommit, tries/backoff",
+        "Idempotency and uniqueness decisions for re-runs",
+        "How failures surface now (failed_jobs, monitoring) vs before"
+      ],
+      "pitfalls": [
+        "Treating the queue as exactly-once in the design",
+        "No story for what happens when the job fails permanently"
+      ]
+    },
+    {
+      "prompt": "Describe a disagreement about events versus explicit calls in a Laravel codebase.",
+      "framework": "STAR",
+      "points": [
+        "Both sides' real merits — decoupling vs visible flow",
+        "A concrete incident the current design caused",
+        "The hybrid rule adopted (explicit core, events for reactions, queued listeners)",
+        "Effect on testability and onboarding"
+      ],
+      "pitfalls": [
+        "Framing the choice as framework fashion",
+        "Letting a listener exception define the outcome of a sale"
+      ]
+    },
+    {
+      "prompt": "Tell me about designing an API contract with Resources and Sanctum.",
+      "framework": "STAR",
+      "points": [
+        "Why models were not returned directly — the contract argument",
+        "Resource design: fields, conditionals, relationship inclusion rules",
+        "Sanctum vs Passport judged by requirements, and ability checks per endpoint",
+        "Contract tests that pin the JSON shape"
+      ],
+      "pitfalls": [
+        "$hidden presented as an API contract",
+        "Abilities issued but never checked anywhere"
+      ]
+    },
+    {
+      "prompt": "Describe a mass-assignment or validation hole you closed.",
+      "framework": "STAR",
+      "points": [
+        "The concrete payload that exploited it (privilege field, unvalidated key)",
+        "The layered fix — $fillable, validated() input, Form Request rules",
+        "Why the fix lives on the model/request class rather than in controllers",
+        "The attack converted into a regression test"
+      ],
+      "pitfalls": [
+        "Unsetting dangerous keys in one controller as the whole fix",
+        "No audit of the other write paths sharing the model"
+      ]
+    },
+    {
+      "prompt": "Tell me about a test suite nobody ran, and how you made it trustworthy.",
+      "framework": "STAR",
+      "points": [
+        "Why it was avoided — shared dev database, order dependence, slowness",
+        "RefreshDatabase + factories + .env.testing as the rebuild",
+        "Order-independence proven by random/repeated runs",
+        "CI integration and the suite's new role in deploys"
+      ],
+      "pitfalls": [
+        "Deleting failing tests to restore confidence",
+        "Mocking so much that tests assert their own mocks"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Laravel 13 needs PHP 8.3+; namespaces + Composer PSR-4: the class name is the file path",
+            "Route model binding resolves {post} to a model and 404s on a miss — no findOrFail rituals",
+            "Mutating verbs only for mutations; CSRF covers unsafe verbs, never GET",
+            "{{ }} escapes, {!! !!} trusts — raw output of user data is stored XSS",
+            "$fillable is the mass-assignment allowlist; feed create() with $request->validated()",
+            "with() eager loads: lazy access in a loop is N+1 in Eloquent spelling",
+            "Applied migrations are history — every schema change is a new migration",
+            "Auth (who) ≠ authorization (may they): Gates for model-less abilities, Policies per model",
+            "Queues deliver at-least-once — jobs must be idempotent; dispatch afterCommit for transactional work",
+            "Cache::remember has a stampede edge at expiry — locks make regeneration single-flight",
+            "API Resources are the JSON contract; Sanctum abilities must be checked to mean anything",
+            "Deploy: migrate, config/route/view cache, queue:restart, APP_DEBUG=false — every time"
+          ]
+        }
+      ]
+    },
+    "links": [
+      {
+        "label": "Laravel — laravel.com",
+        "url": "https://laravel.com/docs"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Routing, Middleware, Controllers & the Request Lifecycle",
+        "def": "How a Laravel 13 request travels: the HTTP kernel boots the framework, middleware layers process the request, the router matches routes defined in routes/web.php and routes/api.php to controllers, and a response unwinds back through middleware. Includes the PHP language essentials Laravel presumes — types, namespaces and Composer autoloading."
+      },
+      {
+        "term": "Blade Templates, Views & Frontend Integration",
+        "def": "How Blade compiles to PHP: layouts and components, escaped vs raw output, view composers and shared data, and how Laravel integrates the frontend build (Vite) and asset helpers. Blade's security boundary is the same as every template engine's: {{ }} escapes, {!! !!} trusts."
+      },
+      {
+        "term": "Eloquent ORM, Relationships, Migrations & Seeders",
+        "def": "How Eloquent models map tables with conventions and overrides, declare relationships (hasMany, belongsTo, belongsToMany, polymorphic), load them eagerly to avoid N+1, protect attributes with fillable/guarded, and evolve schema through migrations with factories and seeders for data."
+      },
+      {
+        "term": "Validation, Authentication & Authorization (Gates & Policies)",
+        "def": "How Laravel validates requests (Form Requests, validator rules, error bags), how authentication is provided (session guard, starter kits/Breeze/Jetstream concepts, hashing), and how authorization is expressed as Gates and model Policies checked with can(), @can and middleware — the authorize layer distinct from login."
+      },
+      {
+        "term": "Queues, Events, Notifications, Caching & Scheduling",
+        "def": "How Laravel's service layer moves work out of the request: queued jobs on connections (database/Redis) with workers, events and listeners, multi-channel notifications (mail, database, SMS), the cache store with locks and tags, and the scheduler defining cron in code. The recurring judgement: what may be deferred, and what must be durable."
+      },
+      {
+        "term": "Testing, API Resources, Sanctum & Deployment",
+        "def": "How Laravel applications are tested (PHPUnit, feature tests, factories, RefreshDatabase), how API Resources shape JSON output deliberately, how Sanctum provides token authentication for SPAs and APIs, and how a Laravel app is deployed — environment configuration, optimization commands, queues and scheduler under supervision."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Routing, Middleware, Controllers & the Request Lifecycle: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Blade Templates, Views & Frontend Integration lab from scratch without looking at the steps.",
+      "Recite the key Eloquent ORM, Relationships, Migrations & Seeders terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging Laravel coach for a Laravel/PHP backend engineer preparing on Laravel 13 and PHP 8.3+. Ask one focused question at a time, probe reasoning with a follow-up, and correct misconceptions about routing, Blade, Eloquent, policies, queues or deployment with concrete mechanisms. Stay on Laravel/PHP topics; keep feedback concise and Socratic before revealing the model answer.",
+    "topics": [
+      {
+        "id": "laravel-routing",
+        "name": "Routing, Middleware, Controllers & the Request Lifecycle",
+        "key_points": [
+          "Laravel 13 requires PHP 8.3+; modern PHP in Laravel code means typed properties/parameters, namespaces resolved by Composer's PSR-4 autoloader, and declare-level discipline in framework code",
+          "Routes map verbs+URIs to controller actions or closures; route parameters ({id}) are validated/shaped with where constraints and route-model binding",
+          "Route model binding resolves a parameter to an Eloquent model automatically (implicit binding by id, or a custom route key) — a missing model becomes a 404 before the controller runs",
+          "Middleware wraps requests in layers (groups like 'web' and 'api' carry session/CSRF or stateless defaults); order matters and route middleware guards specific routes",
+          "Named routes + route() helper generate URLs; hardcoding paths repeats the drift problem every framework solves by naming"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "laravel-blade",
+        "name": "Blade Templates, Views & Frontend Integration",
+        "key_points": [
+          "{{ $value }} is escaped output; {!! $value !!} is raw — raw output of user content is stored XSS, the Blade equivalent of |safe misuse",
+          "Layouts use @extends/@section/@yield (or class-based/anonymous components with slots) — one chrome definition, per-page sections",
+          "Components (<x-alert>, anonymous or class-based) are the reusable unit for UI pieces, with props and slots as their interface",
+          "View composers / shared data supply variables a layout always needs, instead of every controller passing the same menu data",
+          "Vite integration (@vite directive) builds and versions JS/CSS assets; asset() and mix-era helpers differ — know which pipeline the project uses"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "laravel-eloquent",
+        "name": "Eloquent ORM, Relationships, Migrations & Seeders",
+        "key_points": [
+          "Eloquent conventions (plural snake_case tables, id keys, timestamps) hold until explicitly overridden ($table, $primaryKey, $timestamps) — know when you are on convention vs configuration",
+          "Mass assignment is guarded: only $fillable attributes may be mass-assigned via create()/fill(); $guarded is the inverse — leaving a model totally unguarded invites privilege-field injection",
+          "Eager loading with with() prevents N+1: lazy relationship access in loops is the Eloquent N+1 pattern, measurable with query logging/Telescope",
+          "Migrations are versioned schema history (up/down, or anonymous-class migrations in modern Laravel); seeders + factories generate repeatable dev/test data — never hand-maintained SQL dumps",
+          "Query scopes, accessors/mutators (Attribute in modern Laravel) and casts centralise repeated query fragments and value transformations on the model"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "laravel-forms-auth",
+        "name": "Validation, Authentication & Authorization (Gates & Policies)",
+        "key_points": [
+          "Form Request classes own authorization + validation for an endpoint: authorize() decides if the user may, rules() declares the data shape; controllers receive pre-validated input via $request->validated()",
+          "Validation rules are declarative and composable (required, email, max, unique, exists, custom Rule objects); failures redirect back with the error bag and old input for HTML, or 422 JSON for APIs",
+          "Authentication identifies (session guard for web, hashed passwords via Hash::make/Hash::check — bcrypt/argon2); authentication never implies permission",
+          "Gates define abilities as closures for non-model actions; Policies bind abilities to a model (view/update/delete per instance) — check with $user->can(), @can in Blade, or can middleware",
+          "authorize() in controllers/Form Requests turns a failed check into a 403 centrally; hiding buttons is UX, policies are the enforcement"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "laravel-services",
+        "name": "Queues, Events, Notifications, Caching & Scheduling",
+        "key_points": [
+          "Queued jobs (ShouldQueue) are serialized and processed by workers (queue:work) on a connection; failed jobs land in failed_jobs with retry/backoff controls — in-request sending of slow work is a latency and reliability bug",
+          "Events decouple 'something happened' from its reactions via listeners (optionally queued); overuse hides flow exactly as signals do — keep the critical path explicit",
+          "Notifications unify channels behind one notify() call (mail, database, broadcast, SMS via drivers) with per-user routing preferences",
+          "Cache::remember is the read-through pattern; cache locks prevent stampede on regeneration; cache tags group invalidation where the store supports them",
+          "The scheduler (routes/console.php or Kernel in classic layout, schedule() definitions) declares periodic tasks in code — run via a single cron entry invoking schedule:run every minute"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "laravel-testing-deploy",
+        "name": "Testing, API Resources, Sanctum & Deployment",
+        "key_points": [
+          "Feature tests drive the app through HTTP (get/postJson, assertStatus, assertJsonPath) against a refreshed test database; factories make arranging data trivial — this is the primary test layer for Laravel apps",
+          "API Resources (JsonResource/ResourceCollection) are the transformation layer between Eloquent models and JSON: explicit fields, conditional attributes, relationship inclusion — the API's allowlist, like a serializer",
+          "Sanctum issues personal access tokens for mobile/CLI clients and cookie-based auth for first-party SPAs; abilities (token scopes) are checked per token — it is not a full OAuth2 server (that is Passport)",
+          "Deployment: .env per environment (never committed), config:cache/route:cache/view:cache optimizations, migrations run at deploy, queue workers and the scheduler supervised (Supervisor/systemd/Horizon)",
+          "php artisan optimize and APP_DEBUG=false with a real APP_KEY from the environment are baseline; debug output in production leaks the same way every framework's does"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 12,
+    "minutes": 90,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "PHP the language (8.3+)",
+      "why_needed": "Laravel presumes modern PHP: namespaces and Composer autoloading, type declarations, enums, attributes and closures — covered inside this CBT's first lessons and required everywhere after."
+    },
+    {
+      "track": "Relational databases & SQL",
+      "why_needed": "Eloquent generates SQL; migrations, indexes and eager loading all require reasoning about the underlying queries."
+    },
+    {
+      "track": "HTTP & HTML fundamentals",
+      "why_needed": "Verbs, status codes, sessions, cookies and forms are the substrate of the request lifecycle, Blade and CSRF."
+    }
+  ],
+  "math": [],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "laravel-routing",
+        "lesson_title": "The Request Lifecycle — and the PHP Laravel Presumes",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "0f03916fc566c890c772338f9d5c6f04e167f528ce8ff5003fe58b2a5ad4e856",
+        "words": 178,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 75.807,
+        "rms_db": -24.42,
+        "audio_sha256": "385e5fdfd7724735f4b108c6b41c0ecabf32ef31e92d6eea3c5147be40b10a00"
+      },
+      {
+        "lesson_ref": "laravel-blade",
+        "lesson_title": "Blade as a Compilation Target: Escaping, Layouts and Components",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "90fa03ac7308c95eb9c111afa3752dbf5e682ffc30e2df6bc748002fae25c428",
+        "words": 187,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 79.178,
+        "rms_db": -24.16,
+        "audio_sha256": "7d13b230fb0bbebabb2d77ea9bfe828fd3a2dd52a891391e11c92aab99349390"
+      },
+      {
+        "lesson_ref": "laravel-eloquent",
+        "lesson_title": "Eloquent in Depth: Relationships, Guarding and Schema as History",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "0c3f751938329b5ec7eceab1e8fa7082682793158cd99643fc49b65208dae2ba",
+        "words": 174,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 78.516,
+        "rms_db": -24.31,
+        "audio_sha256": "b13d6723de0417c42462960cafd4e1e0a2cb893334a2ba22880b9d309e0f2f61"
+      },
+      {
+        "lesson_ref": "laravel-forms-auth",
+        "lesson_title": "Validation, Identity and Permission — Laravel's Three Separate Questions",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "f9bbfe00a5a5929921955dc635d62c8768cc0abe92a6bc4224216fbeaf57ecc3",
+        "words": 182,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 82.228,
+        "rms_db": -24.4,
+        "audio_sha256": "f03366e780f4f7e7eecd9b7b11211f0514ef3863efe9908cd2f508e57d51e15c"
+      },
+      {
+        "lesson_ref": "laravel-services",
+        "lesson_title": "Out of the Request: Queues, Events, Notifications, Cache and Time",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "4fba51ef9edbd67de67ae9d9d1328e3f0bdb4ef859b4db60c777fb2227a81e35",
+        "words": 188,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 84.255,
+        "rms_db": -24.59,
+        "audio_sha256": "9ead919434a03c3f92c7ec02105cae6ab4bf1475e614600a9cb08c9f3db00895"
+      },
+      {
+        "lesson_ref": "laravel-testing-deploy",
+        "lesson_title": "Proof and Production for Laravel: Tests, Resources, Sanctum, Deploy",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "7296106ed203b87c1799ac35d38752739fe1e2e19f539e108bf7f4bd5b6a6c41",
+        "words": 189,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 90.009,
+        "rms_db": -24.16,
+        "audio_sha256": "bd71c8366fa52ec35d6e8faab22be248b8c3ba926eb2398144fcdf3b10b117cf"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "The Request Lifecycle",
+      "url": "/assets/videos/bc-fireship-rw53-laravel-lifecycle.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Laravel: The Request Lifecycle - and the PHP Laravel Presumes lesson, in the controller-that-queries-by-hand simulation. (Baseline rework wave 53 (Soul Rework Wave 13) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-fireship-rw53-laravel-lifecycle.vtt",
+      "narrationUrl": "/assets/videos/bc-fireship-rw53-laravel-lifecycle.narration.md",
+      "verifiedUtc": "2026-10-27T22:36:25Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Eloquent Under A Query Budget",
+      "url": "/assets/videos/bc-bbg-rw53-laravel-eloquent.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Laravel: Eloquent in Depth lesson - Relationships, Guarding and Schema as History, in the Eloquent Under a Query Budget lab. (Baseline rework wave 53 (Soul Rework Wave 13) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-rw53-laravel-eloquent.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-rw53-laravel-eloquent.narration.md",
+      "verifiedUtc": "2026-10-27T22:36:25Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Proof And Production",
+      "url": "/assets/videos/bc-story-rw53-laravel-capstone.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Laravel capstone: Validation Identity and Permission, Out of the Request, and Proof and Production lessons, in the Form Requests + Policies and Ship It Like Production labs. (Baseline rework wave 53 (Soul Rework Wave 13) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-rw53-laravel-capstone.vtt",
+      "narrationUrl": "/assets/videos/bc-story-rw53-laravel-capstone.narration.md",
+      "verifiedUtc": "2026-10-27T22:36:25Z",
+      "httpStatus": 200
+    }
+  ]
+}

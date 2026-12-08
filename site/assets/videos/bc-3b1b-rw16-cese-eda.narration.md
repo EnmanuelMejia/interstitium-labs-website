@@ -1,0 +1,34 @@
+# Timing Closure Is a Discipline - Full Explainer Narration Script (Baseline Rework Wave 16)
+
+**Course:** MSc COMPUTER AND EMBEDDED SYSTEMS ENGINEERING (CESE) - INTERSTITIUM LABS  
+**Video:** `bc-3b1b-rw16-cese-eda.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** It works at room temperature. The simulation's epitaph is the most dangerous sentence in hardware: a design that passes on the bench, at noon, in a cool lab - and fails in the field, in August, at the corner of voltage and temperature nobody tested. This program closes with closure itself: the EDA discipline that turns 'it worked' into 'it is proven, across the corners, with the evidence attached'.
+
+**[2 - Plain-English definition]** In plain English, reconfigurable computing builds logic in programmable hardware - FPGAs, field-programmable gate arrays - where your design becomes circuits, and circuits answer to physics on a schedule. Timing closure is the discipline of proving every signal arrives inside its window at every operating corner: fastest and slowest silicon, hottest and coldest, highest and lowest voltage - because a path that barely makes timing at room temperature is a failure already scheduled. Clock-domain crossing is its delicate special case: data moving between regions ticking on different clocks can land mid-transition, in metastability, a state that is neither zero nor one and propagates like a rumour - so crossings are built from synchronisers and handshakes, patterns whose correctness is argued, not hoped. The Timing Closure and Safe Clock Crossing laboratory runs the flow with open EDA tools: constrain, synthesise, read the timing report like a sceptic, fix the critical path, cross the domains safely. Then the program widens to its close: the processor design project integrates the whole degree, responsible engineering prices data minimisation and human impact into the design, and the thesis must be defensible - claims matched to evidence, the habit every earlier module was secretly training.
+
+**[3 - Where you already use it]** You already respect closure in aviation: an aircraft is not certified because one flight went well, but because the envelope - heat, cold, load, altitude - was tested at its corners and the evidence was signed.
+
+**[4 - Honest trade-off]** The honest trade-off: closure across all corners costs schedule and sometimes performance - the fastest unconstrained design is always the one that has not been checked. The program's answer is the field-failure ledger: margins skipped in the lab are repaid in recalls, and the interest is reputational.
+
+**[5 - Sticky analogy]** Think of timing closure as tuning an orchestra for every hall it will ever play: the piece that only sounds right in your rehearsal room is not finished - it is untested.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: tell the truth across the boundary, prove the worst case, and close across the corners with evidence. That is CESE the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by graduating engineers whose claims survive their corners. Take the next program on your path, and go read a timing report like a sceptic.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` It worked at room temperature
+- `[0:08-0:12]` Prove it across the corners
+- `[0:12-0:16]` Envelopes are tested at corners
+- `[0:16-0:20]` Closure costs schedule
+- `[0:20-0:23]` Tuned for every hall
+- `[0:23-0:26]` Synthesis: truth, worst case, closure
+
+## Full script (continuous)
+
+It works at room temperature. The simulation's epitaph is the most dangerous sentence in hardware: a design that passes on the bench, at noon, in a cool lab - and fails in the field, in August, at the corner of voltage and temperature nobody tested. This program closes with closure itself: the EDA discipline that turns 'it worked' into 'it is proven, across the corners, with the evidence attached'. In plain English, reconfigurable computing builds logic in programmable hardware - FPGAs, field-programmable gate arrays - where your design becomes circuits, and circuits answer to physics on a schedule. Timing closure is the discipline of proving every signal arrives inside its window at every operating corner: fastest and slowest silicon, hottest and coldest, highest and lowest voltage - because a path that barely makes timing at room temperature is a failure already scheduled. Clock-domain crossing is its delicate special case: data moving between regions ticking on different clocks can land mid-transition, in metastability, a state that is neither zero nor one and propagates like a rumour - so crossings are built from synchronisers and handshakes, patterns whose correctness is argued, not hoped. The Timing Closure and Safe Clock Crossing laboratory runs the flow with open EDA tools: constrain, synthesise, read the timing report like a sceptic, fix the critical path, cross the domains safely. Then the program widens to its close: the processor design project integrates the whole degree, responsible engineering prices data minimisation and human impact into the design, and the thesis must be defensible - claims matched to evidence, the habit every earlier module was secretly training. You already respect closure in aviation: an aircraft is not certified because one flight went well, but because the envelope - heat, cold, load, altitude - was tested at its corners and the evidence was signed. The honest trade-off: closure across all corners costs schedule and sometimes performance - the fastest unconstrained design is always the one that has not been checked. The program's answer is the field-failure ledger: margins skipped in the lab are repaid in recalls, and the interest is reputational. Think of timing closure as tuning an orchestra for every hall it will ever play: the piece that only sounds right in your rehearsal room is not finished - it is untested. So the synthesis, from both of us - Noah and Genesis: tell the truth across the boundary, prove the worst case, and close across the corners with evidence. That is CESE the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by graduating engineers whose claims survive their corners. Take the next program on your path, and go read a timing report like a sceptic.

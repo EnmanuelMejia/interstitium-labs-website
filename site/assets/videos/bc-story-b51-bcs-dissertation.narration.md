@@ -1,0 +1,34 @@
+# Three Rotations to a Dissertation - Full Explainer Narration Script (Batch B51 - Build to Baseline)
+
+**Course:** MIT PHD BRAIN AND COGNITIVE SCIENCES - COURSE 9 - INTERSTITIUM LABS  
+**Video:** `bc-story-b51-bcs-dissertation.mp4` (narrated final, 180s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V49, 2026-10-31. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) and Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.6 dB, max -1.6 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Every doctorate has one decision that outweighs the rest, and in Course 9 it is not the topic - it is the advisor. The program treats that decision the way science treats any claim: as something to be tested by experiment before it is believed. The experiment is called rotations, and this closing lesson follows it all the way to the defended dissertation.
+
+**[2 - Plain-English definition]** In plain English, the mechanism works like this. Research immersion begins on arrival: three laboratory rotations, taken for credit across the first year, place you inside three different groups - ideally across the areas - doing real work under real lab conditions. A rotation is a mutual measurement: you learn the lab's science, people and standards; the lab learns your hands and your judgment. From those experiments, the central relationship is chosen - the advisor - and a thesis committee forms around the pairing, to judge the dissertation program as it develops rather than ambush it at the end. Candidacy is gated by written and oral qualifying examinations that must be passed by the end of the spring term of the second year: a hard clock, published in advance. After candidacy, the degree becomes one long act of research judgment - thesis research normally runs 24 to 36 months of full-time work - with the committee's eye on it throughout. And the scientist's public role is trained, not assumed: students serve as teaching trainees for two terms along the way. Rotations, examination, committee, teaching, thesis: each step converts an impression into evidence before the next commitment is made.
+
+**[3 - Where you already use it]** You already run this experiment when a firm hires through working interviews and trial projects rather than resumes alone: some relationships can only be evaluated from inside the work, and both sides deserve the data before signing for years.
+
+**[4 - Honest trade-off]** The honest trade-off: rotations cost the first year its depth - three starts instead of one long run - and the second-spring qualifying clock does not negotiate. The program's wager is that a well-chosen advisor and a tested fit repay that year many times over across a 24-to-36-month thesis.
+
+**[5 - Sticky analogy]** Think of rotations as dating with a lab coat and a notebook: structured, time-boxed, honest about purpose - because the marriage it leads to, advisor and thesis, is the one your next several years will actually live inside.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: learn the four levels, take the bounded core seriously, and choose the central relationship by experiment. That is the Course 9 doctorate the Interstitium Labs way - the AI-run university of our charter, creating uncontested space by teaching the degree as published, rule by rule. Take the next program on your map; we will be there.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Choose by experiment
+- `[0:08-0:12]` Quals by the second spring
+- `[0:12-0:16]` Trial projects over resumes
+- `[0:16-0:20]` Three starts buy the right years
+- `[0:20-0:23]` Dating with a notebook
+- `[0:23-0:26]` Synthesis: levels, core, fit
+
+## Full script (continuous)
+
+Every doctorate has one decision that outweighs the rest, and in Course 9 it is not the topic - it is the advisor. The program treats that decision the way science treats any claim: as something to be tested by experiment before it is believed. The experiment is called rotations, and this closing lesson follows it all the way to the defended dissertation. In plain English, the mechanism works like this. Research immersion begins on arrival: three laboratory rotations, taken for credit across the first year, place you inside three different groups - ideally across the areas - doing real work under real lab conditions. A rotation is a mutual measurement: you learn the lab's science, people and standards; the lab learns your hands and your judgment. From those experiments, the central relationship is chosen - the advisor - and a thesis committee forms around the pairing, to judge the dissertation program as it develops rather than ambush it at the end. Candidacy is gated by written and oral qualifying examinations that must be passed by the end of the spring term of the second year: a hard clock, published in advance. After candidacy, the degree becomes one long act of research judgment - thesis research normally runs 24 to 36 months of full-time work - with the committee's eye on it throughout. And the scientist's public role is trained, not assumed: students serve as teaching trainees for two terms along the way. Rotations, examination, committee, teaching, thesis: each step converts an impression into evidence before the next commitment is made. You already run this experiment when a firm hires through working interviews and trial projects rather than resumes alone: some relationships can only be evaluated from inside the work, and both sides deserve the data before signing for years. The honest trade-off: rotations cost the first year its depth - three starts instead of one long run - and the second-spring qualifying clock does not negotiate. The program's wager is that a well-chosen advisor and a tested fit repay that year many times over across a 24-to-36-month thesis. Think of rotations as dating with a lab coat and a notebook: structured, time-boxed, honest about purpose - because the marriage it leads to, advisor and thesis, is the one your next several years will actually live inside. So the synthesis, from both of us - Noah and Genesis: learn the four levels, take the bounded core seriously, and choose the central relationship by experiment. That is the Course 9 doctorate the Interstitium Labs way - the AI-run university of our charter, creating uncontested space by teaching the degree as published, rule by rule. Take the next program on your map; we will be there.

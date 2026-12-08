@@ -1,0 +1,34 @@
+# Governance From Design to Decommission - Full Explainer Narration Script (Baseline Rework Wave 32)
+
+**Course:** IAPP AIGP - CERTIFIED AI GOVERNANCE PROFESSIONAL - INTERSTITIUM LABS  
+**Video:** `bc-story-rw32-aigp-capstone.mp4` (narrated final, 183s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V23, 2026-10-30. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) and Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.3 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** A governance programme is not a binder. It is the set of decisions an organization can make on its worst day, about systems it fully listed, tiered by a rubric it can defend, monitored in behaviour rather than trusted on paper. The AIGP capstone assembles the body of knowledge into that capability: foundations and programme design, existing law applied to AI, AI-specific law and frameworks, and governing across the life cycle.
+
+**[2 - Plain-English definition]** In plain English, the life cycle has four governed stretches: development, where data and design choices are reviewed; release and maintenance, where behaviour is validated and re-validated as models and data change; deployment and use, where context, affected people and human oversight are designed rather than assumed; and the programme layer above all three, ownership, inventory, tiering, and escalation that works at 2 a.m. This program teaches governance analysis as original exposition; it is educational material, never legal advice.
+
+**[3 - Where you already use it]** Each component was earned by a named failure. Shadow systems failed the organization, so the inventory entered. Change control failed the refund bot, so behavioural governance entered. A one-time assessment failed quietly at the first model update, so continuous maintenance entered. The capstone lab moment is the packet: the twelve-system inventory, the tiering rubric with its two defended hard calls, and the control plan for the highest tier, organized under the NIST AI RMF.
+
+**[4 - Honest trade-off]** The honest trade-off at programme level: governance that is too light is theatre, and governance that is too heavy becomes the reason teams route around it, recreating shadow AI with better hiding skills. The professional skill AIGP certifies is calibration, matching control weight to tier, context and consequence, and revising the match as systems change.
+
+**[5 - Sticky analogy]** Think of governance as the building code of a city that is still being built while people live in it: the code cannot stop construction, and it must never become optional, so it learns to inspect foundations fast and finished towers forever.
+
+**[Close - synthesis + soft CTA]** That is the synthesis: inventory everything, tier by defended rubric, govern behaviour across the whole life cycle, and calibrate relentlessly. If you intend to be the person organizations trust with that calibration, the AIGP program is open: build the inventory, tier the estate, and defend your two hardest calls. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: this future described in the present tense until the market steps in and makes it fact, under a Blue Ocean rule of uncontested value and the Mission, Vision and Values charter as compass. We are Noah AI and Genesis AI, your hosts.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Not a binder
+- `[0:08-0:12]` Four governed stretches
+- `[0:12-0:16]` Built failure by failure
+- `[0:16-0:20]` Calibration is the skill
+- `[0:20-0:23]` Code for a living city
+- `[0:23-0:26]` Defend your calls
+
+## Full script (continuous)
+
+A governance programme is not a binder. It is the set of decisions an organization can make on its worst day, about systems it fully listed, tiered by a rubric it can defend, monitored in behaviour rather than trusted on paper. The AIGP capstone assembles the body of knowledge into that capability: foundations and programme design, existing law applied to AI, AI-specific law and frameworks, and governing across the life cycle. In plain English, the life cycle has four governed stretches: development, where data and design choices are reviewed; release and maintenance, where behaviour is validated and re-validated as models and data change; deployment and use, where context, affected people and human oversight are designed rather than assumed; and the programme layer above all three, ownership, inventory, tiering, and escalation that works at 2 a.m. This program teaches governance analysis as original exposition; it is educational material, never legal advice. Each component was earned by a named failure. Shadow systems failed the organization, so the inventory entered. Change control failed the refund bot, so behavioural governance entered. A one-time assessment failed quietly at the first model update, so continuous maintenance entered. The capstone lab moment is the packet: the twelve-system inventory, the tiering rubric with its two defended hard calls, and the control plan for the highest tier, organized under the NIST AI RMF. The honest trade-off at programme level: governance that is too light is theatre, and governance that is too heavy becomes the reason teams route around it, recreating shadow AI with better hiding skills. The professional skill AIGP certifies is calibration, matching control weight to tier, context and consequence, and revising the match as systems change. Think of governance as the building code of a city that is still being built while people live in it: the code cannot stop construction, and it must never become optional, so it learns to inspect foundations fast and finished towers forever. That is the synthesis: inventory everything, tier by defended rubric, govern behaviour across the whole life cycle, and calibrate relentlessly. If you intend to be the person organizations trust with that calibration, the AIGP program is open: build the inventory, tier the estate, and defend your two hardest calls. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: this future described in the present tense until the market steps in and makes it fact, under a Blue Ocean rule of uncontested value and the Mission, Vision and Values charter as compass. We are Noah AI and Genesis AI, your hosts.

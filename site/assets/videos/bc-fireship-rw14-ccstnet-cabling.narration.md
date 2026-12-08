@@ -1,0 +1,34 @@
+# Cable It Like You Mean It - Full Explainer Narration Script (Baseline Rework Wave 14)
+
+**Course:** CISCO CCST NETWORKING (100-150) - INTERSTITIUM LABS  
+**Video:** `bc-fireship-rw14-ccstnet-cabling.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The plug that almost fits has ended more installs than any protocol ever written. The program's closing arc goes to the physical edge - the cables, lights and gateways a technician can touch - and insists the build begin from its diagram, because a topology drawn first and cabled second can be verified; a topology improvised can only be believed.
+
+**[2 - Plain-English definition]** In plain English, the build lab's sequence is the whole craft in three verbs: cable, light, verify. Cable: choose the medium honestly - copper for the short honest runs, fibre where distance or interference demands it, wireless where bodies move - each with limits the almost-fits simulation teaches by embarrassment: a connector seated halfway is a fault scheduled for the busiest hour. Light: the link lights are the network's first testimony, read before any software speaks - a dark light is a physical fact no configuration can argue with, and an amber one is a negotiation confessing its terms. Verify: walk the finished rack against the diagram, device by device, until paper and copper agree - the diagram is then documentation, not decoration, and the next technician inherits a map instead of a mystery. On that foundation the program sets its security domain - first walls and honest locks: a firewall understood as a door policy rather than a magic box, identity as the question every door asks, and home-and-small-office security taught without theatre, because the small networks everyone takes for granted hold the same family photographs and bank sessions as the enterprises do. Addressing from lesson one, method from lesson two, and now the physical truth underneath both: a network you can point to, light by light.
+
+**[3 - Where you already use it]** You already verify like this when a breaker trips at home: the panel's labels either match the rooms or they do not, and the person who labelled honestly during the calm is the hero of the dark evening.
+
+**[4 - Honest trade-off]** The honest trade-off: diagram-first building and honest labelling are pure overhead on the day of the install, and invisible on every day it works. The program charges the overhead gladly - it is paid once, while the undocumented rack collects its fee at every fault, forever, with interest.
+
+**[5 - Sticky analogy]** Think of the rack as a sentence and the diagram as its grammar: cables in the wrong order still connect, the way words in the wrong order still print - and only one version can be read by the next person.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: addresses read fluently, faults owned by their layer, and physical work built from its diagram and verified against it. That is CCST Networking the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and creating Blue Ocean space by teaching the entry level like it matters, because it does. Take the next program on your map; we will be there.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` The plug that almost fits
+- `[0:08-0:12]` Cable, light, verify
+- `[0:12-0:16]` Labels written in the calm
+- `[0:16-0:20]` Overhead once, or fees forever
+- `[0:20-0:23]` The rack is a sentence
+- `[0:23-0:26]` Synthesis: read, sort, build
+
+## Full script (continuous)
+
+The plug that almost fits has ended more installs than any protocol ever written. The program's closing arc goes to the physical edge - the cables, lights and gateways a technician can touch - and insists the build begin from its diagram, because a topology drawn first and cabled second can be verified; a topology improvised can only be believed. In plain English, the build lab's sequence is the whole craft in three verbs: cable, light, verify. Cable: choose the medium honestly - copper for the short honest runs, fibre where distance or interference demands it, wireless where bodies move - each with limits the almost-fits simulation teaches by embarrassment: a connector seated halfway is a fault scheduled for the busiest hour. Light: the link lights are the network's first testimony, read before any software speaks - a dark light is a physical fact no configuration can argue with, and an amber one is a negotiation confessing its terms. Verify: walk the finished rack against the diagram, device by device, until paper and copper agree - the diagram is then documentation, not decoration, and the next technician inherits a map instead of a mystery. On that foundation the program sets its security domain - first walls and honest locks: a firewall understood as a door policy rather than a magic box, identity as the question every door asks, and home-and-small-office security taught without theatre, because the small networks everyone takes for granted hold the same family photographs and bank sessions as the enterprises do. Addressing from lesson one, method from lesson two, and now the physical truth underneath both: a network you can point to, light by light. You already verify like this when a breaker trips at home: the panel's labels either match the rooms or they do not, and the person who labelled honestly during the calm is the hero of the dark evening. The honest trade-off: diagram-first building and honest labelling are pure overhead on the day of the install, and invisible on every day it works. The program charges the overhead gladly - it is paid once, while the undocumented rack collects its fee at every fault, forever, with interest. Think of the rack as a sentence and the diagram as its grammar: cables in the wrong order still connect, the way words in the wrong order still print - and only one version can be read by the next person. So the synthesis, from both of us - Noah and Genesis: addresses read fluently, faults owned by their layer, and physical work built from its diagram and verified against it. That is CCST Networking the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and creating Blue Ocean space by teaching the entry level like it matters, because it does. Take the next program on your map; we will be there.

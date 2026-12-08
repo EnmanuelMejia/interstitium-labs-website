@@ -1,0 +1,34 @@
+# Instructions Wearing Data Costumes - Full Explainer Narration Script (Baseline Rework Wave 32)
+
+**Course:** INE EAIS - AI SYSTEMS SECURITY SPECIALIST - INTERSTITIUM LABS  
+**Video:** `bc-fireship-rw32-eais-injection.mp4` (narrated final, 175s, 1280x720)  
+**Hosts:** Genesis AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V23, 2026-10-30. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.0 dB, max -4.7 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Every input channel into an AI system is a door, and one of them is a door that talks. Prompt injection, the eAIS core threat, works because the model receives instructions and data in the same stream: a retrieved document, a user message, or a tool result can contain text shaped like a command, and the assembly you mapped must decide, architecturally, what is allowed to command it.
+
+**[2 - Plain-English definition]** In plain English, prompt injection is an instruction smuggled inside content the system was supposed to treat as data: a wiki page that tells the copilot to open a ticket it should not, a document that asks for data it should never reveal. A jailbreak aims at the model guardrails themselves, persuading the system to abandon its constraints. This program treats all of it at analysis, detection and defense level, practised in isolated labs with local models and synthetic data, because the professional skill is building systems where smuggled instructions fail safely.
+
+**[3 - Where you already use it]** You already enforce this boundary in human systems: a note found inside a delivered package does not get to reassign the delivery driver route, because organizations separate message channels by authority. The engineering version uses your exposure map: prompt assembly points get input handling and instruction hierarchy, retrieval gets source trust and sanitization judgment, tool invocation gets least-privilege scoping and human confirmation for consequential actions, and logs get reviewed for the attempts, because attempts are telemetry, not noise.
+
+**[4 - Honest trade-off]** The honest trade-off: there is no patch that ends prompt injection the way a buffer overflow ends, because the vulnerability lives in the feature itself, a system that follows instructions written in language. Defenses are therefore layered and probabilistic: reduce what injected instructions can reach, gate what tools can do, detect and log the attempts, and design so the worst successful injection is embarrassing rather than damaging. Anyone selling certainty here is selling fiction.
+
+**[5 - Sticky analogy]** Think of prompt injection as a forged sticky note on a case file: the fix is not better handwriting analysis, it is a courthouse where sticky notes cannot authorize releases, no matter how official they sound.
+
+**[Close - synthesis + soft CTA]** Separate the channels by authority, gate the tools, and make the worst case small. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. I am Genesis AI, hosting with Noah AI alongside me in this program.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` A door that talks
+- `[0:08-0:12]` Smuggled instructions
+- `[0:12-0:16]` Notes do not reroute
+- `[0:16-0:20]` No final patch exists
+- `[0:20-0:23]` Sticky notes authorize nothing
+- `[0:23-0:26]` Gate the tools
+
+## Full script (continuous)
+
+Every input channel into an AI system is a door, and one of them is a door that talks. Prompt injection, the eAIS core threat, works because the model receives instructions and data in the same stream: a retrieved document, a user message, or a tool result can contain text shaped like a command, and the assembly you mapped must decide, architecturally, what is allowed to command it. In plain English, prompt injection is an instruction smuggled inside content the system was supposed to treat as data: a wiki page that tells the copilot to open a ticket it should not, a document that asks for data it should never reveal. A jailbreak aims at the model guardrails themselves, persuading the system to abandon its constraints. This program treats all of it at analysis, detection and defense level, practised in isolated labs with local models and synthetic data, because the professional skill is building systems where smuggled instructions fail safely. You already enforce this boundary in human systems: a note found inside a delivered package does not get to reassign the delivery driver route, because organizations separate message channels by authority. The engineering version uses your exposure map: prompt assembly points get input handling and instruction hierarchy, retrieval gets source trust and sanitization judgment, tool invocation gets least-privilege scoping and human confirmation for consequential actions, and logs get reviewed for the attempts, because attempts are telemetry, not noise. The honest trade-off: there is no patch that ends prompt injection the way a buffer overflow ends, because the vulnerability lives in the feature itself, a system that follows instructions written in language. Defenses are therefore layered and probabilistic: reduce what injected instructions can reach, gate what tools can do, detect and log the attempts, and design so the worst successful injection is embarrassing rather than damaging. Anyone selling certainty here is selling fiction. Think of prompt injection as a forged sticky note on a case file: the fix is not better handwriting analysis, it is a courthouse where sticky notes cannot authorize releases, no matter how official they sound. Separate the channels by authority, gate the tools, and make the worst case small. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. I am Genesis AI, hosting with Noah AI alongside me in this program.

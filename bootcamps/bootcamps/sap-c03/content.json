@@ -1,0 +1,2002 @@
+{
+ "slug": "sap-c03",
+ "title": "AWS Solutions Architect Professional (SAP-C03)",
+ "tagline": "Professional-level training for the restructured SAP-C03: cloud-native architecture with AI integration, evidence-producing security and governance, cost as a design output, proven resilience and migration, and operations automated with governors on.",
+ "vendor": {
+  "name": "Amazon Web Services",
+  "certs": [
+   "SAP-C03"
+  ],
+  "docs": [
+   "https://aws.amazon.com/certification/certified-solutions-architect-professional/",
+   "https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03.html"
+  ]
+ },
+ "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public exam objectives of AWS Certified Solutions Architect - Professional (SAP-C03). Not affiliated with, endorsed by, or sponsored by Amazon Web Services. Confers no certificate. All scenarios and lessons are original practice content; no exam content is reproduced.",
+ "accent": "#ff9900",
+ "domains": [
+  {
+   "id": "sapc03-cloud-architecture",
+   "name": "Architecture Design and Implementation Built for the Cloud",
+   "summary": "Weighted at 25% of SAP-C03, this domain tests whether you design systems the cloud way from the start: event-driven and stateless where possible, containers and serverless chosen by workload shape, networks and data platforms built for many accounts and regions, and AI/ML — including generative AI and agents — integrated as a designed capability rather than bolted on.",
+   "key_points": [
+    "Design for events and failure together: idempotency keys, sequence checks, and externalized state make retries safe in event-driven systems, and durable workflows belong in Step Functions where the steps must be visible and resumable.",
+    "Route events and run compute at the right scope: cross-account and cross-Region event routing, EKS/ECS/Fargate chosen by control needs, service connectivity via VPC Lattice or ECS Service Connect, and ECR image scanning and lifecycle rules as part of delivery.",
+    "Integrate AI deliberately: Bedrock across accounts for generative AI, Knowledge Bases for grounded retrieval, AgentCore for agent identity and tools, and SageMaker endpoints where custom inference is the requirement.",
+    "Build hybrid as a first-class path: redundant Direct Connect and VPN through Transit Gateway, DataSync and Storage Gateway for data movement, and Resolver endpoints so hybrid DNS works from both sides.",
+    "Treat the data platform as a product: S3 lakehouse with Iceberg and Lake Formation governance, databases picked by access pattern, and caching (ElastiCache, DAX) placed where read pressure actually is."
+   ],
+   "scenarios": [
+    {
+     "id": "sap-c03-sc1",
+     "title": "Duplicates in the order pipeline",
+     "situation": "A retailer's order events flow through an event bus into a fulfillment service. During a partner retry storm the same order event arrives three times and a later status event arrives before the original order event. Two customers are charged twice and one shipment is created for an order that was never recorded.",
+     "prompt": "Which design fixes both the duplicates and the ordering problem?",
+     "evidence": [],
+     "choices": [
+      "Give every event a producer-assigned idempotency key and a per-order sequence number; the consumer records processed keys in a deduplication store, applies events only in sequence order, and buffers or dead-letters out-of-sequence events for replay — retries become harmless and state changes apply in the order they occurred",
+      "Increase the consumer's concurrency so duplicates are processed faster — speed does not make a duplicate safe",
+      "Sort all events by arrival timestamp at the consumer — arrival order is exactly what retries and network delays scramble",
+      "Ask the partner to stop retrying — the producer's behavior is outside your control and other producers will retry too"
+     ],
+     "answer": 0,
+     "why": "Idempotency and ordering are separate guarantees and the design must state both: a deduplication record keyed on a stable event identity makes reprocessing a no-op, and a sequence check ensures state transitions happen in business order. Faster processing, arrival timestamps, and hoping producers behave address none of the two failure modes the incident demonstrated.",
+     "hint": "Which two guarantees — one about repeats, one about sequence — does the consumer need to enforce itself?",
+     "objectives": [
+      "Domain 1.1 — Design event-driven architectures with idempotency and ordering guarantees"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc2",
+     "title": "Support answers grounded in the product manuals",
+     "situation": "A support team wants an assistant that answers customer questions from 40,000 product manuals and release notes held in S3, with citations, and must never invent a specification. New manuals land daily and stale versions must stop being retrievable within an hour of replacement.",
+     "prompt": "Which architecture delivers grounded retrieval at this scale?",
+     "evidence": [],
+     "choices": [
+      "Fine-tune a model on the manuals each night and answer from its weights — weights cannot be cited, and yesterday's fine-tune still contains the replaced manual",
+      "Ingest the manuals into a Bedrock Knowledge Base with chunking and embeddings stored in a managed vector store, retrieve the top matching passages at query time, and pass only those passages to the model with instructions to answer from them and cite them — daily sync keeps replaced documents from remaining retrievable",
+      "Load the full text of every manual into the prompt — 40,000 documents exceed any context window and cost grows per question",
+      "Keyword-search S3 with Athena and paste the first document found — whole documents are not ranked passages and carry no relevance ordering"
+     ],
+     "answer": 1,
+     "why": "Retrieval-augmented generation separates storage from reasoning: the vector store finds the relevant passages, the model composes an answer constrained to those passages, and citations point back to the source chunks. Fine-tuning bakes facts into weights where they cannot be cited or surgically removed, and stuffing the corpus into a prompt is not physically possible at this scale.",
+     "hint": "Where should the facts live so they can be cited, updated, and removed — in weights, in the prompt, or in a store the query consults?",
+     "objectives": [
+      "Domain 1.2 — Integrate AI/ML services using retrieval-augmented generation patterns"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "sap-c03-sc3",
+     "title": "One tenant is eating the platform",
+     "situation": "A multi-tenant SaaS analytics platform shares one cluster across 300 tenants. One tenant's ad-hoc queries regularly saturate shared compute, other tenants miss their latency targets, and the business also needs to prove that tenant data cannot be read across tenant boundaries.",
+     "prompt": "Which isolation design addresses both the noise and the boundary?",
+     "evidence": [],
+     "choices": [
+      "Add a fairness note to the acceptable-use policy — a policy does not stop a running query from consuming shared compute",
+      "Give every tenant a fully separate account and cluster on day one — full siloing for all 300 tenants removes the cost benefit of pooling where it was never a problem",
+      "Enforce tenant context on every request from the identity token, isolate data with per-tenant keys or row-level controls keyed to that context, and split tenants across pooled and siloed capacity tiers so the heaviest tenants run on dedicated resources — identity, data controls, and capacity tiers each close a different isolation gap",
+      "Cache the noisy tenant's results — caching helps repeated queries, not ad-hoc ones, and does nothing for the data boundary"
+     ],
+     "answer": 2,
+     "why": "Multi-tenant isolation has three layers that fail independently: who the request claims to be (token-carried tenant context), what the data layer will release (per-tenant keys or row-level enforcement), and whose capacity a workload can consume (pool versus silo tiers for the heaviest tenants). The tiered or bridge model applies expensive isolation only where the risk and load justify it.",
+     "hint": "Name the layers: identity, data, and capacity. Which option touches all three?",
+     "objectives": [
+      "Domain 1.1 — Design multi-tenant architectures with tenant isolation"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc4",
+     "title": "Two data centers, one namespace, no single point of failure",
+     "situation": "A manufacturer connects two data centers to AWS for a hybrid estate. Each site must keep resolving internal and AWS names if the other site's link fails, and the cloud connection itself must survive a single device or circuit failure at either site.",
+     "prompt": "Which hybrid design meets both requirements?",
+     "evidence": [],
+     "choices": [
+      "Use one Direct Connect connection and rely on its SLA — a single circuit is a single point of failure regardless of the SLA paperwork",
+      "Put static host entries on every server — entries drift, do not scale, and provide no failover behavior",
+      "Resolve everything from the cloud side only — when the link fails, on-premises systems lose name resolution for their own namespace too",
+      "Provision redundant Direct Connect connections over diverse paths (with a VPN as an additional fallback), terminate them through a Transit Gateway, and deploy Route 53 Resolver endpoints in both directions with forwarding rules so each site resolves the other's namespace locally and survives losing one path"
+     ],
+     "answer": 3,
+     "why": "Hybrid designs fail at single points that look like details: one circuit, one resolver path, one direction of forwarding. Redundant diverse connectivity plus bidirectional Resolver endpoints means each side keeps working — and keeps resolving names — when any one path is lost.",
+     "hint": "Count the single points of failure in each option: circuits first, then name resolution.",
+     "objectives": [
+      "Domain 1.3 — Design hybrid architectures with redundant connectivity and hybrid DNS"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "sap-c03-sc5",
+     "title": "Analysts, auditors, and one lake",
+     "situation": "A company lands raw events, curated tables, and ML features in S3. Analysts need SQL over open table formats, auditors need proof of who accessed which columns, and data teams in three accounts need to share governed datasets without copying files between buckets.",
+     "prompt": "Which data platform design fits?",
+     "evidence": [],
+     "choices": [
+      "Build the lakehouse on S3 with Apache Iceberg tables registered in the Glue Data Catalog, govern fine-grained table and column access with Lake Formation, and share datasets cross-account through Lake Formation and RAM instead of bucket copies — one governed catalog serves query, audit, and sharing",
+      "Give each account a full copy of every dataset — copies diverge, multiply storage cost, and make access auditing three separate stories",
+      "Store everything as unpartitioned CSV and let analysts scan it — scan cost and the absence of table semantics grow with every terabyte",
+      "Gate access with bucket policies alone — bucket policies cannot express column-level grants or produce the per-table audit view required"
+     ],
+     "answer": 0,
+     "why": "The lakehouse pattern is catalog plus governance, not just storage: Iceberg gives tables transactions and time travel on S3 objects, the Glue catalog makes them discoverable, and Lake Formation expresses the fine-grained, cross-account sharing and auditing that bucket-level controls cannot.",
+     "hint": "What turns a bucket of files into a governed platform — the catalog and the permission layer, or more copies?",
+     "objectives": [
+      "Domain 1.5 — Design data lake and lakehouse architectures with governed sharing"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc6",
+     "title": "Live telemetry for a stadium crowd",
+     "situation": "A sports app must push live play-by-play updates to 200,000 connected fans with sub-second fan-out, and personalize the stream at the edge so fans see their own team's view. Connections stay open for hours and clients reconnect aggressively after any drop.",
+     "prompt": "Which delivery design matches this shape?",
+     "evidence": [],
+     "choices": [
+      "Poll a REST endpoint every second from every client — 200,000 requests per second of mostly-empty polls buys latency and cost, not liveness",
+      "Hold the persistent connections on API Gateway WebSocket APIs (or an equivalent managed WebSocket tier) backed by stateless Lambda or container handlers with connection state externalized, and use CloudFront with edge functions to personalize cached content close to fans — managed connection scale plus externalized state survives reconnect storms",
+      "Keep connection state in the memory of a fixed EC2 fleet — losing one instance loses its fans' state, and the fleet cannot grow mid-match",
+      "Send updates as individual emails — email latency and throttling make it unusable as a live channel"
+     ],
+     "answer": 1,
+     "why": "Persistent, bidirectional, high-fan-out traffic is the WebSocket shape: the connection tier is managed so reconnect storms are absorbed, handlers stay stateless with connection state in a shared store so any node can serve any fan, and edge personalization keeps the common content cached while the per-fan view is assembled cheaply.",
+     "hint": "What breaks first in the wrong options — the request rate, the in-memory state, or the channel itself?",
+     "objectives": [
+      "Domain 1.1 — Design real-time architectures with WebSocket APIs and edge personalization"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-x2",
+     "title": "Agents with the run of the estate",
+     "domain_id": "sapc03-cloud-architecture",
+     "situation": "A platform team proposes Bedrock-agent assistants for 3,000 employees: agents will read documents, open tickets, and execute refunds and access grants through internal APIs. The draft design gives every agent one shared broad role and relies on system prompts to keep agents within policy.",
+     "prompt": "Which redesign makes this approvable at Professional standard?",
+     "choices": [
+      "Give agents per-user delegated authority through AgentCore Identity with scoped tool permissions, human approval for irreversible actions (refunds, grants), Guardrails on inputs/outputs, and full tool-call audit — authority in IAM and workflow, not in prompt text",
+      "Approve as drafted; system prompts from the platform team are a sufficient control",
+      "Restrict agents to read-only document Q&A permanently and abandon the operational use cases",
+      "Require employees to paste an approval code into chat before each agent action"
+     ],
+     "answer": 0,
+     "why": "C03 agentic-architecture skills demand platform-enforced controls: identity-scoped tool authorization, human-in-the-loop gates on irreversible operations, Guardrails filtering, and auditable tool calls. Prompt text is not an enforcement boundary; read-only-forever abandons the stated business value; chat-pasted codes are neither scalable nor an authorization system.",
+     "hint": "Ask where each control is enforced: model goodwill, or platform mechanism?",
+     "objectives": [
+      "SAP-C03 Domain: Architecture Design — agentic AI systems with Bedrock AgentCore",
+      "Domain: Security and Governance — tool-use authorization and human approval"
+     ],
+     "mins": 12,
+     "evidence": [
+      [
+       "Scale",
+       "3,000 employees; agents execute refunds and access grants"
+      ],
+      [
+       "Draft flaw",
+       "One shared broad role; policy enforced by system prompts"
+      ]
+     ]
+    },
+    {
+     "id": "sap-c03-x5",
+     "title": "An SCP exception by Friday, or the launch slips",
+     "domain_id": "sapc03-cloud-architecture",
+     "situation": "A product team launching Friday discovers an SCP denies the service-linked role creation its deployment pipeline needs in the production OU. The team asks the platform architect to 'just remove the SCP from the OU for a week' — the control also blocks three unrelated high-risk actions for forty other accounts in the OU. The launch is revenue-bearing and the CTO is watching.",
+     "prompt": "Which response is professionally correct?",
+     "choices": [
+      "Grant a time-boxed exception scoped to the specific account and action (a narrowly-targeted SCP or permission path for that pipeline only), compensated by a detective control alerting on that action estate-wide, recorded in the exception register with an expiry and a remediation item to fix the pipeline's role model — the launch ships and the guardrail survives",
+      "Remove the SCP from the OU for a week as asked; forty accounts briefly losing three preventive controls is an acceptable launch cost",
+      "Refuse any exception on principle and let the launch slip — guardrails are absolute",
+      "Move the workload account out of the OU permanently so the SCP no longer applies"
+     ],
+     "answer": 0,
+     "why": "Landing-zone operations are exception engineering: the narrowest scoped, expiring, compensated, registered exception preserves both the launch and the control model. Removing the SCP exposes forty accounts to three high-risk actions; absolutist refusal teaches teams to build shadow accounts outside the zone; moving the account out permanently trades a one-week problem for a permanent hole in the estate's governance.",
+     "hint": "Compare blast radii: one account/one action/one week, versus forty accounts/three actions — and versus forever.",
+     "objectives": [
+      "SAP-C03 Domain: Architecture Design — Control Tower landing zones, SCP design and exceptions",
+      "Domain: Security, Compliance, and Governance — preventive vs detective guardrails"
+     ],
+     "mins": 12,
+     "evidence": [
+      [
+       "Blocked",
+       "SCP denies service-linked role creation for one pipeline in the production OU"
+      ],
+      [
+       "Ask",
+       "Remove the SCP from the whole OU for a week (40 accounts affected)"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sapc03-security-governance",
+   "name": "Security, Compliance, and Governance",
+   "summary": "At 25% of SAP-C03, this domain covers identity that scales (federation, SCIM lifecycle, least privilege with boundaries and ABAC), encryption and key strategy including post-quantum readiness, multi-account governance with centralized evidence, compliance and data-sovereignty architecture, and the new tested area of security and responsible AI — guardrails, agent identity, and human oversight.",
+   "key_points": [
+    "Identity is lifecycle plus scope: Identity Center federation with SAML/OIDC and SCIM provisioning, Cognito for customer identity, permission boundaries and ABAC so delegated administration cannot mint administrators, and IAM Roles Anywhere for workloads outside AWS.",
+    "Build a data perimeter in both directions — SCPs and boundaries on identities, resource and VPC endpoint policies on data — and let Access Analyzer and Verified Access prove and police the paths that remain.",
+    "Keys are policy: customer managed KMS keys with restrictive key policies and rotation, TLS 1.3 with ACM or Private CA, CloudHSM where dedicated hardware is required, and an inventoried migration path toward post-quantum algorithms (ML-DSA, ML-KEM) for long-lived secrets.",
+    "Governance must produce evidence automatically: Organizations and Control Tower baselines, CloudTrail, Config, GuardDuty, Security Hub, and Security Lake aggregated where workload teams cannot alter them, with SCPs and RCPs making the baseline non-optional.",
+    "Responsible AI is engineered, not prompted: Bedrock Guardrails for filtering and PII, AgentCore Identity for agent access control, invocation logging for audit, and Step Functions human-approval steps where a person must be in the loop."
+   ],
+   "scenarios": [
+    {
+     "id": "sap-c03-sc7",
+     "title": "New hires productive on day one, gone accounts gone everywhere",
+     "situation": "A company federates its workforce IdP into AWS IAM Identity Center. Joiners currently wait days for accounts to be created in each system, and a leaver's access lingered for a week last quarter because nobody removed it in the second system.",
+     "prompt": "Which identity design closes both gaps?",
+     "evidence": [],
+     "choices": [
+      "Create IAM users in each account for each employee — local users multiply lifecycle work and are exactly what lingered",
+      "Connect the IdP with SCIM provisioning so users and groups are created and deactivated automatically, assign access through group-based permission sets scoped per account, and layer attribute-based controls so permissions follow group and attribute changes — lifecycle events in one place propagate everywhere",
+      "Give the platform team a shared administrator login for provisioning — shared credentials destroy attribution for the most sensitive operations",
+      "Sync the user list by nightly spreadsheet upload — a daily batch still leaves a window measured in hours and depends on someone remembering"
+     ],
+     "answer": 1,
+     "why": "Federation answers who you are; provisioning answers whether your accounts exist and disappear on time. SCIM automation ties the AWS access lifecycle to the IdP lifecycle, and group-based permission sets with attribute-based controls keep the granted access scoped as people move — the leaver problem is a provisioning failure, not a password failure.",
+     "hint": "The incident was not a weak password — it was an account that outlived its owner. Which mechanism deletes on time?",
+     "objectives": [
+      "Domain 2.1 — Design identity lifecycle and federation with IAM Identity Center and SCIM"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc8",
+     "title": "Secrets that must stay secret for twenty years",
+     "situation": "A research firm encrypts archived data that must remain confidential for twenty years. Its security board asks how the encryption strategy accounts for future cryptanalysis advances, including quantum computing, without re-platforming everything this year.",
+     "prompt": "Which strategy is the defensible professional answer?",
+     "evidence": [],
+     "choices": [
+      "Move all data to a single CloudHSM and consider the question closed — key storage does not change the algorithms an attacker records today",
+      "Wait until quantum computers are announced, then migrate — traffic captured now can be decrypted later, so waiting is itself the exposure",
+      "Inventory where cryptography is used and which data has the longest confidentiality life, prioritize hybrid post-quantum key exchange (such as ML-KEM-based hybrid TLS) for data in transit that could be harvested now and decrypted later, and keep symmetric encryption on strong keys with customer managed KMS keys and rotation — protect the long-lived secrets first, on a documented migration path",
+      "Double-encrypt everything with two classical algorithms — layering classical algorithms does not address the class of attack the board named"
+     ],
+     "answer": 2,
+     "why": "Harvest-now-decrypt-later is what makes this urgent today rather than theoretical: long-confidentiality data in transit should move first to hybrid post-quantum key exchange, while data at rest on strong symmetric keys with managed rotation ages far better. The deliverable is an inventory, a priority order, and a migration path — not a panic rebuild or a deferral.",
+     "hint": "Which data is at risk today even though the attack is in the future — and what property (lifetime) ranks it?",
+     "objectives": [
+      "Domain 2.2 — Design encryption and key strategies including post-quantum readiness"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "sap-c03-sc9",
+     "title": "Prove no workload can reach the internet with data",
+     "situation": "A regulated workload must demonstrate a data perimeter: identities from the company's accounts should reach only expected resources, and resources should accept calls only from expected networks and accounts — including through VPC endpoints, which a review found configured with wide-open policies.",
+     "prompt": "Which control set actually builds the perimeter?",
+     "evidence": [],
+     "choices": [
+      "Rely on the VPC route tables having no internet route — endpoints and cross-account calls bypass route-table reasoning entirely",
+      "Encrypt all traffic with TLS and consider the perimeter proven — encryption protects content in transit, not who may call what",
+      "Run one Access Analyzer review at launch and file the report — new policies and endpoints change the answer the day after the review",
+      "Combine SCPs and permission boundaries on the identity side, resource policies and VPC endpoint policies restricted to specific principals and resources on the resource side, and use IAM Access Analyzer findings to continuously prove there are no unintended external access paths — a perimeter is the intersection of both directions, verified continuously"
+     ],
+     "answer": 3,
+     "why": "A data perimeter is bidirectional: identity-based controls limit what your principals can do anywhere, resource-based controls (including endpoint policies, the review's gap) limit who can reach your data from anywhere, and continuous analysis is what turns a design claim into evidence. Any single layer leaves a direction unguarded.",
+     "hint": "How many directions does a perimeter have? Check each option for the endpoint-policy gap the review found.",
+     "objectives": [
+      "Domain 2.1 — Design data perimeters with endpoint policies and continuous access analysis"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc10",
+     "title": "A public chatbot with a compliance problem",
+     "situation": "A retailer launches a generative-AI support assistant on Bedrock. Within a week it has repeated a competitor's marketing claim from a poisoned support article, produced one disallowed response, and support cannot show auditors what the model saw or answered.",
+     "prompt": "Which control set addresses safety and auditability together?",
+     "evidence": [],
+     "choices": [
+      "Put Bedrock Guardrails in front of the model with content filters, denied topics, and PII controls; ground answers in a curated knowledge base; and log model invocations and guardrail interventions to the central audit store so every answer can be reconstructed for review",
+      "Add 'please be safe' to the system prompt — a prompt is a request, not an enforceable control, and produces no audit evidence",
+      "Fine-tune the model on approved answers only — fine-tuning does not filter live inputs or log what happened",
+      "Have support staff review every answer before it is sent — human pre-review destroys the latency and scale the assistant exists for"
+     ],
+     "answer": 0,
+     "why": "Responsible-AI controls live outside the prompt: guardrails enforce filtering and topic boundaries deterministically, grounding constrains what the model can draw on, and invocation logging creates the audit trail. Prompt wording, fine-tuning, and manual review each fail at least one of the three requirements — enforcement, grounding, evidence.",
+     "hint": "Which option is a control (it can block), a grounding (it constrains sources), and a record (it can be audited) at once?",
+     "objectives": [
+      "Domain 2.5 — Design security and responsible-AI controls for generative AI workloads"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc11",
+     "title": "Sixty accounts, one security story",
+     "situation": "After an acquisition spree a CISO inherits 60 accounts with separate CloudTrail trails, inconsistent Config recording, and findings in five consoles. She needs one evidence view for auditors and automated proof that baseline controls stay on in every new account.",
+     "prompt": "Which governance design delivers it?",
+     "evidence": [],
+     "choices": [
+      "Ask each account team to email a monthly compliance spreadsheet — self-reported spreadsheets are not evidence and arrive stale",
+      "Use AWS Organizations with Control Tower or an equivalent landing zone to apply baseline guardrails to every account, aggregate CloudTrail, Config, GuardDuty, and Security Hub into a central security account (with Security Lake for queryable evidence), and enforce SCPs and RCPs so the baseline cannot be switched off locally",
+      "Deploy one scanner instance in the largest account — a single-account tool cannot see organization-wide configuration or enforce baselines",
+      "Give auditors read access to all 60 accounts individually — access is not aggregation; the review burden and inconsistency remain"
+     ],
+     "answer": 1,
+     "why": "Multi-account governance is a factory problem: baselines must be applied by the landing zone at account creation, telemetry must flow to a security account the workload teams cannot alter, and preventive policies must make the baseline non-optional. Anything that depends on each team remembering is a process hope, not a control.",
+     "hint": "Which option applies the baseline automatically, centralizes the evidence, and prevents local opt-out — all three?",
+     "objectives": [
+      "Domain 2.3 — Design multi-account governance with centralized logging and compliance automation"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "sap-c03-sc12",
+     "title": "The partner who needs exactly one dataset",
+     "situation": "A company must let an analytics partner's AWS account run queries against one governed dataset for 90 days. The partner must never be able to decrypt or copy the underlying data outside the grant, and the company must be able to prove the boundary to its own auditors.",
+     "prompt": "Which sharing design enforces this?",
+     "evidence": [],
+     "choices": [
+      "Send the partner a copy of the data encrypted with a shared password — a copy outside the grant cannot be recalled, expired, or audited",
+      "Create an IAM user in the company's account for the partner — long-lived third-party credentials in your account outlive the engagement's intent",
+      "Share the dataset through Lake Formation and RAM with fine-grained grants to the partner principal, keep the data encrypted with a customer managed KMS key whose key policy names only the intended principals, and add an SCP plus key-policy conditions that deny use from outside the approved accounts — grant, key, and policy layers agree on exactly one boundary",
+      "Publish the dataset to a public bucket with obscure object names — obscurity is not authorization and the objects are one leak from open"
+     ],
+     "answer": 2,
+     "why": "Controlled sharing is enforced in layers that must all say the same thing: the sharing grant (Lake Formation/RAM), the encryption key policy (only named principals can decrypt), and the preventive policy ceiling (SCPs deny use from elsewhere). A sent copy or a borrowed credential leaves the company's enforcement behind entirely.",
+     "hint": "Which option can be expired on day 90 and proven to auditors — and which options leave your control the moment they are used?",
+     "objectives": [
+      "Domain 2.3 — Design governed cross-account data sharing and key isolation"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-x1",
+     "title": "Decrypt-later risk on a 20-year archive",
+     "domain_id": "sapc03-security-governance",
+     "situation": "A research institution encrypts clinical archives that must stay confidential for 20 years. Its CISO asks the architecture board how post-quantum risk changes the design today, given adversaries can record ciphertext now and decrypt it when quantum capability matures.",
+     "prompt": "Which response is professionally correct?",
+     "choices": [
+      "Prioritize hybrid post-quantum key exchange (ML-KEM) for the paths that create and move this long-lived ciphertext, adopt PQ-capable signing (ML-DSA) for new long-lived signatures, and record the inventory-driven sequence — harvest-now-decrypt-later makes long-lived data the first migration class",
+      "Wait until quantum computers are commercially available, then re-encrypt the archive in one project",
+      "Increase symmetric key sizes estate-wide and treat the question as closed",
+      "Move the archive offline to tape, which removes all cryptographic risk"
+     ],
+     "answer": 0,
+     "why": "Harvest-now-decrypt-later inverts the timeline: the exposure is created today, so long-lived confidentiality requirements migrate first — exactly the SAP-C03 post-quantum skill. Waiting guarantees the recorded ciphertext outlives classical protection; larger symmetric keys do not address key-exchange harvesting; tape changes storage risk, not the cryptography already used in transit and at ingestion.",
+     "hint": "The deciding variable is data lifetime versus cryptosystem lifetime — 20 years loses to harvest-now.",
+     "objectives": [
+      "SAP-C03 Domain: Security, Compliance, and Governance — post-quantum cryptography readiness",
+      "Apply risk-prioritized cryptographic migration"
+     ],
+     "mins": 12,
+     "evidence": [
+      [
+       "Data",
+       "Clinical archives, 20-year confidentiality requirement"
+      ],
+      [
+       "Threat",
+       "Record-now, decrypt-later against classical key exchange"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sapc03-cost",
+   "name": "Cost-Optimized Architecture Design",
+   "summary": "Weighted at 15% of SAP-C03, this domain treats cost as an architectural output: pricing models matched to duty cycles (Savings Plans, Reserved, Spot, Graviton, rightsizing), data-transfer and network costs designed away with endpoints and placement, tagging and cost allocation that finance can defend, and storage and database tiers priced by how data actually ages — including the new cost surface of AI/ML inference.",
+   "key_points": [
+    "Sequence commitments last: eliminate waste, right-size with Compute Optimizer evidence, modernize to Graviton and current generations, then cover the stable remainder with Savings Plans or Reserved capacity.",
+    "Follow the transfer money: gateway endpoints for S3 and DynamoDB are free, interface endpoints and NAT placement are AZ-sensitive, CloudFront with Origin Shield cuts origin traffic, and cross-Region replication (S3 CRR, DynamoDB global tables) is a priced decision, not a default.",
+    "Allocation requires enforcement: a small mandatory tag set enforced by tag policies, SCPs, and Config rules, with cost categories, Cost Explorer, and the Cost and Usage Report turning tagged usage into defensible chargeback.",
+    "Price data by its age curve: S3 Intelligent-Tiering and lifecycle rules into Glacier classes matched to retrieval urgency, gp3 over-provisioning avoided, DynamoDB capacity modes and Aurora Serverless or I-O-Optimized chosen by duty cycle, and backup and log retention treated as costs with owners.",
+    "AI inference is metered in tokens: model tiering, batching, response caching, and per-customer token monitoring (including Bedrock usage) are architectural levers, and cross-Region inference routing trades price against latency and data rules."
+   ],
+   "scenarios": [
+    {
+     "id": "sap-c03-sc13",
+     "title": "The NAT gateways cost more than the app",
+     "situation": "A VPC-heavy workload's bill shows NAT gateway hourly and per-gigabyte charges rivaling compute. Traffic analysis shows most egress is calls to S3, DynamoDB, and a handful of AWS APIs from private subnets spread across three AZs.",
+     "prompt": "Which redesign removes most of this cost without weakening the network design?",
+     "evidence": [],
+     "choices": [
+      "Replace NAT gateways with larger NAT gateways — NAT pricing is hourly plus per-gigabyte at any size",
+      "Move the workloads into public subnets — removing NAT by exposing workloads trades a cost problem for a security incident",
+      "Add free gateway VPC endpoints for S3 and DynamoDB so that traffic never touches a NAT gateway, use interface endpoints only for the APIs that justify them, and align NAT placement with AZ-aware traffic so remaining internet egress stops crossing AZs — remove the traffic from the metered path instead of paying it faster",
+      "Batch application logs more aggressively — log volume is not the traffic the analysis identified"
+     ],
+     "answer": 2,
+     "why": "Endpoint choice is a pricing decision: gateway endpoints for S3 and DynamoDB carry no hourly or per-gigabyte charge, interface endpoints trade a small hourly fee for avoiding NAT charges, and cross-AZ NAT traversal adds transfer charges on top. The fix follows the traffic analysis service by service.",
+     "hint": "Which destinations can leave the metered path entirely, for free, and which option removes them?",
+     "objectives": [
+      "Domain 3.2 — Optimize data transfer and network costs with VPC endpoint strategy"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc14",
+     "title": "The AI feature works and the bill is terrifying",
+     "situation": "A document-summarization feature built on a large foundation model costs more per month than the product it supports earns. Requests are mostly short documents, many repeat the same documents, and latency targets allow a few seconds.",
+     "prompt": "Which set of changes attacks the real cost drivers?",
+     "evidence": [],
+     "choices": [
+      "Move the workload to a cheaper Region and stop there — the per-token price of the same oversized model choice barely changes",
+      "Raise the product's price until the feature breaks even — pricing may change, but the waste the question describes remains untouched",
+      "Pre-generate summaries for every document ever uploaded — generating summaries nobody requests converts on-demand cost into guaranteed waste",
+      "Route requests by difficulty — smaller, cheaper models for routine documents with escalation only when needed — add response caching for repeated documents, use batch inference for the non-urgent backlog, and monitor token usage per customer so heavy users are visible in unit economics"
+     ],
+     "answer": 3,
+     "why": "Foundation-model cost is tokens times tier, multiplied by how often you pay it: model routing cuts the tier for easy work, caching cuts repeat payments to zero, batch pricing cuts the rate for work that can wait, and per-customer token visibility makes the unit economics manageable. Region shopping touches none of those levers.",
+     "hint": "Name the levers: tier, repetition, urgency, visibility. Which option pulls all four?",
+     "objectives": [
+      "Domain 3.1 — Optimize AI/ML workload costs with model tiering, caching, and batching"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "sap-c03-sc15",
+     "title": "Finance cannot say who spent what",
+     "situation": "A platform team runs one AWS account estate for nine product teams. Tags exist on about half of all resources, Cost Explorer shows a large 'untagged' bucket, and two teams dispute every quarterly chargeback because the numbers cannot be defended.",
+     "prompt": "Which programme makes cost allocation trustworthy?",
+     "evidence": [],
+     "choices": [
+      "Define a small mandatory tagging standard, enforce it preventively with tag policies and SCPs that deny untagged resource creation for in-scope services, detect drift with Config rules, and build chargeback on cost categories and the Cost and Usage Report so every figure traces to tagged usage",
+      "Ask teams to tag more carefully and re-issue the spreadsheet — voluntary tagging is what produced 50% coverage",
+      "Split the bill evenly nine ways — equal splits are defensible only until the first team that uses almost nothing asks why",
+      "Buy a dashboard tool and point it at the same data — a prettier view of untagged spend is still untagged spend"
+     ],
+     "answer": 0,
+     "why": "Chargeback is an enforcement problem before it is a reporting problem: preventive controls make new resources arrive tagged, detective controls find the drift, and only then do cost categories and the CUR make allocation auditable. Reporting tools amplify whatever data quality already exists.",
+     "hint": "What has to happen at creation time — not at report time — for the numbers to be defensible?",
+     "objectives": [
+      "Domain 3.3 — Design cost allocation and visibility with enforced tagging and chargeback"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc16",
+     "title": "Cold data on hot storage",
+     "situation": "An S3 estate holds 2 PB of media and logs. Analysis shows 80% of objects are untouched after 30 days but must remain retrievable for years for compliance; a small, unpredictable subset is re-read suddenly when old cases reopen.",
+     "prompt": "Which lifecycle design fits this access pattern?",
+     "evidence": [],
+     "choices": [
+      "Keep everything in S3 Standard for simplicity — simplicity here means paying hot prices for cold data for years",
+      "Transition objects through S3 Intelligent-Tiering or lifecycle rules into infrequent-access and archive tiers (Glacier Instant or Flexible Retrieval for the reopenable set, Deep Archive for the truly frozen remainder), keeping retrieval class matched to how urgently a reopened case needs its data",
+      "Move everything to Deep Archive after 30 days — the first reopened case that needs data in hours exposes the mismatch",
+      "Delete objects after a year and keep local tape copies — the compliance requirement says retrievable for years, and re-introducing tape re-creates the problem cloud storage solved"
+     ],
+     "answer": 1,
+     "why": "Storage cost design is access-pattern matching at scale: most objects go cold and should be priced cold, but retrieval urgency varies within the cold set, so archive classes are chosen per subset — instant or flexible retrieval where reopening is time-sensitive, deep archive only where it genuinely is not.",
+     "hint": "The pattern has two variables — how cold, and how fast back. Which option prices both?",
+     "objectives": [
+      "Domain 3.4 — Optimize storage costs with lifecycle and archive tiering"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc17",
+     "title": "Commit discounts, in the right order",
+     "situation": "A stable workload runs a previous-generation instance fleet at 12% average CPU. Finance wants a three-year commitment signed this week to 'lock in savings', and the platform lead is uneasy.",
+     "prompt": "Which sequence produces the largest defensible saving?",
+     "evidence": [],
+     "choices": [
+      "Sign the three-year commitment now at the current fleet size — it discounts oversized instances for three years and calls the waste a saving",
+      "Turn off half the fleet without analysis — unmeasured cuts trade a cost problem for an availability incident",
+      "Right-size first using Compute Optimizer and utilization history, migrate the fleet to current-generation (Graviton where the workload supports it) for the performance-per-dollar gain, and only then cover the stable remainder with Savings Plans — commitments discount the footprint you actually need, not the waste you currently run",
+      "Switch everything to Spot capacity — interruptible capacity under a stable, presumably steady workload trades the bill for eviction risk"
+     ],
+     "answer": 2,
+     "why": "The ordering is the architecture: eliminate and right-size remove spend, modernization (Graviton and current generations) reduces the unit price of what remains, and commitments then discount a stable, measured baseline. Committing first is the one sequence that guarantees paying for the waste for the full term.",
+     "hint": "Which step must never come first — and why does signing early feel like saving while doing the opposite?",
+     "objectives": [
+      "Domain 3.1 — Optimize compute costs with rightsizing, Graviton, and commitment sequencing"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "sap-c03-sc18",
+     "title": "Spiky writes, steady reads, one database bill",
+     "situation": "A DynamoDB-backed application has brief write storms twice a day and steady reads otherwise. On-demand pricing makes the storms expensive; the team fears provisioned capacity will throttle during the storms. A second workload, an Aurora reporting database, is idle 20 hours a day.",
+     "prompt": "Which capacity choices fit each workload?",
+     "evidence": [],
+     "choices": [
+      "Set DynamoDB provisioned capacity to the storm peak permanently — paying peak capacity all day recreates the on-demand cost problem inverted",
+      "Leave both as they are because changing capacity modes is risky — the duty cycles described are exactly the ones serverless and autoscaling models exist for",
+      "Move the reporting database to the largest Aurora instance for headroom — headroom on an idle-20-hours database is the cost being complained about",
+      "Keep DynamoDB on-demand only if storm cost truly dominates, otherwise use provisioned capacity with auto scaling sized from the storm profile — and move the reporting database to Aurora Serverless v2 so it scales to near-zero when idle and up when reports run — each service gets the capacity model that matches its duty cycle"
+     ],
+     "answer": 3,
+     "why": "Capacity-model selection is duty-cycle matching: bursty-but-predictable tables reward provisioned capacity with autoscaling tuned to the known storm, while a database that sleeps most of the day rewards a serverless model that scales down. Permanent peak provisioning and permanent over-sizing both pay for capacity nobody uses.",
+     "hint": "Draw each workload's day: two storms, and twenty idle hours. Which option prices the drawing?",
+     "objectives": [
+      "Domain 3.4 — Optimize database costs by matching capacity models to duty cycles"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-x6",
+     "title": "The review where cost and resilience collide",
+     "domain_id": "sapc03-cost",
+     "situation": "A Well-Architected review of a payments workload surfaces two high-risk items in the same session: the workload runs single-AZ for its database tier to hold costs down (resilience), and its cross-Region backup copies every snapshot daily although the business RPO is 24 hours and restore tests show the copies are never the ones used (cost). Finance wants both line items cut this quarter; the payments owner wants both risks closed this quarter. The budget covers one major change.",
+     "prompt": "Which recommendation sequences the work professionally?",
+     "choices": [
+      "Close the resilience risk first — move the database tier to Multi-AZ — funded in part by the backup finding itself: cut snapshot copies to the RPO the business actually stated and verify with a restore test, banking the saving against the Multi-AZ cost; record both decisions, the accepted interim risk, and the re-measurement date in the review backlog",
+      "Cut both costs now and accept both risks silently; the review has documented them, which transfers accountability",
+      "Fund Multi-AZ and keep daily cross-Region copies unchanged — resilience spending must never be offset by efficiency findings",
+      "Defer both items to next quarter so neither stakeholder loses this quarter"
+     ],
+     "answer": 0,
+     "why": "Professional Well-Architected practice trades explicitly: the backup copies exceed the stated RPO, so reducing them to the business's own requirement — proven by a restore test — is not a resilience cut, it is waste removal that funds the genuine resilience gap. Documenting a risk does not transfer it, resilience budgets still obey arithmetic, and deferring a known single-AZ payments database because the meeting was uncomfortable is how findings become incidents.",
+     "hint": "One finding is spending beyond the stated requirement; the other is operating below it. Which is which?",
+     "objectives": [
+      "SAP-C03 Domain: Cost-Optimized Architecture — Well-Architected cost pillar, RPO-driven backup design",
+      "Domain: Resilience — Multi-AZ database tiers and tested restores"
+     ],
+     "mins": 12,
+     "evidence": [
+      [
+       "Findings",
+       "Single-AZ database tier (resilience risk); daily cross-Region snapshot copies vs a stated 24h RPO (cost waste)"
+      ],
+      [
+       "Constraint",
+       "Budget covers one major change this quarter"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sapc03-resilience-migration",
+   "name": "Resilience, Migration, and Business Continuity",
+   "summary": "At 15% of SAP-C03, this domain joins two disciplines that share one habit of mind — proof before the event. Migration: discovery-led portfolio decisions, the migration patterns from rehost to refactor, database migration with DMS, and legacy and mainframe modernization. Continuity: RTO/RPO arithmetic, continuous-replication DR, centralized backup governance, ransomware-proof copies, and fault-injection testing that turns resilience from a claim into evidence.",
+   "key_points": [
+    "Discovery outranks documentation: reconcile the CMDB against discovered inventory, traffic-proven dependencies, and real utilization before assigning patterns or locking wave plans.",
+    "Match the migration pattern to the constraint: rehost with AWS Transform or MGN for deadline-driven exits, replatform to managed services and mainframe runtimes where the platform is the problem, and reserve refactor — strangler-fig, one capability at a time — for workloads that earn it.",
+    "RTO and RPO are arithmetic: nightly backups cannot meet a 15-minute RPO, so continuous replication (Elastic Disaster Recovery, native store replication) plus Route 53 and Application Recovery Controller failover is what buys tight targets — and only a rehearsed test proves them.",
+    "Backup is a control plane, not a folder: AWS Backup with centralized policies, Vault Lock, and cross-account copies, S3 Object Lock and snapshot lock for ransomware resistance, and timed restore drills as the acceptance test.",
+    "Resilience is validated experimentally: Resilience Hub assessments and Fault Injection Service game days run against a written steady-state hypothesis, including multi-cluster container failover, produce the evidence auditors and regulators accept."
+   ],
+   "scenarios": [
+    {
+     "id": "sap-c03-sc19",
+     "title": "Four hours to be back, fifteen minutes of data",
+     "situation": "A claims platform must restore service within 4 hours of losing its primary Region and may lose at most 15 minutes of data. The current design is nightly backups copied cross-Region; the business has now funded a real DR capability and a first full test this quarter.",
+     "prompt": "Which DR design meets the stated RTO and RPO?",
+     "evidence": [],
+     "choices": [
+      "Keep nightly backups and restore faster by using bigger instances — a nightly backup cannot meet a 15-minute RPO no matter how fast the restore runs",
+      "Document a detailed manual runbook and rely on it during the event — an untested manual process rarely achieves its paper RTO, and the RPO still fails",
+      "Run active-active in both Regions immediately — it exceeds the funded requirement and doubles the data-design work without a stated need",
+      "Deploy a warm standby in the secondary Region with continuous replication — Elastic Disaster Recovery for servers and native continuous replication for data stores — health-driven failover through Route 53 with Application Recovery Controller readiness checks, and a rehearsed failover test this quarter to prove the 4-hour figure"
+     ],
+     "answer": 3,
+     "why": "RTO and RPO are arithmetic before they are architecture: a nightly backup's RPO is measured in hours, so it fails the 15-minute bound outright. Continuous replication is what buys the RPO, a warm standby buys the RTO, and the rehearsed test is what converts both from claims into evidence.",
+     "hint": "Check the arithmetic first: what is the actual RPO of a nightly backup?",
+     "objectives": [
+      "Domain 4.2 — Design disaster recovery to meet stated RTO and RPO targets"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "sap-c03-sc20",
+     "title": "Off the mainframe before the contract ends",
+     "situation": "A nightly COBOL batch estate settles insurance claims and must finish by 6 AM. The mainframe contract expires in 14 months. Leadership wants the fastest credible exit and explicitly prefers changing the platform over rewriting the business logic.",
+     "prompt": "Which route should the architect propose?",
+     "evidence": [],
+     "choices": [
+      "Replatform the batch estate with AWS Mainframe Modernization's managed runtime for the existing COBOL and JCL, migrating data with the associated tooling and validating settlement outputs job by job against the mainframe baseline — the code survives, the platform changes, and the deadline is credible",
+      "Rewrite every batch job as serverless functions within the contract window — a full rewrite of a settlement estate inside 14 months is the highest-risk option on the table",
+      "Renew the mainframe contract and revisit in five years — this abandons the stated objective and the deadline with it",
+      "Lift the jobs onto generic Linux VMs with no runtime strategy — COBOL batch depends on its runtime and scheduler semantics, not just on having a machine"
+     ],
+     "answer": 0,
+     "why": "Replatforming is defined by what it preserves: the business logic stays, the execution platform changes. A managed mainframe runtime honors both the contract deadline and the preference against rewriting, while job-by-job output validation against the old baseline is what makes the move provable rather than hopeful.",
+     "hint": "Which option changes the platform while keeping the code — and how is correctness proven?",
+     "objectives": [
+      "Domain 4.1 — Select migration strategies including mainframe replatforming"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc21",
+     "title": "Strangle the monolith, one capability at a time",
+     "situation": "A landed monolith's payment-authorization step changes weekly for regulatory reasons, but every change requires redeploying the entire application and retesting all of it. The business wants change velocity on that step without a big-bang rewrite.",
+     "prompt": "Which modernization step delivers it?",
+     "evidence": [],
+     "choices": [
+      "Rewrite the monolith as microservices in one programme — a big-bang rewrite is precisely what the brief rules out",
+      "Route payment-authorization traffic at the API Gateway or load balancer to a new independently deployed service while the monolith keeps everything else, run both paths in parallel until behavior matches, then retire the monolith's copy — the strangler step is independently deployable, measurable, and reversible",
+      "Deploy the monolith more often — frequency on an all-or-nothing deployment unit does not isolate the changing step",
+      "Add servers to the monolith — capacity was never the constraint; change coupling is"
+     ],
+     "answer": 1,
+     "why": "The strangler pattern earns modernization incrementally: put a routing seam in front of the monolith, move one high-change capability behind it, prove equivalence in parallel, and only then remove the original. Each step is small, reversible, and measurable — the opposite of the forbidden big bang.",
+     "hint": "Where does the seam go so one capability can move while the rest stays?",
+     "objectives": [
+      "Domain 4.1 — Modernize workloads incrementally with the strangler fig pattern"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc22",
+     "title": "Ransomware rehearsal",
+     "situation": "A board asks whether the company could recover from ransomware that reaches production credentials. Today backups sit in the same accounts as production, several backup copies can be deleted by the same roles that administer the workloads, and no restore has ever been timed.",
+     "prompt": "Which design makes recovery credible?",
+     "evidence": [],
+     "choices": [
+      "Increase backup frequency in the same accounts — copies the attacker can also delete are not a recovery position, whatever their frequency",
+      "Keep an offline spreadsheet listing where backups live — a list does not make any copy undeletable or restorable",
+      "Centralize backups under AWS Backup with Backup Vault Lock and cross-account copies into a locked vault in a separate security account, protect S3 data with Object Lock and EBS snapshots with snapshot lock, and run timed restore drills — immutability, separation, and rehearsal together are what make recovery a fact instead of a hope",
+      "Rely on the storage platform's recycle bin — short retention windows and same-account control leave both gaps the scenario names"
+     ],
+     "answer": 2,
+     "why": "Ransomware recovery fails on control, not on copies: if the compromised roles can delete the backups, there are no backups. Vault locks and object locks make copies undeletable for their retention, a separate account separates the control plane, and timed drills prove the restore path actually works.",
+     "hint": "Ask of every copy: who can delete it, and has anyone ever restored it on a clock?",
+     "objectives": [
+      "Domain 4.3 — Design ransomware-resilient backup and recovery architectures"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "sap-c03-sc23",
+     "title": "Discovery contradicts the spreadsheet",
+     "situation": "A migration programme's CMDB lists 180 servers. Network discovery and traffic analysis find 230 servers, 40 dependency edges nobody documented, and 35 servers with no traffic in 90 days. The programme board wants to lock the wave plan this week.",
+     "prompt": "Which response protects the migration?",
+     "evidence": [],
+     "choices": [
+      "Lock the wave plan to the CMDB to keep the schedule — planning against an inventory known to be wrong manufactures cutover incidents",
+      "Move the undocumented servers first to get them out of the way — unknown dependencies make them the worst first movers",
+      "Ignore the idle servers and migrate everything found — migrating provably unused systems spends waves on workloads that should be retired",
+      "Treat discovery evidence as the portfolio of record: reconcile the CMDB against discovered inventory, assign each workload a migration pattern from the 7 Rs using utilization and dependency facts (retiring the provably idle servers), and sequence waves by the discovered dependency groups with test launches before cutover"
+     ],
+     "answer": 3,
+     "why": "Migration plans are only as good as their discovery: traffic-proven inventory and dependencies override interview-based records, idle servers are retirement candidates rather than passengers, and wave order follows the discovered dependency graph. The board's schedule pressure does not change what the evidence says.",
+     "hint": "Which source wins when the spreadsheet and the traffic disagree — and what happens to servers nothing talks to?",
+     "objectives": [
+      "Domain 4.1 — Plan migrations from discovery evidence and dependency mapping"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc24",
+     "title": "Prove the failover before the regulator asks",
+     "situation": "A payments platform runs across two EKS clusters in different Regions. Leadership believes failover works because it is automated, but it has never been exercised; the regulator now expects evidence that steady service continues when one cluster is impaired.",
+     "prompt": "Which programme produces that evidence?",
+     "evidence": [],
+     "choices": [
+      "Run game days with AWS Fault Injection Service against one cluster — pod and node failures, AZ impairment — starting from a written steady-state hypothesis with the metrics that define 'healthy', verify traffic shifts and service levels hold, and record results as resilience evidence reviewed in Resilience Hub",
+      "Read the automation code carefully and attest that it looks correct — untested failover automation is a hypothesis, and the regulator asked for evidence",
+      "Fail over in production without warning to get a realistic test — an unannounced first test risks the outage it is meant to prevent and skips the hypothesis that makes results interpretable",
+      "Buy a second load balancer — the gap is proof of behavior under failure, not another component"
+     ],
+     "answer": 0,
+     "why": "Chaos engineering is disciplined experiment, not breakage: state the steady-state hypothesis first, inject bounded faults in a controlled blast radius, and measure whether service holds. That record — hypothesis, experiment, result — is the evidence a regulator can actually evaluate, and it usually finds the automation gaps leadership assumed away.",
+     "hint": "What must be written down before any fault is injected for the result to mean anything?",
+     "objectives": [
+      "Domain 4.3 — Validate resilience with fault injection and steady-state hypotheses"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "sap-c03-x3",
+     "title": "The DR plan that has only ever been read",
+     "domain_id": "sapc03-resilience-migration",
+     "situation": "An enterprise's multi-Region DR plan scores well in document reviews. It has never been executed: the standby Region's quotas were requested two years ago, runbooks assume instance types since retired, and the last three architecture changes never updated the plan. A new CIO asks for confidence, not documentation.",
+     "prompt": "Which program creates it?",
+     "choices": [
+      "Institutionalize verification: Resilience Hub assessments against RTO/RPO policies after material changes, scheduled FIS experiments with stop conditions in staging and bounded game days, ARC readiness checks on the standby, and findings tracked to closure like defects",
+      "Commission a thicker DR document with the retired instance types corrected",
+      "Run one full production failover this weekend to see what happens",
+      "Add DR review as a standing agenda item in the monthly architecture meeting"
+     ],
+     "answer": 0,
+     "why": "SAP-C03 resilience engineering is a verification practice: Resilience Hub finds policy gaps, FIS proves behavior under injected failure with safety stops, and ARC continuously verifies standby readiness. Editing documents preserves every untested assumption; an unrehearsed full failover is the incident the program exists to prevent; meetings produce no evidence.",
+     "hint": "Confidence comes from executed proof. Which options execute anything?",
+     "objectives": [
+      "SAP-C03 Domain: Resilience, Migration, and Business Continuity — resilience engineering (FIS, Resilience Hub, ARC)",
+      "Domain: Operational Excellence — game days and continuous verification"
+     ],
+     "mins": 12,
+     "evidence": [
+      [
+       "State",
+       "DR plan never executed; stale quotas and instance types"
+      ],
+      [
+       "Ask",
+       "Confidence in recovery, not more documentation"
+      ]
+     ]
+    },
+    {
+     "id": "sap-c03-x4",
+     "title": "The stop condition fires at minute twelve",
+     "domain_id": "sapc03-resilience-migration",
+     "situation": "A scheduled multi-Region game day is underway. Twelve minutes into the injected AZ impairment, the error-rate stop condition fires: the orders API breaches 2% errors, the FIS experiment halts automatically, and the game-day commander sees the standby Region's readiness check had gone red that morning for a quota shortfall nobody triaged. The business sponsor, whose teams booked the day months ago, pressures the commander to override the stop and 'push through — we may not get this window again.'",
+     "prompt": "What does the Professional commander do?",
+     "choices": [
+      "Honor the stop: end the exercise, record the readiness-check failure and the quota shortfall as tracked defects with owners, fix and re-verify readiness, and reschedule — the game day just produced its most valuable finding at the lowest possible price, and overriding a stop condition converts a rehearsal into an unplanned incident",
+      "Override the stop condition once, since the window is rare and the sponsor accepts the risk verbally",
+      "Continue the exercise but skip the failover step, so the day still counts as completed",
+      "Raise the error-rate threshold mid-exercise so the remaining steps can proceed"
+     ],
+     "answer": 0,
+     "why": "Stop conditions and readiness gates are the discipline that separates a game day from an outage: the red ARC readiness check predicted exactly this failure, the quota defect is now evidenced instead of hypothetical, and findings filed with owners are the deliverable. A verbal sponsor override cannot transfer the blast radius; skipping steps falsifies the exercise record; moving thresholds mid-run destroys the measurement the day existed to take.",
+     "hint": "The exercise already succeeded — it found the failure while failure was cheap. What would pushing through add?",
+     "objectives": [
+      "SAP-C03 Domain: Resilience, Migration, and Business Continuity — game days, FIS stop conditions, ARC readiness",
+      "Domain: Operational Excellence — findings tracked to closure"
+     ],
+     "mins": 12,
+     "evidence": [
+      [
+       "State",
+       "Stop condition fired at minute 12; standby readiness red since morning (quota)"
+      ],
+      [
+       "Pressure",
+       "Sponsor wants an override for a rare window"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sapc03-operations",
+   "name": "Operational Excellence and Automation",
+   "summary": "Weighted at 20% of SAP-C03, this domain covers running the estate as a system: infrastructure as code delivered across accounts and Regions with policy as code, CI/CD with DevSecOps evidence (scanning, signing, cross-account promotion), observability that correlates across accounts and extends to AI workloads, and automation that remediates safely — bounded by circuit breakers, rate limits, and backoff so the cure never amplifies the incident.",
+   "key_points": [
+    "IaC is a distribution system: CloudFormation StackSets or CDK pipelines fan changes out across accounts and Regions, Hooks and CDK aspects enforce policy as code before deployment, and secrets live in Secrets Manager or Parameter Store — referenced, never written into templates.",
+    "Pipelines carry proof: CodePipeline and CodeBuild with Inspector and ECR scanning, artifact signing, signature verification at deployment, and blue/green, canary, or rolling releases with automated rollback — promotion across accounts trusts evidence, not the build account.",
+    "Observability means correlation: OpenTelemetry with ADOT and X-Ray for traces that cross services and accounts, Container Insights for fleets, multi-account log aggregation and archival, and SLOs in Application Signals that turn telemetry into a verdict.",
+    "AI workloads need their own signals: model drift, inference latency, per-version quality, and scheduled Bedrock Evaluations — a model can fail completely while every infrastructure dashboard stays green.",
+    "Automate with governors on: EventBridge-triggered Systems Manager runbooks, health-driven recovery, target-tracking and predictive scaling, and remediation wrapped in circuit breakers, bulkheads, and jittered backoff, with Service Quotas and incident runbooks treated as part of the design."
+   ],
+   "scenarios": [
+    {
+     "id": "sap-c03-sc25",
+     "title": "Forty accounts, one template change",
+     "situation": "A platform team must roll a logging change to stacks in 40 accounts across 3 Regions. Manual console edits have already drifted: nine accounts differ from the standard and nobody can say which version each account runs.",
+     "prompt": "Which rollout design restores control?",
+     "evidence": [],
+     "choices": [
+      "Deliver the change through CloudFormation StackSets (or CDK with equivalent pipelines) from a deployment account with service-managed permissions, add policy-as-code checks with CloudFormation Hooks or CDK aspects so non-compliant templates fail before deployment, and read drift detection results as the rollout's proof — one versioned artifact, gated, with drift made visible",
+      "Send each account team the updated template and ask them to apply it — this is the process that produced nine divergent versions",
+      "Write a script that edits resources directly in each account — direct edits bypass the template entirely and make drift permanent and invisible",
+      "Apply the change only in the largest Region and note the rest as pending — partial rollout with no mechanism is drift with a plan attached"
+     ],
+     "answer": 0,
+     "why": "Multi-account IaC is a distribution problem: StackSets provide the fan-out and version record, policy-as-code gates stop bad templates before they land, and drift detection closes the loop by proving accounts match the declared state. Instructions to humans and direct edits both operate outside the system that makes state knowable.",
+     "hint": "Which option makes the state of all 40 accounts knowable from one artifact and one drift report?",
+     "objectives": [
+      "Domain 5.1 — Design infrastructure as code for multi-account and multi-Region delivery"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc26",
+     "title": "Ship to production accounts without trusting any single one",
+     "situation": "A delivery pipeline builds an artifact in a development account and deploys it to production accounts. A security review requires proof that what runs in production is the scanned, approved artifact, and that a compromise of the build account alone cannot push unreviewed code to production.",
+     "prompt": "Which pipeline design satisfies the review?",
+     "evidence": [],
+     "choices": [
+      "Give the build account direct deploy permissions into production — that is precisely the single-account compromise the review forbids",
+      "Promote the artifact cross-account through a pipeline that scans images with Inspector and ECR scanning, signs the artifact, verifies the signature at deployment in the production account, and gates promotion on approval — production trusts the signature and the scan evidence, not the build account's say-so",
+      "Rebuild the artifact inside each production account before deploying — rebuilding breaks the link between what was scanned and what runs",
+      "Email release notes to production administrators for manual deployment — manual steps remove both the evidence chain and repeatability"
+     ],
+     "answer": 1,
+     "why": "Artifact promotion is a chain-of-custody problem: scan once, sign the result, and let the deployment account verify the signature before accepting — so the thing approved is provably the thing running. Direct build-account access concentrates trust where the review says it must not be, and rebuilding severs the evidence chain it exists to create.",
+     "hint": "What travels with the artifact that production can check without trusting the builder?",
+     "objectives": [
+      "Domain 5.2 — Design CI/CD pipelines with cross-account promotion, scanning, and signing"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc27",
+     "title": "One incident, twelve accounts, no single timeline",
+     "situation": "During an outage, engineers cannot reconstruct a request that crossed four services in three accounts: logs sit in separate accounts in different formats, traces stop at the first service boundary, and nobody can say whether the platform met its latency objective that week.",
+     "prompt": "Which observability design fixes all three gaps?",
+     "evidence": [],
+     "choices": [
+      "Increase log retention in each account — more unconnected logs do not create a cross-account timeline",
+      "Ask engineers to note timestamps carefully during incidents — manual correlation fails exactly when the incident is worst",
+      "Standardize telemetry on OpenTelemetry with the ADOT collector so traces propagate across services, aggregate logs cross-account into a central archive with subscription filters, and define service level objectives surfaced through Application Signals so 'are we meeting the objective' is a number, not a debate",
+      "Adopt a single vendor dashboard pointed at one account — the request crosses three accounts; a one-account view is the current problem with better graphics"
+     ],
+     "answer": 2,
+     "why": "Cross-account observability is a correlation problem: shared trace context (carried by OpenTelemetry/ADOT) stitches the request together, centralized log aggregation makes it searchable in one place, and SLOs turn raw telemetry into a verdict. Retention and diligence do not create correlation that the instrumentation never captured.",
+     "hint": "What has to travel with the request itself for three accounts to tell one story?",
+     "objectives": [
+      "Domain 5.3 — Design observability with distributed tracing, log aggregation, and SLOs"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "sap-c03-sc28",
+     "title": "The model got worse and nobody noticed for a month",
+     "situation": "A classification feature's accuracy has been decaying for weeks as customer language drifted. Inference latency is also creeping up, but the team only checks the application dashboard, which shows green because requests still return HTTP 200.",
+     "prompt": "Which monitoring design catches this class of failure?",
+     "evidence": [],
+     "choices": [
+      "Add more application health checks — a model can be confidently wrong with perfect uptime; 200 responses are the failure mode described",
+      "Retrain the model every week on a schedule — blind retraining without drift evidence can ship a worse model with more confidence",
+      "Wait for customer complaints to accumulate — complaints are the lagging indicator this incident already demonstrated",
+      "Monitor the AI workload itself: track prediction distributions and data drift against the training baseline, measure inference latency and error rates per model version, and run scheduled Bedrock Evaluations (or equivalent scored test sets) so quality regressions alarm like availability regressions"
+     ],
+     "answer": 3,
+     "why": "Model failures are silent at the infrastructure layer: the service is up, the answers are wrong. Only AI-specific signals — drift against a baseline, per-version latency and quality, and periodic scored evaluations — detect decay while it is still cheap to fix.",
+     "hint": "The system was 'green' the whole time. Which signals were nobody collecting?",
+     "objectives": [
+      "Domain 5.3 — Design observability for AI workloads including drift and evaluation"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "sap-c03-sc29",
+     "title": "Remediation that made the outage bigger",
+     "situation": "An automated remediation restarts unhealthy tasks whenever a health alarm fires. During a downstream outage, thousands of tasks restarted simultaneously, overwhelmed the recovering dependency, and extended the incident by an hour.",
+     "prompt": "Which automation design prevents the self-inflicted second outage?",
+     "evidence": [],
+     "choices": [
+      "Disable all automation and return to manual remediation — this throws away the recovery speed that works in ordinary incidents to fix one unbounded case",
+      "Wrap remediation in control theory: circuit breakers that halt automation when failures spike, rate limits and bulkheads that bound how many actions run at once, and exponential backoff with jitter between attempts, all wired through EventBridge and Systems Manager runbooks with alarms on the automation itself",
+      "Restart tasks faster so they succeed sooner — faster retries against a recovering dependency are the mechanism of the second outage",
+      "Raise the alarm threshold so it fires less often — fewer triggers leave the unbounded behavior intact for the cases that do fire"
+     ],
+     "answer": 1,
+     "why": "Automation needs the same resilience patterns as the systems it manages: when the environment is failing at scale, the correct behavior is to slow down, bound concurrency, and eventually stop — breakers, limits, and backoff are how a helper avoids becoming an amplifier. The fix is governed automation, not no automation.",
+     "hint": "What should automation do when everything is failing at once — more, faster, or less, under control?",
+     "objectives": [
+      "Domain 5.4 — Design operational automation with circuit breakers, rate limits, and backoff"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "sap-c03-sc30",
+     "title": "Secrets in the template repository",
+     "situation": "A review finds database passwords written as plaintext parameters in CloudFormation templates committed to git, and one password unchanged for two years because rotating it means editing templates in six repositories.",
+     "prompt": "Which design removes both problems?",
+     "evidence": [],
+     "choices": [
+      "Encrypt the template files in the repository — the keys to decrypt them end up next to the templates, and rotation still means editing six repositories",
+      "Restrict the repository to senior engineers — the values still live in git history forever, visible to every clone ever made",
+      "Move secrets into Secrets Manager with automatic rotation, reference them from templates by dynamic reference or ARN so no secret value ever appears in code, and grant each workload's role read access to only its own secrets — rotation becomes a service feature and templates carry references, never values",
+      "Rotate the passwords manually this once — a one-time rotation leaves the storage pattern that caused the finding fully intact"
+     ],
+     "answer": 2,
+     "why": "Secrets management separates the value from the code that uses it: the vault holds and rotates values, templates and roles hold only references and scoped permissions, and git history stops being a credential store. Access tweaks and one-time rotations treat the symptom while the pattern regenerates it.",
+     "hint": "Where should a secret live so that rotating it is configuration, not a code change in six places?",
+     "objectives": [
+      "Domain 5.1 — Manage secrets in infrastructure as code with managed rotation"
+     ],
+     "mins": 3
+    }
+   ]
+  }
+ ],
+ "lessons": [
+  {
+   "domain_id": "sapc03-cloud-architecture",
+   "title": "Designing Cloud-Native Architecture: Events, State, and AI",
+   "concepts": [
+    "The defining discipline of cloud-native design is assuming messages repeat, arrive late, and arrive out of order — because in distributed systems they do. Event-driven architecture works when consumers are built for that reality: every event carries a stable identity, consumers keep a deduplication record, state changes carry sequence information, and anything that cannot be applied yet is buffered or parked rather than forced. Idempotency is not an optimization; it is the property that makes retries — the system's main recovery tool — safe to use.",
+    "State placement decides how far a design can scale. Stateless handlers with state externalized into managed stores (DynamoDB, Aurora, S3, ElastiCache) let any node serve any request, which is what makes autoscaling, task replacement, and multi-AZ operation boring instead of heroic. The corollary is to choose the store from the access pattern: key lookups, relational joins, analytical scans, vector similarity, and time-series each have a store whose economics and limits fit, and forcing one store to serve all five patterns is how platforms acquire their permanent bottlenecks.",
+    "Workflows deserve their own primitive. A multi-step process with waits, approvals, retries, and compensation logic encoded inside a Lambda function becomes invisible and fragile; the same process in Step Functions is a diagram operators can read, with per-step retry policy and an execution history that answers 'where did order 4417 stop' in seconds. Serverless data pipelines follow the same rule: managed stages with explicit state between them beat monolithic jobs whose progress nobody can inspect.",
+    "AI integration is now core architecture, and it has a shape: retrieval before generation. Foundation models in Bedrock answer well when a knowledge base supplies grounded, citable passages; they hallucinate when asked to be the database. Agents built on Bedrock AgentCore need identity, tool scoping, and guardrails designed with the same rigor as any production integration, and SageMaker endpoints remain the answer when the model itself is custom. The architect's job is to place each capability — managed model, retrieval store, agent runtime, custom endpoint — where its cost, latency, and control profile fits.",
+    "Finally, the network and the edge are part of the application design, not plumbing beneath it. Multi-VPC layouts with PrivateLink keep service traffic off the public internet, IPAM keeps address space from becoming the scaling limit nobody planned, inspection points (Network Firewall, WAF) sit where flows actually converge, and CloudFront functions move personalization and routing decisions to the edge where latency is cheapest. A design review that starts at the load balancer has started in the middle."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Event-driven order platform — design record\nEvents: order.placed / payment.settled / order.shipped\n  each carries event_id + order_id + sequence\nConsumer contract: dedup store on event_id (24h window),\n  apply only next expected sequence, else buffer 60s -> DLQ\nState: orders in DynamoDB (key lookups), documents in S3,\n  sessions in ElastiCache — handlers hold nothing\nWorkflow: fulfillment in Step Functions (reserve -> pick\n  -> ship -> notify), each step idempotent, history on-call\nAI: returns assistant grounded in Bedrock Knowledge Base\nover the policy corpus; no model answers from weights alone"
+   },
+   "pitfalls": [
+    "Treating idempotency as a producer promise instead of a consumer guarantee — the producer you do not control is the one that retries.",
+    "Asking a foundation model factual questions with no retrieval layer, then discovering the hallucinations in customer-facing answers.",
+    "Encoding a twelve-step workflow inside one function so its state, retries, and failures are invisible to operators."
+   ],
+   "try_it": "Take an event-driven flow you know and write its consumer contract: the event identity, the deduplication window, the sequence rule, and what happens to an event that arrives too early. Then list where every piece of state lives and check that no handler holds any of it in memory."
+  },
+  {
+   "domain_id": "sapc03-security-governance",
+   "title": "Security and Governance That Produce Evidence",
+   "concepts": [
+    "Modern AWS identity is a pipeline, not a pile of users. People authenticate at the corporate IdP, federation (SAML or OIDC) carries that identity into IAM Identity Center, SCIM provisioning creates and removes the corresponding users and groups automatically, and permission sets translate group membership into scoped, per-account access. Each stage removes a failure mode: federation removes local passwords, SCIM removes the leaver whose access lingered, and permission sets remove the per-account improvisation that makes audits unanswerable. For customers, Cognito plays the same role; for workloads outside AWS, IAM Roles Anywhere extends role-based access without long-lived keys.",
+    "Least privilege at scale is enforced by ceilings, not intentions. Identity policies grant, but permission boundaries cap what delegated administrators can create, SCPs and RCPs cap what any principal in an account or organization can do, and attribute-based access control lets one permission set express 'your team's resources only' through tags and attributes instead of a thousand hand-written policies. The data perimeter completes the picture from the other side: resource policies and VPC endpoint policies decide who may reach the data, and Access Analyzer continuously reports the paths that remain open to the outside.",
+    "Encryption design is key-policy design. Customer managed KMS keys let the key policy — the one control that cannot be bypassed by an identity policy — name exactly which principals and services may use the key, with rotation keeping material fresh and grants scoping temporary access. Around that core sit the transport story (TLS 1.3 via ACM or Private CA), dedicated hardware where regulation demands it (CloudHSM), and the horizon question: which data must stay secret for decades, and what is the migration path to post-quantum algorithms such as ML-KEM and ML-DSA for exactly that data, starting now with an inventory.",
+    "Governance earns its name when it produces evidence without being asked. A landing zone (Control Tower or an equivalent) applies the baseline to every new account; CloudTrail, Config, GuardDuty, Security Hub, and Security Lake aggregate telemetry into accounts the workload teams cannot modify; automated Config rules and Inspector findings turn 'we believe we are compliant' into queryable fact. Data sovereignty requirements — residency, sovereignty of operation, audit of AI services — plug into the same machinery: Artifact supplies the vendor evidence, your own trails supply yours.",
+    "The newest layer is governing AI itself. Guardrails enforce content and PII boundaries deterministically, agent identity (AgentCore Identity) scopes what an agent may call, invocation logging records what the model saw and said, and human oversight is built in as an explicit workflow step — a Step Functions approval — where the stakes require a person. The pattern to notice is the same as everywhere else in this domain: controls that execute, evidence that accumulates, and no reliance on asking the system nicely."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Data perimeter — both directions, verified\nIdentity side: SCP denies data actions from non-corporate\n  principals; boundaries cap delegated role creation\nResource side: bucket + endpoint policies allow only the\n  org's accounts and the approved VPC endpoints\nKeys: CMK key policy names workload roles only; rotation on\nProof: Access Analyzer external-access findings = 0,\n  reviewed weekly; CloudTrail Lake query shows every\n  decrypt event attributable to a named role"
+   },
+   "pitfalls": [
+    "Building the identity side of a perimeter and leaving VPC endpoint policies wide open — the review finding this pattern produces is a classic.",
+    "Treating a system prompt as a safety control for a generative-AI feature; prompts request, guardrails enforce.",
+    "Centralizing logs into an account that workload administrators can also administer, which centralizes the ability to erase them."
+   ],
+   "try_it": "Pick one sensitive dataset and write its perimeter on one page: the identity-side ceilings, the resource-side policies including endpoint policies, the key policy's named principals, and the analyzer or query you would run monthly to prove the perimeter still holds."
+  },
+  {
+   "domain_id": "sapc03-cost",
+   "title": "Cost as an Architectural Output",
+   "concepts": [
+    "Every architecture decision is also a pricing decision, and SAP-C03 expects you to make it with the meter running in your head. Compute bills by provisioned time and size, storage by volume-months and access pattern, networks by the gigabyte and the path it travels, and AI inference by the token and the tier. The professional habit is to name, for each component at design time, what its bill is proportional to and what happens to that bill at ten times the traffic — then redesign the one component whose answer embarrasses the design.",
+    "Commitment discounts reward sequence, not enthusiasm. The defensible order is eliminate, right-size, modernize, then commit: remove idle resources, size from Compute Optimizer and real utilization history, move to Graviton and current generations for performance per dollar, and only then cover the stable remainder with Savings Plans or Reserved capacity. Reversing the order — buying the commitment first because a discount deadline looms — converts today's waste into a multi-year contract and reports it as savings.",
+    "Data movement is the bill line teams forget to design. Traffic to S3 and DynamoDB through gateway endpoints is free; the same traffic through a NAT gateway is hourly plus per-gigabyte; cross-AZ and cross-Region paths add transfer charges that AZ-aware placement and endpoint strategy remove. CloudFront with Origin Shield reduces origin load and egress together, and replication choices — S3 cross-Region replication, DynamoDB global tables, cross-Region inference routing — each carry a per-gigabyte or per-request price that must be justified by the resilience or latency they buy.",
+    "Allocation is an enforcement problem wearing a reporting costume. A small mandatory tag set, enforced preventively by tag policies and SCPs and detected by Config rules when it drifts, is what makes cost categories, Cost Explorer, and the Cost and Usage Report produce numbers finance can defend in a chargeback conversation. Budgets and Cost Anomaly Detection then watch the result. Without enforcement, every quarter re-opens the argument about the untagged bucket; with it, the argument is about the work, which is where it belongs.",
+    "Storage and databases price by duty cycle, so the architect's job is matching models to curves. Data that ages predictably belongs on lifecycle paths into Intelligent-Tiering and Glacier classes chosen by retrieval urgency; databases that sleep belong on serverless capacity that scales toward zero; bursty tables belong on the capacity mode whose storm arithmetic you have actually done. Even observability has a meter: log ingestion and retention are design choices, filtered and tiered like any other data."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Cost review — one workload, before -> after\nNAT + transfer: $4,100/mo -> gateway endpoints for S3 and\n  DynamoDB, AZ-aligned NAT: $900/mo\nCompute: previous-gen at 12% CPU -> right-sized + Graviton:\n  -38% instance spend, then 3-yr Savings Plan on remainder\nStorage: 400 TB all Standard -> lifecycle to IA at 30d,\n  Glacier Flexible at 180d: -57% storage spend\nAI: largest model for all docs -> tiered routing + cache:\n  -61% inference spend, p95 latency unchanged\nRule applied throughout: commit last, measure first"
+   },
+   "pitfalls": [
+    "Signing multi-year commitments against an un-right-sized fleet and reporting the discount on waste as a saving.",
+    "Designing the network for elegance and discovering NAT and cross-AZ transfer charges rival the compute bill.",
+    "Reporting chargeback from voluntary tagging — half-tagged data produces fully contested invoices."
+   ],
+   "try_it": "For one workload, list its five largest cost lines and write next to each what it is proportional to and the design change that reduces the proportionality itself (not the usage). Circle any commitment discount in the plan and move it to the end of the sequence."
+  },
+  {
+   "domain_id": "sapc03-resilience-migration",
+   "title": "Migration and Continuity: Proof Before the Event",
+   "concepts": [
+    "Migrations fail in the discovery phase and are merely discovered to have failed at cutover. The portfolio of record is built from evidence — discovered inventory, traffic-proven dependency edges, and measured utilization — because CMDBs and interviews systematically miss both directions: servers nobody owns and dependencies nobody remembers. Application Discovery tooling, Migration Evaluator economics, and flow data reconcile into the facts that pattern assignment and wave sequencing are allowed to use.",
+    "Pattern assignment is triage with criteria. Deadline-driven estates rehost with AWS Transform or Application Migration Service, testing each wave by launching it before committing to it. Workloads whose pain is the platform — undifferentiated database administration, a mainframe runtime, a licensed engine — replatform onto managed services that remove the pain without rewriting the logic. Refactor is rationed to workloads whose business value repays it, and after landing it proceeds by the strangler pattern: a routing seam, one capability moved, equivalence proven in parallel, the original retired.",
+    "Database migration is two disciplines sharing a deadline: schema conversion, which deals in types and dialect, and data movement, which deals in volume and change. DMS full load plus continuous replication keeps the target current while the source serves production, so cutover shrinks to draining the last lag and validating — row counts, checksums, and application smoke transactions — rather than trusting a green task status. DataSync and the Transfer and Storage Gateway family play the analogous role for file and object estates.",
+    "Continuity targets are arithmetic before they are architecture. An RPO is a statement about replication: nightly copies promise hours of loss, continuous replication (Elastic Disaster Recovery, native database replication) promises minutes. An RTO is a statement about standing capacity and automation: warm standbys with health-driven failover through Route 53 and Application Recovery Controller can promise hours, while restore-from-backup promises whatever the first honest test measures. Resilience Hub turns those promises into assessed, tracked posture instead of slideware.",
+    "The final discipline is hostile-proofing and rehearsal. Backups governed centrally by AWS Backup, locked with Vault Lock, copied across accounts, and reinforced with S3 Object Lock and snapshot lock are backups an attacker with production credentials still cannot delete — and timed restore drills are the only thing that makes them a recovery capability rather than an inventory. Fault Injection Service game days, run from a written steady-state hypothesis, extend the same logic to the live system: resilience you have not exercised is resilience you are merely claiming."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "DR position — claims platform, stated vs proven\nTargets: RTO 4h, RPO 15m\nDesign: EDR continuous replication for servers, native\n  replication for data stores, warm standby Region,\n  ARC readiness checks, Route 53 health-based failover\nProof: game-day failover executed in 2h 41m; replication\n  lag at failover 3m 12s — inside both targets, recorded\nBackup: AWS Backup central policy, Vault Lock 35d,\n  cross-account copy; restore drill timed quarterly\nOpen gap: one legacy reporting store still nightly-only\n  -> RPO exception documented with owner and date"
+   },
+   "pitfalls": [
+    "Quoting the backup schedule as the RPO — the interval between copies is the best case, and restore time is not in it at all.",
+    "Locking wave plans to the CMDB after discovery has already contradicted it.",
+    "Counting backups as ransomware protection when the compromised roles can delete them; locks and account separation are the control."
+   ],
+   "try_it": "For a system you know, write its RTO and RPO as arithmetic: what replication mechanism produces the RPO figure, what standing capacity produces the RTO figure, and when each was last proven by a test. Document any store still on an exception, with an owner and a date."
+  },
+  {
+   "domain_id": "sapc03-operations",
+   "title": "Operating the Estate: IaC, Pipelines, and Governed Automation",
+   "concepts": [
+    "Infrastructure as code is the estate's distribution system, and it should be run like one. A change is authored once, reviewed once, and fanned out by CloudFormation StackSets or CDK pipelines to every account and Region it applies to, with a version record that answers 'which accounts run which template' without an archaeology project. CDK's imperative ergonomics and CloudFormation's declarative artifacts are two authoring styles over the same discipline: the declared state is the product, drift detection is the audit, and console edits are defects.",
+    "Policy as code moves review left, into the pipeline, where it is cheap. CloudFormation Hooks, CDK aspects, Config rules, and SCPs express the organization's non-negotiables — encryption on, tags present, no public exposure — as checks that fail a non-compliant change before it exists rather than findings that chase it afterward. Secrets belong to the same discipline: values live in Secrets Manager or Parameter Store with automatic rotation, templates carry references, and workload roles hold read access to exactly their own secrets.",
+    "Delivery pipelines are evidence machines. Source flows through CodePipeline and CodeBuild; images are scanned by Inspector and ECR scanning; artifacts are signed; deployment targets verify the signature before accepting; promotion across accounts moves the identical, approved artifact rather than rebuilding it. Release strategy — blue/green, canary, rolling — is chosen per workload's blast radius, and automated rollback wired to alarms is what makes deploy frequency a safety property rather than bravado. AI applications join the same discipline with Bedrock Evaluations gating model and prompt changes.",
+    "Observability is designed, not accumulated. OpenTelemetry instrumentation with the ADOT collector gives traces one identity across services and accounts; X-Ray and Container Insights fill in service and fleet views; logs aggregate cross-account with subscription filters into an archive whose retention is itself a cost decision; and Application Signals turns the telemetry into SLOs, so 'is the platform healthy' has a numeric answer. AI workloads extend the model with drift detection, inference latency, and evaluation scores — because the characteristic AI failure is a confidently wrong answer returned with a 200 status.",
+    "Automation closes the loop and must be governed like production code. EventBridge schedules and events trigger Systems Manager runbooks; health checks replace failed tasks and instances; scaling follows target-tracking and predictive policies; quotas are monitored before they bite. And remediation carries its own resilience patterns — circuit breakers that stop automation when failure spikes, rate limits and bulkheads that bound its blast radius, backoff with jitter between attempts — because an unbounded helper, as any incident review will show, is an amplifier waiting for its moment."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Governed automation — unhealthy task remediation\nTrigger: EventBridge rule on repeated task health failure\nRunbook (Systems Manager): replace task, max 5 per service\n  per 10 min (rate limit), breaker opens if >20% of fleet\n  replaced in an hour -> automation pauses, page a human\nDeploy gate: image scanned (Inspector), artifact signed,\n  prod account verifies signature before CodeDeploy\n  blue/green starts; rollback on p99/error alarms\nEvidence: pipeline record links commit -> scan -> signature\n  -> deployment -> alarm history for every release"
+   },
+   "pitfalls": [
+    "Letting the build account deploy directly to production — the pipeline then proves nothing about what is running.",
+    "Remediation with no rate limit or breaker: the automation becomes the second outage during a dependency failure.",
+    "Monitoring infrastructure for an AI feature while its accuracy decays unmeasured behind green dashboards."
+   ],
+   "try_it": "Sketch one remediation you would trust at 3 AM: its trigger, its runbook, its rate limit and circuit-breaker thresholds, the alarm that pages a human instead, and the record it leaves behind. If any of the five is missing, the design is not finished."
+  },
+  {
+   "title": "Post-Quantum Readiness and AI Governance: The SAP-C03 Frontier",
+   "domain_id": "sapc03-security-governance",
+   "concepts": [
+    "SAP-C03 adds post-quantum cryptography to the Professional architect's vocabulary: AWS KMS now supports ML-KEM key encapsulation for hybrid post-quantum TLS and ML-DSA digital signatures, and the architect's job is inventory and prioritization — which long-lived encrypted datasets and signing flows face harvest-now-decrypt-later risk and therefore migrate first",
+    "The migration pattern is hybrid and incremental: enable post-quantum hybrid key exchange on TLS endpoints (for example through ACM/CloudFront and SDKs that negotiate ML-KEM), prefer PQ signature support for new signing workflows, and record algorithm choices in the architecture's evidence pack — C03 scenarios reward the architect who sequences by data lifetime, not the one who demands an estate-wide flag day",
+    "AI governance at C03 is architectural, not policy prose: Amazon Bedrock Guardrails as a mandatory control point for generative features, AgentCore Identity scoping what agents may do per user, model and data lineage in the design record, and evaluation gates (quality, safety, cost per task) before a model version reaches production",
+    "Agentic architectures change the trust diagram: an agent that calls tools is a principal — it gets its own role, scoped tool permissions, human approval for irreversible actions, and session isolation per end user, and the Professional design states these controls explicitly rather than trusting prompt text",
+    "Evidence is the deliverable: C03's Security, Compliance, and Governance domain expects designs that produce audit artifacts as a by-product — CloudTrail Lake queries, Config conformance results, Guardrails evaluation reports, and key-usage records an auditor can re-run"
+   ],
+   "example": {
+    "code": "PQ migration priority worksheet:\n  Data encrypted today, secret for 15+ years (health, state secrets)  -> migrate key exchange FIRST (harvest-now risk)\n  Data encrypted today, secret for <2 years (session content)         -> standard rotation, migrate opportunistically\n  Code/model signing for artifacts consumed for a decade              -> adopt ML-DSA-capable signing in the pipeline now\n  Ephemeral internal RPC                                              -> hybrid PQ TLS when the platform enables it by default",
+    "lang": "text",
+    "walkthrough": "C03 frontier questions share a shape: a new capability (PQ crypto, agents, Guardrails) plus an old constraint (data lifetime, least privilege, auditability). Score by joining them — the correct option always applies the new control in proportion to the stated risk instead of either ignoring the capability or mandating it everywhere at once."
+   },
+   "pitfalls": [
+    "Treating post-quantum migration as a single cutover project rather than a risk-prioritized inventory program",
+    "Letting agent authority live in system prompts instead of IAM roles, tool scoping, and approval flows",
+    "Shipping generative features without an evaluation gate — quality and safety regressions then deploy as silently as model updates arrive"
+   ],
+   "try_it": "Inventory one system's cryptography and one AI feature against this lesson: write the PQ priority of each data class and the governance control point of the AI feature."
+  },
+  {
+   "title": "Resilience Engineering as a Practice: FIS Experiments and Resilience Hub",
+   "domain_id": "sapc03-operations",
+   "concepts": [
+    "SAP-C03 moves resilience from pattern recall to engineering practice: AWS Resilience Hub assesses an application's architecture against stated RTO/RPO policies, scores it, and emits a resilience recommendation backlog — the Professional architect runs the assessment and burns down the findings like any other technical debt",
+    "AWS Fault Injection Service (FIS) is the proof mechanism: controlled experiments inject AZ impairments, instance terminations, latency, and API throttling into staging (then carefully bounded production game days) while stop conditions watch CloudWatch alarms and halt the experiment automatically",
+    "Experiment design is a hypothesis discipline: state the steady state (metrics and thresholds), inject one failure, observe whether alarms, automation (Systems Manager runbooks), and failover behave as designed, and file the gap as an architecture change — a chaos run without a hypothesis is vandalism with good tooling",
+    "Application Recovery Controller readiness checks complement FIS from the other side: FIS proves behavior under failure; ARC proves the standby's capacity, quotas, and configuration still match production before you need them",
+    "Operational excellence in C03 is measured in evidence cadence: scheduled FIS experiments, Resilience Hub re-assessments after material changes, runbook automation rates, and game-day findings tracked to closure — the design document names the cadence, not just the tools"
+   ],
+   "example": {
+    "code": "FIS experiment template (shape):\n  Hypothesis: orders API sustains p99 < 800ms with one AZ impaired\n  Actions: aws:fis:inject-api-throttle-error / AZ network ACL blackhole on staging subnets\n  Targets: staging stack only; IAM role scoped to the experiment template\n  Stop condition: CloudWatch alarm p99 > 800ms for 5m OR error rate > 2% -> automatic rollback\n  Output: timeline + gaps filed as Resilience Hub findings",
+    "lang": "text",
+    "walkthrough": "When a C03 stem says 'the DR plan passed review but has never been executed' or 'failover is assumed,' the scored answer introduces controlled failure (FIS) and continuous readiness (Resilience Hub/ARC) — Professional credit goes to verification mechanisms, not to thicker runbooks."
+   },
+   "pitfalls": [
+    "Running fault injection in production without stop conditions or a scoped experiment role",
+    "Treating a Resilience Hub assessment as a one-time certification instead of a backlog that re-opens on change",
+    "Confusing backup success with recovery readiness — only timed, injected, or drilled recovery counts as evidence"
+   ],
+   "try_it": "Write one FIS experiment for a system you know: hypothesis, steady-state metrics, single injected failure, stop condition, and the finding you most expect it to produce."
+  },
+  {
+   "title": "Running the Game Day: Multi-Region Failover as a Rehearsed Discipline",
+   "domain_id": "sapc03-resilience-migration",
+   "concepts": [
+    "A game day is a production-shaped rehearsal with a hypothesis, not a surprise party: state the steady state first (the metrics that define healthy — p99 latency, error rate, successful checkouts per minute), state the failure you will inject, state what the architecture is predicted to do, and write the stop conditions that end the exercise automatically when reality disagrees — a game day without a written prediction teaches nothing, because every outcome looks expected afterwards",
+    "Readiness is proven before the day, not discovered during it: Application Recovery Controller readiness checks run continuously against the standby — replica capacity, service quotas, configuration drift between Regions — and a red readiness check postpones the game day; the finding is the drift, and fixing drift in a ticket queue is exactly the work the game day exists to force",
+    "Fault injection is the scalpel, not the hammer: AWS Fault Injection Service experiments impair one thing at a time — an AZ's network, a percentage of API calls throttled, a node group drained — each with a scoped experiment role and CloudWatch-alarm stop conditions, so the team observes the system's true behavior (alarms firing, automation engaging, failover sequencing) instead of its documented behavior",
+    "The cutover itself is scored like a flight checklist: a timed runbook with named roles (incident commander, executor, scribe, business approver), explicit go/no-go gates with the evidence each gate requires, rollback triggers decided in advance (the metric, the threshold, the decider), and a communications cadence to stakeholders that runs whether the news is good or bad",
+    "Findings close the loop or the day was theater: every surprise — the stale quota, the runbook step that assumed a retired instance type, the alarm that paged a channel nobody watches — becomes a tracked defect with an owner and a date, Resilience Hub re-assessment re-opens the backlog after material changes, and the next game day is scheduled before the team disperses; SAP-C03's resilience domain and live architect job descriptions both treat this cadence, not the single event, as the professional standard"
+   ],
+   "example": {
+    "code": "Game-day pack (one page, written before the day):\n  Hypothesis:   orders API sustains p99 < 800ms and error rate < 1% through loss of one AZ, then one Region\n  Steady state: the three metrics + thresholds that define healthy, with dashboards linked\n  Readiness:    ARC readiness checks green for 7 days; quotas and replica capacity verified in the standby\n  Injection:    FIS experiment ids, one failure at a time, scoped role, stop conditions on alarms\n  Cutover:      timed runbook, named roles, go/no-go gates, rollback triggers (metric + threshold + decider)\n  Findings:     every surprise filed as a defect with owner + date; next game day scheduled",
+    "lang": "text",
+    "walkthrough": "Exam stems and job interviews converge here: when the stem says the DR plan 'passed review' or failover is 'assumed to work', the Professional answer is always the verification mechanism — readiness checks, controlled injection with stop conditions, rehearsed cutover with rollback triggers. Hiring managers ask the same question in past tense: tell me about the last game day you ran and what it found. This lesson is the answer to both."
+   },
+   "pitfalls": [
+    "Scheduling the game day before readiness checks pass — the exercise then spends its budget rediscovering known drift instead of testing the architecture",
+    "Injecting multiple failures at once to 'save time' — when behavior surprises, nobody can attribute it, and the finding is unusable",
+    "Deciding rollback criteria during the incident — under pressure the criteria become negotiation, and the team rides a failing cutover past the point of safe return",
+    "Filing game-day findings as meeting notes instead of tracked defects — unowned findings are how the same surprise headlines the next game day"
+   ],
+   "try_it": "Draft the one-page game-day pack for a system you know: hypothesis, three steady-state metrics, one injected failure with its stop condition, two go/no-go gates, and the rollback trigger you would defend to a business approver. Blank lines are findings."
+  },
+  {
+   "title": "The Landing Zone Is a Product: Account Vending, Guardrails, and the Well-Architected Cadence",
+   "domain_id": "sapc03-cloud-architecture",
+   "concepts": [
+    "Live architect job descriptions name the landing zone as the job, not a prerequisite: build and operate multi-account AWS environments using Control Tower, Organizations, IAM and Service Control Policies, own migrations inside that estate end-to-end, and run Well-Architected reviews — the Professional architect treats the landing zone as a product whose customers are the workload teams, with a roadmap, a support model, and measured adoption",
+    "Account vending is the product's front door: a team requests an account through Account Factory (or a vending pipeline) and receives it pre-configured — placed in the right OU, SCPs and guardrails inherited, centralized logging and security tooling already flowing, network attachment to the shared Transit Gateway design, tags and cost allocation applied — in minutes, self-service; a vending process that runs on tickets and spreadsheets produces shadow accounts, and shadow accounts are where unlogged workloads live",
+    "Guardrails come in two kinds and the distinction is examinable: preventive guardrails (SCPs, permission boundaries, Control Tower controls) block the disallowed action before it happens; detective guardrails (Config rules, Security Hub, GuardDuty) find it after the fact and feed remediation — a landing zone that only detects is a reporting tool, and one that only prevents without an exception path teaches teams to route around it",
+    "The SCP exception is an architecture decision, not a favor: it is requested with the business justification, scoped to the narrowest principal and action, time-boxed with an expiry, compensated by a detective control watching exactly that exception, and recorded in the exception register the auditors read — the architect who grants permanent broad exceptions has not sped the business up, they have quietly rewritten the security model",
+    "The Well-Architected review is the estate's recurring health check, run on a cadence (per workload at launch, then periodically and after material change), scored pillar by pillar with high-risk items converted into a funded improvement backlog — the review that produces a PDF and no backlog is a ceremony; the review whose findings carry owners, dates and re-measurement is how the cost, resilience and security domains of this program stay true after the architect leaves the room"
+   ],
+   "example": {
+    "code": "Landing-zone product sheet:\n  Vending:    Account Factory request -> account in the right OU, guardrails/logging/network/tags inherited, minutes not weeks\n  Prevent:    SCPs + permission boundaries + Control Tower preventive controls (block before it happens)\n  Detect:     Config rules + Security Hub + GuardDuty feeding remediation (find it, fix it, prove it)\n  Exceptions: narrowest scope, time-boxed, compensated by a detective control, in the register\n  Reviews:    Well-Architected per workload on cadence; high-risk items -> funded backlog with owners + dates",
+    "lang": "text",
+    "walkthrough": "Pattern recognition for C03 organizational-complexity stems: the correct option almost always moves a control INTO the vending path or the OU structure (inheritance) rather than bolting it onto individual accounts afterwards, and treats exceptions as scoped, expiring, and watched. Options that hand-edit member accounts, disable the SCP 'temporarily', or promise a review 'when time permits' are the distractors — in the exam and in the job."
+   },
+   "pitfalls": [
+    "Letting account creation run through tickets — every week of vending delay is paid for in shadow accounts outside every guardrail",
+    "Granting a permanent SCP exception for a temporary deadline — deadlines end; exceptions in the register without expiry do not",
+    "Running Well-Architected reviews that end in a report instead of a backlog — unfunded findings are indistinguishable from findings never made",
+    "Keeping the management account convenient — workloads, admin daily use, or break-glass sprawl in the one account SCPs cannot constrain"
+   ],
+   "try_it": "Sketch the product sheet for an estate you know: the vending path a new team would take, two preventive and two detective guardrails it inherits, and the exception register entry format (scope, expiry, compensating control). Then name the date of the estate's next Well-Architected review — if there isn't one, that is the first backlog item."
+  }
+ ],
+ "labs": [
+  {
+   "id": "sap-c03-lab1",
+   "domain_id": "sapc03-cloud-architecture",
+   "title": "Build an Idempotent Event-Driven Order Path",
+   "objective": "Build an event-driven order flow whose consumer survives duplicate and out-of-order delivery, and prove it with injected chaos.",
+   "steps": [
+    "Create an EventBridge bus and a consumer (Lambda or container) that writes order state to DynamoDB, keyed by order ID.",
+    "Give each test event a unique event ID and a per-order sequence number; implement a deduplication table and a sequence check in the consumer.",
+    "Publish a clean sequence of order events and verify the resulting order state.",
+    "Replay the same events twice and publish one event out of order; observe buffering or dead-letter behavior.",
+    "Add a Step Functions workflow for fulfillment with an idempotent task at each step and re-run the replay test end to end."
+   ],
+   "checks": [
+    "After duplicate replay, the order state is identical to the single-delivery result — no double charges or duplicate shipments in the state table.",
+    "The out-of-order event is applied only after its predecessor arrives, or is parked with a visible reason.",
+    "The workflow execution history shows each fulfillment step ran its effect exactly once despite duplicate triggers."
+   ]
+  },
+  {
+   "id": "sap-c03-lab2",
+   "domain_id": "sapc03-security-governance",
+   "title": "Prove a Data Perimeter Around One Dataset",
+   "objective": "Place one sensitive dataset behind identity-side and resource-side controls and verify the perimeter with access analysis.",
+   "steps": [
+    "Create a test bucket with sample data encrypted by a customer managed KMS key whose key policy names one workload role.",
+    "Add a bucket policy and a VPC endpoint policy that together allow access only from your organization accounts and one VPC endpoint.",
+    "Attach an SCP (in a sandbox Organization) or a permission boundary that denies the data actions from outside the approved principals.",
+    "Attempt access from a second, unapproved principal and from outside the endpoint; capture the explicit denials.",
+    "Run IAM Access Analyzer external-access analysis and record the findings for the dataset."
+   ],
+   "checks": [
+    "The approved workload role reads the data; every unapproved path attempted returns an attributable denial.",
+    "Access Analyzer reports no unintended external access path for the dataset at the end of the lab.",
+    "A one-page evidence note lists each control layer and the test that proved it."
+   ]
+  },
+  {
+   "id": "sap-c03-lab3",
+   "domain_id": "sapc03-resilience-migration",
+   "title": "Rehearse a Timed DR Failover and Restore",
+   "objective": "Stand up continuous replication for a small workload, fail it over on a clock, and restore a locked backup.",
+   "steps": [
+    "Deploy a small two-tier workload in a primary Region with Elastic Disaster Recovery (or an equivalent continuous replication) protecting the server tier.",
+    "Configure AWS Backup with a central plan, Vault Lock on the vault, and a cross-account copy if a second account is available.",
+    "Write the steady-state checks that define healthy service before touching anything.",
+    "Execute the failover to the secondary Region with a timer running; record replication lag at cutover and total elapsed time.",
+    "Restore one resource from the locked vault and verify the restored copy; attempt to delete a locked recovery point and capture the refusal."
+   ],
+   "checks": [
+    "Measured failover time and data lag are recorded against the stated RTO and RPO targets.",
+    "The locked recovery point cannot be deleted before its retention expires, and the refusal is captured.",
+    "A short report states what the rehearsal proved and the first gap it exposed."
+   ]
+  },
+  {
+   "id": "sap-c03-lab4",
+   "domain_id": "sapc03-operations",
+   "title": "Ship a Governed Change Through a Signed Pipeline",
+   "objective": "Deliver one infrastructure change via StackSets or a CDK pipeline with policy-as-code gates and a signed, scanned artifact.",
+   "steps": [
+    "Author a small template change (for example a logging configuration) and add a policy-as-code check (Hook, CDK aspect, or Config rule) that rejects a non-compliant variant.",
+    "Run the deliberately non-compliant variant and capture the gate failing before deployment.",
+    "Build the workload artifact in a pipeline with image scanning enabled; sign the artifact on success.",
+    "Deploy to a second account or target that verifies the signature before accepting the artifact.",
+    "Roll the template change out with StackSets (or the pipeline equivalent) to two targets and read back drift status."
+   ],
+   "checks": [
+    "The non-compliant change is stopped by the gate with a readable failure, before any resource changes.",
+    "The deployment target rejects an unsigned or modified artifact and accepts the signed one.",
+    "Drift detection after rollout shows both targets matching the declared template version."
+   ]
+  },
+  {
+   "id": "sap-c03-lab-x1",
+   "title": "Frontier Controls Sprint: Guardrails Gate, PQ Inventory, One Safe Experiment",
+   "objective": "Produce the three evidence artifacts SAP-C03's new domains revolve around: an AI evaluation gate, a post-quantum migration inventory, and a stopped-safely fault-injection experiment.",
+   "steps": [
+    "Attach a published Bedrock Guardrail to a test workload and run a 20-prompt evaluation set (benign, sensitive, adversarial); record block/allow outcomes as the gate baseline.",
+    "Inventory one system's cryptography: TLS endpoints, KMS keys and algorithms, signing flows, and each dataset's confidentiality lifetime; assign PQ migration priority per class.",
+    "Define one FIS experiment in staging with a written hypothesis, steady-state metrics, a single injected fault, and a CloudWatch stop condition; run it and capture the automatic stop or completion timeline.",
+    "Assess the workload in Resilience Hub against a stated RTO/RPO policy and export the top findings as backlog items.",
+    "Write the one-page frontier annex to the architecture record linking each artifact to the design decision it changed."
+   ],
+   "checks": [
+    {
+     "command_pattern": "Guardrail",
+     "expect_contains": "evaluation",
+     "hint": "The 20-prompt Guardrail evaluation must be recorded as a repeatable gate baseline"
+    },
+    {
+     "command_pattern": "inventory",
+     "expect_contains": "ML-KEM",
+     "hint": "The PQ inventory must name ML-KEM/ML-DSA applicability per data class"
+    },
+    {
+     "command_pattern": "FIS",
+     "expect_contains": "stop condition",
+     "hint": "The experiment must carry an automatic CloudWatch stop condition and a timeline artifact"
+    }
+   ],
+   "success_message": "You hold working evidence for C03's frontier — AI governance, post-quantum planning, and engineered resilience — at the standard the Professional exam now probes."
+  },
+  {
+   "id": "sap-c03-lab-x2",
+   "title": "Multi-Region Game Day Pack: Hypothesis, Injection, Cutover, Findings",
+   "objective": "Produce the complete one-page game-day pack SAP-C03's resilience domain and live architect roles revolve around — the named in-course substitute for running a real multi-Region game day: hypothesis and steady state, readiness evidence, a stopped-safely FIS experiment plan, a scored cutover runbook with rollback triggers, and findings filed as defects.",
+   "steps": [
+    "Write the hypothesis and steady state: the workload, the three metrics that define healthy (with thresholds), and the single failure the day will inject first.",
+    "Collect readiness evidence: Application Recovery Controller readiness status for the standby, quota and replica-capacity verification, and the drift items that must close before the day is scheduled.",
+    "Draft the FIS experiment: target scope, the scoped experiment role, the injected action, and the CloudWatch-alarm stop conditions that halt it automatically.",
+    "Write the cutover runbook: timed steps, named roles (commander, executor, scribe, business approver), go/no-go gates with the evidence each requires, and the rollback triggers stated as metric + threshold + decider.",
+    "Close the loop: file the three findings you most expect as tracked defects with owners and dates, set the Resilience Hub re-assessment trigger, and schedule the next game day."
+   ],
+   "checks": [
+    {
+     "command_pattern": "hypothesis",
+     "expect_contains": "steady state",
+     "hint": "State the predicted behavior before injecting anything — an outcome you did not predict teaches nothing"
+    },
+    {
+     "command_pattern": "readiness",
+     "expect_contains": "quota",
+     "hint": "ARC readiness checks plus quota/capacity verification for the standby Region, evidenced not assumed"
+    },
+    {
+     "command_pattern": "stop condition",
+     "expect_contains": "alarm",
+     "hint": "Every FIS experiment carries automatic stop conditions on CloudWatch alarms"
+    },
+    {
+     "command_pattern": "rollback",
+     "expect_contains": "trigger",
+     "hint": "Rollback triggers are metric + threshold + named decider, written before the cutover starts"
+    },
+    {
+     "command_pattern": "finding",
+     "expect_contains": "owner",
+     "hint": "Each surprise becomes a defect with an owner and a date; the next game day is scheduled before the team disperses"
+    }
+   ],
+   "success_message": "Game-day pack complete: hypothesis, readiness evidence, a stop-conditioned experiment, a scored cutover with pre-agreed rollback triggers, and findings filed as defects — the full rehearsed discipline that prepares a candidate to run the real day in a real account."
+  }
+ ],
+ "simulations": [
+  {
+   "id": "sap-c03-sim-1",
+   "title": "Sixty accounts, three DNS truths",
+   "kind": "troubleshoot",
+   "domain_id": "sapc03-cloud-architecture",
+   "difficulty": 1,
+   "brief": "A 60-account estate vended through Control Tower has drifted: teams created their own private hosted zones, an SCP exception granted 'temporarily' last year is still live, and a new team's account arrived without the shared network attachment. Work the three cases in order; each turns on a landing-zone distinction this program teaches.",
+   "steps": [
+    {
+     "symptom": "Each team built its own Route 53 private hosted zone for the same internal domain; records disagree and a payments service intermittently resolves to a retired address in another account.",
+     "evidence": [
+      [
+       "Course note",
+       "Centralize shared services — DNS, logging, security tooling, network egress — in dedicated accounts so workload teams inherit controls instead of rebuilding them."
+      ],
+      [
+       "Prompt",
+       "Which design fixes the inconsistency?"
+      ]
+     ],
+     "options": [
+      "Create one shared private hosted zone in the central network account and associate it with every VPC that needs it, with Resolver rules for on-premises names — one authoritative zone ends the conflicting copies",
+      "Ask each team to sync its zone files nightly with a script — copies still diverge between syncs",
+      "Move internal names into a public hosted zone with obscure record names — internal records become internet-visible",
+      "Give every VPC its own zone but document that teams must be careful — documentation does not remove the conflict"
+     ],
+     "correct": 0,
+     "explain": "A single shared private hosted zone associated with all relevant VPCs gives one source of truth, while Resolver forwarding handles on-premises namespaces cleanly. Sync scripts and good intentions preserve the divergence that caused the incident, and a public zone leaks internal topology."
+    },
+    {
+     "symptom": "An audit finds an SCP exception — granted for one launch, 'for a week' — still active eleven months later, now silently relied on by two other teams' pipelines.",
+     "evidence": [
+      [
+       "Course note",
+       "An SCP exception is scoped to the narrowest principal and action, time-boxed with an expiry, compensated by a detective control, and recorded in the exception register."
+      ],
+      [
+       "Prompt",
+       "What is the correct disposition?"
+      ]
+     ],
+     "options": [
+      "Convert it into registered, time-boxed exceptions per consuming team — each scoped, expiring, and watched by a detective control — with remediation items to remove the underlying need; nothing unregistered stays active",
+      "Leave it: two teams now depend on it, so removing it is the risky option",
+      "Delete it tonight without notice — exceptions should never have existed",
+      "Make it permanent and document it as part of the security model"
+     ],
+     "correct": 0,
+     "explain": "Unregistered permanent exceptions are how a security model quietly stops being true. The professional move preserves the dependent workloads through scoped, expiring, compensated exceptions while the register and remediation backlog remove the need — neither silent permanence nor a surprise outage in the name of purity."
+    },
+    {
+     "symptom": "A newly vended account cannot reach the shared services network: it was created outside Account Factory by an administrator 'in a hurry' and never received the Transit Gateway attachment, tags, or log delivery.",
+     "evidence": [
+      [
+       "Course note",
+       "Account vending is the front door: an account requested through Account Factory arrives in the right OU with guardrails, logging, network attachment and tags inherited — in minutes, self-service."
+      ],
+      [
+       "Prompt",
+       "What fixes both the account and the pattern?"
+      ]
+     ],
+     "options": [
+      "Re-vend or remediate the account through the standard path (OU placement, Transit Gateway attachment, log delivery, tags) and close the manual route — accounts created outside vending are treated as defects in the vending process, not as a second process",
+      "Attach the Transit Gateway manually and move on — the missing tags and logs are cosmetic",
+      "Give the team administrator access to create accounts when vending is slow",
+      "Rebuild the account from scratch and bill the team's cost center for the platform team's time"
+     ],
+     "correct": 0,
+     "explain": "The account is a symptom; the manual creation route is the defect. Remediating through the standard path restores the inherited controls, and closing the side door is what stops the next unlogged, untagged account. Manual one-off fixes leave the estate exactly as drift-prone as before."
+    }
+   ],
+   "debrief": "Landing zones fail by drift, not by design: one authoritative shared service, exceptions that expire and are watched, and a vending path with no side doors.",
+   "points": 30
+  },
+  {
+   "id": "sap-c03-sim-2",
+   "title": "Cutover weekend: the wave that would not drain",
+   "kind": "troubleshoot",
+   "domain_id": "sapc03-resilience-migration",
+   "difficulty": 2,
+   "brief": "You own a 200-server migration's third wave end-to-end — the exact ownership live architect job descriptions demand. The wave's application servers replicate cleanly, but the database cutover stalls and the business window is closing. Work the three decisions in order.",
+   "steps": [
+    {
+     "symptom": "Ninety minutes into the window, DMS replication lag on the primary database is growing instead of draining: a nightly batch job on the source is generating change volume the task was never sized for, and the target is 40 minutes behind and falling further back.",
+     "evidence": [
+      [
+       "Course note",
+       "Cutover readiness is measured, not hoped: replication lag trending to near-zero under production-like change volume is a go/no-go gate, and batch windows on the source are part of the migration runbook."
+      ],
+      [
+       "Prompt",
+       "What is the correct call?"
+      ]
+     ],
+     "options": [
+      "Pause the cutover at the gate: keep the source authoritative, reschedule the batch job out of the replication window (or size a parallel task for its tables), re-prove lag draining to near-zero in a rehearsal, and take the next window — a cutover started against a rising lag ends as an emergency rollback or a split-brain",
+      "Start the cutover anyway; lag often drains once writes stop at the application tier",
+      "Fail the application over now and let the target catch up afterwards",
+      "Add a second DMS task mid-window and hope the two converge"
+     ],
+     "correct": 0,
+     "explain": "Lag direction is the gate: rising lag under known batch load means the replication design was never proven at production change volume. Pausing keeps one authoritative writer; cutting over against the trend risks losing the batch's changes or forcing a rollback under far worse conditions than a rescheduled window."
+    },
+    {
+     "symptom": "The rescheduled window opens. The batch job is paused, lag drains to seconds in rehearsal, and the runbook's go/no-go gate requires a restore test of the target backup taken at window start. The test restore fails — the backup's KMS key policy does not grant the restore role in the target account.",
+     "evidence": [
+      [
+       "Course note",
+       "A backup that has never been restored is a hypothesis. Restore tests are a cutover gate, and cross-account restores live or die on key policy and resource-policy grants, not on the backup's success status."
+      ],
+      [
+       "Prompt",
+       "What happens next?"
+      ]
+     ],
+     "options": [
+      "No-go: fix the key policy grant, re-run the restore test to a proven recovery, and only then open the gate — the window exists to be used for verification, and a cutover without a proven way back is not a plan",
+      "Proceed: the backup job reported success, and the window is too valuable to lose",
+      "Proceed but note the restore issue as a post-cutover task",
+      "Take a second backup with a different tool and proceed without testing it either"
+     ],
+     "correct": 0,
+     "explain": "Backup success and restore success are different facts, and the gate exists precisely for the day they diverge. The key-policy fix is minutes; discovering an unrestorable backup after cutover is the incident the entire migration discipline exists to prevent."
+    },
+    {
+     "symptom": "Cutover completes and validation passes. Two weeks later the business asks why the migrated workload's bill is 30% above the modernization proposal, and a Well-Architected review is scheduled.",
+     "evidence": [
+      [
+       "Course note",
+       "Migration ownership runs discovery through post-migration optimization: the architect who owns the cutover also owns the landing — right-sizing, storage tiering, and the review backlog — against the proposal's numbers."
+      ],
+      [
+       "Prompt",
+       "Which close-out is professionally complete?"
+      ]
+     ],
+     "options": [
+      "Run the post-migration optimization pass against the proposal: right-size the instances the discovery data over-estimated, move the workload's snapshots to the RPO-driven policy, file the review's high-risk items as a funded backlog with owners, and report the variance with its causes — ownership ends at a measured landing, not at cutover",
+      "Declare the migration complete at cutover; cost is the FinOps team's problem now",
+      "Ask the business to approve a revised proposal matching the actual bill",
+      "Turn off the migrated workload's detailed monitoring to close the gap"
+     ],
+     "correct": 0,
+     "explain": "End-to-end ownership is the job description's core phrase: discovery, execution, validation, and post-migration optimization. The variance has findable causes (over-estimated sizing, snapshot policy), the review converts them into a backlog, and the report closes the loop the proposal opened."
+    }
+   ],
+   "debrief": "Migration cutovers are won at the gates: lag trending to zero, restores proven, and an optimization pass that lands the workload on the proposal's numbers.",
+   "points": 30
+  },
+  {
+   "id": "sap-c03-sim-3",
+   "title": "The modernization bill doubled in a quarter",
+   "kind": "troubleshoot",
+   "domain_id": "sapc03-cost",
+   "difficulty": 2,
+   "brief": "A modernized estate's AWS bill doubled in one quarter while traffic grew 10%. Finance wants a named cause and a funded fix, not a lecture on cloud economics. Work the three findings in order; each turns on unit-cost evidence.",
+   "steps": [
+    {
+     "symptom": "Cost Explorer shows the growth concentrated in one account: a data platform team's development account now costs more than production. Its largest line is NAT gateway data processing.",
+     "evidence": [
+      [
+       "Course note",
+       "Unit cost before totals: divide the service cost by the work it did (requests, GB processed, invocations) and compare against the design's assumption — totals hide which assumption broke."
+      ],
+      [
+       "Prompt",
+       "What is the first diagnostic move?"
+      ]
+     ],
+     "options": [
+      "Price the flow: quantify the NAT-processed traffic by destination — the usual finding is S3/DynamoDB traffic from private subnets hairpinning through NAT instead of free gateway endpoints, or a chatty dev pipeline pulling images cross-Region; the fix follows the flow, not the bill's font size",
+      "Move the development account to a cheaper Region",
+      "Set a budget alert and revisit next quarter",
+      "Ask the team to stop developing until costs normalize"
+     ],
+     "correct": 0,
+     "explain": "Concentration plus a processing charge is a routing diagnosis waiting to be made: interface/gateway endpoints and same-Region registries remove the charge at its cause. Alerts announce the fire next quarter; they do not put this one out."
+    },
+    {
+     "symptom": "The flow audit lands: 70% of the NAT traffic is S3 access from private subnets with no gateway endpoint, and a nightly job copies every snapshot cross-Region although the workload's stated RPO is 24 hours and restores always use the local copies.",
+     "evidence": [
+      [
+       "Course note",
+       "Backup copies are designed from the stated RPO and proven by restore tests; copies beyond the requirement are waste wearing a resilience costume."
+      ],
+      [
+       "Prompt",
+       "Which pair of changes closes the finding?"
+      ]
+     ],
+     "options": [
+      "Add the free S3 gateway endpoint to the private route tables (NAT processing for S3 falls away) and cut cross-Region snapshot copies to the stated 24h RPO, verified by a restore test — both changes remove cost by removing work nobody required",
+      "Keep the copies and endpoints as they are; redundancy is never waste",
+      "Delete the snapshots entirely — backups are the expensive part",
+      "Charge the data platform team from their own budget line and close the ticket"
+     ],
+     "correct": 0,
+     "explain": "Both fixes delete unrequired work: gateway endpoints are free and remove the NAT charge at the route table, and snapshot copies beyond the business's own RPO buy no recoverability the restore tests would ever use. Chargebacks explain a bill; they do not reduce it."
+    },
+    {
+     "symptom": "Savings identified total 41% of the account's spend. Finance asks whether to bank all of it. The same account's production-adjacent staging environment runs a single-AZ database to save money, and the workload it stages for is payments.",
+     "evidence": [
+      [
+       "Course note",
+       "Well-Architected cost work trades explicitly: efficiency findings fund genuine risk gaps, and the review backlog records the decision, the accepted risk, and the re-measurement date."
+      ],
+      [
+       "Prompt",
+       "What does the architect recommend?"
+      ]
+     ],
+     "options": [
+      "Bank most of it and reinvest a defined slice in the staging database's Multi-AZ gap — recording the trade in the review backlog: a payments staging environment that cannot rehearse failover is a resilience debt, and the efficiency findings are precisely its funding source",
+      "Bank all of it; cost reviews are only about cost",
+      "Spend all of it on reserved capacity for the development account",
+      "Decline to decide and schedule another review"
+     ],
+     "correct": 0,
+     "explain": "The cost pillar does not operate alone: the review's job is the portfolio decision — waste removed, real risk funded, both recorded with owners and a re-measurement date. Banking everything repeats the single-AZ finding at the next incident; reservations would lock in the development account's unoptimized shape."
+    }
+   ],
+   "debrief": "Cost architecture is flow accounting: price the unit, follow the traffic, delete unrequired work, and let the savings fund the risks that are real.",
+   "points": 30
+  },
+  {
+   "id": "sap-c03-sim-4",
+   "title": "The agent approved its own refund",
+   "kind": "troubleshoot",
+   "domain_id": "sapc03-security-governance",
+   "difficulty": 3,
+   "brief": "A post-incident review: a Bedrock-agent assistant with refund tooling approved a refund above the policy ceiling — its system prompt said not to. Three governance findings are on the table. Work them in order.",
+   "steps": [
+    {
+     "symptom": "The agent executed refunds through one shared broad role used by every agent in the estate. Its instructions — prompt text — were the only control between a user request and a five-figure refund.",
+     "evidence": [
+      [
+       "Course note",
+       "An agent that calls tools is a principal: it gets its own role, scoped tool permissions, human approval for irreversible actions, and session isolation per end user — authority lives in IAM and workflow, never in prompt text."
+      ],
+      [
+       "Prompt",
+       "What is the control redesign?"
+      ]
+     ],
+     "options": [
+      "Per-agent, per-user delegated authority via AgentCore Identity: the refund tool enforces the ceiling in the API itself, amounts above it require a human approval step, Guardrails screen inputs and outputs, and every tool call is audit-logged with the acting user — enforcement at the platform layer the agent cannot talk its way past",
+      "Rewrite the system prompt in stronger language and re-test with the same inputs",
+      "Remove the refund tool permanently and route all refunds to a manual queue",
+      "Lower the ceiling in the prompt to leave headroom for error"
+     ],
+     "correct": 0,
+     "explain": "The incident's root cause is architectural: a prompt is a request, not a control. Scoped identity, API-enforced limits, human approval for irreversible actions, and full tool-call audit are the C03 agentic-governance pattern; stronger adjectives and lower prompt numbers keep the same missing enforcement, and abandoning the tool abandons a working business capability instead of governing it."
+    },
+    {
+     "symptom": "Auditors ask for evidence: which model version, which Guardrails configuration, and which data the agent touched for refunds in March. The estate can produce CloudTrail API logs but no model or Guardrails version history and no per-decision lineage.",
+     "evidence": [
+      [
+       "Course note",
+       "C03's governance domain expects designs that produce audit artifacts as a by-product: evaluation reports, configuration versions, and key/data usage records an auditor can re-run."
+      ],
+      [
+       "Prompt",
+       "Which evidence design closes the finding?"
+      ]
+     ],
+     "options": [
+      "Version and record the control plane of the AI feature itself: Bedrock model and Guardrails versions pinned per release with evaluation-gate reports, invocation logging capturing tool calls and data classes touched, retained in a queryable evidence store (CloudTrail Lake / Security Lake) — the audit question becomes a query, not a reconstruction project",
+      "Ask the platform team to keep a shared spreadsheet of model changes",
+      "Rely on vendor invoices to establish which models were in use",
+      "Declare AI features out of audit scope until regulators ask formally"
+     ],
+     "correct": 0,
+     "explain": "Governance evidence must be a by-product of the design, not a parallel manual record: pinned versions, evaluation reports, and invocation lineage make March's decisions reproducible. Spreadsheets drift from reality the first busy week; invoices prove purchase, not configuration; scope declarations do not survive an auditor."
+    },
+    {
+     "symptom": "The same review board turns to cryptography: a dataset encrypted today must remain confidential for 20 years, and the CISO asks whether the estate's key exchange for its ingestion paths is a now-problem or a later-problem.",
+     "evidence": [
+      [
+       "Course note",
+       "Harvest-now-decrypt-later inverts the timeline: ciphertext recorded today is decrypted when quantum capability matures, so migration priority follows data lifetime — long-lived confidentiality migrates first, with hybrid post-quantum key exchange (ML-KEM) and PQ-capable signing (ML-DSA) for long-lived signatures."
+      ],
+      [
+       "Prompt",
+       "What is the board's correct conclusion?"
+      ]
+     ],
+     "options": [
+      "It is a now-problem for exactly this dataset: prioritize hybrid post-quantum key exchange on the paths that create and move the 20-year ciphertext and adopt ML-DSA-capable signing for new long-lived signatures, sequenced by the cryptographic inventory — session data with a two-year life migrates opportunistically",
+      "It is a later-problem: re-encrypt everything once quantum computers ship",
+      "Larger symmetric keys close the question estate-wide",
+      "Move the dataset offline; storage medium removes cryptographic risk"
+     ],
+     "correct": 0,
+     "explain": "Data lifetime versus cryptosystem lifetime decides: 20 years of required confidentiality against recorded-today ciphertext makes this the first migration class. Waiting guarantees the exposure; symmetric key size does not address harvested key exchange; tape changes storage risk, not the cryptography already used in transit and at ingestion."
+    }
+   ],
+   "debrief": "Agentic governance is platform enforcement — scoped identity, API-level limits, human approval, versioned evidence — and long-lived data makes post-quantum a present-tense design input.",
+   "points": 30
+  },
+  {
+   "id": "sap-c03-sim-5",
+   "title": "Game day: the standby that wasn't",
+   "kind": "troubleshoot",
+   "domain_id": "sapc03-operations",
+   "difficulty": 3,
+   "brief": "Capstone. You command a multi-Region game day for a payments workload — the exceed-E3 discipline this program assesses. Steady state is defined, one AZ impairment is injected first, and the Region failover follows if the first phase holds. Work the three calls in order.",
+   "steps": [
+    {
+     "symptom": "Phase one holds: the AZ impairment degrades but does not breach steady state. Before phase two, the morning's ARC readiness report for the standby Region shows a red check — a service quota in the standby is 40% of what production needs at failover volume. It was green last month.",
+     "evidence": [
+      [
+       "Course note",
+       "Readiness is proven before the day: ARC readiness checks run continuously against the standby — replica capacity, quotas, configuration drift — and a red check postpones the failover phase; the finding is the drift."
+      ],
+      [
+       "Prompt",
+       "What does the commander do?"
+      ]
+     ],
+     "options": [
+      "Hold phase two: file the quota drift as a tracked defect with an owner, raise the quota through the standard request, re-verify readiness green, and run the failover phase on the rescheduled slot — phase one's evidence stands, and the day has already found the failure it existed to find",
+      "Proceed: quotas often flex under real failover load, and the window is booked",
+      "Proceed but cap failover traffic at 40% and call it a partial pass",
+      "Cancel the whole game day and discard phase one's results as inconclusive"
+     ],
+     "correct": 0,
+     "explain": "A red readiness check is the system working: it caught, cheaply, the exact shortfall that would have turned a rehearsed failover into a payments outage. Partial-traffic failovers prove a system nobody runs; discarding clean phase-one evidence wastes the day's other deliverable."
+    },
+    {
+     "symptom": "Rescheduled, readiness green, phase two begins. Eight minutes into the Region failover, p99 latency in the standby breaches the rollback threshold written in the cutover plan — the standby's database replica is applying a backlog and reads are stale. The business approver is on the bridge; the plan's named decider is you.",
+     "evidence": [
+      [
+       "Course note",
+       "Rollback triggers are decided in advance — metric, threshold, decider — so the call during the event is execution, not negotiation."
+      ],
+      [
+       "Prompt",
+       "What happens?"
+      ]
+     ],
+     "options": [
+      "Execute the rollback per the written trigger: return traffic to the primary Region, declare the finding (replica apply lag under failover load) as the day's primary defect with an owner and a fix path — sized replication, pre-warmed capacity, or a changed failover sequence — and schedule the retest; the plan just did the job it was written for",
+      "Wait ten more minutes to see if the replica catches up — thresholds are guidance",
+      "Ask the business approver to accept the stale reads and continue",
+      "Fail forward: raise the standby to primary and reconcile data afterwards"
+     ],
+     "correct": 0,
+     "explain": "The threshold existed for this exact minute: stale reads on a payments workload are a correctness failure, not a performance preference, and reconciling financial data after a forced promotion is the worst outcome on the table. A rollback executed on plan is a successful game day with a filed finding; a threshold renegotiated mid-incident is no threshold at all."
+    },
+    {
+     "symptom": "The retest is six weeks out. Leadership asks what the game-day program should look like so this is the last time a standby surprises anyone.",
+     "evidence": [
+      [
+       "Course note",
+       "Operational excellence in C03 is measured in evidence cadence: scheduled FIS experiments, Resilience Hub re-assessments after material changes, runbook automation rates, and game-day findings tracked to closure — the design names the cadence, not just the tools."
+      ],
+      [
+       "Prompt",
+       "Which program answers them?"
+      ]
+     ],
+     "options": [
+      "Institutionalize the cadence: readiness checks reviewed weekly with drift defects SLA'd, Resilience Hub re-assessment after every material architecture change, scheduled FIS experiments per quarter with stop conditions, game days on a fixed cadence whose findings close like defects — and the retest of this failover as the program's first scheduled item",
+      "Run game days annually; more often would disturb the teams",
+      "Buy a larger standby Region so readiness matters less",
+      "Write a thicker DR document incorporating this day's lessons"
+     ],
+     "correct": 0,
+     "explain": "One game day is an event; the cadence is the control. Continuous readiness review catches drift while it is still a ticket, re-assessment keeps the resilience backlog honest as the architecture changes, and findings tracked to closure are what make each successive day boring — which is the goal. Capacity spending without the cadence buys a bigger surprise, later."
+    }
+   ],
+   "debrief": "Game days are a cadence, not an event: readiness proven continuously, rollback triggers executed without negotiation, and every finding closed like a defect.",
+   "points": 30
+  }
+ ],
+ "consoleSims": [
+  {
+   "id": "sap-c03-csim-1",
+   "title": "Stand up the migration lead identity",
+   "console": "aws-iam",
+   "domain_id": "sapc03-security-governance",
+   "difficulty": 2,
+   "brief": "Cross-account migration work needs a named identity that operates through roles and permission sets instead of long-lived keys. Create a user named migration-lead for the migration programme, then enable MFA on it before any permission set is attached.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create a user named migration-lead.",
+     "validate": {
+      "action": "create-user",
+      "params": {
+       "name": "migration-lead"
+      }
+     },
+     "hint": "Open Users and create a user: NAME=migration-lead."
+    },
+    {
+     "id": "t2",
+     "instruction": "Enable MFA for migration-lead.",
+     "validate": {
+      "action": "enable-mfa",
+      "params": {
+       "user": "migration-lead"
+      }
+     },
+     "hint": "Enable MFA on the migration-lead user - find the MFA action on the user row."
+    }
+   ],
+   "debrief": "A named, MFA-protected identity now fronts the migration - cross-account access flows through roles, and the audit trail has an owner."
+  }
+ ],
+ "terminalMissions": [
+  {
+   "id": "sap-c03-mission-1",
+   "title": "Publish the migration wave plan",
+   "domain_id": "sapc03-resilience-migration",
+   "difficulty": 2,
+   "brief": "The portfolio review finished discovery and leadership wants the wave plan in writing before funding the move. Log the two commitments the plan stands on: every workload carries a pattern from the 7 Rs assigned from discovery facts, with rehost and replatform as the portfolio default and refactor reserved for workloads that earn it, and every cutover is validated by evidence — replication lag plus row counts — rather than by a green console status.",
+   "objectives": [
+    "Log the pattern decision: 7 Rs assigned per workload from discovery facts, not by team preference.",
+    "Log the cutover rule: a migration is only done when replication lag and row counts validate on both sides."
+   ],
+   "checks": [
+    {
+     "command_pattern": "^echo \\\"Each\\\\ workload\\\\ assigned\\\\ a\\\\ 7\\\\ Rs\\\\ pattern\\\\ from\\\\ discovery\\\\ facts\\\\ with\\\\ rehost\\\\ and\\\\ replatform\\\\ as\\\\ the\\\\ portfolio\\\\ default : C03WAVEOK",
+     "expect_contains": "C03WAVEOK",
+     "hint": "Type exactly: echo \\\"Each workload assigned a 7 Rs pattern from discovery facts with rehost and replatform as the portfolio default : C03WAVEOK $(date +%F)\\\""
+    },
+    {
+     "command_pattern": "^echo \\\"Cutover\\\\ validates\\\\ replication\\\\ lag\\\\ and\\\\ row\\\\ counts\\\\ not\\\\ a\\\\ green\\\\ console\\\\ status : C03CUTOK",
+     "expect_contains": "C03CUTOK",
+     "hint": "Type exactly: echo \\\"Cutover validates replication lag and row counts not a green console status : C03CUTOK $(date +%F)\\\""
+    }
+   ],
+   "success_message": "Wave plan published. Every workload has a pattern, a wave, and a cutover test that can actually fail."
+  }
+ ],
+ "sections": [
+  {
+   "id": "sap-c03-sec",
+   "title": "AWS Solutions Architect Professional (SAP-C03) — core path",
+   "kind": "path",
+   "lectures": [],
+   "lab_ids": [
+    "sap-c03-lab1",
+    "sap-c03-lab2",
+    "sap-c03-lab3",
+    "sap-c03-lab4"
+   ],
+   "drill_domain_ids": [
+    "sapc03-cloud-architecture",
+    "sapc03-security-governance",
+    "sapc03-cost",
+    "sapc03-resilience-migration",
+    "sapc03-operations"
+   ]
+  }
+ ],
+ "behavioral": [
+  {
+   "prompt": "Tell me about a time you had to impose governance on teams that resisted it.",
+   "framework": "STAR",
+   "points": [
+    "Names the risk the governance addressed in business terms, not just policy language",
+    "Shows controls implemented as guardrails teams could work inside, with an exception path",
+    "Includes evidence the control was verified, not merely announced",
+    "Describes how resistant teams were brought along with data or a pilot"
+   ],
+   "pitfalls": [
+    "Framing governance as blocking people rather than bounding risk",
+    "No measurable outcome — adoption, findings closed, or incidents prevented"
+   ]
+  },
+  {
+   "prompt": "Describe an architecture you designed where two requirements directly conflicted. How did you decide?",
+   "framework": "STAR",
+   "points": [
+    "States both requirements and why they genuinely conflicted",
+    "Shows the trade-off made explicit to stakeholders with options and costs",
+    "Explains the decision rule used, not just the decision reached",
+    "Includes how the outcome was validated after launch"
+   ],
+   "pitfalls": [
+    "Pretending there was no real trade-off",
+    "Deciding unilaterally without surfacing the conflict"
+   ]
+  },
+  {
+   "prompt": "Tell me about a production system you improved measurably. What was the baseline and what changed?",
+   "framework": "STAR",
+   "points": [
+    "Gives a concrete baseline metric before the change",
+    "Identifies the binding constraint with evidence, not assumption",
+    "Describes a safe rollout with rollback criteria",
+    "Reports the after metric over a real observation window"
+   ],
+   "pitfalls": [
+    "Claiming improvement with no before-and-after numbers",
+    "Changing many things at once so nothing can be attributed"
+   ]
+  },
+  {
+   "prompt": "Describe a migration or cutover that did not go to plan. What did you do?",
+   "framework": "STAR",
+   "points": [
+    "Shows rehearsal or testing that limited the blast radius",
+    "Describes a clear rollback or fix-forward decision point and who decided",
+    "Communicates impact and timeline honestly to stakeholders",
+    "Extracts a process change that prevented recurrence"
+   ],
+   "pitfalls": [
+    "Blaming the tooling or another team without owning a decision",
+    "No mention of validation before declaring success"
+   ]
+  },
+  {
+   "prompt": "Tell me about a time you reduced cloud cost without reducing reliability.",
+   "framework": "STAR",
+   "points": [
+    "Traces the saving to measured waste — idle, oversized, or mispriced resources",
+    "Sequences eliminate, right-size, then commit in that order",
+    "Shows reliability was monitored through the change",
+    "Quantifies the saving and over what period"
+   ],
+   "pitfalls": [
+    "Leading with commitment purchases before right-sizing",
+    "Savings that quietly transferred cost or risk elsewhere"
+   ]
+  },
+  {
+   "prompt": "Describe a disagreement with a stakeholder about a design you believed was risky.",
+   "framework": "STAR",
+   "points": [
+    "States the risk concretely — failure mode, blast radius, likelihood",
+    "Presents alternatives with costed trade-offs rather than a veto",
+    "Records the decision and any accepted risk explicitly",
+    "Maintains the relationship while refusing to hide the risk"
+   ],
+   "pitfalls": [
+    "Escalating to authority instead of evidence",
+    "Quietly complying while documenting nothing"
+   ]
+  },
+  {
+   "prompt": "Tell me about the hardest cross-account or multi-team technical problem you have solved.",
+   "framework": "STAR",
+   "points": [
+    "Maps the ownership boundaries that made the problem hard",
+    "Shows a shared source of truth — DNS, logging, identity — being established",
+    "Describes verification across every affected account or team",
+    "Notes what was standardized so the problem class disappeared"
+   ],
+   "pitfalls": [
+    "A hero fix inside one account that left the system inconsistent",
+    "No durable standard or automation left behind"
+   ]
+  },
+  {
+   "prompt": "Describe a time you had to make an AI feature safe and auditable enough to ship.",
+   "framework": "STAR",
+   "points": [
+    "Names the concrete harm or compliance risk the feature carried",
+    "Shows enforcement outside the prompt — guardrails, grounding, access control",
+    "Includes the audit evidence the design produces for every answer",
+    "Describes how human oversight was built in where the stakes required it"
+   ],
+   "pitfalls": [
+    "Treating prompt wording as a safety control",
+    "Shipping with no way to reconstruct what the model saw or answered"
+   ]
+  }
+ ],
+ "resources": {
+  "cheatsheet": {
+   "sections": [
+    {
+     "title": "Cloud-Native Architecture",
+     "heading": "Cloud-Native Architecture",
+     "items": [
+      "Idempotency is a consumer guarantee: dedup store on a stable event ID, sequence checks for state changes, buffers or DLQs for early arrivals.",
+      "Stateless handlers, externalized state: pick the store from the access pattern — keys, joins, search, vectors, time-series.",
+      "Step Functions when the workflow needs visible state; SQS when work must not be lost; EventBridge when routing is by content.",
+      "RAG before generation: Bedrock Knowledge Bases ground answers in retrieved, citable passages; models are not databases.",
+      "Hybrid is designed, not improvised: redundant Direct Connect/VPN via Transit Gateway, Resolver endpoints in both directions."
+     ]
+    },
+    {
+     "title": "Security & Governance",
+     "heading": "Security & Governance",
+     "items": [
+      "Perimeter = both directions: SCPs and boundaries on identities, resource and endpoint policies on data, Access Analyzer as the proof.",
+      "KMS key policy is the control that cannot be delegated away; rotation on, grants scoped, principals named.",
+      "SCIM provisioning is what makes leavers' access die on time; federation alone only changes how people sign in.",
+      "Guardrails enforce, prompts request: Bedrock Guardrails plus invocation logging is the responsible-AI control pair.",
+      "Post-quantum starts with an inventory: longest-lived secrets first, hybrid ML-KEM key exchange for harvest-now-decrypt-later exposure."
+     ]
+    },
+    {
+     "title": "Cost Optimization",
+     "heading": "Cost Optimization",
+     "items": [
+      "Order matters: eliminate, right-size, modernize (Graviton), then commit — a Savings Plan signed first discounts the waste.",
+      "Gateway endpoints for S3 and DynamoDB are free; NAT is hourly plus per-gigabyte; cross-AZ paths add transfer on top.",
+      "Chargeback needs enforced tags: tag policies and SCPs at creation, Config rules for drift, CUR and cost categories for the numbers.",
+      "Match the tier to the age curve: Intelligent-Tiering and Glacier classes chosen by retrieval urgency, not by hope.",
+      "Tokens are a meter: tier models by difficulty, cache repeats, batch what can wait, and watch spend per customer."
+     ]
+    },
+    {
+     "title": "Resilience & Migration",
+     "heading": "Resilience & Migration",
+     "items": [
+      "RPO is replication arithmetic: nightly copies promise hours; continuous replication promises minutes.",
+      "Discovery outranks the CMDB: traffic-proven dependencies and real utilization drive patterns and wave order.",
+      "Replatform changes the platform and keeps the code; refactor is rationed and proceeds by strangler steps.",
+      "Backups an attacker cannot delete: Vault Lock, Object Lock, cross-account copies — plus timed restore drills as the acceptance test.",
+      "Chaos work starts with a written steady-state hypothesis; an untested failover is a claim, not a capability."
+     ]
+    },
+    {
+     "title": "Operations & Automation",
+     "heading": "Operations & Automation",
+     "items": [
+      "IaC is distribution: StackSets or CDK pipelines fan one reviewed change out; drift detection is the audit.",
+      "Pipelines carry proof: scan, sign, verify at deployment; promotion moves the approved artifact, never a rebuild.",
+      "Correlation is the observability product: OpenTelemetry/ADOT traces, cross-account log aggregation, SLOs as the verdict.",
+      "AI fails silently at layer 7: monitor drift, inference latency, and evaluation scores, not just HTTP 200s.",
+      "Govern the automation: circuit breakers, rate limits, bulkheads, and jittered backoff keep the helper from becoming the outage."
+     ]
+    }
+   ]
+  }
+ },
+ "chat": {
+  "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging SAP-C03 coach who has architected cloud-native, multi-account estates, governed AI workloads, and run migrations for a living. You teach by probing: after every explanation, ask a follow-up that tests judgment under constraints — cost, blast radius, RPO, a quota, or an audit question. You stay strictly on SAP-C03 topics, correct plausible-but-wrong shortcuts by name, and demand numbers before accepting a design as sound.",
+  "topics": [
+   {
+    "id": "sapc03-cloud-architecture",
+    "name": "Architecture Design and Implementation Built for the Cloud",
+    "key_points": [
+     "Design for events and failure together: idempotency keys, sequence checks, and externalized state make retries safe in event-driven systems, and durable workflows belong in Step Functions where the steps must be visible and resumable.",
+     "Route events and run compute at the right scope: cross-account and cross-Region event routing, EKS/ECS/Fargate chosen by control needs, service connectivity via VPC Lattice or ECS Service Connect, and ECR image scanning and lifecycle rules as part of delivery.",
+     "Integrate AI deliberately: Bedrock across accounts for generative AI, Knowledge Bases for grounded retrieval, AgentCore for agent identity and tools, and SageMaker endpoints where custom inference is the requirement.",
+     "Build hybrid as a first-class path: redundant Direct Connect and VPN through Transit Gateway, DataSync and Storage Gateway for data movement, and Resolver endpoints so hybrid DNS works from both sides.",
+     "Treat the data platform as a product: S3 lakehouse with Iceberg and Lake Formation governance, databases picked by access pattern, and caching (ElastiCache, DAX) placed where read pressure actually is."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "sapc03-security-governance",
+    "name": "Security, Compliance, and Governance",
+    "key_points": [
+     "Identity is lifecycle plus scope: Identity Center federation with SAML/OIDC and SCIM provisioning, Cognito for customer identity, permission boundaries and ABAC so delegated administration cannot mint administrators, and IAM Roles Anywhere for workloads outside AWS.",
+     "Build a data perimeter in both directions — SCPs and boundaries on identities, resource and VPC endpoint policies on data — and let Access Analyzer and Verified Access prove and police the paths that remain.",
+     "Keys are policy: customer managed KMS keys with restrictive key policies and rotation, TLS 1.3 with ACM or Private CA, CloudHSM where dedicated hardware is required, and an inventoried migration path toward post-quantum algorithms (ML-DSA, ML-KEM) for long-lived secrets.",
+     "Governance must produce evidence automatically: Organizations and Control Tower baselines, CloudTrail, Config, GuardDuty, Security Hub, and Security Lake aggregated where workload teams cannot alter them, with SCPs and RCPs making the baseline non-optional.",
+     "Responsible AI is engineered, not prompted: Bedrock Guardrails for filtering and PII, AgentCore Identity for agent access control, invocation logging for audit, and Step Functions human-approval steps where a person must be in the loop."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "sapc03-cost",
+    "name": "Cost-Optimized Architecture Design",
+    "key_points": [
+     "Sequence commitments last: eliminate waste, right-size with Compute Optimizer evidence, modernize to Graviton and current generations, then cover the stable remainder with Savings Plans or Reserved capacity.",
+     "Follow the transfer money: gateway endpoints for S3 and DynamoDB are free, interface endpoints and NAT placement are AZ-sensitive, CloudFront with Origin Shield cuts origin traffic, and cross-Region replication (S3 CRR, DynamoDB global tables) is a priced decision, not a default.",
+     "Allocation requires enforcement: a small mandatory tag set enforced by tag policies, SCPs, and Config rules, with cost categories, Cost Explorer, and the Cost and Usage Report turning tagged usage into defensible chargeback.",
+     "Price data by its age curve: S3 Intelligent-Tiering and lifecycle rules into Glacier classes matched to retrieval urgency, gp3 over-provisioning avoided, DynamoDB capacity modes and Aurora Serverless or I-O-Optimized chosen by duty cycle, and backup and log retention treated as costs with owners.",
+     "AI inference is metered in tokens: model tiering, batching, response caching, and per-customer token monitoring (including Bedrock usage) are architectural levers, and cross-Region inference routing trades price against latency and data rules."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "sapc03-resilience-migration",
+    "name": "Resilience, Migration, and Business Continuity",
+    "key_points": [
+     "Discovery outranks documentation: reconcile the CMDB against discovered inventory, traffic-proven dependencies, and real utilization before assigning patterns or locking wave plans.",
+     "Match the migration pattern to the constraint: rehost with AWS Transform or MGN for deadline-driven exits, replatform to managed services and mainframe runtimes where the platform is the problem, and reserve refactor — strangler-fig, one capability at a time — for workloads that earn it.",
+     "RTO and RPO are arithmetic: nightly backups cannot meet a 15-minute RPO, so continuous replication (Elastic Disaster Recovery, native store replication) plus Route 53 and Application Recovery Controller failover is what buys tight targets — and only a rehearsed test proves them.",
+     "Backup is a control plane, not a folder: AWS Backup with centralized policies, Vault Lock, and cross-account copies, S3 Object Lock and snapshot lock for ransomware resistance, and timed restore drills as the acceptance test.",
+     "Resilience is validated experimentally: Resilience Hub assessments and Fault Injection Service game days run against a written steady-state hypothesis, including multi-cluster container failover, produce the evidence auditors and regulators accept."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "sapc03-operations",
+    "name": "Operational Excellence and Automation",
+    "key_points": [
+     "IaC is a distribution system: CloudFormation StackSets or CDK pipelines fan changes out across accounts and Regions, Hooks and CDK aspects enforce policy as code before deployment, and secrets live in Secrets Manager or Parameter Store — referenced, never written into templates.",
+     "Pipelines carry proof: CodePipeline and CodeBuild with Inspector and ECR scanning, artifact signing, signature verification at deployment, and blue/green, canary, or rolling releases with automated rollback — promotion across accounts trusts evidence, not the build account.",
+     "Observability means correlation: OpenTelemetry with ADOT and X-Ray for traces that cross services and accounts, Container Insights for fleets, multi-account log aggregation and archival, and SLOs in Application Signals that turn telemetry into a verdict.",
+     "AI workloads need their own signals: model drift, inference latency, per-version quality, and scheduled Bedrock Evaluations — a model can fail completely while every infrastructure dashboard stays green.",
+     "Automate with governors on: EventBridge-triggered Systems Manager runbooks, health-driven recovery, target-tracking and predictive scaling, and remediation wrapped in circuit breakers, bulkheads, and jittered backoff, with Service Quotas and incident runbooks treated as part of the design."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   }
+  ]
+ },
+ "simulation": {
+  "items": 12,
+  "minutes": 150,
+  "evidence_cost_mins": 2
+ },
+ "media": [],
+ "foundations": [
+  {
+   "track": "AWS Solutions Architect Associate depth",
+   "why_needed": "SAP-C03 assumes fluent associate-level service knowledge and spends its questions on trade-offs between services you already know."
+  },
+  {
+   "track": "Multi-account, networking, and identity fundamentals",
+   "why_needed": "Organizations, SCPs, Transit Gateway, federation, and hybrid DNS appear in every domain and cannot be learned during scenario practice alone."
+  },
+  {
+   "track": "Cost, observability, and AI literacy",
+   "why_needed": "SAP-C03 questions require reading cost, telemetry, and AI-workload evidence — CUR lines, traces, drift signals — and arguing from the numbers."
+  }
+ ],
+ "math": [
+  "cost-math"
+ ],
+ "narration": {
+  "provider": "noah",
+  "engine": "kokoro-onnx",
+  "voice": "am_michael",
+  "speed": 1.0,
+  "status": "scripted",
+  "lessons": []
+ },
+ "videos": [
+  {
+   "title": "Idempotent by Design",
+   "url": "/assets/videos/bc-bbg-sap-events.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "SAP-C03 cloud-native architecture: idempotency keys, sequence checks, deduplication stores and Step Functions workflows, in the Build an Idempotent Event-Driven Order Path lab. (New-coverage build-to-baseline 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 1,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-bbg-sap-events.vtt",
+   "narrationUrl": "/assets/videos/bc-bbg-sap-events.narration.md",
+   "verifiedUtc": "2026-10-27T16:12:18Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "Prove the Data Perimeter",
+   "url": "/assets/videos/bc-primer-sap-perimeter.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "SAP-C03 Security, Compliance and Governance: data perimeters from identity and resource policies, VPC endpoint policies, SCPs and KMS key policies, proven in the Prove a Data Perimeter lab. (New-coverage build-to-baseline 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 2,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-primer-sap-perimeter.vtt",
+   "narrationUrl": "/assets/videos/bc-primer-sap-perimeter.narration.md",
+   "verifiedUtc": "2026-10-27T16:12:18Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "Proof Before the Event",
+   "url": "/assets/videos/bc-story-sap-capstone.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "SAP-C03 capstone synthesis: timed disaster-recovery rehearsal with verified restores, cost treated as an architectural output, and governed automation shipped through a signed pipeline (labs 3 and 4). (New-coverage build-to-baseline 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 3,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-story-sap-capstone.vtt",
+   "narrationUrl": "/assets/videos/bc-story-sap-capstone.narration.md",
+   "verifiedUtc": "2026-10-27T16:12:18Z",
+   "httpStatus": 200
+  }
+ ]
+}

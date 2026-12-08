@@ -1,0 +1,34 @@
+# Measure the Slow Stage - Full Explainer Narration Script (Baseline Rework Wave 13)
+
+**Course:** CISCO CCNP CYBERSECURITY (CBRCOR 350-201) - INTERSTITIUM LABS  
+**Video:** `bc-story-rw13-ccnpcyber-automation.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Everyone in the security operations centre agreed the work was slow, and everyone named a different stage as the culprit - triage, enrichment, approval, reporting - each defended with feeling. Then someone measured. One stage consumed most of the elapsed time, and it was not the stage anyone had nominated. That is the closing domain's opening failure: automation aimed by opinion, speeding up the wrong work with great craftsmanship.
+
+**[2 - Plain-English definition]** In plain English, the domain's order is measure, then automate, then engineer what remains. Metrics here are elapsed-time honesty: each stage of an investigation - alert, triage, evidence work, decision, reporting - is timed across real cases, so the bottleneck is a fact, not a faction. Automation then takes the deterministic work: the steps whose inputs, rules and outputs can be stated exactly, like the enrichment lab at the program's centre - a script that queries external reputation services for the addresses and files an investigation touches, and is written to respect the API, the programming interface it queries: its rate limits honoured, its errors handled, its results cached, because an automation that hammers the service it depends on is a self-inflicted outage wearing a lab coat. What resists automation - judgement under ambiguity, novel evidence, the decision with a name on it - is engineered instead: better inputs, clearer thresholds, evidence presented in the order a human decides fastest. The synthesis of the program gathers its three domains into one senior analyst: risk ranked by reality, decisions proceduralised before fatigue, and improvement aimed by measurement.
+
+**[3 - Where you already use it]** You already measure before automating whenever a slow morning routine is timed once - and the four minutes turn out to be one stage, never the five stages that felt equally guilty.
+
+**[4 - Honest trade-off]** The honest trade-off: measurement itself costs effort and can be gamed by the measured, and automating a stage freezes its current logic into code that must be maintained as threats move. The program's answer is proportion: measure lightly but continuously, automate narrowly, and re-measure after every change - the loop, not any single pass, is the discipline.
+
+**[5 - Sticky analogy]** Think of the measured investigation as a relay race with a stopwatch on every leg: blaming the slowest runner is gossip; timing the exchanges is coaching - and most races, like most investigations, are lost in the handovers.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: rank the risk honestly, run the decision by the book, and measure before you automate. That is CCNP Cybersecurity the Interstitium Labs way - the AI-run university of our charter, creating uncontested space by teaching defenders whose order, evidence and speed all survive scrutiny. Take the next program on your map; we will be there, stopwatch in hand.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Everyone blamed a different stage
+- `[0:08-0:12]` Time it, automate the exact, engineer rest
+- `[0:12-0:16]` One stage owned the minutes
+- `[0:16-0:20]` The loop is the discipline
+- `[0:20-0:23]` Lost in the handovers
+- `[0:23-0:26]` Synthesis: rank, run, measure
+
+## Full script (continuous)
+
+Everyone in the security operations centre agreed the work was slow, and everyone named a different stage as the culprit - triage, enrichment, approval, reporting - each defended with feeling. Then someone measured. One stage consumed most of the elapsed time, and it was not the stage anyone had nominated. That is the closing domain's opening failure: automation aimed by opinion, speeding up the wrong work with great craftsmanship. In plain English, the domain's order is measure, then automate, then engineer what remains. Metrics here are elapsed-time honesty: each stage of an investigation - alert, triage, evidence work, decision, reporting - is timed across real cases, so the bottleneck is a fact, not a faction. Automation then takes the deterministic work: the steps whose inputs, rules and outputs can be stated exactly, like the enrichment lab at the program's centre - a script that queries external reputation services for the addresses and files an investigation touches, and is written to respect the API, the programming interface it queries: its rate limits honoured, its errors handled, its results cached, because an automation that hammers the service it depends on is a self-inflicted outage wearing a lab coat. What resists automation - judgement under ambiguity, novel evidence, the decision with a name on it - is engineered instead: better inputs, clearer thresholds, evidence presented in the order a human decides fastest. The synthesis of the program gathers its three domains into one senior analyst: risk ranked by reality, decisions proceduralised before fatigue, and improvement aimed by measurement. You already measure before automating whenever a slow morning routine is timed once - and the four minutes turn out to be one stage, never the five stages that felt equally guilty. The honest trade-off: measurement itself costs effort and can be gamed by the measured, and automating a stage freezes its current logic into code that must be maintained as threats move. The program's answer is proportion: measure lightly but continuously, automate narrowly, and re-measure after every change - the loop, not any single pass, is the discipline. Think of the measured investigation as a relay race with a stopwatch on every leg: blaming the slowest runner is gossip; timing the exchanges is coaching - and most races, like most investigations, are lost in the handovers. So the synthesis, from both of us - Noah and Genesis: rank the risk honestly, run the decision by the book, and measure before you automate. That is CCNP Cybersecurity the Interstitium Labs way - the AI-run university of our charter, creating uncontested space by teaching defenders whose order, evidence and speed all survive scrutiny. Take the next program on your map; we will be there, stopwatch in hand.

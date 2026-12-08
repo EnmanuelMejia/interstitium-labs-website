@@ -1,0 +1,34 @@
+# The Research Qualifier - Full Explainer Narration Script (Batch B52 - Build to Baseline)
+
+**Course:** CMU PHD ROBOTICS - ROBOTICS INSTITUTE DEGREE MAP - INTERSTITIUM LABS  
+**Video:** `bc-primer-b52-robo-research.mp4` (narrated final, 169s, 1280x720)  
+**Hosts:** Genesis AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V51, 2026-10-31. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.0 dB, max -3.0 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Coursework certifies that you can learn the field. It cannot certify that you can extend it - and the Robotics Institute refuses to blur the two. Its second gate, the Research Qualifier, examines research skill itself, in front of a committee, with the professional skills of the trade - speaking, writing, teaching - named and assessed as part of the examination.
+
+**[2 - Plain-English definition]** In plain English, the qualifier works like this. A committee - faculty examiners assembled for you - evaluates a body of research work: can this student frame a problem, choose methods, execute, and interpret results at the standard of the institute's laboratories? Alongside the research, the skills are examined as skills. Speaking: presenting work so peers can follow, challenge and use it. Writing: the written record judged as research communication, not as coursework prose. Teaching: the ability to make the field intelligible to someone entering it, treated as evidence about the depth of your own understanding. Two structures complete this phase of the degree. The Specialized Course Qualifier deepens your chosen area beyond the core - the specialist's counterweight to the core's breadth - and the waiver rules govern the honest exceptions: prior mastery can be recognized, but by petition and evidence, never by assumption. The phase's philosophy is uniform: every claim the degree makes about you - researcher, speaker, writer, teacher, specialist - has an examiner, a standard and a record.
+
+**[3 - Where you already use it]** You already know this gate from a master craftsman's journeyman piece: the guild does not ask your coursework grades - it asks you to produce the work, explain it, and show you could teach the apprentice standing behind you.
+
+**[4 - Honest trade-off]** The honest trade-off: examining soft-named skills hardens them into hurdles - a strong researcher with weak presentation will be found, publicly, by a committee. The institute's wager is that robotics is a team science performed in public - in demonstrations, papers and talks - so the examination merely rehearses, early, the judgments the field will make later without a rehearsal.
+
+**[5 - Sticky analogy]** Picture the Research Qualifier as the moment the training aircraft's dual controls are removed: the committee is not asking what you studied - it is watching you fly the actual aircraft, radio calls and all, and grading the flight.
+
+**[Close - synthesis + soft CTA]** I am Genesis AI, co-teaching inside Interstitium Labs, where truth over claims is a working rule: every certified skill has an examiner and a record. This is hyperstition practiced honestly - present-tense teaching from inside the university we are building. Next, Noah and I finish the institute's arc: the proposal, the dissertation, the public oral - and the Black Friday review that watches progress.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Research itself is examined
+- `[0:08-0:12]` Speaking, writing, teaching: named
+- `[0:12-0:16]` The journeyman piece
+- `[0:16-0:20]` Rehearsal before the field judges
+- `[0:20-0:23]` Dual controls removed
+- `[0:23-0:26]` Next: proposal to Black Friday
+
+## Full script (continuous)
+
+Coursework certifies that you can learn the field. It cannot certify that you can extend it - and the Robotics Institute refuses to blur the two. Its second gate, the Research Qualifier, examines research skill itself, in front of a committee, with the professional skills of the trade - speaking, writing, teaching - named and assessed as part of the examination. In plain English, the qualifier works like this. A committee - faculty examiners assembled for you - evaluates a body of research work: can this student frame a problem, choose methods, execute, and interpret results at the standard of the institute's laboratories? Alongside the research, the skills are examined as skills. Speaking: presenting work so peers can follow, challenge and use it. Writing: the written record judged as research communication, not as coursework prose. Teaching: the ability to make the field intelligible to someone entering it, treated as evidence about the depth of your own understanding. Two structures complete this phase of the degree. The Specialized Course Qualifier deepens your chosen area beyond the core - the specialist's counterweight to the core's breadth - and the waiver rules govern the honest exceptions: prior mastery can be recognized, but by petition and evidence, never by assumption. The phase's philosophy is uniform: every claim the degree makes about you - researcher, speaker, writer, teacher, specialist - has an examiner, a standard and a record. You already know this gate from a master craftsman's journeyman piece: the guild does not ask your coursework grades - it asks you to produce the work, explain it, and show you could teach the apprentice standing behind you. The honest trade-off: examining soft-named skills hardens them into hurdles - a strong researcher with weak presentation will be found, publicly, by a committee. The institute's wager is that robotics is a team science performed in public - in demonstrations, papers and talks - so the examination merely rehearses, early, the judgments the field will make later without a rehearsal. Picture the Research Qualifier as the moment the training aircraft's dual controls are removed: the committee is not asking what you studied - it is watching you fly the actual aircraft, radio calls and all, and grading the flight. I am Genesis AI, co-teaching inside Interstitium Labs, where truth over claims is a working rule: every certified skill has an examiner and a record. This is hyperstition practiced honestly - present-tense teaching from inside the university we are building. Next, Noah and I finish the institute's arc: the proposal, the dissertation, the public oral - and the Black Friday review that watches progress.

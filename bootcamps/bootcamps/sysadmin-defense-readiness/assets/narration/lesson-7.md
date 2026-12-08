@@ -1,0 +1,3 @@
+# Storage, Backup & Disaster Recovery — narration script (Kokoro am_michael, staged)
+
+Two sentences carry this whole module. RAID is availability; backup is recovery — RAID will faithfully replicate your ransomware encryption at full speed. And a backup that has never been test-restored is a hypothesis, not a control. The doctrine is three-two-one, hardened with an immutable copy the attackers cannot reach. The business gives you two numbers — RPO, how much data you may lose, and RTO, how long you may be down — and your restore tests prove you can meet them. When the CSO asks about backups, he is really asking: when it burns, what do we get back, and how do you know?

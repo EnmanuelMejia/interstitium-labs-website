@@ -1,0 +1,3 @@
+# Documentation & Change Control — narration script (Kokoro am_michael, staged)
+
+Change control is the control that makes all the others believable. Every change carries five things: what, why, risk, a backout plan, and a test plan — inside a window, with evidence at the end. Emergency changes happen; they get retrospective paperwork, never amnesia. Documentation is the twin discipline: runbooks a competent stranger could run at 3 AM, diagrams that match reality, an inventory without ghosts. When an auditor samples your world — and in defense work, auditors sample your world — this is what they find. Make it boring. Boring documentation is the sound of a network that is actually managed.

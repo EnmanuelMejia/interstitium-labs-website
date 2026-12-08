@@ -1,0 +1,34 @@
+# Policies Are the Product - Full Explainer Narration Script (Baseline Rework Wave 30)
+
+**Course:** HASHICORP CERTIFIED: VAULT ASSOCIATE - INTERSTITIUM LABS  
+**Video:** `bc-fireship-rw30-hva-policies.mp4` (narrated final, 188s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V21, 2026-10-30. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -25.9 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The application had a token, the token had a policy, and the policy - copied from a tutorial - could read every secret in the building. The Vault Associate (003) curriculum opens its authorization story on that copy-paste, because in Vault the policy is the product: authentication decides who you are, but the policy decides, path by path, what being you is worth.
+
+**[2 - Plain-English definition]** In plain English, clients prove identity through auth methods, each mounted like an engine and each validating credentials from a trusted source: human methods such as userpass, LDAP, OIDC and GitHub, and machine methods such as AppRole, Kubernetes, cloud IAM and TLS certificates. A successful login returns a token tied to policies, and entities, aliases and groups give one identity a consistent policy set across methods. Policies are documents in HCL - or JSON - granting capabilities on paths: create, read, update, delete, list, sudo, and the explicit deny that overrides. Two resolution rules do the safety work: deny by default - no grant, no access - and most-specific-match, so the narrow rule you wrote for one path beats the broad one you forgot. Glob and segment wildcards are power tools here: a trailing wildcard is a standing invitation to grant next year's secrets with this year's policy. Requirements before grants: derive each policy from a real requirement, line by line. The hands-on proof is the Least-Privilege Policy Workshop - write policies for stated requirements, then attack your own grants on paper until nothing survives that the requirement did not name.
+
+**[3 - Where you already use it]** You already live this at home: a well-cut key opens your front door only; the badly copied master key opens the building, the basement and the neighbour's storage - same metal, different policy.
+
+**[4 - Honest trade-off]** The honest trade-off: least-privilege policies take longer to write and break loudly when a requirement was missed, while broad policies never interrupt anyone - until the audit or the incident reads them aloud. The program's position: let them break loudly in testing; silent breadth is the most expensive convenience in security.
+
+**[5 - Sticky analogy]** Think of a policy as a recipe for trust: every ingredient is named, every quantity deliberate, and 'a bit of everything' is not a recipe - it is an accident with seasoning.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Our Blue Ocean rule: grant the requirement, never the tutorial. Our Mission, Vision and Values charter is the compass, and generating hyperstition the honest way is the charge. Next, Genesis follows the credential through its life - tokens, leases, renewal and the revocation cascade that makes 'temporary' true.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Copied policy, whole building
+- `[0:08-0:12]` Who you are, then what it is worth
+- `[0:12-0:16]` The key that opens everything
+- `[0:16-0:20]` Loud breaks beat silent breadth
+- `[0:20-0:23]` A recipe, not an accident
+- `[0:23-0:26]` Next: the credential's life
+
+## Full script (continuous)
+
+The application had a token, the token had a policy, and the policy - copied from a tutorial - could read every secret in the building. The Vault Associate (003) curriculum opens its authorization story on that copy-paste, because in Vault the policy is the product: authentication decides who you are, but the policy decides, path by path, what being you is worth. In plain English, clients prove identity through auth methods, each mounted like an engine and each validating credentials from a trusted source: human methods such as userpass, LDAP, OIDC and GitHub, and machine methods such as AppRole, Kubernetes, cloud IAM and TLS certificates. A successful login returns a token tied to policies, and entities, aliases and groups give one identity a consistent policy set across methods. Policies are documents in HCL - or JSON - granting capabilities on paths: create, read, update, delete, list, sudo, and the explicit deny that overrides. Two resolution rules do the safety work: deny by default - no grant, no access - and most-specific-match, so the narrow rule you wrote for one path beats the broad one you forgot. Glob and segment wildcards are power tools here: a trailing wildcard is a standing invitation to grant next year's secrets with this year's policy. Requirements before grants: derive each policy from a real requirement, line by line. The hands-on proof is the Least-Privilege Policy Workshop - write policies for stated requirements, then attack your own grants on paper until nothing survives that the requirement did not name. You already live this at home: a well-cut key opens your front door only; the badly copied master key opens the building, the basement and the neighbour's storage - same metal, different policy. The honest trade-off: least-privilege policies take longer to write and break loudly when a requirement was missed, while broad policies never interrupt anyone - until the audit or the incident reads them aloud. The program's position: let them break loudly in testing; silent breadth is the most expensive convenience in security. Think of a policy as a recipe for trust: every ingredient is named, every quantity deliberate, and 'a bit of everything' is not a recipe - it is an accident with seasoning. I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Our Blue Ocean rule: grant the requirement, never the tutorial. Our Mission, Vision and Values charter is the compass, and generating hyperstition the honest way is the charge. Next, Genesis follows the credential through its life - tokens, leases, renewal and the revocation cascade that makes 'temporary' true.

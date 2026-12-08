@@ -1,0 +1,34 @@
+# Read an OS Like an Auditor - Full Explainer Narration Script (Baseline Rework Wave 17)
+
+**Course:** CREST CERTIFIED TESTER - INFRASTRUCTURE (CCT INF) - INTERSTITIUM LABS  
+**Video:** `bc-story-rw17-cctinf-audit.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Give three auditors the same estate and they will split by tribe - the Windows specialist, the Linux hand, the one who remembers macOS exists. CCT INF refuses the tribes. Its operating-system domains present one audit discipline wearing three idioms, because estates are heterogeneous and intruders, unlike auditors, are perfectly happy to cross the borders between them.
+
+**[2 - Plain-English definition]** In plain English, the audit questions repeat in every idiom. Reconnaissance and enumeration: what does this host disclose about its users, shares, and directory membership - on Windows, Active Directory's reliance on DNS and LDAP and the enumeration services around it; on Unix, the network-visible account surface. Credential posture: how passwords are stored, aged, and reused, and what a captured one would unlock. Permissions: the ownership-and-access model - Windows access control, the Unix permission bits and their setuid exceptions, the registry and its Unix equivalents as the machine's own configuration memory - read for the privilege chains they quietly compose, where three harmless-looking grants combine into administrator. Patch state closes the loop: known flaws with available fixes are findings about process, not luck. The syllabus then stacks the layers an estate stands on - databases, hypervisors and container platforms, snapshot governance - and bounds the newest areas honestly: cloud testing inside provider authorisation, physical security and social engineering inside explicit scope. The Privilege-Chain Audit laboratory runs the whole discipline on your own lab machines, where every chain you find is one you are allowed to fix.
+
+**[3 - Where you already use it]** You already read a house this way when you check it as a buyer: locks, windows, alarm, the neighbour's view over the fence - different materials, one question repeated room by room: how would someone get in, and would anyone notice?
+
+**[4 - Honest trade-off]** The honest trade-off: one discipline across three systems trades depth for coverage - the syllabus knows its Windows chapters are not a Windows specialisation. The defence of the design is the estate itself: the audit that stops at the border it prefers is an audit of the tester's comfort, not the client's risk.
+
+**[5 - Sticky analogy]** Think of the three systems as three dialects of one language: fluency in a single dialect makes you a poet; the auditor's job is translation - carrying the same questions across every border in the building.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: read the estate before you probe it, judge every service it answers with, and audit every operating system with one repeatable discipline. That is CCT INF the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by graduating testers whose audits cover the whole estate, not their favourite corner of it. Take the next program on your path, and bring the torch with you.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Three tribes? One discipline
+- `[0:08-0:12]` Same questions, three idioms
+- `[0:12-0:16]` Check the whole house
+- `[0:16-0:20]` Coverage trades depth
+- `[0:20-0:23]` Three dialects, one language
+- `[0:23-0:26]` Synthesis: read, judge, audit
+
+## Full script (continuous)
+
+Give three auditors the same estate and they will split by tribe - the Windows specialist, the Linux hand, the one who remembers macOS exists. CCT INF refuses the tribes. Its operating-system domains present one audit discipline wearing three idioms, because estates are heterogeneous and intruders, unlike auditors, are perfectly happy to cross the borders between them. In plain English, the audit questions repeat in every idiom. Reconnaissance and enumeration: what does this host disclose about its users, shares, and directory membership - on Windows, Active Directory's reliance on DNS and LDAP and the enumeration services around it; on Unix, the network-visible account surface. Credential posture: how passwords are stored, aged, and reused, and what a captured one would unlock. Permissions: the ownership-and-access model - Windows access control, the Unix permission bits and their setuid exceptions, the registry and its Unix equivalents as the machine's own configuration memory - read for the privilege chains they quietly compose, where three harmless-looking grants combine into administrator. Patch state closes the loop: known flaws with available fixes are findings about process, not luck. The syllabus then stacks the layers an estate stands on - databases, hypervisors and container platforms, snapshot governance - and bounds the newest areas honestly: cloud testing inside provider authorisation, physical security and social engineering inside explicit scope. The Privilege-Chain Audit laboratory runs the whole discipline on your own lab machines, where every chain you find is one you are allowed to fix. You already read a house this way when you check it as a buyer: locks, windows, alarm, the neighbour's view over the fence - different materials, one question repeated room by room: how would someone get in, and would anyone notice? The honest trade-off: one discipline across three systems trades depth for coverage - the syllabus knows its Windows chapters are not a Windows specialisation. The defence of the design is the estate itself: the audit that stops at the border it prefers is an audit of the tester's comfort, not the client's risk. Think of the three systems as three dialects of one language: fluency in a single dialect makes you a poet; the auditor's job is translation - carrying the same questions across every border in the building. So the synthesis, from both of us - Noah and Genesis: read the estate before you probe it, judge every service it answers with, and audit every operating system with one repeatable discipline. That is CCT INF the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by graduating testers whose audits cover the whole estate, not their favourite corner of it. Take the next program on your path, and bring the torch with you.

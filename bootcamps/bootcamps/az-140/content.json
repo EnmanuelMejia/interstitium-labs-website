@@ -1,0 +1,1926 @@
+{
+ "slug": "az-140",
+ "title": "AZ-140: Azure Virtual Desktop Specialty",
+ "tagline": "Plan, implement, and operate Azure Virtual Desktop end to end: host pools and images, FSLogix profiles, identity and session security, application delivery, and the monitoring that keeps a virtual desktop estate honest.",
+ "vendor": {
+  "name": "Microsoft",
+  "certs": [
+   "AZ-140"
+  ],
+  "docs": [
+   "https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-140"
+  ]
+ },
+ "disclaimer": "Independent study companion. Original educational material aligned to the public exam objectives of Configuring and Operating Microsoft Azure Virtual Desktop (AZ-140). Not affiliated with, endorsed by, or sponsored by Microsoft. Confers no certificate. All scenarios and lessons are original practice content; no exam content is reproduced.",
+ "accent": "#00a4ef",
+ "domains": [
+  {
+   "id": "az140-avd-infrastructure",
+   "name": "Plan and implement an Azure Virtual Desktop infrastructure",
+   "summary": "The dominant domain at 40–45% of the exam. It covers networking design for AVD (capacity assessment, session host network configuration, RDP Shortpath and Multipath, QoS, Private Link, connectivity troubleshooting), storage for user data (FSLogix storage planning, storage accounts, file shares, Azure NetApp Files), host pool and session host architecture (resource organization, OS and licensing choices, performance and capacity design, portal/PowerShell/CLI/ARM/Bicep creation), and session host image lifecycle (manual images, Azure VM Image Builder, updates, Azure Compute Gallery).",
+   "key_points": [
+    "Host pool type is the first architecture decision: pooled host pools share multisession hosts across users (breadth-first fills one host before the next; depth-first spreads users evenly), while personal host pools dedicate a VM per user with individual persistence.",
+    "FSLogix storage sizing is arithmetic before it is opinion: profile containers live on Azure Files (Premium for production IOPS) or Azure NetApp Files for very large or latency-critical estates, and an undersized share shows up as slow logons for everyone at 9 a.m.",
+    "RDP Shortpath lets the client and session host negotiate a direct UDP transport that bypasses the gateway relay for lower latency; RDP Multipath extends this resilience across multiple paths, and both depend on network design (QoS, routing, NAT) more than on portal toggles.",
+    "Images are managed artifacts: build with Azure VM Image Builder or manually, generalize, version them in Azure Compute Gallery, replicate to the regions your hosts live in, and retire old versions deliberately — session hosts should be a deployment of the image, not a museum of manual changes.",
+    "Licensing is a design input, not an afterthought: Windows client OS on AVD requires eligible licensing (such as Microsoft 365 E3/E5 or Windows E3/E5 per user), while Windows Server-based hosts need RDS CALs with a license server — the wrong model is a compliance finding, not a technical one."
+   ],
+   "scenarios": [
+    {
+     "id": "az-140-sc1",
+     "title": "Nine O'Clock Logon Storm",
+     "situation": "Four hundred call-center users sign in between 08:55 and 09:10. FSLogix profiles sit on a standard-tier Azure Files share chosen to save money. Every morning, logons take three to five minutes while the share saturates; by 09:30 performance is fine.",
+     "prompt": "What is the correct infrastructure fix?",
+     "evidence": [],
+     "choices": [
+      "Ask users to stagger their start times across the hour",
+      "Move FSLogix profile containers to Azure Files Premium (or Azure NetApp Files at larger scale) sized for the burst IOPS and throughput of simultaneous logons — the bottleneck is storage performance during the storm, and profile storage tier is the design lever for it",
+      "Increase the session hosts' VM size so logons process faster",
+      "Disable FSLogix so profiles load from the local disk"
+     ],
+     "answer": 1,
+     "why": "FSLogix mounts the profile container over the network at logon, so share performance is logon performance; Premium file shares provision IOPS with capacity and are the standard production answer, with NetApp Files for the largest estates. Bigger session hosts cannot read a saturated share faster, and removing FSLogix destroys profile roaming to fix a sizing error.",
+     "hint": "Trace the logon: what does the session host wait on while the profile mounts?",
+     "objectives": [
+      "Domain 1 — Plan storage for Azure Virtual Desktop user data",
+      "implement storage for FSLogix components",
+      "implement Azure NetApp Files for AVD"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc2",
+     "title": "Pooled or Personal?",
+     "situation": "A design workshop covers two populations: 600 task workers who need a standard desktop and the same five apps, and 40 developers who install their own tools, need admin rights on their machines, and expect their environment exactly as they left it each morning.",
+     "prompt": "Which host pool design fits both populations?",
+     "evidence": [],
+     "choices": [
+      "A pooled host pool with multisession hosts for the task workers (shared, standardized, cost-efficient) and a personal host pool for the developers (one dedicated, persistent VM each) — the populations' persistence and privilege needs are opposites, so the architecture gives each its own pool type",
+      "One personal host pool for everyone, for a uniform experience",
+      "One pooled host pool for everyone; developers can request software installs through IT",
+      "Personal desktops for task workers and pooled hosts for developers, to balance costs"
+     ],
+     "answer": 0,
+     "why": "Host pool type encodes the persistence and sharing model: pooled multisession is built for standardized, shared desktops at scale, while personal pools exist precisely for users who need a dedicated, persistent, admin-capable machine. Forcing either population into the other's model creates either runaway cost (600 dedicated VMs) or daily friction (developers without persistence or admin rights).",
+     "hint": "Match pool type to two properties: does the user share the machine, and must the machine remember them?",
+     "objectives": [
+      "Domain 1 — Plan a host pool architecture",
+      "recommend an OS for AVD session hosts",
+      "design an AVD configuration for performance requirements"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc3",
+     "title": "Latency Across the WAN",
+     "situation": "Branch users report laggy typing and screen updates in AVD. Their traffic hairpins through a distant hub firewall before reaching session hosts in the nearest Azure region. Bandwidth is adequate; round-trip latency is the complaint.",
+     "prompt": "Which network design change most directly reduces session latency?",
+     "evidence": [],
+     "choices": [
+      "Increase the branch internet circuit bandwidth",
+      "Enable QoS policies alone and re-measure in a month",
+      "Implement RDP Shortpath so clients negotiate a direct transport to session hosts (with the network configured to allow it), reinforced by RDP Multipath for path resilience — the session stops hairpinning through the relay path, cutting the round trips users feel as lag",
+      "Move all session hosts into the branch's nearest region regardless of data location"
+     ],
+     "answer": 2,
+     "why": "RDP Shortpath exists to shorten the transport path: where network conditions allow, the client connects toward the session host over UDP directly rather than relaying everything through the gateway, which is where hairpin designs add their latency. Bandwidth upgrades do not fix a path-length problem, and QoS prioritizes packets on a path that is still too long.",
+     "hint": "The packets travel too far, not too slowly. Which AVD feature shortens the route itself?",
+     "objectives": [
+      "Domain 1 — Plan and implement RDP Shortpath, RDP Multipath, and QoS policies",
+      "assess network capacity and speed requirements"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc4",
+     "title": "Golden Image Discipline",
+     "situation": "Session hosts were built by hand over two years. No two hosts have identical patch levels or app versions, troubleshooting is archaeology, and a rebuild after an incident took three days of rediscovery.",
+     "prompt": "Which image strategy ends this pattern?",
+     "evidence": [],
+     "choices": [
+      "Snapshot every existing session host and keep the snapshots as the image library",
+      "Document each host's configuration in a spreadsheet going forward",
+      "Freeze all changes to session hosts permanently",
+      "Adopt managed image lifecycle: build a golden image (with Azure VM Image Builder for repeatability), publish versions to Azure Compute Gallery replicated to host regions, deploy hosts from the gallery, and apply updates by building a new image version and redeploying — hosts become instances of a versioned artifact, not individuals"
+     ],
+     "answer": 3,
+     "why": "Compute Gallery versioning plus an image build pipeline converts host configuration into a reproducible artifact with a lifecycle — build, version, replicate, deploy, retire — which is the domain's stated operating model. Snapshots of drifted hosts canonize the drift; spreadsheets document a problem instead of removing it.",
+     "hint": "Configuration should flow one way: from a versioned image to hosts. Which option builds that pipeline?",
+     "objectives": [
+      "Domain 1 — Create and manage session host images",
+      "plan and implement image storage including Azure Compute Gallery",
+      "create an image by using Azure VM Image Builder"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc5",
+     "title": "The Licensing Surprise",
+     "situation": "A finance review six months after go-live discovers the AVD estate runs Windows 11 multisession for 300 users, but the company only holds licensing that covers 180 of them for client OS access through AVD. Technical operations are flawless; the compliance position is not.",
+     "prompt": "Which planning step should have prevented this, and what does it establish?",
+     "evidence": [],
+     "choices": [
+      "A bigger monitoring budget to catch the gap sooner",
+      "Recommending the appropriate licensing model during planning: Windows client OS on AVD requires each user to hold an eligible license (for example Microsoft 365 E3/E5 or Windows per-user licensing), while Windows Server session hosts instead require RDS CALs with license server configuration — eligibility is verified before deployment, not discovered by finance",
+      "Switching the hosts to Windows Server images mid-flight without checking RDS CAL requirements",
+      "Reducing the user count in the portal reports"
+     ],
+     "answer": 1,
+     "why": "Licensing recommendation is an explicit planning objective in this domain precisely because the two OS families carry different entitlement models — per-user eligible licenses for Windows client, RDS CALs for Windows Server — and neither is enforced by the deployment tooling. The gap is a planning failure with a planning remedy.",
+     "hint": "The portal will happily deploy an unlicensed estate. Which planning artifact counts entitlements against users?",
+     "objectives": [
+      "Domain 1 — Recommend an appropriate licensing model for Azure Virtual Desktop based on requirements",
+      "configure licensing for session hosts including RDS CAL requirements"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc6",
+     "title": "Private Desktops, Private Paths",
+     "situation": "A healthcare tenant wants AVD control-plane and session traffic kept off public endpoints where the platform supports it, in line with its zero-public-exposure standard for systems touching patient data.",
+     "prompt": "Which configuration advances that standard for AVD?",
+     "evidence": [],
+     "choices": [
+      "Rely on the fact that AVD traffic is encrypted and declare the standard met",
+      "Plan and implement Azure Private Link for Azure Virtual Desktop — private endpoints for the workspace (global and feed resources) and host pool resources so client connections and session host traffic traverse private paths, with public network access disabled where the design allows",
+      "Place session hosts in a VNet with no internet route and stop there",
+      "Publish the workspace through a third-party reverse proxy"
+     ],
+     "answer": 2,
+     "why": "Private Link for AVD is the platform feature built for this requirement: it brings the service's connection endpoints into private address space for both the client feed connection and session host connectivity. Encryption protects content in transit; it does not satisfy an exposure standard about public endpoints, and VNet placement alone does not privatize the AVD service endpoints themselves.",
+     "hint": "Encryption answers 'can they read it?' The standard asks 'does a public endpoint exist?' — different question, specific feature.",
+     "objectives": [
+      "Domain 1 — Plan and implement an Azure Private Link solution for Azure Virtual Desktop",
+      "monitor and troubleshoot network connectivity"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc22",
+     "title": "The Portal Fix That Vanished",
+     "situation": "During an incident, an engineer raised a host pool's session limit and changed its RDP properties in the portal. The fix worked — until the monthly redeploy from the team's Bicep template silently reverted both settings and the incident reopened. The template has not been touched since the estate was first built.",
+     "prompt": "What is the correct operating fix?",
+     "evidence": [],
+     "choices": [
+      "Ban portal changes during incidents so the template is never contradicted",
+      "Fold the incident changes back into the Bicep template the same day, redeploy through the validation host pool, and adopt the rule that a fix not in code does not exist — the template is the estate's source of truth",
+      "Delete the template and manage the estate in the portal from now on",
+      "Keep two templates: the original, plus a second one holding only the incident changes"
+     ],
+     "answer": 1,
+     "why": "Automation objectives (PowerShell, CLI, ARM, Bicep) are about source of truth: declarative code that no longer matches the estate will revert any out-of-band fix at the next redeploy. The professional loop is fix in the portal if the incident demands it, codify the same day, promote through the validation ring. Banning incident fixes sacrifices users to process; abandoning the template sacrifices every future redeploy; parallel templates guarantee drift.",
+     "hint": "Which artefact should be able to rebuild the estate exactly as it runs today?",
+     "objectives": [
+      "Domain 1 — Automate creation of AVD hosts and host pools by using PowerShell, Azure CLI, ARM templates, and Bicep files",
+      "Domain 4 — Recommend an update strategy for session hosts (image/template-driven change)"
+     ],
+     "mins": 3
+    }
+   ]
+  },
+  {
+   "id": "az140-identity-security",
+   "name": "Plan and implement identity and security",
+   "summary": "Worth 15–20% of the exam, this domain covers AVD identity integration (choosing among AD DS, Microsoft Entra ID, and Microsoft Entra Domain Services; session host join requirements; Azure RBAC for AVD; Conditional Access for AVD connections; passwordless, smart card, and MFA authentication options; role and rights management on session hosts; single sign-on) and session host security (Defender for Cloud, Defender Antivirus, Defender for Endpoint onboarding, network security with UDRs, NSGs and Azure Firewall, Bastion or JIT for administration, Windows Defender Application Control and Controlled Folder Access, and confidential VMs with Trusted Launch).",
+   "key_points": [
+    "Identity scenario selection drives everything downstream: session hosts can join AD DS (traditional, line-of-sight to domain controllers), Microsoft Entra Domain Services (managed domain), or be Microsoft Entra joined — with hybrid join where on-premises resources and Kerberos still matter; FSLogix and app compatibility often cast the deciding vote.",
+    "AVD RBAC separates planes: roles like Desktop Virtualization Contributor manage the service, while who can see and launch resources is governed by application group assignments; inside the session host, local groups and rights assignments decide who is a user versus an administrator.",
+    "Conditional Access can target the AVD client and the Windows Cloud Login application distinctly — a sound design enforces MFA and compliant-device requirements for the connection itself, and single sign-on (with Entra ID) removes the second credential prompt without removing the policy evaluation.",
+    "Session hosts are servers users sit at: they need Defender for Endpoint onboarding and scanning configuration, Defender Antivirus exclusions tuned for FSLogix, network containment with NSGs/UDRs/Firewall, and admin access through Bastion or JIT — never an open RDP port.",
+    "Trusted Launch (Secure Boot, vTPM) is the default integrity baseline for Gen2 session hosts, and confidential VMs answer the stricter regulatory cases where even memory must be protected from the fabric."
+   ],
+   "scenarios": [
+    {
+     "id": "az-140-sc7",
+     "title": "Which Domain Story?",
+     "situation": "A company is cloud-first with no on-premises Active Directory, but its line-of-business app on session hosts requires Kerberos authentication to a file server that also lives in Azure, and FSLogix profiles must work. A junior admin proposes pure Microsoft Entra join for all session hosts and stops there.",
+     "prompt": "Which identity design is most complete for these constraints?",
+     "evidence": [],
+     "choices": [
+      "Pure Entra join with no further design; Kerberos will resolve itself",
+      "Stand up a new on-premises data center with domain controllers for authenticity",
+      "Evaluate the managed middle ground — Microsoft Entra Domain Services provides a managed domain with Kerberos/NTLM and Group Policy for session hosts without operating domain controllers, while a hybrid Entra join design fits if existing AD DS must remain the authority — the choice turns on the app's Kerberos need and the absence of on-premises AD",
+      "Give the file server a public endpoint so identity no longer matters"
+     ],
+     "answer": 2,
+     "why": "Identity scenario selection is constraint matching: Kerberos-dependent apps rule out a naive cloud-only join for session hosts, Entra Domain Services supplies domain services as a managed platform, and hybrid join is the answer when an existing AD DS remains authoritative. The scenario's facts (no on-prem AD, Kerberos required) point at the managed domain option as the complete design.",
+     "hint": "The app is casting the deciding vote: it needs Kerberos. Which identity options can actually give session hosts that?",
+     "objectives": [
+      "Domain 2 — Select an identity scenario for AVD including AD DS, Microsoft Entra ID, and Microsoft Entra Domain Services",
+      "specify requirements to configure the session host for an identity scenario"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc8",
+     "title": "MFA at the Desktop Door",
+     "situation": "Users connect to AVD from personal and managed devices. Security requires MFA for AVD connections, compliant-device enforcement for the finance workspace, and a smoother sign-in: after connecting, users currently type their password a second time at the Windows logon screen.",
+     "prompt": "Which configuration delivers all three?",
+     "evidence": [],
+     "choices": [
+      "Enable MFA in the session hosts' local security policy",
+      "Publish the finance workspace without Conditional Access to reduce friction",
+      "Set the RDP property for password prompt to 'always' so users stay practiced",
+      "Apply Conditional Access policies to the AVD applications requiring MFA (and device compliance for the finance scope), and configure single sign-on for the host pool so the Entra-authenticated connection carries into the Windows session — one strong authentication, policy-enforced, without the redundant password prompt"
+     ],
+     "answer": 3,
+     "why": "Conditional Access is where connection-time MFA and compliance live for AVD, applied per scope so finance can be stricter than the general pool; SSO via the host pool's Entra configuration removes the second prompt precisely because the connection was already strongly authenticated. Local host policies cannot evaluate Entra signals like device compliance.",
+     "hint": "Connection policy in one plane (Entra), prompt behavior in another (host pool SSO). Both changes, each in its own place.",
+     "objectives": [
+      "Domain 2 — Plan and implement Microsoft Entra Conditional Access policies for AVD",
+      "configure single sign-on",
+      "plan authentication options including MFA"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc9",
+     "title": "Admin Access Without an Open Door",
+     "situation": "Session hosts currently carry public IPs so administrators can RDP in for troubleshooting. A scan flags the estate; the operations team insists it needs fast admin access during incidents, including from home.",
+     "prompt": "Which design satisfies security and operations?",
+     "evidence": [],
+     "choices": [
+      "Configure Azure Bastion (or just-in-time VM access) for administrative connectivity and remove the public IPs — admins authenticate through Azure with their Entra identity and MFA, reach hosts over the private network, and no session host listens on the internet",
+      "Restrict the RDP NSG rule to the administrators' home IP addresses, updated by ticket",
+      "Change the RDP port to a high number on all session hosts",
+      "Leave the design; the hosts require complex passwords"
+     ],
+     "answer": 0,
+     "why": "Bastion/JIT is the exam's stated pattern for administrative access to session hosts: brokered, identity-authenticated, and exposure-free. Home-IP allowlists churn constantly and still publish a listening port; port changes and passwords are obscurity layered on an open door.",
+     "hint": "The admin path should start in the Azure portal with an Entra sign-in, not at a public IP address.",
+     "objectives": [
+      "Domain 2 — Configure Azure Bastion or just-in-time (JIT) VM access for administrative access to session hosts",
+      "implement network security including NSGs and Azure Firewall"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "az-140-sc10",
+     "title": "Who Can See This Desktop?",
+     "situation": "After a reorganization, several contractors can still launch a desktop containing internal tools they should no longer access. The host pool itself is fine; the assignments were never cleaned up when the project ended.",
+     "prompt": "Which control actually governs their access, and what is the fix?",
+     "evidence": [],
+     "choices": [
+      "The session host's local Remote Desktop Users group — remove the contractors there",
+      "Application group assignments govern which users can discover and launch AVD resources: remove the contractors from the desktop application group (ideally via a governed Entra group with access reviews), because AVD entitlement lives in application group membership, not on individual hosts",
+      "The host pool's RDP properties; set max session limit to exclude them",
+      "The workspace registration; delete and recreate the workspace"
+     ],
+     "answer": 1,
+     "why": "In AVD's model, users are assigned to application groups, and application groups are registered to workspaces — that assignment chain is the entitlement. Local host groups matter for in-session privileges, but a user removed from the application group cannot launch the resource at all; governing membership through reviewed Entra groups prevents the next reorganization from repeating the residue.",
+     "hint": "Follow the launch path: feed → workspace → application group → assignment. Entitlement lives at one specific link.",
+     "objectives": [
+      "Domain 2 — Plan and implement Azure RBAC for AVD",
+      "manage roles, groups, and rights assignments on session hosts"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc11",
+     "title": "Boot Integrity for Session Hosts",
+     "situation": "A new regulated workload will run on AVD. The compliance baseline requires measured, verified boot for session hosts and protection against boot-level tampering, applied consistently to every new host the pool scales to.",
+     "prompt": "Which session host configuration meets the baseline?",
+     "evidence": [],
+     "choices": [
+      "Enable full-disk encryption alone and record the hosts as compliant",
+      "Plan for Trusted Launch on Gen2 session hosts — Secure Boot and vTPM with integrity monitoring — baked into the golden image and host pool design so every scaled host inherits the verified boot chain",
+      "Install third-party boot antivirus on each host after deployment",
+      "Require administrators to visually inspect boot screens during provisioning"
+     ],
+     "answer": 1,
+     "why": "Trusted Launch is the platform feature for verified boot: Secure Boot plus a virtual TPM measures the boot chain, and building it into the image and pool design makes compliance a property of every host created, including scale-out hosts nobody manually touches. Disk encryption protects data at rest — a different control answering a different requirement.",
+     "hint": "Verified boot chain + vTPM, inherited from the image. Name the Azure feature.",
+     "objectives": [
+      "Domain 2 — Plan for and implement Trusted Launch security features and Azure confidential VMs for AVD session hosts"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "az-140-sc24",
+     "title": "The Photographed Screen",
+     "situation": "A regulated workspace handles payment data. Users authenticate with passwords plus an authenticator prompt. A compliance review finds staff photographing session screens with personal phones, and asks for sign-in strength and session protections proportionate to the data — without breaking the separate developer workspace on the same estate.",
+     "prompt": "Which design answers the review?",
+     "evidence": [],
+     "choices": [
+      "Estate-wide password complexity increase and a policy memo forbidding phones",
+      "For the regulated workspace only: a Conditional Access authentication-strength policy requiring phishing-resistant sign-in (FIDO2 or smart card), SSO with session lock on disconnect, watermarking and screen capture protection enabled in the host pool's RDP properties, and clipboard/drive redirection disabled — the developer workspace keeps its own scoped settings",
+      "Disable AVD for the regulated team and return them to office desktops",
+      "Watermarking alone, estate-wide, since it identifies the source session of a photographed screen"
+     ],
+     "answer": 1,
+     "why": "Authentication options (passwordless, smart card, MFA) are chosen and enforced per population via Conditional Access authentication strengths; session protections (watermarking, screen capture protection, session lock, redirection limits) live in host-pool RDP properties and scope per workspace. Watermarking alone only attributes a leak after it happens, and estate-wide settings would break the developers' legitimate work — scoping is the skill being tested.",
+     "hint": "Which controls prevent, which only attribute — and which workspace do they belong to?",
+     "objectives": [
+      "Domain 2 — Plan and implement authentication options in AVD, including passwordless, smart card, and multifactor authentication",
+      "Domain 3 — Configure Remote Desktop Protocol (RDP) properties on a host pool"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc25",
+     "title": "The Scanner Ate the Logons",
+     "situation": "Defender for Endpoint was onboarded to all session hosts over the weekend, with Defender Antivirus left at defaults. Monday's logons double in length; Insights phase data blames profile load. FSLogix containers mount correctly but slowly, and host CPU shows the antivirus engine busy during the storm.",
+     "prompt": "What is the correct response?",
+     "evidence": [],
+     "choices": [
+      "Remove Defender for Endpoint from all session hosts permanently",
+      "Apply Microsoft's documented FSLogix-aware Defender Antivirus exclusions (container VHD/VHDX files and FSLogix service operations), record them as a risk-accepted configuration with compensating storage controls, and verify logon phase times recover — keeping endpoint detection in place",
+      "Disable real-time protection estate-wide during business hours",
+      "Move profiles back onto each host's local disk so the scanner has less to do"
+     ],
+     "answer": 1,
+     "why": "Session-host protection by Defender Antivirus is a configuration objective, not an installation one: real-time scanning of mounting profile containers taxes the logon path, and the documented answer is deliberate, documented FSLogix exclusions — not removing detection, not blanket-disabling protection, and not destroying profile roaming. The verification step matters: phase data proved the fault, so phase data must prove the fix.",
+     "hint": "Which Defender layer is misconfigured, and what AVD-specific setting exists for exactly this collision?",
+     "objectives": [
+      "Domain 2 — Configure session host protection by using Microsoft Defender Antivirus",
+      "Domain 2 — Configure session host protection by using Microsoft Defender for Endpoint, including onboarding and scanning options"
+     ],
+     "mins": 3
+    }
+   ]
+  },
+  {
+   "id": "az140-user-environments-apps",
+   "name": "Plan and implement user environments and apps",
+   "summary": "Worth 20–25% of the exam, this domain is the user-facing craft: FSLogix in depth (configuration recommendations, Profile Containers, Office Profile Containers/ODFC, Cloud Cache for resilience, application masking), user experience and client settings (client choice and deployment, device and multimedia redirection, printing with Universal Print, Intune or Group Policy settings, host pool RDP properties, session timeouts, Start VM on Connect, personal desktop assignment), and application delivery (installing apps on hosts, application groups and RemoteApp publishing, Microsoft 365 Apps, OneDrive and Teams in multisession with the WebRTC Redirector, browsers, and dynamic delivery via app attach).",
+   "key_points": [
+    "FSLogix Profile Containers roam the entire user profile in a VHD mounted at logon; ODFC (Office containers) roams only the Microsoft 365 portion — used together or separately depending on whether a native profile solution already handles the rest.",
+    "Cloud Cache stores profile copies in multiple locations (typically Azure Files plus a second provider or page-blob copy) so a storage outage does not become a logon outage — it is the FSLogix resilience answer.",
+    "Application masking hides applications per user via assignment rules (user/group/OU): the app is installed once on the image but visible and runnable only for entitled users — the pooled-host alternative to separate images per department.",
+    "App attach delivers applications dynamically from MSIX/app-attach packages without installing them into the image: register the package, assign it to host pools and users, and the app appears as if installed while the golden image stays clean and small.",
+    "Teams on AVD is an optimization topic: the WebRTC Redirector Service moves media processing to the client for calls and meetings, and without it (or with the wrong client) audio/video quality collapses on multisession hosts; OneDrive similarly needs its multisession-aware configuration so sync behaves per-user."
+   ],
+   "scenarios": [
+    {
+     "id": "az-140-sc12",
+     "title": "Profiles That Survive an Outage",
+     "situation": "A single Azure Files share holds all FSLogix profile containers. During a regional storage incident, no user could sign in — profiles were unreachable, so logons failed completely rather than degrading. The business now requires profile availability across a storage failure.",
+     "prompt": "Which FSLogix feature addresses this?",
+     "evidence": [],
+     "choices": [
+      "Configure FSLogix Cloud Cache with profile copies in two storage locations, so logons continue from the surviving copy and changes replicate — resilience is built into the profile layer rather than depending on one share",
+      "Back up the share nightly and restore it during the next incident",
+      "Increase the share's size so it is less likely to fail",
+      "Instruct users to wait for storage recovery before signing in"
+     ],
+     "answer": 0,
+     "why": "Cloud Cache is FSLogix's multi-location design: the profile exists in more than one provider location, reads and writes continue through an outage of one, and the copies reconcile. Backups protect against data loss on a recovery timescale; Cloud Cache protects availability on a logon timescale, which is what the incident actually cost.",
+     "hint": "The requirement is logging on during the outage, not recovering after it. FSLogix has a named feature for profile redundancy.",
+     "objectives": [
+      "Domain 3 — Configure FSLogix Cloud Cache",
+      "configure FSLogix Profile Containers"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc13",
+     "title": "One Image, Three Departments",
+     "situation": "Finance, engineering, and support share one pooled host pool and one golden image. Finance's licensed accounting app must not be visible or runnable by other departments, but maintaining three images is operationally unacceptable.",
+     "prompt": "Which FSLogix capability solves this on a single image?",
+     "evidence": [],
+     "choices": [
+      "Install the app three times in different folders with different NTFS permissions",
+      "FSLogix application masking: define assignment rules so the accounting application is hidden and unrunnable for everyone except the finance group — one image, per-group application visibility enforced by FSLogix rules",
+      "Publish the app as a RemoteApp and rely on users not to share the link",
+      "Give finance its own host pool after all"
+     ],
+     "answer": 1,
+     "why": "Application masking exists for exactly this single-image, many-audiences problem: rule files keyed to users and groups control which installed applications appear and execute, without image sprawl. Folder permission tricks leak through search, shortcuts, and file associations; masking governs the application surface itself.",
+     "hint": "Install once, show selectively. The tool ships inside FSLogix and works from group-based rules.",
+     "objectives": [
+      "Domain 3 — Implement FSLogix application masking",
+      "recommend FSLogix configuration"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "az-140-sc14",
+     "title": "Deliver the App Without the Image",
+     "situation": "A 4 GB engineering application updates monthly. Baking it into the golden image means a full image rebuild, test, and redeploy cycle for every update, and most users never launch it. The platform team wants the app delivered on demand to entitled users only.",
+     "prompt": "Which delivery method fits?",
+     "evidence": [],
+     "choices": [
+      "Install the app on every session host during a monthly maintenance window",
+      "Stream it from a network share shortcut and accept slow launches",
+      "Package the application for app attach and assign it dynamically: the MSIX/app-attach package registers to the host pool and entitled users, the application appears installed for them at sign-in, and updates mean publishing a new package version — the golden image never changes",
+      "Give the engineering team personal desktops with the app preinstalled"
+     ],
+     "answer": 2,
+     "why": "App attach decouples application lifecycle from image lifecycle: packages are staged and registered dynamically, targeted by host pool and user assignment, so a monthly-updating, sparsely used application stops dictating the image calendar. Maintenance-window installs keep the coupling and add drift between hosts patched at different times.",
+     "hint": "The goal is an app that behaves as installed without being in the image. AVD has a dynamic delivery feature with 'attach' in the name.",
+     "objectives": [
+      "Domain 3 — Configure dynamic application delivery by using app attach",
+      "create an application package for app attach"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc15",
+     "title": "Teams Calls From a Session Host",
+     "situation": "Users join Teams meetings from AVD sessions. Audio is choppy, video freezes, and session host CPU spikes during calls — media is being processed inside the remote session and hairpinned through the host. The client devices are capable Windows machines.",
+     "prompt": "Which configuration fixes the media path?",
+     "evidence": [],
+     "choices": [
+      "Add more vCPU to every session host to absorb the media load",
+      "Ban video in meetings held from AVD sessions",
+      "Users should join meetings from a separate local Teams window and never from the session",
+      "Deploy Teams for AVD with the Remote Desktop WebRTC Redirector Service and the supported client so media is offloaded to the local client device — calls render and encode at the endpoint, and the session carries the application instead of raw media processing"
+     ],
+     "answer": 3,
+     "why": "Media optimization via the WebRTC Redirector is the designed answer for Teams on AVD: it relocates the media stack to the client, which is why the capable endpoints matter in the scenario. Scaling hosts treats the symptom at datacenter prices; the redirector removes the workload from the host entirely.",
+     "hint": "The media work belongs on the device with the camera and microphone. Which service moves it there?",
+     "objectives": [
+      "Domain 3 — Implement and manage Microsoft Teams on AVD, including the Remote Desktop WebRTC Redirector Service",
+      "configure multimedia redirection"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc16",
+     "title": "Personal Desktops That Sleep",
+     "situation": "Executives have personal AVD desktops. To save cost, the VMs deallocate at night — but the first executive to connect each morning waits minutes for a cold start and has complained twice. The pool is personal, so hosts sit idle most of the day.",
+     "prompt": "Which feature resolves the complaint without paying for always-on VMs?",
+     "evidence": [],
+     "choices": [
+      "Enable Start VM on Connect for the host pool, so the connection attempt itself powers on the deallocated personal desktop — the wait becomes the boot that the connect triggers, and hosts still deallocate when idle to control cost",
+      "Keep all executive VMs running permanently",
+      "Schedule all VMs to boot at 6 a.m. whether or not anyone connects",
+      "Move executives to the pooled host pool"
+     ],
+     "answer": 0,
+     "why": "Start VM on Connect is the purpose-built compromise between cost and experience for personal (and pooled) pools: deallocation saves money overnight, and the user's own connection initiates the start, with permissions granted to the AVD service to power hosts on. Scheduled boots waste compute on travel days; always-on wastes it every night.",
+     "hint": "Let the connection be the power button. The feature's name describes itself.",
+     "objectives": [
+      "Domain 3 — Implement the Start Virtual Machine on Connect feature",
+      "assign and unassign personal desktops",
+      "configure session timeout properties"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "az-140-sc26",
+     "title": "Nothing Prints at Home",
+     "situation": "Home workers on unmanaged devices use the web client. Local printer redirection is unreliable for them, and a pilot group's redirected drives have raised a data-boundary concern. The service owner wants printing that works for unmanaged home users and a redirection posture the security review can sign.",
+     "prompt": "Which design is correct?",
+     "evidence": [],
+     "choices": [
+      "Require all home workers to install the full Windows client and keep troubleshooting redirection case by case",
+      "Publish Universal Print printers for the home population (cloud-registered printers assigned without print servers or VPN dependence) and set the host pool's redirection deliberately — drives disabled, clipboard scoped — knowing the web client's capability limits shape what can be honoured",
+      "Stand up a print server in Azure and route home printing through it over the public internet",
+      "Tell home workers printing is unsupported and have them save files to redirected drives instead"
+     ],
+     "answer": 1,
+     "why": "Printing and Universal Print, client choice/deployment, and device redirection are one design conversation: Universal Print exists to serve exactly the unmanaged, VPN-less population the web client serves, and redirection settings in RDP properties are the data boundary — drives disabled answers the security concern that the last option would worsen. Client capability (web vs Windows App) decides which features can be promised at all.",
+     "hint": "Which printing model was built for users with no managed device and no VPN?",
+     "objectives": [
+      "Domain 3 — Configure printing and Universal Print",
+      "Domain 3 — Choose an AVD client; configure device redirection"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc27",
+     "title": "Monday Belongs to a Stranger",
+     "situation": "The AVD engineer who built the estate leaves on Friday. On Monday a competent colleague who has never touched it must run the morning checks, handle a stuck session, and know what happens at the next image update. Today the estate's knowledge lives in the departing engineer's head, two chat threads, and a template repository nobody else has opened.",
+     "prompt": "What closes this gap before Friday?",
+     "evidence": [],
+     "choices": [
+      "A recorded screen-share of the engineer clicking through the portal once",
+      "A handover pack the stranger can operate from: architecture decisions with their reasons, the automation entry points (template, parameters, validation ring), the five daily workbook views with alert thresholds, the escalation-package shape (user, window, correlation ID, query results, layers ruled out), the image cadence with its rollback step, and the DR paragraph in restore order",
+      "Grant the colleague subscription Owner so nothing can block them",
+      "Delay the departure until a replacement is hired, whenever that is"
+     ],
+     "answer": 1,
+     "why": "Production AVD delivery — the live-JD exceed demand this scenario samples — is measured by whether the estate survives its author: documented decisions, code as source of truth, daily operations views with thresholds, disciplined L2/L3 escalation evidence, and a rehearsed recovery order. A click-through recording decays with the first UI change; excess privilege substitutes risk for knowledge; the calendar is not a plan.",
+     "hint": "What would you need, in writing, to operate an estate you did not build?",
+     "objectives": [
+      "BX-JD exceed — Production engineering delivery: Intune co-management context, runbook handover, tiered incident evidence (Uvation / JDA TSG AVD Engineer JDs, retrieved 2026-11-05)",
+      "Domain 4 — Monitor AVD by using Azure Monitor; customise workbooks for AVD Insights"
+     ],
+     "mins": 3
+    }
+   ]
+  },
+  {
+   "id": "az140-monitor-maintain",
+   "name": "Monitor and maintain an Azure Virtual Desktop infrastructure",
+   "summary": "The smallest domain at 10–15% of the exam, covering AVD monitoring (session host log collection and analysis, Azure Monitor, customized workbooks for Azure Virtual Desktop Insights), capacity and performance optimization (autoscaling in host pools, managing active sessions and application groups), and the update, backup, and disaster recovery discipline (session host update strategy, DR planning, multi-region design, and backup/restore for FSLogix profiles, personal desktops, and images).",
+   "key_points": [
+    "Azure Virtual Desktop Insights is the operational lens: a workbook-driven view over Log Analytics data (connections, host performance, user experience) — it only works if diagnostic settings actually ship session host and workspace logs to the analytics workspace, at the right verbosity.",
+    "Autoscaling plans bind schedules to host pools: ramp-up, peak, ramp-down, and off-peak phases set minimum active hosts and capacity thresholds, so a pooled estate breathes with the workday instead of running nights at noon capacity. Personal pools use Start VM on Connect logic instead.",
+    "Session management is an operational skill: administrators must be able to inspect active sessions and application groups, log off or disconnect stuck sessions, and send messages — the difference between a user ticket and a user outage.",
+    "Update strategy for session hosts in a pooled world means updating the image and redeploying (or draining and replacing hosts), not patching hosts in place into drift; personal desktops follow a conventional patch cadence.",
+    "DR for AVD is multi-part: host pools and images replicated or rebuildable in a secondary region (Compute Gallery replication), FSLogix profiles protected (Cloud Cache or replicated storage), and personal desktops and profile data covered by Azure Backup — a plan that only restores VMs but loses profiles restores an empty shell."
+   ],
+   "scenarios": [
+    {
+     "id": "az-140-sc17",
+     "title": "Blind Operations",
+     "situation": "Users report 'AVD is slow' several times a week. The operations team has no data: session host diagnostics were never configured, connection records are not centralized, and every ticket starts with an interview instead of a chart.",
+     "prompt": "Which monitoring setup ends the blindness?",
+     "evidence": [],
+     "choices": [
+      "Ask users to include screenshots with their tickets",
+      "Configure diagnostic settings to send AVD workspace and session host logs to a Log Analytics workspace and adopt Azure Virtual Desktop Insights with customized Azure Monitor workbooks — connection quality, host performance, and per-user session data become queryable evidence for every ticket",
+      "Install a third-party screen-recording tool on session hosts",
+      "Restart session hosts nightly so problems clear themselves"
+     ],
+     "answer": 1,
+     "why": "AVD Insights is the built-in operational dashboard, and it is entirely downstream of log collection: diagnostics to Log Analytics is the enabling act, workbooks are the lens. Without the data pipeline, every alternative is anecdote collection with extra steps.",
+     "hint": "Dashboards cannot show data that was never shipped. The first step is a diagnostic setting, not a chart.",
+     "objectives": [
+      "Domain 4 — Configure log collection and analysis for AVD session hosts",
+      "monitor AVD by using Azure Monitor",
+      "customize workbooks for AVD Insights"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc18",
+     "title": "Paying for Noon at Midnight",
+     "situation": "A pooled host pool runs 60 session hosts around the clock for a workforce that peaks at 45 hosts between 9 and 5 and needs perhaps 5 overnight for a small third shift. The compute bill is the department's largest line item.",
+     "prompt": "Which capacity design aligns cost with demand?",
+     "evidence": [],
+     "choices": [
+      "Manually deallocate hosts each evening with a runbook",
+      "Reduce the pool to 45 hosts permanently and let the peak queue",
+      "Create an autoscaling plan with scheduled phases — ramp-up, peak, ramp-down, off-peak — defining minimum running hosts and load thresholds per phase, assigned to the host pool so capacity follows the workday automatically and the third shift keeps its small footprint",
+      "Move the workload to a cheaper Azure region with worse latency"
+     ],
+     "answer": 2,
+     "why": "Autoscaling plans are AVD's native capacity scheduler: time-based phases with host minimums and user-per-host thresholds, breathing pooled capacity with demand while guaranteeing the off-peak floor. Manual runbooks depend on someone remembering; permanent cuts convert a cost problem into a peak-hour performance incident.",
+     "hint": "Demand has a schedule. AVD has a plan object that binds schedules and thresholds to a host pool.",
+     "objectives": [
+      "Domain 4 — Implement autoscaling in host pools",
+      "optimize session host capacity and performance",
+      "monitor and manage active sessions"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc19",
+     "title": "Disaster Recovery That Forgets People",
+     "situation": "A DR plan proudly restores session host VMs in a secondary region within four hours. A tabletop exercise reveals the flaw: user profiles, personal desktop data, and the golden images exist only in the primary region, so the recovered estate offers users empty, unfamiliar desktops.",
+     "prompt": "Which additions make the DR plan complete?",
+     "evidence": [],
+     "choices": [
+      "Accept the gap; users can rebuild their profiles after a disaster",
+      "Replicate the golden images to the secondary region through Azure Compute Gallery, protect FSLogix profile storage (replication or Cloud Cache across locations), and back up personal desktops and profile data with a defined restore procedure — DR must recover the user's environment, not just the machines",
+      "Double the number of session hosts in the primary region",
+      "Print the DR plan and store copies in both regions"
+     ],
+     "answer": 1,
+     "why": "AVD DR spans three asset classes: compute (hosts and images), identity of the environment (host pools and configuration), and user state (FSLogix profiles and personal desktop data). The plan failed on the third class, which is the one users experience as 'their computer.' Gallery replication, profile protection, and backup coverage are the domain's stated remedies.",
+     "hint": "A desktop is state plus software. The plan restored software. Design for the state.",
+     "objectives": [
+      "Domain 4 — Plan and implement a disaster recovery plan for AVD",
+      "design and implement a backup strategy",
+      "configure backup and restore for FSLogix profiles, personal desktops, and images",
+      "plan for multi-region implementation"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "az-140-sc20",
+     "title": "Patch Tuesday, Pooled Edition",
+     "situation": "A pooled host pool has drifted: some hosts were patched in place during incidents, others were not, and versions now differ across the pool, causing 'works on one desktop, broken on another' tickets.",
+     "prompt": "Which update strategy restores and keeps uniformity?",
+     "evidence": [],
+     "choices": [
+      "Patch every host in place this weekend and repeat monthly",
+      "Freeze patching until the drift can be sorted out manually",
+      "Push patches with a login script",
+      "Adopt the image-based update strategy: apply OS and application updates to the golden image, publish a new Compute Gallery version, and redeploy (drain, replace) session hosts from it on a cadence — hosts in a pool are identical because they are instances of one image version, and in-place patching is reserved for emergencies"
+     ],
+     "answer": 3,
+     "why": "For pooled hosts, the image is the unit of update: rebuild, version, redeploy. That is what keeps a pool uniform by construction and makes rollback a matter of deploying the previous gallery version. In-place patching at scale guarantees the entropy the scenario describes, no matter how disciplined the weekend crew is.",
+     "hint": "In a pooled world you do not patch hosts; you replace them from a newer version of their image.",
+     "objectives": [
+      "Domain 4 — Recommend an update strategy for session hosts",
+      "apply OS and application updates to an image",
+      "plan and implement lifecycle management for images"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "az-140-sc21",
+     "title": "The Stuck Session",
+     "situation": "A user's session froze mid-afternoon; they cannot reconnect ('already connected'), their unsaved work sits in the hung session, and the help desk's only tool today is rebooting an entire session host — disrupting the eleven other users on it.",
+     "prompt": "What should operations be able to do instead?",
+     "evidence": [],
+     "choices": [
+      "Manage the session directly: use the AVD session management tooling to view active sessions per user and host, message the session, disconnect it to free the user's connection, and log it off only if recovery fails — surgical control at the session level instead of host-level disruption",
+      "Wait for the session to time out overnight",
+      "Delete the user's FSLogix profile so the next logon starts clean",
+      "Remove the user from the application group and re-add them tomorrow"
+     ],
+     "answer": 0,
+     "why": "Session and application group management is a core operations capability in this domain: administrators can enumerate sessions, disconnect (preserving state for reconnection) or log off (ending it) per user, which resolves the lock without touching eleven bystanders. Deleting the profile destroys the user's environment to fix a session-state problem — the most expensive option on the list.",
+     "hint": "Work at the smallest unit that contains the problem: the session, not the host, not the profile.",
+     "objectives": [
+      "Domain 4 — Monitor and manage active sessions and application groups"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "az-140-sc23",
+     "title": "Slow, By Phase",
+     "situation": "Executives report that Monday logons 'take forever'. Host CPU and network bandwidth both look healthy. The operations lead asks the AVD engineer to prove which logon phase owns the delay before anyone buys anything.",
+     "prompt": "What is the correct first investigation?",
+     "evidence": [],
+     "choices": [
+      "Add two session hosts and see whether complaints fall",
+      "Query the connection records in Log Analytics with KQL — percentile logon duration grouped by phase — and follow the dominant phase (profile load points at FSLogix storage; sign-in points at identity; broker time points at the service path)",
+      "Ask each executive to time their logon with a phone stopwatch for a week",
+      "Raise the FSLogix share tier immediately, since profiles are the usual suspect"
+     ],
+     "answer": 1,
+     "why": "Log collection and analysis is an objective precisely because AVD slowness is a decomposition problem: WVDConnections records carry per-phase logon duration, and a KQL percentile-by-phase query routes the fix to its layer with evidence. Buying hosts or storage before measuring spends money on a guess; the phase data is also what the troubleshooting of network connectivity (Shortpath/relay, round-trip) is read from when the network phase dominates.",
+     "hint": "Healthy hosts and healthy bandwidth leave which recorded phases unexamined?",
+     "objectives": [
+      "Domain 4 — Configure log collection and analysis for AVD session hosts",
+      "Domain 1 — Monitor and troubleshoot network connectivity"
+     ],
+     "mins": 3
+    }
+   ]
+  }
+ ],
+ "lessons": [
+  {
+   "domain_id": "az140-avd-infrastructure",
+   "title": "Host Pools, Profiles, and Paths: The Infrastructure Decisions That Decide Everything",
+   "concepts": [
+    "Host pool architecture is destiny in AVD. The pooled-versus-personal choice sets your cost curve, your persistence model, and your operational style for years: pooled multisession hosts concentrate many users per VM with standardized images and FSLogix-carried state, while personal pools trade density for a dedicated, persistent machine per user. Within pooled pools, load balancing still matters — breadth-first packs users onto the fewest hosts (cheaper, better for scale-down) while depth-first spreads them evenly (better when logon storms would overwhelm a single host). The exam wraps these in population stories: task workers versus developers, call centers versus executives — read for sharing and persistence needs, and the pool type names itself.",
+    "FSLogix storage is the second destiny decision, because profile containers turn logon into a storage workload. Every sign-in mounts a VHD over SMB; hundreds of simultaneous sign-ins are a storage benchmark whether you planned one or not. That is why production designs default to Azure Files Premium with provisioned IOPS or Azure NetApp Files for the largest and most latency-sensitive estates, why share sizing is done in IOPS and throughput rather than only gigabytes, and why the 9 a.m. logon storm is this domain's recurring villain.",
+    "Network design decides whether AVD feels local or remote. Beyond raw bandwidth and round-trip time assessment, the levers are transport: RDP Shortpath negotiates a direct UDP path between client and session host where the network allows, RDP Multipath adds resilience across routes, QoS markings protect the session traffic from bulk flows, and Private Link removes the service's endpoints from public space for regulated tenants. When a scenario complains about typing lag with adequate bandwidth, it is describing path and transport, not capacity.",
+    "Images convert host configuration from folklore into artifacts. A golden image — built manually for small estates or by Azure VM Image Builder for repeatable ones — is generalized, versioned in Azure Compute Gallery, and replicated to every region hosting session hosts. Deployment, update, and rollback all become gallery operations: hosts are created from a version, updates mean a new version, and a bad update is answered by the previous version. Any estate where hosts are individuals with names and histories has rejected this model, and its incidents will show it.",
+    "The unglamorous planning inputs fail audits: licensing and placement. Windows client OS on AVD rides on per-user eligible licenses; Windows Server hosts ride on RDS CALs with a license server — choose per population and document it before deployment, because the portal enforces neither. Placement (resource groups, subscriptions, management groups, regions) determines policy inheritance, cost visibility, and blast radius; the exam's resource-organization objectives exist because 'we put everything in one subscription' is a finding, not a design."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Sizing sketch — pooled host pool, 500 task workers\n\nConcurrency:        80% peak  -> 400 active sessions\nSessions per host:  20 (light apps, 8 vCPU / 32 GB)\nHosts at peak:      400 / 20 = 20 hosts (+2 spare = 22)\nLoad balancing:     breadth-first (pack, then scale-in)\nFSLogix:            500 profiles x ~8 GB avg\n                    Azure Files Premium, provisioned for\n                    logon-storm IOPS, not just capacity\nImages:             Compute Gallery, 2 versions kept\n                    (current + rollback), replicated to\n                    the host region\nAutoscaling:        ramp 06:30, peak 08:00-17:30,\n                    off-peak minimum 3 hosts\n\nEvery number here is a decision someone will ask\nyou to defend. That is the exam."
+   },
+   "pitfalls": [
+    "Putting FSLogix profiles on standard storage to save money, then spending the savings on logon-storm incidents forever.",
+    "Building session hosts by hand and letting each become a unique snowflake — drift is guaranteed; only the discovery date varies.",
+    "Deploying Windows client images without verifying per-user license eligibility for the whole population."
+   ],
+   "try_it": "Design a host pool on paper for a population you invent (say, 120 insurance adjusters plus 15 actuaries). Decide pool type per group, sessions per host, storage tier for profiles with a one-line IOPS justification, image update cadence, and licensing model. Then write the two sentences you would say when finance asks why the actuaries cost more per seat — if those sentences are easy, your design reasoning is exam-ready."
+  },
+  {
+   "domain_id": "az140-identity-security",
+   "title": "Identity Scenarios and the Defended Session Host",
+   "concepts": [
+    "Every AVD deployment picks an identity story for its session hosts, and the story constrains everything else. AD DS join is the classic: full Group Policy, Kerberos to legacy apps, but it needs line-of-sight to domain controllers. Microsoft Entra Domain Services offers the managed version of that world for cloud-only organizations. Microsoft Entra join removes the domain from the host entirely — cleanest for cloud-native apps, but Kerberos-dependent legacy apps and some FSLogix patterns need the hybrid join middle path. Scenario questions give you the constraints (an app needing Kerberos, no on-premises footprint, an existing AD that must stay) and expect the join model that satisfies all of them at once.",
+    "Around the hosts sits the service's own authorization model. Azure RBAC governs who administers AVD — contributors who manage host pools, operators, readers — while user access is governed by application group assignments registered to workspaces. Inside the session, local groups and rights decide who lands as a standard user and who holds administrative rights on that host. Confusing these planes is a classic exam trap: removing a user from a host's local group does not revoke their AVD entitlement, and RBAC on the subscription does not grant anyone a desktop.",
+    "Conditional Access and single sign-on shape the user's front door. Policies can target AVD connections to require MFA, passwordless or smart-card authentication, and compliant or hybrid-joined devices — with stricter scopes for sensitive workspaces. SSO, configured at the host pool with Entra authentication, trades the second Windows password prompt for the already-completed strong authentication; the design skill is knowing that removing the prompt is safe precisely because the policy evaluation moved earlier, to the connection itself.",
+    "Session host security treats each host as what it is: a multi-user server. Defender for Cloud plans and Defender for Endpoint onboarding provide detection; Defender Antivirus needs deliberate configuration, including the FSLogix-aware exclusions that keep profile mounts fast; network controls (NSGs, user-defined routes, Azure Firewall) bound what sessions can reach; and administration arrives through Bastion or JIT with the host's RDP port closed to the world. Windows Defender Application Control and Controlled Folder Access add application allow-listing and ransomware-resistant folder protection for the estates that need them.",
+    "Integrity and confidentiality close the domain: Trusted Launch gives session hosts Secure Boot and a vTPM so the boot chain is measured, and confidential VMs protect memory in use for the strictest regulatory cases. Both are chosen at image and pool design time — an estate that wants them later faces a rebuild, which is why the exam puts them in the planning objectives."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Identity scenario chooser\n\nConstraint set                              Host join model\n------------------------------------------  --------------------\nExisting AD DS, legacy Kerberos apps,       AD DS join or\nGPO-heavy management                        hybrid Entra join\nCloud-only org, some Kerberos/NTLM apps,    Entra Domain\nno desire to run domain controllers         Services\nCloud-only org, cloud-native apps only,     Microsoft Entra join\nIntune-managed configuration\nMixed: modern apps + one Kerberos app       Hybrid join (keeps\non some hosts                                both doors open)\n\nFollow-up questions the exam loves: FSLogix\nstorage auth, SSO availability, and which\nConditional Access signals each model supports."
+   },
+   "pitfalls": [
+    "Choosing pure Entra join for hosts whose core application requires Kerberos, and discovering it at user acceptance testing.",
+    "Trying to revoke a user's desktop access by editing local groups on hosts instead of the application group assignment.",
+    "Leaving Defender Antivirus at defaults so FSLogix profile mounts get scanned into logon delays."
+   ],
+   "try_it": "Take three imaginary populations — a call center with one web app, engineers with a Kerberos-dependent legacy tool, and executives using only Microsoft 365 — and assign each an identity model with a two-sentence defense. Then list, for the call center, the exact Conditional Access requirements you would apply to the AVD connection and what SSO changes for the user. Defenses written in sentences are what the exam's options are made of."
+  },
+  {
+   "domain_id": "az140-user-environments-apps",
+   "title": "FSLogix Fluency and Delivering Applications Without Image Sprawl",
+   "concepts": [
+    "FSLogix is the profile engine of AVD, and its vocabulary is the domain's vocabulary. The Profile Container captures the entire roaming profile in a VHD that mounts at logon, making any pooled host feel like the user's own machine. The Office container (ODFC) captures only the Microsoft 365 slice — Outlook cache, OneDrive, Teams — and pairs with other profile solutions or stands alone where only Office state matters. Cloud Cache keeps profile copies in multiple locations and serves logons from whichever is healthy, converting storage outages from logon outages into non-events. Configuration arrives via registry or Group Policy, and sizing and storage choice from the infrastructure domain decide whether all of it feels instant or sluggish.",
+    "Application masking is FSLogix's quiet superpower for shared estates: applications installed once on the golden image are shown or hidden — and made runnable or not — per user, group, or other assignment rules. It resolves the permanent tension of pooled desktops (one image for operations, many audiences for the business) without image multiplication, and it composes with licensing reality, since masked applications are genuinely unavailable to unentitled users rather than merely unadvertised.",
+    "Client experience is a settings surface an administrator actually controls: which client each population uses (Windows, macOS, web, thin client), how it is deployed and updated, device redirection (printers, drives, cameras, clipboard — each a security decision as much as a convenience), multimedia redirection for browser and call media, Universal Print for cloud-managed printing, and host pool RDP properties including session timeouts that balance security against user sanity. Intune policies or Group Policy then carry user settings consistently, with the choice between them following the host join model from the identity domain.",
+    "Application delivery offers a spectrum the exam expects you to navigate deliberately. Bake into the image what is universal and stable. Publish as RemoteApp what should appear as an application rather than a desktop. Use app attach for the dynamic middle: MSIX packages registered to host pools and users, staged at sign-in so applications behave as installed while the image stays clean, and updated by publishing new package versions. Microsoft 365 Apps, OneDrive, Teams, and browsers each carry AVD-specific configuration — multisession-aware OneDrive, the Teams WebRTC Redirector, shared computer activation for Office — and 'just install it like a normal PC' is the failure mode each of those settings exists to prevent.",
+    "Personal desktops round out the user story: they are assigned (and unassigned) to specific users, they persist individually, and their economics are transformed by Start VM on Connect, which lets a dedicated machine deallocate when idle yet wake on its owner's connection. The design skill is matching each population to its delivery combination — pooled or personal, image or app attach, full desktop or RemoteApp — and being able to say why in cost, persistence, and management terms."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Application delivery chooser\n\nApplication profile                Delivery method\n-----------------------------------  ----------------------\nUsed by everyone, changes rarely     In the golden image\nUsed by everyone, updates monthly    App attach (new\n                                     package version)\nUsed by one department, licensed     App attach or image +\n                                     FSLogix app masking\nNeeded as a window, not a desktop    RemoteApp via app group\nHuge, specialist, few users          App attach; keep the\n                                     image small\nMicrosoft 365 Apps                   In image, shared\n                                     computer activation;\n                                     ODFC for its state\n\nThe question is never 'can we install it?' —\nit is 'which lifecycle should this app live on?'"
+   },
+   "pitfalls": [
+    "Using Profile Containers and ODFC without a reason, or forgetting the Office container entirely so Outlook rebuilds its cache at every logon.",
+    "Installing every application into the image because it is familiar, until the image is 200 GB and updates take a weekend.",
+    "Deploying Teams without the WebRTC Redirector optimization and concluding that 'AVD is bad for meetings.'"
+   ],
+   "try_it": "Inventory the applications on your own machine and sort them into the chooser table above: image, app attach, masked, RemoteApp. For two of them, write the delivery decision as a single exam-style sentence with the rationale clause after an em dash. Then configure (on paper) one FSLogix profile design for a 200-user pooled pool, naming container types, storage, and whether Cloud Cache is justified."
+  },
+  {
+   "domain_id": "az140-monitor-maintain",
+   "title": "Seeing the Estate: Insights, Autoscaling, Updates, and Recovery",
+   "concepts": [
+    "AVD operations begins with telemetry plumbing. Azure Virtual Desktop Insights renders connection quality, host performance, and user experience — but only from data that diagnostic settings actually deliver: workspace and host pool diagnostics plus session host performance counters and events into a Log Analytics workspace. The architect's habit is to design the data first (which tables, which counters, what retention) and treat the workbook as a replaceable view, even customizing workbooks so the questions your help desk actually asks are the ones on the first screen.",
+    "Capacity management is the cost discipline of pooled estates. Autoscaling plans attach schedules to host pools with four phases — ramp-up, peak, ramp-down, off-peak — each defining how many hosts run and at what user-density threshold more capacity starts. Designed well, the estate greets the morning logon storm already warm, breathes down after hours to a small overnight floor, and never asks a human to remember any of it. Designing it demands the numbers from the infrastructure domain: realistic sessions per host for your application mix, measured rather than hoped.",
+    "Session operations are the human-scale counterpart: finding a user's sessions across hosts, reading their connection quality, messaging, disconnecting, or logging off a stuck session without collateral damage to the other users sharing the host. Application group and session visibility turn the most common AVD tickets from host reboots into thirty-second fixes, which is why the domain lists managing active sessions alongside grander topics.",
+    "Maintenance philosophy for pooled hosts is replacement, not repair: updates land in the golden image, a new gallery version is published, and hosts are drained and redeployed — keeping the pool uniform and every change reversible by redeploying the previous version. Personal desktops, being individuals, follow a patch cadence closer to normal endpoint management. The update strategy question on the exam is usually testing whether you reach for the image or for per-host patching, and for pooled pools the image is nearly always the intended answer.",
+    "Backup and disaster recovery must cover user state with the same seriousness as machines. The DR design spans: images available in the recovery region (gallery replication), host pool configuration reproducible (ARM/Bicep), FSLogix profiles protected by replication or Cloud Cache across locations, and personal desktops and profile data under Azure Backup with restore procedures that have been walked through. Multi-region implementations rehearse the user-visible outcome — a person signs in, in the other region, and finds their desktop and files — because that, not a green VM checklist, is the service being recovered."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Autoscaling plan — office-hours pooled pool\n\nPhase       Window         Min hosts  Behavior\n----------  -------------  ---------  ----------------------\nRamp-up     06:30-08:00    12         Warm for the logon\n                                      storm; capacity alg.\n                                      on breadth-first\nPeak        08:00-17:30    20         Scale out at >70%\n                                      session capacity\nRamp-down   17:30-19:00    6          Drain gracefully;\n                                      force logoff after\n                                      notice window\nOff-peak    19:00-06:30    3          Third-shift floor;\n                                      Start VM on Connect\n                                      covers the rest\n\nRule: the plan encodes the business's day.\nIf the schedule is wrong, the savings are fictional."
+   },
+   "pitfalls": [
+    "Enabling AVD Insights without configuring diagnostic settings, then concluding the tool shows nothing useful.",
+    "An autoscaling plan whose ramp-up starts when the logon storm does, instead of before it.",
+    "A DR plan that restores session hosts but not FSLogix profiles — users return to empty desktops and the plan is declared a failure anyway."
+   ],
+   "try_it": "Draft the operations one-pager for a fictional 300-user AVD estate: the five workbook views your help desk opens daily, the autoscaling schedule in a small table, the image update cadence and rollback step, and the DR paragraph naming how profiles and images exist in the second region. Four short sections — and you have written the whole domain as a practitioner would."
+  },
+  {
+   "domain_id": "az140-avd-infrastructure",
+   "title": "Automate the Estate: PowerShell, CLI, ARM and Bicep Host Pools That Rebuild Themselves",
+   "concepts": [
+    "The April 2026 objectives name four automation surfaces in one breath — PowerShell, Azure CLI, ARM templates and Bicep — because a production AVD estate is too repetitive to click: host pools, application groups, workspaces, scaling plans and session hosts are all Azure resources, and every one of them can be declared in code, reviewed in a pull request, and rebuilt identically after a mistake. The portal is for learning and for incidents; code is for anything you will ever need twice, which in AVD is nearly everything.",
+    "PowerShell (the Az.DesktopVirtualization module) is the operator's scripting surface: New-AzWvdHostPool, New-AzWvdApplicationGroup, New-AzWvdWorkspace, registration tokens for session hosts, and the session commands (Get-AzWvdUserSession, Send-AzWvdUserSessionMessage, Remove-AzWvdUserSession) that turn the stuck-session scenario into a one-line fix. Azure CLI (az desktopvirtualization) covers the same resources from bash and CI runners. The exam skill is choosing the surface the estate already standardises on — and knowing both exist for every object.",
+    "ARM templates and Bicep are the declarative surface: a Bicep file that declares the host pool (type, load-balancer algorithm, RDP properties), its application groups, the workspace registration, the scaling plan and the session-host VM definitions is the estate's source of truth. Parameters carry what changes per environment (names, counts, image version); the template carries what must never drift. An image update then becomes a parameter change — new gallery version in, hosts redeployed — which is exactly the update strategy the maintain domain teaches, expressed as code.",
+    "Validation is what makes automation safe: deploy changes to a validation host pool first, with a small ring of representative users and applications, watch connection and error data for an agreed soak period, and only then promote the same template version to production pools. A template that has only ever run once, in production, is not automation — it is a faster way to make the same mistake everywhere at the same time.",
+    "Drift is the enemy automation exists to kill: portal fixes made during incidents must be folded back into the template the same day, or the next redeploy silently reverts the fix and reopens the incident. The operating rule is simple to state and hard to keep — if it is not in code, it does not exist; the incident review ends with the template updated, not with a wiki page promising to update it."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "One estate, four surfaces\n\nDeclare (Bicep/ARM):  host pool + RDP properties,\n                      app groups, workspace,\n                      scaling plan, image version\n                      as a parameter\nScript (PowerShell):  registration token, session-\n                      host join, user-session ops\nScript (Azure CLI):   the same resources from\n                      bash / CI runners\nOperate:              validate in the validation\n                      pool -> soak -> promote the\n                      SAME template version\n\nRule: if it is not in code, it does not exist.\nPortal fixes from incidents are folded back\ninto the template the same day.",
+    "walkthrough": "Read the stack top to bottom as one workflow: declaration owns the steady state, scripts own the imperative steps (tokens, joins, live session operations), and the validation ring owns promotion. Exam scenarios that offer 'edit each host in the portal' against 'redeploy from the updated template' are testing exactly this stack."
+   },
+   "pitfalls": [
+    "Automating the first deployment and then hand-editing forever, until the template describes an estate that no longer exists.",
+    "Skipping the validation host pool because the template 'worked in the lab' — the lab has no real users, real apps or real logon storm.",
+    "Hard-coding the image version, pool names and counts inside the template body, so every environment change means editing the artefact you were supposed to trust."
+   ],
+   "try_it": "Take the lab1 deployment you built in the portal and write its Bicep sketch on paper: every resource, which values become parameters, and where the registration token comes from. Then write the three PowerShell commands you would use on a bad morning — list a user's sessions, message them, and log the stuck one off."
+  },
+  {
+   "domain_id": "az140-monitor-maintain",
+   "title": "Read the Logs Like an Operator: Diagnostic Tables, KQL and FSLogix Evidence",
+   "concepts": [
+    "Insights is only the view; the skill is the data underneath it. AVD diagnostic settings stream named categories into a Log Analytics workspace — connection records (who connected, to which pool, how long sign-in took and in which phase), error records (broker, gateway, agent and client failures with correlation IDs), checkpoint records and host-pool management operations — alongside session-host performance counters and Windows event logs. An operator who cannot name the table a question lives in is reduced to screenshots and opinions, which is where this program's blind-operations scenario starts.",
+    "KQL (Kusto Query Language) is how that data gets interrogated, and AVD operations needs a small, fluent repertoire rather than encyclopaedic knowledge: filter by time and user, summarise counts and percentiles (logon duration by phase is the classic), join connection records to error records on the correlation ID, and render a timechart a help desk can act on. The graded habit is decomposition — 'AVD is slow' becomes broker time vs sign-in time vs profile-load time, and each phase points at a different owner and a different fix.",
+    "Network troubleshooting runs on the same evidence discipline: connection-quality data (round-trip time, transport type) separates a Shortpath success from a relayed session, so 'typing lag with adequate bandwidth' becomes a testable claim — is the session on the direct UDP path, what is its measured round trip, and did the path change when the firewall rule changed? Monitor and troubleshoot network connectivity, in the objectives' words, means answering with records, not with a speed test and a shrug.",
+    "FSLogix keeps its own evidence: its event logs and log files record container attach failures, share-path errors, profile load times and Cloud Cache provider health, and they are the first read when logons fail — before the share, before the host, before the network. The companion configuration artefact is redirections.xml, the file that excludes named folders (caches, temp data) from the Profile Container: a missing or bloated redirection list is why containers grow until logons crawl, and reading it is part of reading profile evidence.",
+    "Evidence becomes operations when it triggers work: alert rules on error-rate and logon-duration thresholds, a customised Insights workbook whose first screen answers the help desk's five daily questions, and retention set deliberately — long enough to prove a monthly pattern, short enough that the workspace bill stays honest. Collection without alerts and retention is hoarding; analysis is the part where a human (or a rule) decides."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "KQL starter repertoire (Log Analytics)\n\n-- Logon duration by phase, last 24h\nWVDConnections\n| where TimeGenerated > ago(24h)\n| summarize p50=percentile(LogonDuration,50),\n            p95=percentile(LogonDuration,95)\n            by Phase\n\n-- Top connection errors today\nWVDErrors\n| where TimeGenerated > ago(1d)\n| summarize count() by CodeSymbolic\n| order by count_ desc\n\n-- One user's morning, end to end\nWVDConnections\n| where UserName =~ \"a.user@example.com\"\n| project TimeGenerated, State, SessionHostName\n\nSkill: name the table before you touch the chart.",
+    "walkthrough": "The three queries are the operator's daily grammar: a percentile-by-phase query that routes a slowness complaint to its layer, an error aggregation that names the estate's dominant failure, and a per-user trace that follows one person's morning through the records. Every AVD troubleshooting story in this program can be retold as one of these three shapes."
+   },
+   "pitfalls": [
+    "Opening the Insights workbook before verifying diagnostic settings actually deliver data — an empty workbook is a plumbing fault, not a quiet estate.",
+    "Averaging logon duration into one number, which hides the phase (usually profile load) that owns nearly all of it.",
+    "Troubleshooting FSLogix from the Azure portal alone while the container's own logs, which name the exact failure, sit unread on the session host."
+   ],
+   "try_it": "Write the three starter queries from memory for your lab estate, then answer in one sentence each: which table proves a Shortpath session took the relay instead, and which FSLogix log you would open first for a container attach failure. Sentences first, portal second — that order is the job."
+  },
+  {
+   "domain_id": "az140-identity-security",
+   "title": "Prove the Person, Protect the Session: Passwordless, Smart Card, Session Lock and Watermarking",
+   "concepts": [
+    "The identity objectives list authentication options as a set to choose from deliberately — passwordless, smart card and multifactor authentication — not as a single MFA checkbox. Passwordless for AVD connections means phishing-resistant methods at the Entra sign-in (FIDO2 security keys, Windows Hello for Business, certificate-based authentication), evaluated by Conditional Access authentication-strength policies scoped to the AVD cloud app; smart card remains the required answer where a regulated estate's cards and readers already exist. The exam skill is matching the population's hardware and risk to the method, then enforcing it per workspace rather than estate-wide by habit.",
+    "Single sign-on, configured on the host pool, removes the second Windows credential prompt because the connection itself was already strongly authenticated — and it changes the session's later behaviour: with SSO, session lock on disconnect and Entra-based re-authentication govern what a reconnecting user must prove, and Kerberos-dependent resources inside the session are reached through the session host's join model, which is why SSO design and join-model design are one conversation, not two.",
+    "Session protection lives in host-pool RDP properties and Conditional Access working together: idle and disconnect timeouts sized to the population, session lock behaviour on disconnect, and — for the sensitive-workspace pattern — watermarking (a QR-code watermark rendered over the remote session so a photographed screen identifies its source session) and screen capture protection (blocking client-side screenshots on supported clients). Neither feature encrypts anything; both raise the cost and traceability of the casual leak, which is their honest place in the design.",
+    "Redirection policy is the session's data boundary drawn setting by setting: clipboard redirection (off, one-way or two-way), drive redirection, camera and microphone, printers and COM/USB devices are each a decision about which direction data may flow between the user's device and the session. The professional default is least privilege per population — a finance workspace with clipboard and drive redirection disabled and printing through Universal Print only, against a developer workspace where the same settings would simply break the work — recorded as policy, not left as host-pool defaults nobody chose."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Session protection, per workspace\n\nFinance (regulated):\n  Auth:        phishing-resistant strength (FIDO2 /\n               smart card) via Conditional Access\n  SSO:         on; session lock on disconnect\n  Watermark:   on; screen capture protection on\n  Clipboard:   disabled both ways\n  Drives:       disabled; print = Universal Print\nCall centre (task):\n  Auth:        MFA (authenticator) via CA\n  SSO:         on; idle timeout 30 min\n  Clipboard:   session -> client only\n  Drives:      disabled\n\nSame estate, different boundaries — by design.",
+    "walkthrough": "Notice what varies and what does not: strong authentication at the connection is universal, while watermarking, capture protection and redirection follow the data each workspace touches. Scenarios that ask for one estate-wide answer to a two-population problem are testing whether you scope the control to the workspace."
+   },
+   "pitfalls": [
+    "Enabling watermarking or screen capture protection and reporting them as data-loss prevention — they deter and attribute casual capture; redirection and Conditional Access do the preventing.",
+    "Turning SSO on and declaring sign-in 'solved' while session lock and idle behaviour still let a walked-away session resume without proof.",
+    "Disabling every redirection for every population, including the developers whose cameras, drives and clipboard are the work itself."
+   ],
+   "try_it": "Write the protection table for two populations you invent — one handling payment data, one doing software development — with a one-line justification per cell. Then name the Conditional Access policy (target, conditions, grant) that enforces each table's first row."
+  },
+  {
+   "domain_id": "az140-identity-security",
+   "title": "Defender at Depth: For Cloud, For Endpoint, Antivirus Exclusions and Application Control",
+   "concepts": [
+    "The security objectives name three Defender products as separate decisions. Microsoft Defender for Cloud is the posture layer — its plans assess session hosts against benchmarks and surface recommendations. Microsoft Defender for Endpoint is the detection layer — onboarding (via Defender for Cloud integration, Group Policy, Intune or script) puts the sensor on every session host, and its scanning and response options decide what happens when something fires on a machine thirty people are using. Microsoft Defender Antivirus is the on-box engine whose real-time scanning must be configured, not merely present. A scenario that says 'Defender is enabled' without saying which layer, and configured how, has not yet made a decision.",
+    "Antivirus configuration on a session host has one AVD-specific trap the objectives quietly assume you know: FSLogix containers. Real-time scanning of VHD/VHDX container files as they mount — and of the FSLogix service's own operations — taxes exactly the logon path this program keeps measuring, so production estates apply Microsoft's documented FSLogix-aware exclusions (container file types and FSLogix binaries) deliberately, record them as a risk-accepted configuration, and compensate with the container storage's own controls. The pitfall in the identity lesson becomes a designed setting here, with the reasoning written down.",
+    "Windows Defender Application Control (WDAC) and Controlled Folder Access close the application and ransomware sides: WDAC policies allow-list what may execute on a multisession host — powerful on a pooled image whose software set is known and versioned, dangerous when deployed in enforced mode without an audit-mode soak, because a blocked line-of-business plug-in is an outage for every user on the host at once. Controlled Folder Access protects user-profile folders from untrusted processes writing where ransomware writes. Both are image-carried configuration, tested in the validation ring like any other image change.",
+    "Network security completes the assessed set the identity lesson introduced: user defined routes steering session-host egress through Azure Firewall, NSGs bounding what sessions and hosts may reach, and administrative access through Bastion or just-in-time VM access with no standing public RDP. The graded pattern across all four lessons of this domain is the same: name the layer, name the setting, name the population it scopes to — vague security is how estates end up both breached and unusable."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Defender stack for one pooled host pool\n\nPosture:   Defender for Cloud plan on;\n           benchmark recommendations triaged weekly\nDetection: Defender for Endpoint onboarded via\n           Defender for Cloud integration;\n           tamper protection on\nEngine:    Defender Antivirus real-time on;\n           FSLogix exclusions applied (VHD/VHDX,\n           FSLogix service) and risk-accepted\nApps:      WDAC in AUDIT through one image cycle,\n           then ENFORCED in the next gallery version\nFolders:   Controlled Folder Access on profile\n           folders, exceptions tested in validation\nAdmin:     Bastion / JIT only; no public 3389",
+    "walkthrough": "Each line is a different product, a different console and a different failure mode — which is precisely why the objectives list them separately. The FSLogix-exclusion line is the one that separates an AVD operator from a generalist: correct for performance, documented as a compensating-control decision, never applied silently."
+   },
+   "pitfalls": [
+    "Onboarding Defender for Endpoint to session hosts and leaving Antivirus at defaults, then blaming FSLogix for the logon times the scanner caused.",
+    "Deploying WDAC in enforced mode straight onto production hosts — audit mode through a full image cycle is not timidity, it is how you find the plug-in before your users do.",
+    "Treating Defender for Cloud recommendations as the security programme: posture findings are input to the work, not the work."
+   ],
+   "try_it": "Draft the Defender stack table for the pooled pool from the identity lesson's populations, then write the two-sentence risk note that justifies the FSLogix exclusions to a security reviewer — control removed, evidence it is needed, compensation in its place."
+  },
+  {
+   "domain_id": "az140-user-environments-apps",
+   "title": "Clients, Redirection and the Last Mile: Making AVD Feel Local on Any Device",
+   "concepts": [
+    "Choosing an AVD client is choosing a support contract: the Windows App on Windows and macOS, the web client for unmanaged and kiosk devices, mobile clients, and thin-client platforms each differ in which features they can honour — RDP Shortpath transport, multimedia redirection, watermarking and screen capture protection, Teams optimisation and device redirection all vary by client. The objectives' 'choose a client / choose a deployment method / deploy and troubleshoot clients' sequence exists because a feature designed against the wrong client is a feature that silently does not exist for that population.",
+    "Deployment and troubleshooting follow the client lifecycle: managed populations receive the client through Intune or endpoint tooling with version rings; unmanaged populations are directed to the web client so nothing is installed at all. Client troubleshooting has its own evidence order — feed discovery (does the user see the workspace at all), client version and reset, then the connection record in Log Analytics with its correlation ID — and 'reinstall the client' as a first step destroys the version evidence that would have explained the failure.",
+    "Redirection deserves its full assessed depth here: device redirection decides which local resources enter the session (printers, drives, clipboard, camera, microphone, smart cards), and multimedia redirection moves supported browser and call media rendering to the client device so video stops hairpinning through the session host. Each redirection is configured in host-pool RDP properties, honoured or ignored per client capability, and audited against the session-protection table from the identity domain — the same setting is a convenience in one workspace and the exfiltration path in another.",
+    "Printing is its own objective because it fails in its own ways: Universal Print registers cloud printers and assigns them through Intune or the portal, removing print servers and VPN-dependent printing from the session entirely; the fallback decisions (redirected local printers, third-party print) are recorded per population. Paired with the full RDP property set — display and multi-monitor behaviour, audio modes, session timeouts, Start VM on Connect interaction — this is the surface where 'AVD feels slow/broken/foreign' is actually decided, one property at a time."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Client + redirection matrix (extract)\n\nPopulation   Client        Media        Devices\n-----------  ------------  -----------  ----------------\nCall centre  Windows App   Multimedia   Headset + mic;\n             (managed)     redirection  drives off\nHome workers Web client    Browser      Printer via\n             (unmanaged)   default      Universal Print\nDevelopers   Windows App   Teams via    Camera, mic,\n                            WebRTC       clipboard on\n\nRule: design the feature against the client\nthat must honour it — or it does not exist.",
+    "walkthrough": "The matrix is the lesson in one view: population, client, media path and device set are chosen together. When a scenario reports a protection or optimisation 'not working', the first diagnostic question is which cell of this matrix the user actually sits in."
+   },
+   "pitfalls": [
+    "Designing watermarking, capture protection or Shortpath for a population whose client cannot honour them, and discovering it in production.",
+    "Troubleshooting a client failure by reinstalling first — version and configuration evidence gone, root cause unlearnable, ticket unreproducible.",
+    "Leaving RDP properties at creation defaults for every pool, so timeouts, display and redirection reflect nobody's decision."
+   ],
+   "try_it": "Build the client matrix for the two populations from the session-protection lesson: client, deployment method, media path, and the three redirection settings that matter most — then write the first two troubleshooting steps, in order, for 'my desktop does not appear' on each."
+  },
+  {
+   "domain_id": "az140-user-environments-apps",
+   "title": "Intune Co-Management and the Engineer's Handover: Cost, Runbooks and Tier-3 Practice",
+   "concepts": [
+    "Live AVD engineering roles are co-management roles: the same engineer who runs host pools also runs Microsoft Intune for the endpoint estate — the Uvation posting that anchors this audit's JD sample lists Intune device lifecycle, application packaging and deployment, and security/compliance policies alongside AVD host pools, images and FSLogix as one job. For AVD itself, Intune configures session hosts where the join model allows (Entra-joined and hybrid hosts), carries user-setting policies as the modern alternative to Group Policy, and deploys the AVD client — and the professional skill is knowing which settings live in Intune, which still live in Group Policy or the image, and never in two places at once.",
+    "Cost ownership is engineered, not pleaded for: resource tagging that survives automation (applied by the template, checked by policy), autoscaling and Start VM on Connect already taught in this program, per-user access pricing understood for the external-user populations where it applies instead of eligible licences, and a monthly orphan sweep — deallocated personal desktops nobody owns, gallery versions nobody deploys, profile shares growing on containers nobody has mounted in a quarter. The behavioural cost story in this program becomes a calendar with named queries and named owners.",
+    "Incident practice is tiered, and the tiers are an evidence discipline: L1/L2 work the session layer with the records this program teaches (find the session, read its connection record, message/disconnect/log off, check the profile evidence); L3 works the estate layer (host health and drain, image version variance, storage performance, template drift). Escalation is a package, not a feeling — user, time window, correlation ID, the KQL results, what was already ruled out — because the engineer receiving it should never have to re-ask for the morning's evidence.",
+    "The handover is the deliverable that makes all of it survive its author: a runbook that states, per estate, the architecture decisions and why (pool types, join models, storage tiers), the automation entry points (which template, which parameters, which validation ring), the five daily workbook views and alert thresholds, the image cadence and rollback step, and the DR paragraph — the operations one-pager from the monitoring lesson, kept current by the same rule as the templates: if it is not in the runbook, it does not exist."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Engineer's handover, minimum viable pack\n\n1. Decisions:  pools, join models, storage tiers\n               — each with its one-line why\n2. Code:       template repo, parameters per pool,\n               validation ring + soak rule\n3. Daily:      5 workbook views, alert thresholds,\n               on-call + escalation package shape\n4. Cadence:    image update + rollback, orphan\n               sweep, cost review (tags enforced)\n5. Recovery:   DR paragraph — profiles, images,\n               pools, in restore order\n\nTest: a competent stranger operates Monday\nfrom this pack alone. If not, it is notes.",
+    "walkthrough": "Every section of the pack is a lesson in this program made durable: decisions from infrastructure, code from the automation lesson, daily operations from the log lesson, cadence from monitoring, recovery from the DR scenario set. The handover test — a stranger operates Monday — is the exceed bar the JD sample actually hires for."
+   },
+   "pitfalls": [
+    "Configuring the same user setting in Intune and Group Policy and debugging the conflict as if it were a user error.",
+    "An escalation that forwards a screenshot and a feeling, forcing the receiving engineer to rebuild the evidence from zero.",
+    "A runbook written once at go-live and never touched again — by the second image cycle it describes an estate that no longer exists, which is worse than none."
+   ],
+   "try_it": "Draft the five-section handover pack for your lab estate, honestly marking each section Complete, Thin or Missing. Then write one model escalation package for the stuck-session scenario: user, window, correlation ID, two query results, and the layers already ruled out."
+  }
+ ],
+ "labs": [
+  {
+   "id": "az-140-lab1",
+   "domain_id": "az140-avd-infrastructure",
+   "title": "Build a Host Pool and Session Hosts From a Gallery Image",
+   "objective": "Create a small AVD deployment the managed way: golden image in Azure Compute Gallery, host pool and session hosts deployed from it, validated end to end.",
+   "steps": [
+    "Create a resource group and VNet for AVD; plan the address space and a subnet for session hosts",
+    "Build a Windows multisession VM, install two test applications, and generalize it into a managed image",
+    "Publish the image to Azure Compute Gallery as version 1.0.0 targeting your region",
+    "Create a pooled host pool and a workspace with a desktop application group; deploy two session hosts from the gallery image using the portal or an ARM/Bicep template",
+    "Assign a test user to the application group and connect through the Windows or web client",
+    "Modify the image (add an app or update), publish version 1.1.0, and deploy one replacement host from it",
+    "Record the licensing model you assumed for the test users and where it would be verified in production"
+   ],
+   "checks": [
+    "The test user sees and launches the desktop from the feed",
+    "Both gallery versions exist, and each running host's image version is identifiable",
+    "Hosts were created from the gallery — no manual configuration steps were needed after deployment"
+   ]
+  },
+  {
+   "id": "az-140-lab2",
+   "domain_id": "az140-user-environments-apps",
+   "title": "FSLogix Profiles on Azure Files With App Attach Delivery",
+   "objective": "Roam profiles with FSLogix Profile Containers on Azure Files, prove the profile follows the user across hosts, and deliver one application dynamically with app attach.",
+   "steps": [
+    "Create an Azure Files Premium share for profiles and configure its identity-based authentication appropriate to your host join model",
+    "Set the share and folder permissions so users can create their containers but cannot read each other's",
+    "Configure FSLogix Profile Containers on the session hosts (via registry or policy): VHD location pointing at the share, container sizing defaults",
+    "Sign in as the test user on host A, create files and app settings, sign out, sign in on host B, and verify the environment followed",
+    "Add one test application through application masking: visible to your test group, hidden from a second test user",
+    "Package a small application as MSIX and register it for app attach to the host pool; assign it to the test user and launch it in session",
+    "Deliberately break the share path in a test configuration and observe the logon behavior, then restore it"
+   ],
+   "checks": [
+    "The user's profile container exists on the share and the second host presented the same desktop state",
+    "The masked application is invisible to the unentitled user and present for the entitled one",
+    "The app-attach application launches without existing in the golden image"
+   ]
+  },
+  {
+   "id": "az-140-lab3",
+   "domain_id": "az140-monitor-maintain",
+   "title": "Insights, Autoscaling, and a Recovery Walkthrough",
+   "objective": "Wire AVD telemetry into Log Analytics and Insights, attach an autoscaling plan to the lab pool, and document a DR run for profiles and images.",
+   "steps": [
+    "Create a Log Analytics workspace and configure diagnostic settings for the host pool and workspace to send logs and metrics",
+    "Enable session host data (performance counters and events) collection for the lab hosts",
+    "Open Azure Virtual Desktop Insights and verify connection and host data appear after test sessions; pin or customize one workbook view for connection quality",
+    "Create an autoscaling plan with ramp-up, peak, ramp-down, and off-peak phases matched to a fictional workday and assign it to the lab host pool",
+    "Replicate the lab's Compute Gallery image to a second region (or document the exact replication configuration if cost forbids running it)",
+    "Write the DR runbook section for user state: how FSLogix profiles are protected, and the restore order for a regional failover",
+    "Force one autoscaling transition by adjusting the schedule and observe host power state changes"
+   ],
+   "checks": [
+    "Insights shows real data from your test sessions, not an empty template",
+    "The autoscaling plan visibly starts or stops a host at a phase boundary",
+    "The runbook names profile protection and image replication explicitly, with a restore order"
+   ]
+  },
+  {
+   "id": "az-140-lab4",
+   "domain_id": "az140-monitor-maintain",
+   "title": "Operate It for a Week: KQL Workbook, Alerts and a Ticket Queue",
+   "objective": "Run the lab estate you built in labs 1-3 as its operator for a simulated week: prove the telemetry, query it like an operator, and clear three injected tickets from log evidence alone.",
+   "steps": [
+    "Verify diagnostic settings deliver every category you rely on: connection, error and checkpoint records plus session-host counters and events arriving in the Log Analytics workspace (an empty table is a plumbing fault — fix it before continuing)",
+    "Run the starter KQL repertoire against real lab sessions: logon duration percentiles by phase, top error codes for the day, and one named user's end-to-end morning trace; save all three as workbook panels",
+    "Customise the Insights workbook so its first screen answers the help desk's five daily questions, and set two alert rules (error-rate threshold, p95 logon-duration threshold) with the runbook action written into each alert",
+    "Ticket 1 (stuck session): using only the session tooling and connection records, find the hung session, message its user, and clear it without touching the other sessions on the host",
+    "Ticket 2 (profile failure): a test user's logons fail — read the FSLogix evidence first (event logs, container attach errors, redirections.xml state), name the failing layer, repair it, and prove the repair with a clean logon record",
+    "Ticket 3 (path degradation): a session's typing lag worsens while bandwidth stays healthy — use connection-quality records to show whether the session rides RDP Shortpath or the relay, and state the network change the evidence indicts",
+    "Write the week's operator note: the three tickets, the query or record that decided each, the fix, and the verification evidence — the escalation-package shape, used on your own tickets"
+   ],
+   "checks": [
+    "All three saved KQL panels return the lab estate's real session data",
+    "Each ticket is closed with its deciding record or query named in the operator note",
+    "Both alert rules exist with a written runbook action attached"
+   ]
+  },
+  {
+   "id": "az-140-lab5",
+   "domain_id": "az140-avd-infrastructure",
+   "title": "Rebuild It From Code: Bicep Host Pool, Validation Ring and Clean Teardown",
+   "objective": "Prove the estate is code, not folklore: declare the lab deployment in Bicep, promote a change through a validation host pool, hand it over in writing, and tear the lab down cost-clean.",
+   "steps": [
+    "Express the lab1 estate as Bicep (or ARM): host pool with its RDP properties, application groups, workspace, scaling plan, and the gallery image version as a parameter; every resource tagged for cost ownership",
+    "Deploy the template to a validation host pool; run the acceptance set with test users (feed visibility, session quality records, FSLogix logon, one RemoteApp) and record the soak evidence",
+    "Change one thing the way production changes it — a new gallery image version as a parameter change — promote the same template version to the lab's production pool only after the validation evidence is written down",
+    "Break it on purpose once: edit a pool setting in the portal, redeploy from code, and confirm the drift is reverted — then write the one-paragraph drift rule your team will live by",
+    "Write the handover pack for this estate (decisions with reasons, code entry points, daily views and thresholds, image cadence and rollback, DR paragraph in restore order) and have the pack reviewed against one test: could a stranger operate Monday from it alone?",
+    "Tear down deliberately: drain and delete session hosts, remove the pools and workspace, keep or delete gallery versions by a stated rule, and verify with a cost/tag query that nothing orphaned is still billing",
+    "Record the licensing model, the per-population client matrix, and the cost of the week's estate from the tags — the numbers an engineer, not a portal, can defend"
+   ],
+   "checks": [
+    "The template redeploys the estate identically, and the deliberate portal drift is reverted by code",
+    "Validation evidence exists and predates the production promotion",
+    "The teardown cost/tag query returns no orphaned lab resources still billing"
+   ]
+  }
+ ],
+ "simulations": [
+  {
+   "id": "az-140-sim-1",
+   "title": "Nine o'clock logon storm",
+   "kind": "troubleshoot",
+   "domain_id": "az140-avd-infrastructure",
+   "difficulty": 2,
+   "brief": "Four hundred users sign in between 8:55 and 9:05. Sessions crawl. Diagnose the AVD shape of a logon storm.",
+   "steps": [
+    {
+     "symptom": "Logon times stretch to four minutes at 9 a.m. and are fine by 9:30. Host pool CPU is pegged during the window.",
+     "evidence": [
+      [
+       "Telemetry",
+       "Logons: 400 in 10 minutes\nHosts: CPU saturated 8:55–9:10"
+      ]
+     ],
+     "options": [
+      "Users should stagger their mornings",
+      "The pool is sized for steady state, not the storm: session hosts saturate when the whole estate authenticates at once. The design answer is capacity planned for the logon peak plus autoscaling that pre-warms hosts before it",
+      "Reimage the hosts",
+      "Blame the network team"
+     ],
+     "correct": 1,
+     "explain": "AVD capacity planning lives and dies at the logon storm: concurrent sign-in load is the peak the pool must be built — and pre-scaled — for."
+    },
+    {
+     "symptom": "Someone proposes doubling every host's size permanently.",
+     "evidence": [
+      [
+       "Proposal",
+       "'Bigger hosts, all day, every day.'"
+      ]
+     ],
+     "options": [
+      "Approve — headroom is safe",
+      "Use an autoscaling plan: scheduled scale-out ahead of the morning peak and scale-in after it. AVD economics reward elasticity; permanent overprovisioning is a tax on every quiet hour",
+      "Cap user logons instead",
+      "Buy more licenses"
+     ],
+     "correct": 1,
+     "explain": "Autoscaling plans exist precisely for diurnal estates: capacity follows the workday's shape instead of its peak."
+    },
+    {
+     "symptom": "A new department of CAD users joins. The pooled desktop image lacks their GPU-heavy apps.",
+     "evidence": [
+      [
+       "New requirement",
+       "CAD team: GPU workloads, specialized apps"
+      ]
+     ],
+     "options": [
+      "Force them onto the standard image",
+      "Match host pool to workload: pooled serves uniform task workers; the CAD team needs GPU-sized session hosts (and possibly personal desktops for persistence) — pool type and VM size follow the workload's shape",
+      "Give everyone CAD hosts",
+      "Deny the CAD team AVD"
+     ],
+     "correct": 1,
+     "explain": "Pooled vs personal and VM family are workload decisions: uniform users share, specialized users get shapes built for their applications."
+    }
+   ],
+   "debrief": "Storm-sized capacity, autoscaling on the workday's rhythm, pool shapes matched to workloads — infrastructure as demand design.",
+   "points": 30
+  },
+  {
+   "id": "az-140-sim-2",
+   "title": "Which domain story?",
+   "kind": "troubleshoot",
+   "domain_id": "az140-identity-security",
+   "difficulty": 2,
+   "brief": "A new host pool design stalls on identity: cloud-only, hybrid, or old-school domain join. Choose with the trade-offs named.",
+   "steps": [
+    {
+     "symptom": "A greenfield AVD deployment has no legacy apps needing on-premises Kerberos. Consultants push full hybrid join 'because enterprise.'",
+     "evidence": [
+      [
+       "Context",
+       "Greenfield, cloud-first\nNo legacy Kerberos apps"
+      ]
+     ],
+     "options": [
+      "Hybrid everything, to be safe",
+      "Entra ID join for the session hosts: simpler lifecycle, cloud-managed identity, and SSO into AVD — hybrid join earns its complexity only when legacy dependencies demand it",
+      "Classic domain join on every host, managed by hand",
+      "Skip identity design"
+     ],
+     "correct": 1,
+     "explain": "Identity architecture follows dependency, not habit: Entra-joined hosts are the clean default until a legacy requirement argues otherwise."
+    },
+    {
+     "symptom": "Users complain they sign in twice: once to AVD, once inside the session.",
+     "evidence": [
+      [
+       "Symptom",
+       "Double prompts: client + session host"
+      ]
+     ],
+     "options": [
+      "Train users to accept it",
+      "Enable SSO for the session hosts so the AVD sign-in flows into the desktop: single sign-on is a configuration of the host pool's RDP properties and identity setup, not user training",
+      "Store passwords in a script",
+      "Remove MFA to compensate"
+     ],
+     "correct": 1,
+     "explain": "Double prompts are a configuration smell. AVD supports SSO into Entra-joined sessions — the fix is in the pool's properties."
+    },
+    {
+     "symptom": "Security wants the virtual desktop treated as a first-class sign-in in Conditional Access.",
+     "evidence": [
+      [
+       "Requirement",
+       "CA must evaluate AVD sign-ins with device and risk signals"
+      ]
+     ],
+     "options": [
+      "AVD is invisible to CA",
+      "AVD sign-ins are Entra sign-ins: Conditional Access policies apply to the cloud app and session, so MFA and compliant-device conditions can gate the desktop exactly like any other resource",
+      "Block AVD from the internet",
+      "A separate password for AVD"
+     ],
+     "correct": 1,
+     "explain": "The desktop is an application of identity: CA sees AVD sessions and can demand MFA and device compliance before a desktop ever renders."
+    }
+   ],
+   "debrief": "Join model by dependency, SSO by configuration, CA at the desktop door — AVD identity as deliberate design.",
+   "points": 30
+  },
+  {
+   "id": "az-140-sim-3",
+   "title": "Profiles that survive an outage",
+   "kind": "troubleshoot",
+   "domain_id": "az140-user-environments-apps",
+   "difficulty": 3,
+   "brief": "A storage outage ate user profiles and Monday starts with blank desktops. Rebuild the profile layer for resilience.",
+   "steps": [
+    {
+     "symptom": "Post-incident: profiles were stored as local VHDs on each session host. The hosts that failed took their users' settings with them.",
+     "evidence": [
+      [
+       "Root cause",
+       "Profiles: local to hosts\nFailure: host loss = profile loss"
+      ]
+     ],
+     "options": [
+      "Restore from user memory",
+      "FSLogix profile containers on redundant storage: profiles roam as containers mounted at sign-in, decoupled from any single host — host failure becomes a re-login, not a data loss",
+      "Bigger local disks",
+      "Roaming profiles from 2009"
+     ],
+     "correct": 1,
+     "explain": "FSLogix is AVD's profile answer because it decouples the user from the machine: the container follows the person, the host becomes replaceable."
+    },
+    {
+     "symptom": "A second site must keep working if the primary profile storage region fails mid-day.",
+     "evidence": [
+      [
+       "Requirement",
+       "Profiles must survive a storage-region outage"
+      ]
+     ],
+     "options": [
+      "Copy profiles nightly",
+      "FSLogix Cloud Cache: profile access caches across providers/locations so sessions keep their profiles when one storage location fails — resilience designed into the profile layer",
+      "Tell users to save nothing",
+      "Two profiles per user, manually synced"
+     ],
+     "correct": 1,
+     "explain": "Cloud Cache is the resilience tier of the same technology: multiple profile locations, one consistent user experience."
+    },
+    {
+     "symptom": "An app used by one department must appear on the shared image without installing it for everyone.",
+     "evidence": [
+      [
+       "Requirement",
+       "App: one department, shared image\nConstraint: no image rebuild per app"
+      ]
+     ],
+     "options": [
+      "Install it and hide the icon",
+      "MSIX app attach: package the app and attach it per application group at sign-in — applications delivered dynamically to the users entitled to them, images stay clean",
+      "A second image for one app",
+      "Email the installer"
+     ],
+     "correct": 1,
+     "explain": "App attach separates the image from the applications: entitlements, not installations, decide what a session contains."
+    }
+   ],
+   "debrief": "Containers decouple profiles from hosts, Cloud Cache decouples them from locations, app attach decouples apps from images — the resilience pattern, three times.",
+   "points": 30
+  },
+  {
+   "id": "az-140-sim-4",
+   "title": "Blind operations",
+   "kind": "troubleshoot",
+   "domain_id": "az140-monitor-maintain",
+   "difficulty": 2,
+   "brief": "Users report 'AVD is slow' and the team has screenshots, not data. Instrument the estate until the sentence becomes measurable.",
+   "steps": [
+    {
+     "symptom": "Complaints cite slow logons, but nobody can say which phase: broker, sign-in, or profile load.",
+     "evidence": [
+      [
+       "Blind spot",
+       "Logon phases: unmeasured\nEvidence: user screenshots"
+      ]
+     ],
+     "options": [
+      "Ask users to time it with phones",
+      "AVD Insights on Log Analytics: wire session hosts and the workspace to Log Analytics so logon duration breaks down by phase — the data names the slow stage",
+      "Reboot the brokers weekly",
+      "A survey"
+     ],
+     "correct": 1,
+     "explain": "AVD Insights turns 'slow' into a per-phase timeline. Monitoring in AVD is Log Analytics plumbing done on purpose, not dashboards by luck."
+    },
+    {
+     "symptom": "Insights show profile load consuming 70% of logon time on Mondays.",
+     "evidence": [
+      [
+       "Finding",
+       "Profile load: 70% of Monday logons"
+      ]
+     ],
+     "options": [
+      "More session hosts",
+      "Follow the phase: profile load points at FSLogix and its storage — size and place the profile storage for the Monday storm, and check container size growth. The phase data routes the fix",
+      "Faster CPUs",
+      "Shorter weekends"
+     ],
+     "correct": 1,
+     "explain": "Phase-level data assigns the work to the right layer: profile storage performance is a storage design answer, not a compute purchase."
+    },
+    {
+     "symptom": "A host quietly fails health checks while still receiving sessions.",
+     "evidence": [
+      [
+       "Operations gap",
+       "Host: failing checks, still brokering"
+      ]
+     ],
+     "options": [
+      "Users will drain away naturally",
+      "Drain mode and health-driven maintenance: put the host in drain mode, let sessions finish, repair or reimage, then return it — session host health is an operational loop AVD Insights makes visible",
+      "Delete the host immediately at 9 a.m.",
+      "Ignore until Friday"
+     ],
+     "correct": 1,
+     "explain": "Drain mode is the maintenance primitive: graceful evacuation before repair. Health signals plus drain mode equal maintenance without an outage."
+    }
+   ],
+   "debrief": "Insights make slowness legible, phases route the fix, drain mode makes maintenance graceful — operations with instruments.",
+   "points": 30
+  },
+  {
+   "id": "az-140-sim-5",
+   "title": "RemoteApp or full desktop?",
+   "kind": "troubleshoot",
+   "domain_id": "az140-user-environments-apps",
+   "difficulty": 1,
+   "brief": "Two departments, two delivery shapes. Publish the right surface for each in their application groups.",
+   "steps": [
+    {
+     "symptom": "Accounting needs exactly one line-of-business application — nothing else on the desktop.",
+     "evidence": [
+      [
+       "Department 1",
+       "Need: one LOB app, locked-down users"
+      ]
+     ],
+     "options": [
+      "A full desktop with shortcuts hidden",
+      "RemoteApp via an application group: the single application streams as a window — less surface, less confusion, exactly the entitlement they hold",
+      "A personal desktop each",
+      "Email them the installer"
+     ],
+     "correct": 1,
+     "explain": "Application groups publish surfaces: RemoteApp for the one-app department, desktop for the many-app one. Entitlement shape follows work shape."
+    },
+    {
+     "symptom": "Engineers need the full desktop: shells, tools, multiple monitors.",
+     "evidence": [
+      [
+       "Department 2",
+       "Need: full desktop environment"
+      ]
+     ],
+     "options": [
+      "RemoteApp for each tool separately",
+      "A desktop application group in a pooled host pool sized for their load: the desktop IS their workplace — publish the surface that matches the work",
+      "One shared personal desktop",
+      "Deny AVD"
+     ],
+     "correct": 1,
+     "explain": "Full-desktop users get desktop application groups; forcing RemoteApp fragments onto a desktop workflow is false economy."
+    },
+    {
+     "symptom": "A user belongs to both departments and sees neither department's apps.",
+     "evidence": [
+      [
+       "Symptom",
+       "User: member of both app groups\nSees: nothing published"
+      ]
+     ],
+     "options": [
+      "Rebuild their profile",
+      "Check application group assignments: users see what their application groups assign — membership and assignment are the publishing mechanism, so audit those before touching profiles",
+      "Give them admin",
+      "A second account"
+     ],
+     "correct": 1,
+     "explain": "In AVD, visibility is assignment: workspaces aggregate what application groups grant. When nothing appears, the assignment graph is the first suspect."
+    }
+   ],
+   "debrief": "RemoteApp for the single-app team, desktops for the engineers, assignments audited when publishing fails — delivery shapes matched to work.",
+   "points": 30
+  }
+ ],
+ "consoleSims": [
+  {
+   "id": "az-140-csim-tick-1",
+   "title": "Open the logon-storm case",
+   "console": "ticketing",
+   "domain_id": "az140-avd-infrastructure",
+   "difficulty": 2,
+   "brief": "The 9 a.m. storm is a capacity case with a number. Open it at P2 and take INC-9001.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create a ticket titled 'Capacity: 9am logon storm' with priority P2.",
+     "validate": {
+      "action": "create-ticket",
+      "params": {
+       "title": "Capacity: 9am logon storm",
+       "priority": "P2"
+      }
+     },
+     "hint": "Open New ticket: TITLE='Capacity: 9am logon storm', PRIORITY=P2."
+    },
+    {
+     "id": "t2",
+     "instruction": "Assign ticket INC-9001 to candidate.",
+     "validate": {
+      "action": "assign-ticket",
+      "params": {
+       "id": "INC-9001",
+       "assignee": "candidate"
+      }
+     },
+     "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+    }
+   ],
+   "debrief": "The storm is owned, measured and scheduled for a design fix."
+  },
+  {
+   "id": "az-140-csim-tick-2",
+   "title": "Close the profile resilience case",
+   "console": "ticketing",
+   "domain_id": "az140-user-environments-apps",
+   "difficulty": 3,
+   "brief": "FSLogix with Cloud Cache is live. Advance INC-9001, log the resilience change, resolve it.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Set ticket INC-9001 status to in-progress.",
+     "validate": {
+      "action": "update-status",
+      "params": {
+       "id": "INC-9001",
+       "status": "in-progress"
+      }
+     },
+     "hint": "Update INC-9001: STATUS=in-progress."
+    },
+    {
+     "id": "t2",
+     "instruction": "Add a note to INC-9001: 'FSLogix Cloud Cache enabled estate-wide.'",
+     "validate": {
+      "action": "add-note",
+      "params": {
+       "id": "INC-9001",
+       "text": "FSLogix Cloud Cache enabled estate-wide."
+      }
+     },
+     "hint": "Add a note on INC-9001 with the exact text."
+    },
+    {
+     "id": "t3",
+     "instruction": "Resolve INC-9001 with resolution 'Profiles survive host and storage loss.'",
+     "validate": {
+      "action": "resolve-ticket",
+      "params": {
+       "id": "INC-9001",
+       "resolution": "Profiles survive host and storage loss."
+      }
+     },
+     "hint": "Resolve INC-9001 with the exact resolution text."
+    }
+   ],
+   "debrief": "Resilience verified and recorded — the next outage is a re-login, not a restore."
+  },
+  {
+   "id": "az-140-csim-web-1",
+   "title": "Publish the AVD runbook page",
+   "console": "generic-web",
+   "domain_id": "az140-monitor-maintain",
+   "difficulty": 1,
+   "brief": "The AVD operations runbook page needs its identity set and submitted.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Set the site_name field to 'AVD runbook'.",
+     "validate": {
+      "action": "set-field",
+      "params": {
+       "id": "site_name",
+       "value": "AVD runbook"
+      }
+     },
+     "hint": "Set field: FIELD=site_name, VALUE='AVD runbook'."
+    },
+    {
+     "id": "t2",
+     "instruction": "Set the admin_email field to 'keeper@example.com'.",
+     "validate": {
+      "action": "set-field",
+      "params": {
+       "id": "admin_email",
+       "value": "keeper@example.com"
+      }
+     },
+     "hint": "Set field: FIELD=admin_email, VALUE=keeper@example.com."
+    },
+    {
+     "id": "t3",
+     "instruction": "Submit the form.",
+     "validate": {
+      "action": "submit-form",
+      "params": {}
+     },
+     "hint": "Click Submit settings."
+    }
+   ],
+   "debrief": "Runbook published — drain modes and logon phases, documented before the next storm."
+  },
+  {
+   "id": "az-140-csim-az-1",
+   "title": "Provision the AVD landing group",
+   "console": "azure-portal",
+   "domain_id": "az140-avd-infrastructure",
+   "difficulty": 2,
+   "brief": "The host pool's estate begins with a governed container: resource group in eastus, then its virtual network.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create a resource group named migration-rg in eastus.",
+     "validate": {
+      "action": "create-rg",
+      "params": {
+       "name": "migration-rg",
+       "location": "eastus"
+      }
+     },
+     "hint": "In the portal: create resource group NAME=migration-rg, LOCATION=eastus."
+    },
+    {
+     "id": "t2",
+     "instruction": "Create a virtual network in migration-rg with CIDR 10.2.0.0/16.",
+     "validate": {
+      "action": "create-vnet",
+      "params": {
+       "rg": "migration-rg",
+       "cidr": "10.2.0.0/16"
+      }
+     },
+     "hint": "Create the VNet inside migration-rg with the planned CIDR."
+    }
+   ],
+   "debrief": "Landing zone first — every host pool inherits its governance from here."
+  }
+ ],
+ "terminalMissions": [
+  {
+   "id": "az-140-mission-1",
+   "title": "Identify the desktop engineer",
+   "domain_id": "az140-avd-infrastructure",
+   "difficulty": 1,
+   "brief": "Host pools are administered by named engineers. Print your username.",
+   "objectives": [
+    "Print your username"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^whoami$",
+     "expect_contains": "candidate",
+     "hint": "Run: whoami — print your username."
+    }
+   ],
+   "success_message": "Engineer identified: candidate. Pools have owners."
+  },
+  {
+   "id": "az-140-mission-2",
+   "title": "Inventory the host pool estate",
+   "domain_id": "az140-avd-infrastructure",
+   "difficulty": 1,
+   "brief": "List the workspace — stand-ins for host pools, workspaces and application groups.",
+   "objectives": [
+    "List the workspace"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^ls$",
+     "expect_contains": "notes.txt",
+     "hint": "Run: ls — list the workspace."
+    }
+   ],
+   "success_message": "Estate inventoried. Know your pools before you size them."
+  },
+  {
+   "id": "az-140-mission-3",
+   "title": "Declare the profile rule",
+   "domain_id": "az140-avd-infrastructure",
+   "difficulty": 1,
+   "brief": "Echo a line containing profiles — the resilience rule: profiles follow the user, never the host.",
+   "objectives": [
+    "Declare the profile rule"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^echo\\s+.*profiles.*$",
+     "expect_contains": "profiles",
+     "hint": "Run: echo with a line containing profiles (e.g. echo \"profiles follow users\")."
+    }
+   ],
+   "success_message": "Profiles declared. Users roam; hosts are replaceable."
+  },
+  {
+   "id": "az-140-mission-4",
+   "title": "Print the identity record",
+   "domain_id": "az140-avd-infrastructure",
+   "difficulty": 2,
+   "brief": "Print your full identity record — the admin principal for this estate.",
+   "objectives": [
+    "Print your identity record"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^id$",
+     "expect_contains": "uid=1000",
+     "hint": "Run: id — print the full identity record."
+    }
+   ],
+   "success_message": "Identity verified: uid=1000. Admin actions have principals."
+  },
+  {
+   "id": "az-140-mission-5",
+   "title": "Name the broker station",
+   "domain_id": "az140-avd-infrastructure",
+   "difficulty": 2,
+   "brief": "Print the hostname — the station name connection diagnostics will cite.",
+   "objectives": [
+    "Print the hostname"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^hostname$",
+     "expect_contains": "interstitium",
+     "hint": "Run: hostname — print the station name."
+    }
+   ],
+   "success_message": "Station named: interstitium. Diagnostics cite names."
+  },
+  {
+   "id": "az-140-mission-6",
+   "title": "Check the platform build",
+   "domain_id": "az140-avd-infrastructure",
+   "difficulty": 2,
+   "brief": "Print the full system information for the operations station.",
+   "objectives": [
+    "Print full system information"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^uname\\s+-a$",
+     "expect_contains": "6.8.0-ilb",
+     "hint": "Run: uname -a — print the full platform string."
+    }
+   ],
+   "success_message": "Platform identified: 6.8.0-ilb. Know the ops ground."
+  },
+  {
+   "id": "az-140-mission-7",
+   "title": "Confirm the scaled position",
+   "domain_id": "az140-avd-infrastructure",
+   "difficulty": 3,
+   "brief": "Print your working directory, then echo a confirmation containing 'scaled' — capacity that follows the workday, attested.",
+   "objectives": [
+    "Print working directory",
+    "Attest the scaled position"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^pwd$",
+     "expect_contains": "/home/candidate",
+     "hint": "Run: pwd — print your working directory."
+    },
+    {
+     "command_pattern": "^echo\\s+.*scaled.*$",
+     "expect_contains": "scaled",
+     "hint": "Run: echo with a line containing scaled (e.g. echo \"pool scaled\")."
+    }
+   ],
+   "success_message": "Position confirmed and scaled. Capacity follows demand."
+  }
+ ],
+ "sections": [
+  {
+   "id": "az-140-sec",
+   "title": "AZ-140: Azure Virtual Desktop Specialty — core path",
+   "kind": "path",
+   "lectures": [],
+   "lab_ids": [
+    "az-140-lab1",
+    "az-140-lab2",
+    "az-140-lab3"
+   ],
+   "drill_domain_ids": [
+    "az140-avd-infrastructure",
+    "az140-identity-security",
+    "az140-user-environments-apps",
+    "az140-monitor-maintain"
+   ]
+  }
+ ],
+ "behavioral": [
+  {
+   "prompt": "Tell me about a time users said the virtual desktops were 'slow' and it was your job to prove or disprove it.",
+   "framework": "STAR",
+   "points": [
+    "Replaces anecdote with telemetry: connection round-trip, host density, storage latency from Insights data",
+    "Isolates the layer at fault (network path, host saturation, profile storage) with evidence per layer",
+    "Fixes the actual bottleneck and re-measures the same metric",
+    "Communicates the before/after to users in terms they can feel"
+   ],
+   "pitfalls": [
+    "Adding resources by default without locating the bottleneck",
+    "Declaring success because tickets slowed, with no measurement"
+   ]
+  },
+  {
+   "prompt": "Describe a migration of users from traditional desktops or RDS to AVD that you planned or supported.",
+   "framework": "STAR",
+   "points": [
+    "Profiles the populations first (pool type, apps, persistence) instead of one-size-fits-all",
+    "Handles profiles and application compatibility as explicit workstreams (FSLogix, app testing)",
+    "Pilots with a representative group and defines rollback before the first wave",
+    "Measures adoption issues (logon time, app gaps) wave by wave and adjusts"
+   ],
+   "pitfalls": [
+    "A forklift migration date with no pilot evidence",
+    "Discovering the one legacy app after its users are migrated"
+   ]
+  },
+  {
+   "prompt": "Tell me about a cost problem in a desktop estate and how you brought it under control.",
+   "framework": "STAR",
+   "points": [
+    "Finds the structural driver (always-on hosts, wrong pool type, oversized images) in utilization data",
+    "Applies the platform lever: autoscaling, Start VM on Connect, right-density hosts",
+    "Quantifies savings without hiding any user-experience trade-off",
+    "Installs the schedule or policy so the saving persists without vigilance"
+   ],
+   "pitfalls": [
+    "Savings achieved by silently degrading the peak-hour experience",
+    "A one-time cleanup with no autoscaling or governance to hold it"
+   ]
+  },
+  {
+   "prompt": "How have you handled a change that affects every user's desktop, like a new golden image?",
+   "framework": "STAR",
+   "points": [
+    "Treats the image as a release: versioned, tested with representative users and apps",
+    "Deploys progressively (drain and replace a subset first) with a known rollback version",
+    "Communicates timing and changes to users before they notice them",
+    "Verifies with session telemetry, not just deployment success messages"
+   ],
+   "pitfalls": [
+    "Friday-afternoon full-pool replacement with no rollback plan",
+    "Testing only that hosts boot, not that applications work"
+   ]
+  },
+  {
+   "prompt": "Describe a stubborn per-user problem in a shared desktop environment and how you isolated it.",
+   "framework": "STAR",
+   "points": [
+    "Uses the architecture to bisect: profile, host, application, or network — tested one at a time",
+    "Reproduces with a clean profile or a different host to separate user state from platform",
+    "Fixes the class (masking rule, FSLogix setting, image defect), not just the one user",
+    "Documents the isolation pattern for the help desk"
+   ],
+   "pitfalls": [
+    "Rebuilding the user's profile as the first and only move",
+    "Closing the ticket when the symptom pauses rather than when the cause is found"
+   ]
+  },
+  {
+   "prompt": "Tell me about a time you had to choose between user experience and security on a desktop platform.",
+   "framework": "STAR",
+   "points": [
+    "Names the specific friction (redirection, timeouts, MFA) and the specific risk it mitigates",
+    "Scopes the strict control to the population or workspace that needs it via Conditional Access or pool separation",
+    "Finds the experience-preserving control (SSO instead of repeated prompts) where one exists",
+    "Measures both sides after rollout: incidents and user complaints"
+   ],
+   "pitfalls": [
+    "Tenant-wide maximum strictness as the default answer to everything",
+    "Waiving the control permanently after the first complaint"
+   ]
+  },
+  {
+   "prompt": "Describe how you planned for a growth surge — a new site, an acquisition, a seasonal workforce.",
+   "framework": "STAR",
+   "points": [
+    "Works from capacity math: concurrency, sessions per host, profile storage growth",
+    "Checks the unglamorous limits early: licensing eligibility, quota, region capacity",
+    "Stages the rollout so image, storage, and network land before the users do",
+    "Keeps a buffer and a scale trigger defined in advance"
+   ],
+   "pitfalls": [
+    "Scaling hosts while forgetting profile storage IOPS and licensing",
+    "Assuming nameplate capacity equals usable capacity at logon storm"
+   ]
+  },
+  {
+   "prompt": "Tell me about an outage in a virtual desktop environment. What did you learn?",
+   "framework": "STAR",
+   "points": [
+    "Restores service at the smallest blast radius first (session, host, pool — in that order of preference)",
+    "Identifies the single point of failure the design had hidden (one share, one region, one image)",
+    "Removes the class: Cloud Cache, replication, image rollback readiness",
+    "Rehearses the new design with a drill, not just a document"
+   ],
+   "pitfalls": [
+    "Recovery that restores VMs but not user profiles, declared a success",
+    "A postmortem whose only action is a monitoring dashboard nobody opens"
+   ]
+  }
+ ],
+ "resources": {
+  "cheatsheet": {
+   "title": "Cheat sheet",
+   "sections": [
+    {
+     "heading": "Key points",
+     "items": [
+      "Pooled = shared multisession hosts + FSLogix state; personal = one persistent VM per user. Population decides.",
+      "Logon speed is storage speed: FSLogix profiles belong on Premium Files or NetApp Files, sized for the 9 a.m. storm.",
+      "Breadth-first packs users for cheap scale-in; depth-first spreads them for gentler storms.",
+      "RDP Shortpath shortens the transport path; bandwidth upgrades do not fix a path-length problem.",
+      "Images are versioned artifacts in Compute Gallery: build, publish, deploy, roll back — never hand-craft hosts.",
+      "Windows client on AVD needs per-user eligible licenses; Windows Server hosts need RDS CALs. The portal enforces neither.",
+      "Entitlement lives in application group assignments, governed through reviewed Entra groups.",
+      "SSO removes the second password prompt because Conditional Access already verified the connection.",
+      "Cloud Cache = profiles in multiple locations = logons survive a storage outage.",
+      "App attach delivers apps dynamically; application masking shows one image's apps selectively.",
+      "Teams on AVD needs the WebRTC Redirector so media renders on the client, not the host.",
+      "Pooled hosts are updated by image replacement, not in-place patching; DR must recover profiles, not just VMs."
+     ]
+    }
+   ]
+  },
+  "links": [
+   {
+    "label": "Microsoft — learn.microsoft.com",
+    "url": "https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-140"
+   }
+  ],
+  "glossary": [
+   {
+    "term": "Plan and implement an Azure Virtual Desktop infrastructure",
+    "def": "The dominant domain at 40–45% of the exam. It covers networking design for AVD (capacity assessment, session host network configuration, RDP Shortpath and Multipath, QoS, Private Link, connectivity troubleshooting), storage for user data (FSLogix storage planning, storage accounts, file shares, Azure NetApp Files), host pool and session host architecture (resource organization, OS and licensing choices, performance and capacity design, portal/PowerShell/CLI/ARM/Bicep creation), and session host image lifecycle (manual images, Azure VM Image Builder, updates, Azure Compute Gallery)."
+   },
+   {
+    "term": "Plan and implement identity and security",
+    "def": "Worth 15–20% of the exam, this domain covers AVD identity integration (choosing among AD DS, Microsoft Entra ID, and Microsoft Entra Domain Services; session host join requirements; Azure RBAC for AVD; Conditional Access for AVD connections; passwordless, smart card, and MFA authentication options; role and rights management on session hosts; single sign-on) and session host security (Defender for Cloud, Defender Antivirus, Defender for Endpoint onboarding, network security with UDRs, NSGs and Azure Firewall, Bastion or JIT for administration, Windows Defender Application Control and Controlled Folder Access, and confidential VMs with Trusted Launch)."
+   },
+   {
+    "term": "Plan and implement user environments and apps",
+    "def": "Worth 20–25% of the exam, this domain is the user-facing craft: FSLogix in depth (configuration recommendations, Profile Containers, Office Profile Containers/ODFC, Cloud Cache for resilience, application masking), user experience and client settings (client choice and deployment, device and multimedia redirection, printing with Universal Print, Intune or Group Policy settings, host pool RDP properties, session timeouts, Start VM on Connect, personal desktop assignment), and application delivery (installing apps on hosts, application groups and RemoteApp publishing, Microsoft 365 Apps, OneDrive and Teams in multisession with the WebRTC Redirector, browsers, and dynamic delivery via app attach)."
+   },
+   {
+    "term": "Monitor and maintain an Azure Virtual Desktop infrastructure",
+    "def": "The smallest domain at 10–15% of the exam, covering AVD monitoring (session host log collection and analysis, Azure Monitor, customized workbooks for Azure Virtual Desktop Insights), capacity and performance optimization (autoscaling in host pools, managing active sessions and application groups), and the update, backup, and disaster recovery discipline (session host update strategy, DR planning, multi-region design, and backup/restore for FSLogix profiles, personal desktops, and images)."
+   },
+   {
+    "term": "KQL (Kusto Query Language)",
+    "def": "The query language of Log Analytics and Azure Monitor, used to interrogate AVD diagnostic data — connection records, error records and host counters — for example logon-duration percentiles grouped by phase, or error counts grouped by symbolic code."
+   },
+   {
+    "term": "Watermarking (AVD)",
+    "def": "A host-pool RDP property that renders a QR-code watermark over the remote session on supported clients, so a photographed or captured screen can be traced back to its source session. It deters and attributes casual capture; it does not prevent data movement."
+   },
+   {
+    "term": "Screen capture protection",
+    "def": "A host-pool RDP property that blocks client-side screenshot and screen-capture tooling for the remote session on supported clients, complementing watermarking and redirection policy for sensitive workspaces."
+   },
+   {
+    "term": "Per-user access pricing",
+    "def": "The AVD pricing model for external users who do not hold eligible per-user licences: access is charged per user instead of through licence eligibility, and is the correct model only for the populations it was designed for."
+   },
+   {
+    "term": "Validation host pool",
+    "def": "A non-production host pool used to soak template, image and policy changes with a small ring of representative users before the same change is promoted to production pools."
+   },
+   {
+    "term": "redirections.xml (FSLogix)",
+    "def": "The FSLogix configuration file listing folders excluded from the Profile Container (caches and temp data). A missing or stale redirection list is a common cause of container growth and slowing logons."
+   }
+  ],
+  "checklist": [
+   "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+   "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+   "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+   "Read every question twice before scanning the answer choices.",
+   "Flag uncertain questions and move on — return with fresh eyes at the end.",
+   "Eliminate the obviously wrong answers first, then compare the survivors.",
+   "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+   "Re-run your weakest-domain drill until mastery is at least 80%.",
+   "For Plan and implement an Azure Virtual Desktop infrastructure: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+   "Redo one Plan and implement identity and security lab from scratch without looking at the steps.",
+   "Recite the key Plan and implement user environments and apps terms from the glossary aloud from memory."
+  ]
+ },
+ "chat": {
+  "persona": "You are a rigorous, encouraging AZ-140 coach: a senior desktop virtualization engineer who has run AVD estates through logon storms, image rollouts, and DR drills. Quiz the learner with operational scenarios, make them do the capacity math out loud, and correct confusion between pool types, FSLogix containers, app attach and application masking, and identity join models. Stay on AZ-140 topics: infrastructure and networking, identity and security, user environments and apps, and monitoring and maintenance. Never invent exam content; teach the operator judgment behind the official objectives.",
+  "topics": [
+   {
+    "id": "avd-infrastructure",
+    "name": "AVD Infrastructure",
+    "key_points": [
+     "host pools: pooled vs personal, validation pools",
+     "session host sizing and image strategy",
+     "workspace, application groups, desktops vs RemoteApp",
+     "networking for AVD: bandwidth, latency, RDP Shortpath",
+     "FSLogix profile containers"
+    ],
+    "followups": [
+     "Pooled or personal — and what decides it?",
+     "Where does the profile live when the host dies?"
+    ]
+   },
+   {
+    "id": "identity-security",
+    "name": "Identity & Security for AVD",
+    "key_points": [
+     "Entra ID join vs hybrid join",
+     "SSO and credential prompts",
+     "Conditional Access for virtual desktops",
+     "per-user MFA and watermarking/screen capture controls",
+     "RBAC for AVD administration"
+    ],
+    "followups": [
+     "Which identity story does this host pool tell?",
+     "What does the CA policy see when AVD signs in?"
+    ]
+   },
+   {
+    "id": "user-environments-apps",
+    "name": "User Environments & Apps",
+    "key_points": [
+     "FSLogix containers and Cloud Cache",
+     "MSIX app attach",
+     "application groups and publishing",
+     "Teams optimization on AVD",
+     "profile resilience during outages"
+    ],
+    "followups": [
+     "Apps delivered how — installed, attached, or streamed?",
+     "What survives the outage: profile, app, or both?"
+    ]
+   },
+   {
+    "id": "monitor-maintain",
+    "name": "Monitor & Maintain AVD",
+    "key_points": [
+     "AVD Insights and Log Analytics",
+     "autoscaling plans and schedules",
+     "session host health and drain mode",
+     "image update cadence",
+     "connection diagnostics and logon performance"
+    ],
+    "followups": [
+     "What does the logon timeline blame?",
+     "Scale on schedule, signal, or both?"
+    ]
+   }
+  ]
+ },
+ "simulation": {
+  "items": 12,
+  "minutes": 90,
+  "evidence_cost_mins": 2
+ },
+ "media": [],
+ "foundations": [
+  {
+   "track": "Azure fundamentals (VNets, VMs, storage accounts, RBAC)",
+   "why_needed": "AVD is an Azure workload: host pools, session hosts, and profile storage obey the platform's networking and identity rules."
+  },
+  {
+   "track": "Windows client and server administration (profiles, Group Policy, RDS concepts)",
+   "why_needed": "Session hosts are Windows machines users sit at — profile behavior, policy, and multisession quirks are the daily substance of the exam."
+  },
+  {
+   "track": "Identity basics (Microsoft Entra ID, hybrid join, Conditional Access)",
+   "why_needed": "Join models, SSO, and connection policy decide whether users can sign in at all, and how safely."
+  }
+ ],
+ "math": [
+  "cost-math"
+ ],
+ "videos": [
+  {
+   "title": "Host Pools Are Destiny",
+   "url": "/assets/videos/bc-bbg-rw46-az140-hostpool.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "Host pool design for AZ-140: pooled versus personal pools and gallery images, in the Build a Host Pool lab. (Baseline rework wave 46 (Soul Rework Wave 6) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 1,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-bbg-rw46-az140-hostpool.vtt",
+   "narrationUrl": "/assets/videos/bc-bbg-rw46-az140-hostpool.narration.md",
+   "verifiedUtc": "2026-10-27T14:33:23Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "Your Profile Follows You",
+   "url": "/assets/videos/bc-primer-rw46-az140-fslogix.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "User state for AZ-140: FSLogix profiles and app attach, in the FSLogix Profiles on Azure Files lab. (Baseline rework wave 46 (Soul Rework Wave 6) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 2,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-primer-rw46-az140-fslogix.vtt",
+   "narrationUrl": "/assets/videos/bc-primer-rw46-az140-fslogix.narration.md",
+   "verifiedUtc": "2026-10-27T14:33:23Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "Blind Operations See Nothing",
+   "url": "/assets/videos/bc-story-rw46-az140-capstone.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "The AZ-140 capstone arc: the operated virtual desktop estate composed, in the Insights, Autoscaling and Recovery laboratory. (Baseline rework wave 46 (Soul Rework Wave 6) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 3,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-story-rw46-az140-capstone.vtt",
+   "narrationUrl": "/assets/videos/bc-story-rw46-az140-capstone.narration.md",
+   "verifiedUtc": "2026-10-27T14:33:23Z",
+   "httpStatus": 200
+  }
+ ]
+}

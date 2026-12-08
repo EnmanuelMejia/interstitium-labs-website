@@ -1,0 +1,2006 @@
+{
+  "slug": "nodejs",
+  "title": "Node.js & Express",
+  "tagline": "Build production backends on Node.js 24 LTS and Express 5 — ESM-first modules and npm discipline, the event loop with streams and backpressure, Express routing and middleware with native async error handling, secure data access, testing and profiling, and clustered, gracefully-shutting-down production services.",
+  "vendor": {
+    "name": "OpenJS Foundation — Node.js",
+    "certs": [],
+    "docs": [
+      "https://nodejs.org/docs/latest/api/",
+      "https://expressjs.com/"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public documentation of Node.js and Express. Not affiliated with, endorsed by, or sponsored by the OpenJS Foundation. Confers no certificate. All scenarios and lessons are original practice content.",
+  "accent": "#2f8f2f",
+  "domains": [
+    {
+      "id": "node-runtime",
+      "name": "The Runtime — Modules (CommonJS & ESM), npm & package.json",
+      "summary": "Node.js 24 as a runtime: its V8/libuv architecture, the two module systems — CommonJS (require/module.exports) and ESM (import/export, \"type\": \"module\") — and the package contract in package.json (dependencies vs devDependencies, engines, exports, scripts) managed by npm. This domain follows the Node.js API documentation's Modules and package documentation, in the ESM-first posture of the current LTS era.",
+      "key_points": [
+        "Node 24 LTS ('Krypton') is the production line: even-numbered releases enter LTS; Current releases are for evaluation. Pin the line with engines and .nvmrc so dev, CI, and production run the same runtime.",
+        "ESM is the modern default for new projects: \"type\": \"module\", import/export syntax, top-level await — and no __dirname/__filename, which are CommonJS globals; derive paths from import.meta.url with fileURLToPath.",
+        "Interop is one-directional by default: ESM can import CommonJS (receiving module.exports as the default), while require() of an ES module is restricted — authoring new shared code as ESM avoids the seam; createRequire bridges deliberate exceptions.",
+        "dependencies are installed in production (npm ci --omit=dev skips only devDependencies): a package imported by runtime code that sits in devDependencies is a production outage waiting for a clean deploy.",
+        "package.json \"exports\" defines a package's public entry points and encapsulates internals; consumers deep-importing unlisted paths are depending on files you never promised to keep."
+      ],
+      "scenarios": [
+        {
+          "id": "nodejs-sc1",
+          "title": "require in an ESM package",
+          "situation": "A new service sets \"type\": \"module\" in package.json. A developer's first file uses require('express') and __dirname for a static path; Node throws ReferenceError: require is not defined in ES module scope before the server starts.",
+          "prompt": "What is the correct modernization?",
+          "evidence": [],
+          "choices": [
+            "Convert the file to ESM: import express from 'express', and derive the directory with const __dirname = dirname(fileURLToPath(import.meta.url)) — require and __dirname are CommonJS facilities that do not exist in ESM scope",
+            "Rename the file to .cjs so it keeps CommonJS while the rest of the package stays ESM — as the standard structure",
+            "Add a global shim that assigns globalThis.require = createRequire at startup in every module",
+            "Remove \"type\": \"module\" and return the whole package to CommonJS, since Express is CommonJS"
+          ],
+          "answer": 0,
+          "why": "ESM scope simply does not contain the CommonJS globals; the idiomatic migration is small and total per file: import syntax plus import.meta.url for paths. .cjs islands and startup shims institutionalize the seam instead of crossing it, and Express 5 works perfectly as an ESM default import — the framework is not a reason to stay on CommonJS.",
+          "hint": "Which globals belong to which module system — and which system did this package choose?",
+          "objectives": [
+            "Modules — ESM scope versus CommonJS globals"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc2",
+          "title": "Works on my machine, missing in production",
+          "situation": "A service imports the zod validation library and runs fine in development and CI. The production deploy, which installs with npm ci --omit=dev, crashes on boot: Cannot find package 'zod'. The package.json places zod under devDependencies because 'it was added while writing tests'.",
+          "prompt": "What is the correct fix and the rule?",
+          "evidence": [],
+          "choices": [
+            "Add zod to the Docker image with a separate global install step in the Dockerfile",
+            "Move zod to dependencies — anything imported by code that runs in production is a runtime dependency, regardless of when or why it was installed; --omit=dev installs are the audit that exposes the misclassification",
+            "Stop using --omit=dev in production so devDependencies ship and mask classification errors",
+            "Bundle zod into the source tree with a copy under src/vendor"
+          ],
+          "answer": 1,
+          "why": "Dependency sections are a deployment contract: production installs prune devDependencies by design (smaller, safer images), and any runtime import must be declared where it survives pruning. Shipping dev tooling to production to hide a misfiled package enlarges the attack surface and the image for every deploy thereafter.",
+          "hint": "If production prunes a section, what must never be declared only in that section?",
+          "objectives": [
+            "npm — dependencies versus devDependencies"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc3",
+          "title": "The deep import that broke on a minor bump",
+          "situation": "A consumer imports your library via your-package/internal/token-utils because the function they needed was not exported publicly. On your next minor release you move that file, and their build breaks — they claim you violated semver. Your package.json has an \"exports\" map they bypassed with a direct file path.",
+          "prompt": "Where does the fault lie, and what is the library-side lesson?",
+          "evidence": [],
+          "choices": [
+            "The library broke semver: every file in the package is implicitly public API",
+            "The consumer should pin your package to an exact version forever to freeze internal paths",
+            "The consumer depended on an unexported path — \"exports\" defines the public contract and unlisted paths are private by design; the library-side lesson is to export genuinely needed utilities through the map (a subpath export) so consumers are never tempted to deep-import",
+            "Remove the \"exports\" map so all paths are equally supported"
+          ],
+          "answer": 2,
+          "why": "\"exports\" exists to make the public surface explicit: listed entry points are the semver contract; everything else is implementation. The consumer's deep import was a dependency on a non-promise. The constructive outcome is still library-side — a needed utility deserves a real subpath export (./token-utils) so the supported surface grows deliberately instead of by trespass.",
+          "hint": "What makes a path part of a package's promises — its existence, or its listing?",
+          "objectives": [
+            "Modules — package.json exports and encapsulation"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "nodejs-sc4",
+          "title": "Scripts that differ per laptop",
+          "situation": "Three developers run the test suite three different ways (one uses a globally installed runner, one an npx form, one a shell script checked into docs). Node versions also drift: two laptops run Node 22, one runs 24, and a native module fails on one machine only.",
+          "prompt": "What package-level discipline standardizes this?",
+          "evidence": [],
+          "choices": [
+            "Write the commands in the README and ask everyone to follow it carefully",
+            "Commit each developer's node_modules so environments are byte-identical",
+            "Require everyone to install the same global tools listed in a wiki page",
+            "Declare the workflow in package.json and the repo: npm scripts (\"test\", \"start\", \"build\") as the single entry points, an \"engines\" field for the Node 24 LTS range plus a committed .nvmrc, so every environment runs identical commands on the declared runtime"
+          ],
+          "answer": 3,
+          "why": "npm scripts resolve binaries from the project's own node_modules/.bin, so the declared toolchain travels with the repo; engines + .nvmrc make the runtime itself a checked-in decision (CI can enforce engine-strict). Documentation asks for discipline; package metadata enforces it. Committing node_modules fights the package manager and platform-specific native builds.",
+          "hint": "Where should 'how we run this' live so it cannot drift — prose, or the manifest the tooling reads?",
+          "objectives": [
+            "Runtime — npm scripts, engines, and version pinning"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc5",
+          "title": "The config file read from where?",
+          "situation": "An ESM service reads its JSON config relative to the process working directory (fs.readFile('./config/app.json')). It works from the repo root, fails when a process manager starts it from another directory, and a teammate proposes chdir in code to the script's folder as the fix.",
+          "prompt": "What is the robust construction?",
+          "evidence": [],
+          "choices": [
+            "Resolve the path from the module itself — new URL('../config/app.json', import.meta.url) (or fileURLToPath) — so resource paths are anchored to the code's location, independent of the caller's working directory",
+            "Read the config path from an environment variable defaulting to './config/app.json'",
+            "Accept the chdir fix; changing the process directory at startup is harmless",
+            "Inline the JSON into a .js module and import it, abandoning external config files"
+          ],
+          "answer": 0,
+          "why": "Working-directory-relative paths make a program's behavior depend on how it was launched — the bug class behind 'works in my shell, fails under systemd/PM2'. import.meta.url anchors resolution to the module file, which is stable across launchers. chdir mutates global process state that libraries and worker code also observe; env overrides are a fine addition, but the default anchor should be the code, not the caller.",
+          "hint": "What stays constant across every way a process can be launched — cwd, or the module's own URL?",
+          "objectives": [
+            "Modules — import.meta.url and path resolution"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "node-async",
+      "name": "Event Loop, Streams, Buffers & Async Patterns",
+      "summary": "Node's concurrency model: a single-threaded event loop over libuv, its phases, and what blocks it; streams (Readable, Writable, Transform) with backpressure as the memory-safety contract for large data; Buffers for binary work; and async patterns — callbacks, promises, async/await, error propagation, and concurrency control. This domain follows the Node.js API documentation for Stream and Buffer and the official event-loop guidance.",
+      "key_points": [
+        "The event loop runs your JavaScript on one thread: any synchronous work (big JSON parses, crypto, regex on hostile input, readFileSync in a handler) blocks every concurrent request, not just its own.",
+        "process.nextTick and promise microtasks run between loop phases and can starve I/O if they reschedule themselves indefinitely; timers, poll (I/O), and check (setImmediate) are the macrotask phases to reason with.",
+        "Streams process data in chunks with bounded memory; backpressure is the contract: write() returns false when the internal buffer is full, and the producer must wait for 'drain' — pipeline() wires this (plus error propagation and cleanup) for you.",
+        "Buffers hold raw bytes: string conversion needs an explicit encoding, multibyte characters can split across chunk boundaries, and concatenating with string += corrupts binary data — accumulate Buffers and decode once.",
+        "Promise.all fails fast on the first rejection; Promise.allSettled reports every outcome; unbounded Promise.all over thousands of tasks opens thousands of concurrent operations — real workloads need a concurrency limit."
+      ],
+      "scenarios": [
+        {
+          "id": "nodejs-sc6",
+          "title": "The endpoint that froze the API",
+          "situation": "Under load, every route of an API — even /health — stalls for ~800 ms whenever one report endpoint is hit. The report handler reads a 40 MB JSON file with readFileSync and JSON.parses it per request. CPU shows one core pegged during the stalls.",
+          "prompt": "What is the diagnosis and the fix?",
+          "evidence": [],
+          "choices": [
+            "Add more Express middleware to parallelize the handler across cores",
+            "The handler blocks the event loop: synchronous file I/O plus a huge parse runs on the single JS thread, so no other request can be served meanwhile — fix by loading/parsing once (cache it), streaming or paginating the data, or moving the parse to a worker thread; never do sync heavy I/O per request",
+            "Raise the server's memory limit so the parse completes faster",
+            "The database is the bottleneck; add an index and the stalls will pass"
+          ],
+          "answer": 1,
+          "why": "Node serves all requests from one thread per process: 800 ms of synchronous CPU is 800 ms in which the loop cannot accept, route, or answer anything — including health checks, which is why the whole API 'froze'. Middleware cannot parallelize JavaScript execution. The fix removes the work from the request path (cache the parsed data, precompute the report, or use worker_threads for the CPU-bound parse).",
+          "hint": "During those 800 ms, what is the one thread doing — and who else is waiting for it?",
+          "objectives": [
+            "Event loop — blocking the loop with synchronous work"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc7",
+          "title": "Memory climbing on a copy job",
+          "situation": "A script copies a 6 GB file by reading each chunk and calling dest.write(chunk) in a tight data handler without checking the return value. Memory grows to gigabytes and the process is OOM-killed, though streams were supposed to bound memory.",
+          "prompt": "What contract was ignored?",
+          "evidence": [],
+          "choices": [
+            "The file must be read with a larger highWaterMark so chunks arrive less often",
+            "Buffers must be released manually after each write, like free() in C",
+            "Backpressure: write() returns false when the writable's buffer is full, and the producer must pause until 'drain' fires — or use pipeline()/pipe(), which implements the pause/resume discipline (and error cleanup) automatically",
+            "The garbage collector cannot keep up; force --expose-gc and call gc() per chunk"
+          ],
+          "answer": 2,
+          "why": "Streams bound memory only if the producer respects the signal: write() returning false means 'my buffer is full; stop feeding me'. Ignoring it queues chunks in memory unboundedly — the stream equivalent of a memory leak with correct-looking code. pipeline() is the professional default because it composes backpressure, error forwarding, and stream teardown in one call.",
+          "hint": "When a writable says 'full', whose job is it to stop — and what API already does it for you?",
+          "objectives": [
+            "Streams — backpressure and pipeline()"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc8",
+          "title": "The rejection nobody caught",
+          "situation": "A fire-and-forget async task inside a request handler rejects (a downstream call failed). In Node 24 the whole process terminates with an unhandled rejection, taking every in-flight request with it. The team expected the rejection to be logged and the request to finish normally.",
+          "prompt": "What is the correct handling?",
+          "evidence": [],
+          "choices": [
+            "Start Node with --unhandled-rejections=warn to restore forgiving behavior",
+            "Register a global unhandledRejection handler that logs, and leave call sites as they are",
+            "Convert the async function to callbacks, which cannot produce rejections",
+            "Own every promise you create: await it in a try/catch, or attach .catch() at the point of creation with deliberate handling — modern Node treats unhandled rejections as fatal by design, because a swallowed failure corrupts silently"
+          ],
+          "answer": 3,
+          "why": "An unhandled rejection means an operation failed and no code decided what that means — Node's fatal default forces the decision at the call site, where context exists (fail the request? retry? record and continue?). Global handlers are a last-resort tripwire for logging before exit, not a handling strategy; downgrading the default re-creates the silent-corruption era the default was changed to end.",
+          "hint": "A promise failed and nobody was listening — what should the system's philosophy be?",
+          "objectives": [
+            "Async patterns — unhandled rejections in Node 24"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "nodejs-sc9",
+          "title": "Corrupted download at chunk seams",
+          "situation": "A service downloads a binary file (a zip) through a readable stream, accumulates it with body += chunk (string concatenation), and saves it. Most files survive, but some arrive corrupted — the damage correlates with multibyte boundaries and larger files.",
+          "prompt": "What is the correct accumulation?",
+          "evidence": [],
+          "choices": [
+            "Accumulate Buffers and decode once (or not at all for binary): collect chunks into an array, Buffer.concat(chunks) at the end — string += decodes each chunk independently with a default encoding, mangling byte sequences split across chunk boundaries",
+            "Set the stream encoding to 'binary' and keep concatenating strings",
+            "Increase the chunk size so boundaries land inside ASCII regions",
+            "Base64-encode each chunk before concatenating and decode at the end"
+          ],
+          "answer": 0,
+          "why": "A chunk is an arbitrary byte slice, not a character boundary: a UTF-8 character or a zip's binary structure can straddle two chunks, and decoding slices independently replaces the split sequences with replacement characters. Buffer.concat reassembles the exact bytes; decoding (when the payload is text) happens once, on the whole. The corruption being intermittent and size-correlated is the signature of this bug.",
+          "hint": "Is a chunk a unit of bytes or a unit of characters — and what does += assume?",
+          "objectives": [
+            "Buffers — binary data and encoding boundaries"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc10",
+          "title": "Ten thousand promises at once",
+          "situation": "A migration script maps 10,000 user ids to fetch calls with Promise.all(ids.map(fetchOne)). The run opens thousands of sockets at once, gets rate-limited by the downstream API, and some failures abort the whole batch even though the tasks are independent.",
+          "prompt": "What is the production-grade pattern?",
+          "evidence": [],
+          "choices": [
+            "Promise.all is fine; the downstream should raise its rate limits for internal jobs",
+            "Bound the concurrency (process the ids through a small worker pool or a p-limit-style limiter, e.g. 16 at a time) and collect per-task outcomes with Promise.allSettled so one failure neither aborts nor is lost — then report failures explicitly",
+            "Run the fetches sequentially with a for..of await — correctness over speed, always",
+            "Chunk ids into groups of 100 and Promise.all each chunk without per-task error capture"
+          ],
+          "answer": 1,
+          "why": "Promise.all expresses unbounded fan-out with fail-fast semantics — two properties this workload contradicts: the downstream has a rate budget (so concurrency is a resource to manage, ~an order of magnitude below the task count) and the tasks are independent (so one failure must be data, not an abort). Sequential execution is safe but wasteful; the professional answer is a limiter plus allSettled accounting.",
+          "hint": "What two resources does unbounded fan-out spend without asking — connections and failure isolation?",
+          "objectives": [
+            "Async patterns — concurrency limits and Promise.allSettled"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "node-express",
+      "name": "Express — Routing, Middleware & Error Handling",
+      "summary": "Express 5 as the HTTP layer: app and Router organization, the middleware pipeline (order is execution), route parameters and query parsing under the new path-to-regexp, body parsing as explicit middleware, and error handling — including Express 5's headline change, automatic forwarding of rejected promises from async handlers to error middleware. This domain follows the Express 5 guide and migration documentation on expressjs.com.",
+      "key_points": [
+        "Middleware executes in registration order: app-level (logging, body parsing, auth) before routes, error-handling middleware (four arguments: err, req, res, next) after everything it must catch — a handler registered in the wrong slot is a feature that silently never runs or never fires.",
+        "Express 5 forwards rejected promises from async handlers to error middleware automatically; in Express 4 the same rejection hung or crashed the request unless every handler wrapped itself in try/catch or a wrapper — code migrated to 5 should delete the wrappers, not stack them.",
+        "Bodies are not parsed by default in Express 5: without express.json() (or the relevant parser), req.body is undefined — a missing-parser bug masquerades as 'the client sent nothing'.",
+        "Express 5's router (path-to-regexp v8) changed wildcard syntax: a bare * is invalid; named wildcards like /*splat (and optional groups) are the spelling — and the query parser default is now 'simple', so nested query objects need 'extended' set explicitly if an API depends on them.",
+        "Routers are mountable mini-apps: express.Router() per resource, mounted with app.use('/orders', ordersRouter), keeps route files cohesive and lets middleware apply per resource area."
+      ],
+      "scenarios": [
+        {
+          "id": "nodejs-sc11",
+          "title": "Auth that runs after the routes",
+          "situation": "An app registers its routes, then adds the authentication middleware with app.use(auth) at the bottom of the file 'to keep setup tidy'. Every route is reachable without a token. No error is raised anywhere.",
+          "prompt": "What is the governing rule?",
+          "evidence": [],
+          "choices": [
+            "Express sorts middleware by type automatically; authentication always precedes routing",
+            "The auth middleware must call next('route') to reach handlers registered earlier",
+            "Middleware runs in registration order — auth must be registered before the routes it protects (or mounted on the specific router/prefix); registered after, it only sees requests no route handled, which is to say almost none",
+            "app.use order matters only for error handlers; regular middleware is pooled"
+          ],
+          "answer": 2,
+          "why": "Express's pipeline is literal: a request flows through middleware and routes in the order they were registered, and a route that responds ends the flow. Middleware below the routes is downstream of responses that already happened. This is why app files are conventionally ordered: core middleware, auth, routers, 404, error handler — the file reads as the pipeline executes.",
+          "hint": "If a route already sent the response, what is left for later middleware to do?",
+          "objectives": [
+            "Express — middleware registration order"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc12",
+          "title": "The async handler that finally just works",
+          "situation": "Migrating an app from Express 4 to 5, a developer finds every handler wrapped in a home-grown asyncWrapper that catches rejections and calls next(err). In Express 5 the handlers behave identically with the wrapper — but a reviewer insists the wrappers should come out during the migration.",
+          "prompt": "Who is right, and why?",
+          "evidence": [],
+          "choices": [
+            "Keep the wrappers: double protection cannot hurt and guards against framework regressions",
+            "Remove error-handling middleware instead, since handlers will now catch their own errors",
+            "The wrapper is required in 5 for handlers that throw synchronously rather than rejecting",
+            "The reviewer: Express 5 natively forwards rejected promises from handlers and middleware to error-handling middleware, so the wrapper is dead weight — removing it (and its per-handler noise) is part of the migration, keeping one consistent error path"
+          ],
+          "answer": 3,
+          "why": "Express 5's promise support is the headline behavioral change of the major version: synchronous throws were always forwarded; rejected promises now join them. Layering a legacy wrapper over the native mechanism duplicates the path (and its maintenance) forever. The migration guide's spirit is to adopt the platform's new guarantees, not to embalm the old workarounds.",
+          "hint": "When the platform absorbs a workaround, what does keeping the workaround cost?",
+          "objectives": [
+            "Express 5 — automatic async error forwarding"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc13",
+          "title": "The undefined body",
+          "situation": "After upgrading to Express 5, POST handlers log req.body as undefined for JSON requests that worked before. The client sends Content-Type: application/json and a valid payload; no body-parser package is installed, and the app never registered express.json() because 'Express parses JSON automatically'.",
+          "prompt": "What is the fix and the misconception?",
+          "evidence": [],
+          "choices": [
+            "Register the parser: app.use(express.json()) before the routes — body parsing has always been opt-in middleware in Express; in 5, an unparsed req.body is undefined (not {}), which is exactly the reported symptom",
+            "Set req.body manually from the raw request stream in each handler",
+            "The client must switch to URL-encoded bodies, which Express 5 parses natively",
+            "Downgrade to Express 4, where JSON parsing was built into the router"
+          ],
+          "answer": 0,
+          "why": "No Express version parsed bodies in the router core; the parser was always middleware (bundled as express.json() since 4.16). Express 5 sharpened the failure mode — undefined instead of an empty object — which turns a latent missing-middleware bug into an obvious one. The fix is one line, registered early, before any route that reads a body.",
+          "hint": "What in the request pipeline turns raw bytes into req.body — and is it present?",
+          "objectives": [
+            "Express — body parsing middleware and req.body in v5"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "nodejs-sc14",
+          "title": "The wildcard route that will not start",
+          "situation": "An Express 5 app crashes at startup with a path-to-regexp error on the catch-all route app.get('*', ...) copied from an Express 4 codebase. The route's job is to serve the SPA shell for unmatched GET paths.",
+          "prompt": "What is the Express 5 spelling?",
+          "evidence": [],
+          "choices": [
+            "Escape the asterisk as app.get('\\\\*', ...) so the parser treats it literally",
+            "Use a named wildcard: app.get('/*splat', ...) — path-to-regexp v8 (Express 5's router) requires wildcards to be named, and the bare * syntax is rejected at registration time",
+            "Replace the route with app.use as the final middleware, avoiding route patterns entirely",
+            "Pin path-to-regexp to the old major inside Express 5's dependencies"
+          ],
+          "answer": 1,
+          "why": "The wildcard change is one of Express 5's deliberate breaking changes: unnamed wildcards created ambiguous patterns, so v8 requires a name (/*splat), which also lands in req.params.splat for handlers that care. (Using a final app.use 404-style handler is a legitimate alternative pattern, but as the SPA-fallback design the named-wildcard route is the direct migration.) Patching the framework's dependency tree to dodge a one-token syntax change is never the trade.",
+          "hint": "The pattern language changed under the route — what does the new grammar demand of a wildcard?",
+          "objectives": [
+            "Express 5 — named wildcards in path-to-regexp v8"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc15",
+          "title": "Stack traces for the customers",
+          "situation": "A production API's error handler responds with the full error object including stack traces and internal file paths for every failure, including routine 404s routed into it by a catch-all next(err). It also never sets status codes, so client errors arrive as 200-with-error-body from some paths.",
+          "prompt": "What is the professional error-handling shape?",
+          "evidence": [],
+          "choices": [
+            "Keep stack traces; API consumers are developers who need them",
+            "Return HTTP 500 for every error so clients treat all failures uniformly",
+            "A single terminal error middleware that maps errors to status codes (err.status or by type), responds with a stable JSON error shape, logs the full detail server-side (with a request id), and exposes stack traces only outside production — with a separate 404 handler for unmatched routes instead of error-routing them",
+            "Let Express's default error handler run in production; it is hardened already"
+          ],
+          "answer": 2,
+          "why": "Error responses are a public contract: clients branch on status, users see messages, attackers read internals. The default handler (and raw error dumps) leak paths and stacks useful for reconnaissance, while a deliberate handler separates audiences — terse stable JSON outward, complete detail into logs keyed by a correlation id. 404 is not an error-path failure at all; giving unmatched routes their own handler keeps error metrics meaningful.",
+          "hint": "Who is each part of an error response for — the client, the operator, or the attacker?",
+          "objectives": [
+            "Express — centralized error handling and status mapping"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "node-data",
+      "name": "Data Access, Validation, Authentication & Security",
+      "summary": "The trust boundary of a Node backend: parameterized data access (never string-built queries), schema validation of every inbound payload, authentication done with adaptive password hashing and verified tokens, and the baseline Express security posture — helmet headers, deliberate CORS, rate limiting, and payload limits. This domain follows the Node.js security best practices and the Express security guidance, applied to Express 5 services.",
+      "key_points": [
+        "Injection dies with parameterization: queries use placeholders ($1 in pg, ? in mysql2) so user input is always data and never query structure — in SQL and in NoSQL alike, where an object like { $gt: '' } smuggled through req.body becomes an operator unless the shape is validated first.",
+        "Validate at the boundary with a schema (e.g. zod): parse req.body/params/query into a typed, whitelisted shape and reject with 400 — code downstream of validation should be able to trust its inputs completely.",
+        "Passwords are hashed with an adaptive algorithm (argon2 or bcrypt) with per-password salts; verification compares hashes, and plaintext or fast hashes (SHA-256, MD5) are never acceptable storage.",
+        "Tokens are verified, not decoded-and-trusted: check the JWT signature and expiry on every request (the payload is merely base64), keep secrets in environment/secret stores, and prefer httpOnly, Secure, SameSite cookies for browser session tokens so scripts cannot read them.",
+        "Baseline Express hardening: helmet for security headers, CORS as an explicit origin allowlist (never * together with credentials), rate limiting on authentication endpoints, small body limits, and dependency hygiene (npm audit, lockfile discipline) as a standing practice."
+      ],
+      "scenarios": [
+        {
+          "id": "nodejs-sc16",
+          "title": "The login query built by concatenation",
+          "situation": "A login handler builds its query as `SELECT * FROM users WHERE email = '${email}'` with the email taken from the request body. A penetration test logs in with the input ' OR '1'='1 and no password check afterwards fails, because the row returned is the first user — an admin.",
+          "prompt": "What is the fundamental fix?",
+          "evidence": [],
+          "choices": [
+            "Escape single quotes in the email with a replace before interpolating",
+            "Reject emails containing quotes or spaces at the login form",
+            "Hash the email before placing it into the query string",
+            "Parameterize the query (client.query('SELECT * FROM users WHERE email = $1', [email])) so the driver sends the input as data, never as query text — string-built SQL is injection by construction, regardless of escaping attempts"
+          ],
+          "answer": 3,
+          "why": "Parameterization separates code from data at the protocol level: the query structure is fixed before input exists, so no input — quotes, comments, UNION — can alter it. Escaping is a denylist against an attacker-controlled grammar and loses historically every time; input rejection breaks legitimate users (names with apostrophes) while leaving other fields injectable.",
+          "hint": "In the vulnerable code, where does data end and query structure begin — and who controls the boundary?",
+          "objectives": [
+            "Data access — parameterized queries versus string building"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc17",
+          "title": "The NoSQL login bypass",
+          "situation": "A Mongo-backed login does User.findOne({ email: req.body.email, password: req.body.password }) (passwords hashed in this hypothetical aside). Sending JSON { \"email\": \"admin@x.com\", \"password\": { \"$gt\": \"\" } } authenticates as admin: the object was interpreted as a query operator. The JSON body parser happily delivered an object where a string was expected.",
+          "prompt": "What boundary was missing?",
+          "evidence": [],
+          "choices": [
+            "Schema validation of the request body: the endpoint must enforce that email and password are strings (a zod-style schema) before any query is built — unvalidated JSON lets clients write query operators, not just values",
+            "MongoDB drivers sanitize operator objects automatically in current versions",
+            "Cast req.body.email with String(...) and leave the password field as received",
+            "Disable JSON bodies for the login route and accept only form encoding"
+          ],
+          "answer": 0,
+          "why": "Express delivers whatever JSON the client sent — nested objects included. Any place that value lands inside a query object becomes client-authored query logic. Boundary validation (types, shapes, whitelisted fields) is what converts untrusted JSON into data your code can compose safely; partial casting fixes the field you noticed and leaves the pattern alive in the next endpoint.",
+          "hint": "What type did the code assume the password was — and what did the client actually send?",
+          "objectives": [
+            "Validation — schema enforcement at the API boundary"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc18",
+          "title": "Decoding the token and trusting it",
+          "situation": "An auth middleware splits the JWT, base64-decodes the payload, and checks payload.role === 'admin' — without verifying the signature, 'to keep it fast'. A tester crafts a token with a random signature and an admin payload and is granted full access.",
+          "prompt": "What must the middleware do?",
+          "evidence": [],
+          "choices": [
+            "Check that the token has three dot-separated parts and a plausible header",
+            "Verify the token properly: validate the signature against the secret/public key and check exp (and issuer/audience where used) with a maintained JWT library — an unverified payload is an unauthenticated claim anyone can print",
+            "Verify signatures only for admin routes; regular routes may trust the payload",
+            "Compare the payload's user id against the database and skip signature checks when the user exists"
+          ],
+          "answer": 1,
+          "why": "A JWT is a signed statement; the signature is the entire security property. Decoding proves nothing except that the sender can base64-encode JSON — the tester's token demonstrates it. Verification cost is microseconds with a proper library; there is no performance case for trusting claims, on any route, because authorization decisions are only as strong as the authentication beneath them.",
+          "hint": "What part of a JWT proves the issuer made it — and was it consulted?",
+          "objectives": [
+            "Authentication — JWT signature and expiry verification"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "nodejs-sc19",
+          "title": "CORS that allows everything, with credentials",
+          "situation": "An API configures CORS with origin: '*' while also setting credentials: true, because the SPA sends cookies. Browsers actually reject the credentialed responses (wildcard is invalid with credentials), and a proposed workaround reflects back whatever Origin header arrives — effectively allowing any site to make credentialed calls.",
+          "prompt": "What is the correct configuration?",
+          "evidence": [],
+          "choices": [
+            "Keep '*' and drop credentials, moving the session token into a custom header readable by any site",
+            "Reflect the Origin header only for GET requests and block it for mutations",
+            "An explicit allowlist of the application's real origins: configure CORS with a function/array that matches the request Origin against known frontends and returns that specific origin — credentials are only ever paired with named, trusted origins",
+            "Disable CORS entirely; browsers will fall back to same-origin rules for APIs"
+          ],
+          "answer": 2,
+          "why": "CORS is an access-control decision about which web origins may read responses (and, with credentials, act as your users). A wildcard with credentials is both invalid and, in its reflect-anything workaround form, a CSRF-shaped hole: any site the user visits could call the API with their cookies. The allowlist is the policy; dynamic reflection is only sound when it checks against that list.",
+          "hint": "Which origins should be able to spend your users' credentials — a list you wrote, or whoever asks?",
+          "objectives": [
+            "Security — CORS allowlists and credentials"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc20",
+          "title": "Passwords hashed with SHA-256",
+          "situation": "A user table stores password hashes computed as SHA-256(password) 'because it is a cryptographic hash'. The database leaks in a breach simulation, and the red team cracks the majority of passwords within hours on commodity GPUs.",
+          "prompt": "What storage does the standard require?",
+          "evidence": [],
+          "choices": [
+            "SHA-256 applied 1,000 times in a loop, which is equivalent to bcrypt",
+            "SHA-512, whose longer output makes brute force proportionally harder",
+            "Encrypt the passwords with AES so they can be decrypted when needed",
+            "An adaptive password hash — argon2id (preferred) or bcrypt — with a unique salt per password and a tuned cost factor: deliberately slow and memory-hard, so each guess is expensive and bulk cracking collapses; fast general hashes are the wrong tool by design"
+          ],
+          "answer": 3,
+          "why": "Password hashing is a cost problem, not a secrecy problem: the verifier must be cheap for one login and ruinous for a billion guesses. General-purpose hashes are engineered for speed — billions of guesses per second. Adaptive KDFs add a tunable work factor (and memory hardness in argon2) plus per-password salts that defeat precomputation. Encryption is reversible by whoever holds the key, which is a different (and wrong) property for verification data.",
+          "hint": "The verifier runs once per login; the attacker runs it per guess. Which side does a fast hash favor?",
+          "objectives": [
+            "Authentication — adaptive password hashing (argon2/bcrypt)"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "node-testing",
+      "name": "Testing, Debugging & Profiling",
+      "summary": "Proving Node services work: the built-in node:test runner and assertions, integration testing an Express app in-process with supertest (app exported separately from the listener), debugging with --inspect and structured breakpoints, and profiling — CPU profiles and heap snapshots for leaks, event-loop-lag measurement for stalls. This domain follows the Node.js API documentation for Test runner, Diagnostics, and the Inspector.",
+      "key_points": [
+        "node:test is the built-in runner: node --test discovers and runs test files with describe/it, assertions via node:assert, hooks, and mocking utilities — no dependency required for a solid unit/integration baseline.",
+        "Testable Express structure separates the app from the server: build and export the app in one module, call listen() in another — supertest then exercises the real middleware pipeline in-process without binding a port.",
+        "Debugging starts with the inspector: node --inspect (or --inspect-brk) plus Chrome DevTools gives breakpoints, stepping, and watch expressions in the actual runtime — superior to console.log archaeology for state-dependent bugs.",
+        "CPU profiling (--cpu-prof, or the inspector's profiler) answers 'where does time go' with sampled stacks; heap snapshots compared over time answer 'what keeps growing' for leaks (retained objects via closures, caches, listeners).",
+        "Event-loop lag is measurable (e.g. a timer-drift check or perf_hooks.monitorEventLoopDelay) and belongs in service metrics: rising lag is the early warning of blocking code long before timeouts report it."
+      ],
+      "scenarios": [
+        {
+          "id": "nodejs-sc21",
+          "title": "Testing through a live port",
+          "situation": "A team's API tests start the real server on port 3000 in a before() hook and make HTTP requests to localhost. Tests flake in CI (port already in use), cannot run in parallel, and order-dependently pollute each other's data. The app module currently calls listen() at import time.",
+          "prompt": "What restructuring fixes the test architecture?",
+          "evidence": [],
+          "choices": [
+            "Separate app construction from listening: export the Express app from app.js and have server.js alone call listen() — tests import the app and drive it with supertest in-process, no port, parallel-safe, with the pipeline fully real",
+            "Reserve a random high port per test file and keep the live-server approach",
+            "Mock Express entirely and unit-test handlers with fake req/res objects only",
+            "Run the test files serially in CI to eliminate the port conflicts"
+          ],
+          "answer": 0,
+          "why": "The app/server split is the standard Node testing seam: supertest wraps the app in an ephemeral server internally, so tests exercise routing, middleware, parsing, and error handling exactly as production — without owning a fixed port or a process lifecycle. Handler-only unit tests complement that layer but cannot catch pipeline-order and parsing bugs, which are the bugs Express apps actually have.",
+          "hint": "Does a test need a listening socket to exercise an HTTP pipeline — or just the app?",
+          "objectives": [
+            "Testing — app/server separation and supertest"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc22",
+          "title": "The suite that needs no framework",
+          "situation": "A small service has zero test infrastructure and the team assumes a framework purchase decision (Jest versus Vitest versus Mocha) must precede writing any test. The service runs Node 24 and the tests needed are unit tests plus a few supertest integration tests.",
+          "prompt": "What does current Node offer out of the box?",
+          "evidence": [],
+          "choices": [
+            "Install Mocha + Chai; built-in tooling is not intended for real projects",
+            "The built-in test runner: node --test with node:test's describe/it and node:assert covers the suite today — zero dependencies, watch mode, coverage support — and a framework can still be adopted later if a specific feature (an ecosystem plugin, a DOM environment) demands it",
+            "Write tests as plain scripts with if-checks and process.exit codes until the framework decision lands",
+            "Skip unit tests and rely on the integration tests through the deployed staging API"
+          ],
+          "answer": 1,
+          "why": "Node's test runner matured into a complete baseline (subtests, hooks, mocking, snapshots, coverage) precisely so 'which framework' stops blocking 'write tests'. The decision framework is need-based: adopt an external runner for features the built-in lacks for your case, not by default. Hand-rolled assertion scripts lose reporting, filtering, and parallelism on day one.",
+          "hint": "What must exist before the first test can run — a procurement decision, or a .test file?",
+          "objectives": [
+            "Testing — the built-in node:test runner"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc23",
+          "title": "Hunting the leak with snapshots",
+          "situation": "A long-running service's heap grows ~50 MB/day until the orchestrator restarts it. Restarting 'fixes' it and the team has no other lead. Code review suspects an unbounded in-memory cache and an event emitter with ever-added listeners.",
+          "prompt": "What is the diagnostic method?",
+          "evidence": [],
+          "choices": [
+            "Raise the container memory limit so restarts happen monthly instead of weekly",
+            "Add --max-old-space-size tuning until the growth fits under the limit",
+            "Heap snapshots over time: capture snapshots at intervals (inspector or --heapsnapshot flags / v8.getHeapSnapshot), compare retained objects between them in DevTools to find what accumulates (cache entries, listener closures), then fix the retention and prove flat growth under a load replay",
+            "Log process.memoryUsage() hourly and eyeball which route correlates"
+          ],
+          "answer": 2,
+          "why": "Leaks are retention questions — which objects survive each GC, and who holds them? Snapshot comparison answers exactly that: the delta between two snapshots names the accumulating constructor and its retainer chain (the classic results: a Map that only grows, listeners capturing per-request closures). Memory limits and flags change the restart cadence, not the diagnosis; usage logs can confirm growth but cannot name the retainer.",
+          "hint": "Growth tells you something accumulates — what evidence names the thing and its owner?",
+          "objectives": [
+            "Profiling — heap snapshots and retained-object analysis"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "nodejs-sc24",
+          "title": "p99 latency with an idle database",
+          "situation": "An API's p99 latency degrades to 2 s under load while database and downstream metrics look healthy and CPU sits at 100% on exactly one core. Individual handlers profile as fast in isolation.",
+          "prompt": "What should be measured, and what will it likely show?",
+          "evidence": [],
+          "choices": [
+            "Database connection pool size; healthy DB metrics can hide pool queueing",
+            "The load balancer's algorithm; it may be pinning traffic to one instance",
+            "GC pause time alone explains it; switch to a larger heap",
+            "Event-loop lag (monitorEventLoopDelay or a timer-drift probe): one core pegged with healthy I/O is the signature of the loop being blocked — the lag histogram will spike in step with the p99s, pointing at synchronous CPU work (serialization, crypto, regex) in some request path"
+          ],
+          "answer": 3,
+          "why": "The constellation is diagnostic: single core saturated + downstream idle + everything slow (not one route) = the shared thread is busy doing something other than your handlers' happy paths. pool queueing would show pool wait metrics and unsaturated CPU; load imbalance concentrates on one instance, not one core's loop. Measuring lag converts the suspicion into a time series you can correlate with the offending endpoint — then a CPU profile names the function.",
+          "hint": "All routes slow, I/O idle, one core hot — which shared resource is exhausted?",
+          "objectives": [
+            "Profiling — event-loop lag measurement"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc25",
+          "title": "console.log archaeology",
+          "situation": "A state-dependent bug (a race between a cache fill and an invalidation) reproduces only under a specific interleaving. The developer has added 40 console.log lines across three files across four attempts; each run's logs differ and the mental model is not converging.",
+          "prompt": "What is the professional tool for this class of bug?",
+          "evidence": [],
+          "choices": [
+            "The inspector: run with node --inspect-brk (or --inspect) and use breakpoints — including conditional breakpoints and watch expressions — in Chrome DevTools to freeze the exact interleaving and inspect live state, instead of reconstructing it from log confetti",
+            "Add timestamps and request ids to the logs and run it 100 times, mining the output",
+            "Rewrite the module in a stricter style so the bug class disappears without diagnosis",
+            "Insert setImmediate yields between operations to change the timing until it stops reproducing"
+          ],
+          "answer": 0,
+          "why": "Interleaving bugs are observation problems: logging perturbs timing (and cannot show you the whole object graph at the frozen moment), while a debugger stops time at the chosen condition and lets you interrogate state interactively. Conditional breakpoints exist precisely for 'only when this key and that flag coincide'. Timing perturbations that make a race hide are the opposite of diagnosis — the bug ships, latent.",
+          "hint": "Do you need more traces of the execution, or the execution itself, frozen at the suspicious instant?",
+          "objectives": [
+            "Debugging — the Node inspector and conditional breakpoints"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "node-production",
+      "name": "Production Node — Scaling, Clustering & Deployment",
+      "summary": "Running Node services for real: using all cores (cluster mode / multiple processes behind a load balancer, since one process uses one core for JS), graceful shutdown on SIGTERM (stop accepting, drain in-flight work, close resources, exit), configuration and secrets from the environment, health versus readiness endpoints, and the crash philosophy — an uncaught exception means an unknown state, so log and exit for the orchestrator to restart, never swallow and continue. This domain follows the Node.js production and Docker best-practice guidance.",
+      "key_points": [
+        "One Node process executes JS on one core: scale CPU-bound throughput with multiple processes (Node's cluster module, a process manager's cluster mode, or multiple containers) behind a load balancer — worker_threads serve in-process CPU offloading, not request scaling.",
+        "Graceful shutdown is a sequence: on SIGTERM, stop accepting new connections (server.close), let in-flight requests finish (with a bounded drain timeout), close database pools and consumers, then exit 0 — orchestrators send SIGTERM before SIGKILL precisely to buy this sequence its seconds.",
+        "Configuration comes from the environment (twelve-factor): no secrets in the repo or image, per-environment values injected by the platform, and the app fails fast at boot when a required variable is missing rather than misbehaving later.",
+        "Health (liveness: the process is up) and readiness (dependencies reachable, able to serve) are different endpoints with different consumers — failing liveness restarts the container; failing readiness only removes it from rotation.",
+        "An uncaughtException or unhandledRejection means the process state is unknown: log it with full context and exit non-zero; 'catch and continue' keeps a corrupt process serving traffic, converting one crash into unbounded weirdness."
+      ],
+      "scenarios": [
+        {
+          "id": "nodejs-sc26",
+          "title": "One core doing all the work",
+          "situation": "A Node API runs as a single process on an 8-core host. Under load, total CPU plateaus at ~12% (one core) while latency climbs and requests queue. The handlers are ordinary I/O-bound Express routes with light CPU each.",
+          "prompt": "What is the standard scaling move?",
+          "evidence": [],
+          "choices": [
+            "Convert the handlers to worker_threads, one thread per request",
+            "Run multiple processes — cluster mode (Node cluster or the process manager's) or multiple containers — behind the load balancer, one process per core, sharing the port: request throughput scales because each process has its own event loop",
+            "Increase the process's memory so V8 schedules work across cores automatically",
+            "Enable Express's built-in multicore option in app settings"
+          ],
+          "answer": 1,
+          "why": "JavaScript execution in Node is one thread per process, so a single process is a single core's worth of request handling no matter the host. The scale-out unit is the process: cluster/containers replicate the app per core and the OS/load balancer distributes connections. worker_threads solve CPU-bound offloading inside a process (they share memory and are poor per-request vessels); there is no framework flag that changes the one-loop-per-process fact.",
+          "hint": "Throughput is capped by one loop — what do you replicate to get more loops?",
+          "objectives": [
+            "Production — clustering and multi-process scaling"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc27",
+          "title": "Deploys that cut requests mid-flight",
+          "situation": "Every deploy drops in-flight requests: the platform sends SIGTERM and the process exits instantly (the default handler), aborting uploads and long queries. The platform allows 30 seconds before SIGKILL.",
+          "prompt": "What shutdown sequence should the app implement?",
+          "evidence": [],
+          "choices": [
+            "Ignore SIGTERM and let SIGKILL be the shutdown signal, so nothing changes",
+            "Immediately destroy all sockets on SIGTERM so the exit is fast and total",
+            "Handle SIGTERM deliberately: server.close() to stop new connections, wait (bounded by a timeout inside the grace window) for in-flight requests to complete while closing idle keep-alive sockets, then close DB pools/queues and process.exit(0)",
+            "Return 503 from a middleware once a deploy starts, but keep the process accepting work"
+          ],
+          "answer": 2,
+          "why": "SIGTERM is a request to finish, not an order to vanish: the orchestrator's grace period exists for draining. server.close stops the inflow; the drain honors work already accepted; resource pools close after their last users finish; and the bounded timeout guarantees exit before SIGKILL even if a request hangs. Instant exit converts every deploy into a small outage; ignoring the signal converts it into a hard kill.",
+          "hint": "What does the grace period buy, and what sequence spends it correctly?",
+          "objectives": [
+            "Production — graceful shutdown and connection draining"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc28",
+          "title": "Liveness that restarts healthy pods",
+          "situation": "A service's single /health endpoint checks the database and cache. During a 2-minute database outage, the orchestrator's liveness probe fails for every pod and restarts them all repeatedly — turning a dependency outage into a full service outage with cold starts when the database returns.",
+          "prompt": "What probe design prevents this?",
+          "evidence": [],
+          "choices": [
+            "Make the health endpoint retry the database three times before answering",
+            "Remove health endpoints; the orchestrator can infer health from traffic",
+            "Point the liveness probe at the database host directly so pods are spared",
+            "Split the probes: liveness reports only that the process is up and its loop is turning (no dependency checks — failing it restarts the pod), while readiness checks dependencies and, on failure, merely removes the pod from load-balancer rotation until they recover"
+          ],
+          "answer": 3,
+          "why": "Liveness and readiness answer different questions with different remedies: 'is this process wedged?' (restart it) versus 'can it serve well right now?' (unroute it). Wiring dependency health into liveness applies the restart remedy to a dependency problem — the pods were never sick, and restarting cannot heal a database. The split is the entire fix; retries inside a combined endpoint only delay the wrong remedy.",
+          "hint": "A dependency is down but the process is fine — restart it, or unroute it?",
+          "objectives": [
+            "Production — liveness versus readiness"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "nodejs-sc29",
+          "title": "The handler that swallows the crash",
+          "situation": "A service registers process.on('uncaughtException', err => log(err)) with no exit, 'so one bad request cannot take us down'. Weeks later the service intermittently serves corrupted responses and stale data until a manual restart; postmortems cannot tie the weirdness to specific exceptions because the process kept running through several.",
+          "prompt": "What does the standard prescribe instead?",
+          "evidence": [],
+          "choices": [
+            "Log with full context and exit non-zero, letting the orchestrator restart a clean process: after an uncaught exception the process state is undefined (half-mutated structures, lost invariants), and continuing serves traffic from a state nobody can reason about",
+            "Keep swallowing but add a counter that restarts after ten exceptions",
+            "Wrap every handler in try/catch so uncaughtException can never fire",
+            "Move the handler's log to a synchronous file write and continue as before"
+          ],
+          "answer": 0,
+          "why": "The crash-and-restart doctrine is about state validity: an uncaught exception means some operation stopped mid-way with invariants unknown — the only known-good recovery is a fresh process, which orchestrators provide in seconds. Handler-level try/catch (and Express 5's async forwarding) already converts expected failures into error responses; what reaches uncaughtException is by definition the unexpected remainder, and its only safe handling is a logged exit.",
+          "hint": "After an exception nobody anticipated, what do you actually know about the process's data structures?",
+          "objectives": [
+            "Production — uncaught exceptions: log and exit"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "nodejs-sc30",
+          "title": "Secrets in the image",
+          "situation": "A Docker image for the API is built with the production database URL and JWT secret passed as build ARG values and written into a config file inside the image 'so the container just runs'. The image is pushed to a shared registry the whole engineering org can pull.",
+          "prompt": "What is wrong, and what replaces it?",
+          "evidence": [],
+          "choices": [
+            "Encrypt the config file inside the image with a key stored in the Dockerfile",
+            "Build-time secrets are baked into image layers forever and readable by anyone who can pull the image — configuration and secrets must be injected at runtime (environment variables / orchestrator secrets), with the image containing only code and defaults that are safe to publish",
+            "Delete the final layer's config in a later build stage; earlier layers are not accessible",
+            "Restrict registry pulls to the team that owns the service"
+          ],
+          "answer": 1,
+          "why": "Image layers are immutable and inspectable: a secret present in any layer is recoverable from the image manifest/history regardless of later deletion, and registry access is broad by design (CI, mirrors, caches). Runtime injection keeps the artifact clean and makes rotation a platform operation instead of a rebuild. An encryption key stored beside the ciphertext is decoration, not protection.",
+          "hint": "Who can read an image's layers — and for how long does a baked-in secret live there?",
+          "objectives": [
+            "Production — runtime configuration and secrets"
+          ],
+          "mins": 2
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "node-runtime",
+      "title": "One Runtime, Two Module Systems, One Manifest",
+      "concepts": [
+        "Node 24 executes JavaScript with V8 on top of libuv's event loop and thread pool, and its module landscape has a clear direction: ESM is the authoring default for new code, CommonJS is the compatibility substrate of a decade of packages. An ESM file gets import/export, top-level await, and import.meta — and loses require, module, __dirname, and __filename, which were never globals but CommonJS wrapper parameters. Most 'Node is broken' moments in modern codebases are actually 'this file is in the other system' moments, diagnosable from the error text alone.",
+        "Interop follows rules worth memorizing: ESM imports CommonJS by receiving module.exports as the default export (with best-effort named exports); JSON imports need import attributes in current Node; and require() of ESM is intentionally constrained, so libraries publishing dual packages do it via the exports map's condition objects (\"import\" / \"require\" keys). Authoring a new library today means ESM source with an exports map that lists exactly the public subpaths — encapsulation by manifest rather than by convention.",
+        "package.json is the project's operating contract, and each field is a decision: dependencies versus devDependencies decides what a production install contains; engines plus .nvmrc decides what runtime every environment shares; scripts decide how the project is started, tested, and built identically everywhere (npm scripts find local binaries automatically); type decides the module system; exports decides the public API. A reviewer should be able to predict a project's deployment behavior from its manifest alone.",
+        "npm's lockfile completes the contract: package-lock.json records the exact resolved tree, npm ci installs exactly that tree (failing if manifest and lock disagree), and npm install updates it deliberately. The development habit is symmetrical to Cargo's: applications commit the lockfile and treat its diff as code review material; 'delete the lockfile and reinstall' is a debugging step of last resort, not a workflow, because it silently re-resolves every transitive version.",
+        "Node 24 specifics worth internalizing: the built-in test runner (node:test) is stable and sufficient for many suites; --watch restarts on change without extra tooling; the permission model can restrict a process's filesystem/network access; and core modules keep growing (a built-in WebSocket client, stable fetch/undici) so yesterday's utility dependency is sometimes today's core API. The professional posture: know what the current LTS gives you for free before reaching for a package — every dependency is install size, attack surface, and upgrade coupling you chose."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "// package.json (excerpt)\n{\n  \"name\": \"orders-api\", \"type\": \"module\",\n  \"engines\": { \"node\": \">=24 <25\" },\n  \"scripts\": { \"start\": \"node src/server.js\", \"test\": \"node --test\" },\n  \"exports\": { \".\": \"./src/index.js\", \"./token-utils\": \"./src/token-utils.js\" },\n  \"dependencies\": { \"express\": \"^5.1.0\", \"zod\": \"^3.23.0\" },\n  \"devDependencies\": { \"supertest\": \"^7.0.0\" }\n}\n// src/paths.js — ESM has no __dirname:\nimport { fileURLToPath } from 'node:url';\nimport { dirname } from 'node:path';\nexport const root = dirname(fileURLToPath(import.meta.url));"
+      },
+      "pitfalls": [
+        "Filing a runtime import under devDependencies because it was 'added during testing' — production installs prune it.",
+        "Using cwd-relative paths for a service's own resources; the launch directory is not the module's directory.",
+        "Deep-importing another package's unexported files and calling the result a public API."
+      ],
+      "try_it": "Take a small CommonJS script you have and migrate it fully to ESM: \"type\": \"module\", import syntax, import.meta.url-based paths, and an engines field pinning Node 24. Then audit its package.json: move any runtime import misplaced in devDependencies, add start/test scripts, and verify a clean npm ci --omit=dev run still boots the program."
+    },
+    {
+      "domain_id": "node-async",
+      "title": "The Loop Is the Product: Never Block It, Always Feed It Backpressure",
+      "concepts": [
+        "Node's event loop is a single thread executing your JavaScript, delegating I/O to libuv and the operating system. Its phases (timers, pending callbacks, poll, check, close) matter less as trivia than as a mental model: between macrotasks, the microtask queue (promise continuations, process.nextTick) drains completely — which is why a recursively self-scheduling nextTick can starve I/O forever while looking like 'fast async code'. The operational law falls out of the model: the loop's throughput is the product's throughput, so CPU-heavy or synchronous work in a request path is not a local inefficiency, it is a denial of service against every other request.",
+        "Streams are the loop-friendly way to move data: chunked, lazy, and bounded — provided backpressure is honored. A Readable produces at its pace; a Writable consumes at its pace; write()'s boolean return and the 'drain' event are the negotiation between them. pipe() implements the negotiation; pipeline() (the modern default) adds the rest of the contract: errors from any stage destroy the whole chain and reach one callback, and premature closes are detected instead of hanging silently. Reaching for manual data handlers in 2026 is choosing to re-implement — usually badly — what pipeline already guarantees.",
+        "Buffers are where Node meets bytes honestly. A Buffer is a fixed-size byte array outside the V8 heap; encodings (utf8, base64, hex) are interpretations applied at conversion time, never properties stored in the data. The two rules that prevent corruption: never decode partial chunks (accumulate, concat, decode once), and never let user-controlled lengths allocate buffers unchecked (Buffer.alloc is zero-filled and safe; allocUnsafe is fast and leaks prior memory into the bargain — a security distinction, not a performance tip).",
+        "Promise patterns stratify by failure semantics. await in sequence for dependent steps; Promise.all when all-or-nothing and the count is bounded; allSettled when outcomes are independent and each must be accounted; a concurrency limiter whenever fan-out meets a finite resource (sockets, file handles, a rate-limited API). Error-first callbacks survive at Node core's edges, promisified via util.promisify or the fs/promises API — prefer the promises APIs, and give every created promise an owner: an await, a return, or a .catch with a decision in it.",
+        "When CPU work is genuinely required (parsing, hashing at scale, image work), the loop has sanctioned exits: worker_threads for in-process parallelism with structured-clone messaging, child processes for isolation, or a job queue that moves the work out of the request lifecycle entirely (accept, enqueue, respond 202, process elsewhere). Choosing among them is architecture; pretending the work is cheap because it is 'just JavaScript' is how single-endpoint freezes like the report handler happen in production."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "import { pipeline } from 'node:stream/promises';\nimport { createReadStream, createWriteStream } from 'node:fs';\nimport { createGzip } from 'node:zlib';\n// bounded memory, full error propagation, cleanup on failure:\nawait pipeline(\n  createReadStream('access.log'),\n  createGzip(),\n  createWriteStream('access.log.gz'));\n// concurrency-limited fan-out:\nconst results = await Promise.allSettled(\n  ids.map(id => limit(() => fetchUser(id)))); // limit = p-limit(16)"
+      },
+      "pitfalls": [
+        "readFileSync, execSync, or a big JSON.parse inside a request handler — local convenience, global stall.",
+        "Ignoring write()'s false return in a manual stream copy — unbounded buffering disguised as streaming.",
+        "Promise.all over unbounded input with no limiter and no per-task failure accounting."
+      ],
+      "try_it": "Refactor a naive file transformer: replace a read-whole-file/write-whole-file script with a pipeline() of Readable → Transform (uppercase or line-filter) → Writable, then feed it a file larger than RAM-friendly sizes and watch memory stay flat. Add a version that ignores backpressure manually, measure the difference, and write down the contract in your own words."
+    },
+    {
+      "domain_id": "node-express",
+      "title": "The Pipeline Is the Architecture",
+      "concepts": [
+        "An Express application is a pipeline with a reading order: request logging and correlation ids, body parsers, security middleware, authentication, authorization, resource routers, a 404 handler, and finally error-handling middleware — four-argument functions the framework recognizes by arity. Everything in this domain is a consequence of that linearity. Middleware registered late does not run for answered requests; error middleware registered early catches nothing thrown after it; a router mounted at a prefix inherits whatever ran before the mount. When an Express app misbehaves, drawing the pipeline in registration order is the debugging method.",
+        "Express 5 (the current major, shipping since the 5.0/5.1 line) modernizes the contract in a few deliberate places. Rejected promises from async handlers and middleware forward to error handlers automatically — the framework finally owns the try/catch plumbing an entire ecosystem of wrappers existed to provide. The router's path-to-regexp v8 requires named wildcards (/*splat), removes legacy patterns (req.param, redirect('back')), and the default query parser is 'simple' — no nested objects unless 'extended' is explicitly configured. req.body is undefined without a parser. Each change is small; together they reward apps that read the migration guide over apps that bump the version and hope.",
+        "Routers keep the pipeline navigable: an express.Router() per resource (orders, users, webhooks), each with its own middleware stack (a per-router auth requirement, a per-router rate limit), mounted under its prefix. Route handlers themselves should stay thin — parse and validate input, call the service layer, shape the response — because a handler that talks to the database, formats currency, and sends email is three responsibilities wearing one function's clothes, and it can be unit-tested only by standing up HTTP.",
+        "Error handling is designed, not accumulated. Operational errors (validation failed, not found, conflict, upstream timeout) carry a status and a stable machine-readable shape; programmer errors (TypeError on an impossible state) become 500s whose detail goes to logs, never to the wire. next(err) skips remaining normal middleware and lands in the error chain; throwing inside an async handler in v5 is equivalent. The terminal handler is the only place that decides what leaves the building — which is precisely why it must be one place.",
+        "Finally, respect the framework's size: Express is a routing and middleware layer, not an application framework. Validation (a schema library), authentication strategy, configuration, and data access live in your modules, composed by the pipeline. Apps that treat Express as the architecture end up with routing files as god-objects; apps that treat it as the doorway keep a service layer that survives framework migrations — including the 4→5 one this domain assumes you will do cleanly."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "import express from 'express';\nconst app = express();\napp.use(requestId);\napp.use(express.json({ limit: '100kb' }));\napp.use('/orders', requireAuth, ordersRouter);  // Router per resource\napp.use((req, res) => res.status(404).json({ error: 'not_found' }));\napp.use((err, req, res, next) => {          // 4 args = error handler\n  const status = err.status ?? 500;\n  log.error({ err, id: req.id }, 'request failed');\n  res.status(status).json({ error: status === 500 ? 'internal' : err.code });\n});\n// Express 5: async handlers just throw — no wrapper needed"
+      },
+      "pitfalls": [
+        "Registering middleware after the routes it should precede — order is execution, and answered requests never reach it.",
+        "Keeping Express 4-era async wrappers after migrating to 5, duplicating the framework's native promise forwarding.",
+        "Leaking stack traces and internals in production error responses instead of a stable shape plus server-side logs."
+      ],
+      "try_it": "Build a small Express 5 API (two resource routers, JSON body parsing, a stub auth middleware in the correct position, a 404 handler, and one terminal error handler). Include an async handler that throws a typed error and prove — via curl or supertest — that it lands in the error middleware with the right status and a clean JSON body."
+    },
+    {
+      "domain_id": "node-data",
+      "title": "Trust Nothing at the Boundary, Verify Everything on Arrival",
+      "concepts": [
+        "Every byte from the network is untrusted until a boundary decision makes it data: that is the organizing principle of this domain. Parameterized queries are the data-access half — the query's structure is written by you, values arrive as bound parameters, and the entire injection class (SQL and NoSQL operator smuggling alike) closes. Validation is the other half: a schema at the edge whitelists shapes and types, so downstream code composes queries, charges cards, and updates records with values whose types are guarantees rather than hopes. Most 'framework security' is these two habits, consistently applied.",
+        "Authentication storage and verification follow cost-and-proof logic. Passwords: argon2id or bcrypt, salted per user, cost tuned so a login is ~100–250 ms of work — trivial once, devastating at breach scale. Sessions and tokens: verify signatures and expiry on every request with a maintained library; store browser tokens in httpOnly + Secure + SameSite cookies when the client is a browser (XSS cannot read what JavaScript cannot touch), and treat any payload claim as unproven until the signature says otherwise.",
+        "The Express baseline is a checklist with reasons: helmet sets headers that close browser attack classes (clickjacking, MIME sniffing, referrer leakage); CORS is an allowlist decision, never '*' with credentials; rate limiting and small body limits bound abuse of auth and upload endpoints; express.json's limit option exists because a 200 MB 'JSON' is a memory attack, not a payload. Each item maps to a demonstrated attack class, which is what separates a checklist from superstition.",
+        "Authorization is distinct from authentication and belongs in the service layer as much as the route: knowing who the caller is (verified token) says nothing about whether they may read this order — ownership checks (order.userId === caller.id) must ride with the data access, because route-level 'is logged in' checks are how IDOR vulnerabilities (incrementing an id to read strangers' records) are born. Tests should include the cross-user cases explicitly; they are the ones manual testing never tries.",
+        "Finally, dependencies are attack surface you imported voluntarily: npm audit in CI, lockfile updates reviewed like code, and a bias toward maintained packages with narrow scope for security-critical work (JWT, hashing, sanitization). The Node ecosystem's strength is its size; the professional discipline is remembering that every package in the tree runs with your process's privileges — including, in the breach scenarios, your database credentials."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "import { z } from 'zod';\nconst LoginBody = z.object({\n  email: z.string().email(), password: z.string().min(1) });\napp.post('/login', loginLimiter, async (req, res) => {\n  const { email, password } = LoginBody.parse(req.body);  // 400 on bad shape\n  const { rows } = await db.query(\n    'SELECT id, password_hash FROM users WHERE email = $1', [email]);\n  const user = rows[0];\n  if (!user || !(await argon2.verify(user.password_hash, password)))\n    return res.status(401).json({ error: 'invalid_credentials' });\n  // issue session/JWT (verified on later requests, signature + exp)\n});"
+      },
+      "pitfalls": [
+        "Building any query — SQL or NoSQL — by interpolating or embedding unvalidated request data.",
+        "Trusting JWT payload claims without verifying the signature and expiry.",
+        "Storing passwords with fast general hashes (or reversible encryption) instead of argon2/bcrypt."
+      ],
+      "try_it": "Harden a small login + profile API end to end: zod schemas on every route, parameterized queries only, argon2 password storage, JWT verification middleware (signature + exp), helmet, an origin allowlist for CORS, and a rate limiter on /login. Then attack it yourself: an injection string, a $gt operator body, and a forged admin token must all fail — record the responses."
+    },
+    {
+      "domain_id": "node-testing",
+      "title": "Evidence Over Intuition: Tests, Inspector, Profiles",
+      "concepts": [
+        "The testing pyramid for a Node service has a cheap, strong base in the built-in runner: node:test plus node:assert handles unit tests for services and utilities, and the app/server split unlocks the integration layer — supertest against the exported app exercises the genuine middleware pipeline (order, parsing, auth, error handling) in-process, fast and parallel-safe. End-to-end tests against a deployed environment still exist, but as a thin smoke layer: every behavior that can be proven in-process should be, because in-process failures are fast, deterministic, and debuggable — the three properties flaky live-port suites lack.",
+        "Structure tests around behavior seams: HTTP in/out for routes, arguments/returns for services, and events for asynchronous workers. Database-touching integration tests earn their cost when they run against a real (containerized) database with transactional rollback or per-test schema isolation — mocking the driver proves your code calls a mock correctly, which production will not be doing. The discipline from earlier domains applies: cross-user authorization cases and validation rejections belong in the suite by name, because they are exactly the cases nobody clicks through manually.",
+        "Debugging is a tool ladder, climbed deliberately: first, reproduce minimally (a failing test beats a story); then logs with structure (levels, request ids, the inputs that matter); then the inspector when state must be interrogated live — conditional breakpoints for interleavings, watch expressions for invariants, step-through for the one function whose contract you misremember. console.log remains the right tool for a quick local probe; it becomes archaeology when it is the only tool, scattered across files with no ids and no levels.",
+        "Profiling answers the two production questions with data. 'Where does time go?' — a CPU profile (--cpu-prof or the inspector's sampler) ranks functions by self-time; in Node services the answer is disproportionately often serialization, a hot regex, sync crypto, or JSON at scale, each with a known remedy (stream it, cache it, move it to a worker, shrink the payload). 'Why does memory grow?' — heap snapshot comparison names retained objects and their retainer paths. Both techniques share the method: measure a baseline, change one thing, measure again — profiling without a baseline is astrology with charts.",
+        "Event-loop health deserves a permanent metric, not a postmortem technique: monitorEventLoopDelay exposes lag as a histogram, and an alert on sustained lag catches blocking-code regressions in code review's blind spots (a new sync dependency, a pathological input) before users feel them as timeouts. Combined with request-id-correlated logs and the error taxonomy from the Express domain, this is the observability floor for a Node service that other engineers can operate at 3 a.m."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "// app.js exports the app; server.js listens. Tests use both seams:\nimport { describe, it } from 'node:test';\nimport assert from 'node:assert/strict';\nimport request from 'supertest';\nimport { app } from '../src/app.js';\ndescribe('orders', () => {\n  it('rejects a cross-user read with 403', async () => {\n    const res = await request(app).get('/orders/42')\n      .set('Authorization', `Bearer ${otherUsersToken}`);\n    assert.equal(res.status, 403);\n  });\n});\n// profile: node --cpu-prof server.js  |  lag: monitorEventLoopDelay()"
+      },
+      "pitfalls": [
+        "Testing through a fixed live port, guaranteeing CI flakes and order-dependent suites.",
+        "Debugging interleavings with ever more console.log instead of the inspector's conditional breakpoints.",
+        "Guessing at performance: optimizing before a CPU profile or lag measurement names the cost."
+      ],
+      "try_it": "Take an existing small API: split app from server, write node:test + supertest coverage for one resource including its 400/401/403/404 paths, then generate a CPU profile under a load loop and a heap snapshot pair across repeated requests. Write down one finding from each artifact — even if the finding is 'healthy' — and what evidence supports it."
+    },
+    {
+      "domain_id": "node-production",
+      "title": "Operate It Like You Own the Pager",
+      "concepts": [
+        "Scaling Node is replicating loops. One process = one core of JavaScript, so production topologies run N processes (cluster module, a process manager's cluster mode, or N containers) behind a load balancer, sized to the host's cores. Consequences follow immediately: in-process state (memory caches, session maps, socket registries) is per-process state, so shared facts move to shared stores (Redis, the database) and real-time fan-out across processes needs a pub/sub adapter. Sticky sessions are a smell that usually means shared state is hiding in the wrong tier.",
+        "Shutdown is part of the request lifecycle, designed like a feature: SIGTERM begins a bounded sequence — stop accepting, drain in-flight work (destroying idle keep-alive sockets that otherwise hold server.close open), close pools and consumers, exit 0 inside the orchestrator's grace window. The mirror image at startup is fail-fast validation: required environment variables, dependency connectivity, and config schema checked before the port opens, so a misconfigured instance never enters rotation. Health and readiness endpoints encode the operational contract: liveness = loop alive (restart remedy), readiness = dependencies good (unroute remedy).",
+        "Configuration discipline is twelve-factor applied to Node: every environment difference arrives via environment variables (or mounted secret files), never via code branches on hostnames or config files committed per environment. Secrets rotate at the platform layer without rebuilds; the repository and the image contain zero credentials — a rule verifiable by scanning both in CI. NODE_ENV=production is itself configuration with behavioral consequences (Express error detail, template caching, dependency pruning) and must be set explicitly in the image/platform, not assumed.",
+        "The crash philosophy completes operability: uncaught exceptions and unhandled rejections end the process (logged, alarmed, restarted by the orchestrator) because unknown state is worse than a clean restart. Around that core: structured JSON logs with request ids flowing to aggregation, metrics for the RED set (rate, errors, duration) plus event-loop lag, and tracing where the call graph crosses services. A Node service is production-ready when a stranger with the dashboard can answer 'is it up, is it healthy, what changed, and where is it slow' without SSH — that, not the framework choice, is the bar this domain sets.",
+        "Deployment mechanics are the last mile: build the image once, promote the same artifact across environments (config differs, bits do not), keep images small and current (the official Node 24 LTS Alpine/slim bases, multi-stage builds that leave devDependencies and build tooling behind), run as a non-root user, and make the container's PID 1 story deliberate (Node handles its own signals; if an init shim is used, know why). Rollback is then a platform gesture — previous artifact, previous config — rehearsed before it is needed."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "# server.js — the operable shape\nimport { app } from './app.js';\nconst server = app.listen(process.env.PORT ?? 3000);\nprocess.on('SIGTERM', async () => {\n  server.close();                       // stop accepting\n  await drainInFlight({ timeoutMs: 20_000 });\n  await db.end(); await queue.close();  // release resources\n  process.exit(0);                      // inside the grace window\n});\napp.get('/healthz', (req, res) => res.sendStatus(200));          // liveness\napp.get('/readyz', async (req, res) =>                           // readiness\n  res.status(await depsOk() ? 200 : 503).json({ ready: await depsOk() }));"
+      },
+      "pitfalls": [
+        "Running one process on a many-core host and tuning everything except the process count.",
+        "Exiting instantly on SIGTERM (or ignoring it) so every deploy drops in-flight requests.",
+        "Catching uncaughtException and continuing to serve from undefined process state."
+      ],
+      "try_it": "Take the API from the Express lab to production shape: app/server split already done, add cluster-mode or multi-instance launch behind a local load balancer (or document the container topology), /healthz and /readyz with correct semantics, env-based config with fail-fast validation, and a SIGTERM handler that drains and exits inside 30 seconds. Prove it: start a slow request, send SIGTERM, and show the request completes while new ones are refused."
+    }
+  ],
+  "labs": [
+    {
+      "id": "nodejs-lab1",
+      "domain_id": "node-runtime",
+      "title": "ESM-First Service Skeleton on Node 24 LTS",
+      "objective": "Scaffold a production-shaped Node 24 service: ESM modules, a strict package.json contract, and clean module-relative paths.",
+      "steps": [
+        "Initialize the project with \"type\": \"module\", an engines field pinning Node 24, and .nvmrc committed.",
+        "Structure src/ with app.js (builds and exports the Express app) and server.js (imports app, reads PORT from env, listens) as separate modules.",
+        "Resolve a static/config path via import.meta.url (no __dirname, no cwd-relative paths) and load a JSON config through it.",
+        "Declare a runtime dependency (express) under dependencies and a test-only tool (supertest) under devDependencies; verify npm ci --omit=dev in a clean copy still boots the server.",
+        "Add npm scripts: start, test (node --test placeholder suite), and a health endpoint smoke check."
+      ],
+      "checks": [
+        "The server boots from a clean npm ci --omit=dev install in a directory copied elsewhere on disk (proving no cwd assumptions).",
+        "node --version in the project matches the engines range and .nvmrc.",
+        "No require() or __dirname appears anywhere in src/."
+      ]
+    },
+    {
+      "id": "nodejs-lab2",
+      "domain_id": "node-async",
+      "title": "Streams & Backpressure Workshop",
+      "objective": "Process a large file with bounded memory using pipeline(), then contrast it with a backpressure-ignoring implementation.",
+      "steps": [
+        "Generate a multi-hundred-MB log file locally (a script that writes repeated lines) so memory behavior is observable.",
+        "Implement a transformer with node:stream/promises pipeline(): read → Transform (e.g. keep lines matching a pattern, uppercase a field) → gzip → write.",
+        "Record peak RSS (process.memoryUsage sampling) during the pipeline run.",
+        "Implement the naive version (manual data handler, write() return ignored) and record its peak RSS on the same input.",
+        "Add a concurrency-limited Promise.allSettled stage that 'uploads' the outputs to a stub endpoint with a limiter of 8, reporting per-file outcomes."
+      ],
+      "checks": [
+        "The pipeline version's peak RSS stays roughly flat regardless of input size; the naive version's grows visibly.",
+        "A deliberately corrupted source stream produces one pipeline error and full teardown (no hanging handles).",
+        "The upload stage never exceeds 8 concurrent requests (assert via the stub's max-observed counter) and reports every outcome."
+      ]
+    },
+    {
+      "id": "nodejs-lab3",
+      "domain_id": "node-express",
+      "title": "Secure Express 5 API With Production Shutdown",
+      "objective": "Build a small Express 5 API with boundary validation, parameterized data access, verified auth, centralized errors, and graceful SIGTERM shutdown.",
+      "steps": [
+        "Create resource routers (users, orders) mounted under prefixes, with express.json() (small limit), helmet, and an origin-allowlist CORS configuration registered in pipeline order.",
+        "Add zod schemas for all inbound bodies/params; reject invalid input with 400 and a stable error shape.",
+        "Implement login with argon2-hashed passwords (seeded users) against a local database (or containerized Postgres) using parameterized queries only.",
+        "Add JWT auth middleware that verifies signature + exp and an ownership check on order reads (cross-user access returns 403).",
+        "Finish with a 404 handler and a 4-argument error middleware that maps statuses, logs with a request id, and never leaks stacks in production mode.",
+        "Implement the SIGTERM sequence (server.close, bounded drain, pool close, exit 0) and the /healthz + /readyz split."
+      ],
+      "checks": [
+        "Attack checks fail closed: SQL-injection string, $gt operator body, forged admin JWT, and cross-user order read all rejected with correct statuses.",
+        "An async handler that throws lands in the error middleware with its mapped status and clean JSON (no wrapper helpers used).",
+        "During a deploy simulation, an in-flight slow request completes after SIGTERM while new connections are refused, and the process exits 0 within the grace window."
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "nodejs-sim-1",
+      "title": "require in an ESM package",
+      "kind": "troubleshoot",
+      "domain_id": "node-runtime",
+      "difficulty": 1,
+      "brief": "Node.js 24 as a runtime: its V8/libuv architecture, the two module systems — CommonJS (require/module.exports) and ESM (import/export, \"type\": \"module\") — and the package contract in package.json (dependencies vs devDependencies, engines, exports, scripts) managed by npm. Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "A new service sets \"type\": \"module\" in package.json. A developer's first file uses require('express') and __dirname for a static path; Node throws ReferenceError: require is not defined in ES module scope before the server starts.",
+          "evidence": [
+            [
+              "Course note",
+              "Node 24 LTS ('Krypton') is the production line: even-numbered releases enter LTS; Current releases are for evaluation. Pin the line with engines and .nvmrc so dev, CI, and production run the same runtime."
+            ],
+            [
+              "Prompt",
+              "What is the correct modernization?"
+            ]
+          ],
+          "options": [
+            "Convert the file to ESM: import express from 'express', and derive the directory with const __dirname = dirname(fileURLToPath(import.meta.url)) — require and __dirname are CommonJS facilities that do not exist in ESM scope",
+            "Rename the file to .cjs so it keeps CommonJS while the rest of the package stays ESM — as the standard structure",
+            "Add a global shim that assigns globalThis.require = createRequire at startup in every module",
+            "Remove \"type\": \"module\" and return the whole package to CommonJS, since Express is CommonJS"
+          ],
+          "correct": 0,
+          "explain": "ESM scope simply does not contain the CommonJS globals; the idiomatic migration is small and total per file: import syntax plus import.meta.url for paths. .cjs islands and startup shims institutionalize the seam instead of crossing it, and Express 5 works perfectly as an ESM default import — the framework is not a reason to stay on CommonJS."
+        },
+        {
+          "symptom": "A service imports the zod validation library and runs fine in development and CI. The production deploy, which installs with npm ci --omit=dev, crashes on boot: Cannot find package 'zod'. The package.json places zod under devDependencies because 'it was added while writing tests'.",
+          "evidence": [
+            [
+              "Course note",
+              "ESM is the modern default for new projects: \"type\": \"module\", import/export syntax, top-level await — and no __dirname/__filename, which are CommonJS globals; derive paths from import.meta.url with fileURLToPath."
+            ],
+            [
+              "Prompt",
+              "What is the correct fix and the rule?"
+            ]
+          ],
+          "options": [
+            "Add zod to the Docker image with a separate global install step in the Dockerfile",
+            "Move zod to dependencies — anything imported by code that runs in production is a runtime dependency, regardless of when or why it was installed; --omit=dev installs are the audit that exposes the misclassification",
+            "Stop using --omit=dev in production so devDependencies ship and mask classification errors",
+            "Bundle zod into the source tree with a copy under src/vendor"
+          ],
+          "correct": 1,
+          "explain": "Dependency sections are a deployment contract: production installs prune devDependencies by design (smaller, safer images), and any runtime import must be declared where it survives pruning. Shipping dev tooling to production to hide a misfiled package enlarges the attack surface and the image for every deploy thereafter."
+        },
+        {
+          "symptom": "A consumer imports your library via your-package/internal/token-utils because the function they needed was not exported publicly. On your next minor release you move that file, and their build breaks — they claim you violated semver. Your package.json has an \"exports\" map they bypassed with a direct file path.",
+          "evidence": [
+            [
+              "Course note",
+              "Interop is one-directional by default: ESM can import CommonJS (receiving module.exports as the default), while require() of an ES module is restricted — authoring new shared code as ESM avoids the seam; createRequire…"
+            ],
+            [
+              "Prompt",
+              "Where does the fault lie, and what is the library-side lesson?"
+            ]
+          ],
+          "options": [
+            "The library broke semver: every file in the package is implicitly public API",
+            "The consumer should pin your package to an exact version forever to freeze internal paths",
+            "The consumer depended on an unexported path — \"exports\" defines the public contract and unlisted paths are private by design; the library-side lesson is to export genuinely needed utilities through the map (a subpath export) so consumers are never tempted to deep-import",
+            "Remove the \"exports\" map so all paths are equally supported"
+          ],
+          "correct": 2,
+          "explain": "\"exports\" exists to make the public surface explicit: listed entry points are the semver contract; everything else is implementation. The consumer's deep import was a dependency on a non-promise. The constructive outcome is still library-side — a needed utility deserves a real subpath export (./token-utils) so the supported surface grows deliberately instead of by trespass."
+        }
+      ],
+      "debrief": "Node 24 LTS ('Krypton') is the production line: even-numbered releases enter LTS; Current releases are for evaluation. Pin the line with engines and .nvmrc so dev, CI, and production run the same runtime.",
+      "points": 30
+    },
+    {
+      "id": "nodejs-sim-2",
+      "title": "The endpoint that froze the API",
+      "kind": "troubleshoot",
+      "domain_id": "node-async",
+      "difficulty": 2,
+      "brief": "Node's concurrency model: a single-threaded event loop over libuv, its phases, and what blocks it; streams (Readable, Writable, Transform) with backpressure as the memory-safety contract for large data; Buffers for binary work; and async patterns — callbacks, promises… Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "Under load, every route of an API — even /health — stalls for ~800 ms whenever one report endpoint is hit. The report handler reads a 40 MB JSON file with readFileSync and JSON.parses it per request. CPU shows one core pegged during the stalls.",
+          "evidence": [
+            [
+              "Course note",
+              "The event loop runs your JavaScript on one thread: any synchronous work (big JSON parses, crypto, regex on hostile input, readFileSync in a handler) blocks every concurrent request, not just its own."
+            ],
+            [
+              "Prompt",
+              "What is the diagnosis and the fix?"
+            ]
+          ],
+          "options": [
+            "Add more Express middleware to parallelize the handler across cores",
+            "The handler blocks the event loop: synchronous file I/O plus a huge parse runs on the single JS thread, so no other request can be served meanwhile — fix by loading/parsing once (cache it), streaming or paginating the data, or moving the parse to a worker thread; never do sync heavy I/O per request",
+            "Raise the server's memory limit so the parse completes faster",
+            "The database is the bottleneck; add an index and the stalls will pass"
+          ],
+          "correct": 1,
+          "explain": "Node serves all requests from one thread per process: 800 ms of synchronous CPU is 800 ms in which the loop cannot accept, route, or answer anything — including health checks, which is why the whole API 'froze'. Middleware cannot parallelize JavaScript execution. The fix removes the work from the request path (cache the parsed data, precompute the report, or use worker_threads for the CPU-bound parse)."
+        },
+        {
+          "symptom": "A script copies a 6 GB file by reading each chunk and calling dest.write(chunk) in a tight data handler without checking the return value. Memory grows to gigabytes and the process is OOM-killed, though streams were supposed to bound memory.",
+          "evidence": [
+            [
+              "Course note",
+              "process.nextTick and promise microtasks run between loop phases and can starve I/O if they reschedule themselves indefinitely; timers, poll (I/O), and check (setImmediate) are the macrotask phases to reason with."
+            ],
+            [
+              "Prompt",
+              "What contract was ignored?"
+            ]
+          ],
+          "options": [
+            "The file must be read with a larger highWaterMark so chunks arrive less often",
+            "Buffers must be released manually after each write, like free() in C",
+            "Backpressure: write() returns false when the writable's buffer is full, and the producer must pause until 'drain' fires — or use pipeline()/pipe(), which implements the pause/resume discipline (and error cleanup) automatically",
+            "The garbage collector cannot keep up; force --expose-gc and call gc() per chunk"
+          ],
+          "correct": 2,
+          "explain": "Streams bound memory only if the producer respects the signal: write() returning false means 'my buffer is full; stop feeding me'. Ignoring it queues chunks in memory unboundedly — the stream equivalent of a memory leak with correct-looking code. pipeline() is the professional default because it composes backpressure, error forwarding, and stream teardown in one call."
+        },
+        {
+          "symptom": "A fire-and-forget async task inside a request handler rejects (a downstream call failed). In Node 24 the whole process terminates with an unhandled rejection, taking every in-flight request with it. The team expected the rejection to be logged and the request to finish normally.",
+          "evidence": [
+            [
+              "Course note",
+              "Streams process data in chunks with bounded memory; backpressure is the contract: write() returns false when the internal buffer is full, and the producer must wait for 'drain' — pipeline() wires this (plus error…"
+            ],
+            [
+              "Prompt",
+              "What is the correct handling?"
+            ]
+          ],
+          "options": [
+            "Start Node with --unhandled-rejections=warn to restore forgiving behavior",
+            "Register a global unhandledRejection handler that logs, and leave call sites as they are",
+            "Convert the async function to callbacks, which cannot produce rejections",
+            "Own every promise you create: await it in a try/catch, or attach .catch() at the point of creation with deliberate handling — modern Node treats unhandled rejections as fatal by design, because a swallowed failure corrupts silently"
+          ],
+          "correct": 3,
+          "explain": "An unhandled rejection means an operation failed and no code decided what that means — Node's fatal default forces the decision at the call site, where context exists (fail the request? retry? record and continue?). Global handlers are a last-resort tripwire for logging before exit, not a handling strategy; downgrading the default re-creates the silent-corruption era the default was changed to end."
+        }
+      ],
+      "debrief": "The event loop runs your JavaScript on one thread: any synchronous work (big JSON parses, crypto, regex on hostile input, readFileSync in a handler) blocks every concurrent request, not just its own.",
+      "points": 30
+    },
+    {
+      "id": "nodejs-sim-3",
+      "title": "Auth that runs after the routes",
+      "kind": "troubleshoot",
+      "domain_id": "node-express",
+      "difficulty": 2,
+      "brief": "Express 5 as the HTTP layer: app and Router organization, the middleware pipeline (order is execution), route parameters and query parsing under the new path-to-regexp, body parsing as explicit middleware, and error handling — including Express 5's headline change, automatic… Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "An app registers its routes, then adds the authentication middleware with app.use(auth) at the bottom of the file 'to keep setup tidy'. Every route is reachable without a token. No error is raised anywhere.",
+          "evidence": [
+            [
+              "Course note",
+              "Middleware executes in registration order: app-level (logging, body parsing, auth) before routes, error-handling middleware (four arguments: err, req, res, next) after everything it must catch — a handler registered in…"
+            ],
+            [
+              "Prompt",
+              "What is the governing rule?"
+            ]
+          ],
+          "options": [
+            "Express sorts middleware by type automatically; authentication always precedes routing",
+            "The auth middleware must call next('route') to reach handlers registered earlier",
+            "Middleware runs in registration order — auth must be registered before the routes it protects (or mounted on the specific router/prefix); registered after, it only sees requests no route handled, which is to say almost none",
+            "app.use order matters only for error handlers; regular middleware is pooled"
+          ],
+          "correct": 2,
+          "explain": "Express's pipeline is literal: a request flows through middleware and routes in the order they were registered, and a route that responds ends the flow. Middleware below the routes is downstream of responses that already happened. This is why app files are conventionally ordered: core middleware, auth, routers, 404, error handler — the file reads as the pipeline executes."
+        },
+        {
+          "symptom": "Migrating an app from Express 4 to 5, a developer finds every handler wrapped in a home-grown asyncWrapper that catches rejections and calls next(err). In Express 5 the handlers behave identically with the wrapper — but a reviewer insists the wrappers should come out during the migration.",
+          "evidence": [
+            [
+              "Course note",
+              "Express 5 forwards rejected promises from async handlers to error middleware automatically; in Express 4 the same rejection hung or crashed the request unless every handler wrapped itself in try/catch or a wrapper —…"
+            ],
+            [
+              "Prompt",
+              "Who is right, and why?"
+            ]
+          ],
+          "options": [
+            "Keep the wrappers: double protection cannot hurt and guards against framework regressions",
+            "Remove error-handling middleware instead, since handlers will now catch their own errors",
+            "The wrapper is required in 5 for handlers that throw synchronously rather than rejecting",
+            "The reviewer: Express 5 natively forwards rejected promises from handlers and middleware to error-handling middleware, so the wrapper is dead weight — removing it (and its per-handler noise) is part of the migration, keeping one consistent error path"
+          ],
+          "correct": 3,
+          "explain": "Express 5's promise support is the headline behavioral change of the major version: synchronous throws were always forwarded; rejected promises now join them. Layering a legacy wrapper over the native mechanism duplicates the path (and its maintenance) forever. The migration guide's spirit is to adopt the platform's new guarantees, not to embalm the old workarounds."
+        },
+        {
+          "symptom": "After upgrading to Express 5, POST handlers log req.body as undefined for JSON requests that worked before. The client sends Content-Type: application/json and a valid payload; no body-parser package is installed, and the app never registered express.json() because 'Express parses JSON automatically'.",
+          "evidence": [
+            [
+              "Course note",
+              "Bodies are not parsed by default in Express 5: without express.json() (or the relevant parser), req.body is undefined — a missing-parser bug masquerades as 'the client sent nothing'."
+            ],
+            [
+              "Prompt",
+              "What is the fix and the misconception?"
+            ]
+          ],
+          "options": [
+            "Register the parser: app.use(express.json()) before the routes — body parsing has always been opt-in middleware in Express; in 5, an unparsed req.body is undefined (not {}), which is exactly the reported symptom",
+            "Set req.body manually from the raw request stream in each handler",
+            "The client must switch to URL-encoded bodies, which Express 5 parses natively",
+            "Downgrade to Express 4, where JSON parsing was built into the router"
+          ],
+          "correct": 0,
+          "explain": "No Express version parsed bodies in the router core; the parser was always middleware (bundled as express.json() since 4.16). Express 5 sharpened the failure mode — undefined instead of an empty object — which turns a latent missing-middleware bug into an obvious one. The fix is one line, registered early, before any route that reads a body."
+        }
+      ],
+      "debrief": "Middleware executes in registration order: app-level (logging, body parsing, auth) before routes, error-handling middleware (four arguments: err, req, res, next) after everything it must catch — a handler registered in the wrong slot is a feature that silently never runs or never fires.",
+      "points": 30
+    },
+    {
+      "id": "nodejs-sim-4",
+      "title": "The login query built by concatenation",
+      "kind": "troubleshoot",
+      "domain_id": "node-data",
+      "difficulty": 3,
+      "brief": "The trust boundary of a Node backend: parameterized data access (never string-built queries), schema validation of every inbound payload, authentication done with adaptive password hashing and verified tokens, and the baseline Express security posture — helmet headers… Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "A login handler builds its query as `SELECT * FROM users WHERE email = '${email}'` with the email taken from the request body. A penetration test logs in with the input ' OR '1'='1 and no password check afterwards fails, because the row returned is the first user — an admin.",
+          "evidence": [
+            [
+              "Course note",
+              "Injection dies with parameterization: queries use placeholders ($1 in pg, ? in mysql2) so user input is always data and never query structure — in SQL and in NoSQL alike, where an object like { $gt: '' } smuggled…"
+            ],
+            [
+              "Prompt",
+              "What is the fundamental fix?"
+            ]
+          ],
+          "options": [
+            "Escape single quotes in the email with a replace before interpolating",
+            "Reject emails containing quotes or spaces at the login form",
+            "Hash the email before placing it into the query string",
+            "Parameterize the query (client.query('SELECT * FROM users WHERE email = $1', [email])) so the driver sends the input as data, never as query text — string-built SQL is injection by construction, regardless of escaping attempts"
+          ],
+          "correct": 3,
+          "explain": "Parameterization separates code from data at the protocol level: the query structure is fixed before input exists, so no input — quotes, comments, UNION — can alter it. Escaping is a denylist against an attacker-controlled grammar and loses historically every time; input rejection breaks legitimate users (names with apostrophes) while leaving other fields injectable."
+        },
+        {
+          "symptom": "A Mongo-backed login does User.findOne({ email: req.body.email, password: req.body.password }) (passwords hashed in this hypothetical aside). Sending JSON { \"email\": \"admin@x.com\", \"password\": { \"$gt\": \"\" } } authenticates as admin: the object was interpreted as a query operator. The JSON body parser happily delivered an object where a string was expected.",
+          "evidence": [
+            [
+              "Course note",
+              "Validate at the boundary with a schema (e.g. zod): parse req.body/params/query into a typed, whitelisted shape and reject with 400 — code downstream of validation should be able to trust its inputs completely."
+            ],
+            [
+              "Prompt",
+              "What boundary was missing?"
+            ]
+          ],
+          "options": [
+            "Schema validation of the request body: the endpoint must enforce that email and password are strings (a zod-style schema) before any query is built — unvalidated JSON lets clients write query operators, not just values",
+            "MongoDB drivers sanitize operator objects automatically in current versions",
+            "Cast req.body.email with String(...) and leave the password field as received",
+            "Disable JSON bodies for the login route and accept only form encoding"
+          ],
+          "correct": 0,
+          "explain": "Express delivers whatever JSON the client sent — nested objects included. Any place that value lands inside a query object becomes client-authored query logic. Boundary validation (types, shapes, whitelisted fields) is what converts untrusted JSON into data your code can compose safely; partial casting fixes the field you noticed and leaves the pattern alive in the next endpoint."
+        },
+        {
+          "symptom": "An auth middleware splits the JWT, base64-decodes the payload, and checks payload.role === 'admin' — without verifying the signature, 'to keep it fast'. A tester crafts a token with a random signature and an admin payload and is granted full access.",
+          "evidence": [
+            [
+              "Course note",
+              "Passwords are hashed with an adaptive algorithm (argon2 or bcrypt) with per-password salts; verification compares hashes, and plaintext or fast hashes (SHA-256, MD5) are never acceptable storage."
+            ],
+            [
+              "Prompt",
+              "What must the middleware do?"
+            ]
+          ],
+          "options": [
+            "Check that the token has three dot-separated parts and a plausible header",
+            "Verify the token properly: validate the signature against the secret/public key and check exp (and issuer/audience where used) with a maintained JWT library — an unverified payload is an unauthenticated claim anyone can print",
+            "Verify signatures only for admin routes; regular routes may trust the payload",
+            "Compare the payload's user id against the database and skip signature checks when the user exists"
+          ],
+          "correct": 1,
+          "explain": "A JWT is a signed statement; the signature is the entire security property. Decoding proves nothing except that the sender can base64-encode JSON — the tester's token demonstrates it. Verification cost is microseconds with a proper library; there is no performance case for trusting claims, on any route, because authorization decisions are only as strong as the authentication beneath them."
+        }
+      ],
+      "debrief": "Injection dies with parameterization: queries use placeholders ($1 in pg, ? in mysql2) so user input is always data and never query structure — in SQL and in NoSQL alike, where an object like { $gt: '' } smuggled through req.body becomes an operator unless the shape is validated first.",
+      "points": 30
+    },
+    {
+      "id": "nodejs-sim-5",
+      "title": "Testing through a live port",
+      "kind": "troubleshoot",
+      "domain_id": "node-testing",
+      "difficulty": 2,
+      "brief": "Proving Node services work: the built-in node:test runner and assertions, integration testing an Express app in-process with supertest (app exported separately from the listener), debugging with --inspect and structured breakpoints, and profiling — CPU profiles and heap… Work the three cases in order; each turns on a distinction this domain teaches.",
+      "steps": [
+        {
+          "symptom": "A team's API tests start the real server on port 3000 in a before() hook and make HTTP requests to localhost. Tests flake in CI (port already in use), cannot run in parallel, and order-dependently pollute each other's data. The app module currently calls listen() at import time.",
+          "evidence": [
+            [
+              "Course note",
+              "node:test is the built-in runner: node --test discovers and runs test files with describe/it, assertions via node:assert, hooks, and mocking utilities — no dependency required for a solid unit/integration baseline."
+            ],
+            [
+              "Prompt",
+              "What restructuring fixes the test architecture?"
+            ]
+          ],
+          "options": [
+            "Separate app construction from listening: export the Express app from app.js and have server.js alone call listen() — tests import the app and drive it with supertest in-process, no port, parallel-safe, with the pipeline fully real",
+            "Reserve a random high port per test file and keep the live-server approach",
+            "Mock Express entirely and unit-test handlers with fake req/res objects only",
+            "Run the test files serially in CI to eliminate the port conflicts"
+          ],
+          "correct": 0,
+          "explain": "The app/server split is the standard Node testing seam: supertest wraps the app in an ephemeral server internally, so tests exercise routing, middleware, parsing, and error handling exactly as production — without owning a fixed port or a process lifecycle. Handler-only unit tests complement that layer but cannot catch pipeline-order and parsing bugs, which are the bugs Express apps actually have."
+        },
+        {
+          "symptom": "A small service has zero test infrastructure and the team assumes a framework purchase decision (Jest versus Vitest versus Mocha) must precede writing any test. The service runs Node 24 and the tests needed are unit tests plus a few supertest integration tests.",
+          "evidence": [
+            [
+              "Course note",
+              "Testable Express structure separates the app from the server: build and export the app in one module, call listen() in another — supertest then exercises the real middleware pipeline in-process without binding a port."
+            ],
+            [
+              "Prompt",
+              "What does current Node offer out of the box?"
+            ]
+          ],
+          "options": [
+            "Install Mocha + Chai; built-in tooling is not intended for real projects",
+            "The built-in test runner: node --test with node:test's describe/it and node:assert covers the suite today — zero dependencies, watch mode, coverage support — and a framework can still be adopted later if a specific feature (an ecosystem plugin, a DOM environment) demands it",
+            "Write tests as plain scripts with if-checks and process.exit codes until the framework decision lands",
+            "Skip unit tests and rely on the integration tests through the deployed staging API"
+          ],
+          "correct": 1,
+          "explain": "Node's test runner matured into a complete baseline (subtests, hooks, mocking, snapshots, coverage) precisely so 'which framework' stops blocking 'write tests'. The decision framework is need-based: adopt an external runner for features the built-in lacks for your case, not by default. Hand-rolled assertion scripts lose reporting, filtering, and parallelism on day one."
+        },
+        {
+          "symptom": "A long-running service's heap grows ~50 MB/day until the orchestrator restarts it. Restarting 'fixes' it and the team has no other lead. Code review suspects an unbounded in-memory cache and an event emitter with ever-added listeners.",
+          "evidence": [
+            [
+              "Course note",
+              "Debugging starts with the inspector: node --inspect (or --inspect-brk) plus Chrome DevTools gives breakpoints, stepping, and watch expressions in the actual runtime — superior to console.log archaeology for…"
+            ],
+            [
+              "Prompt",
+              "What is the diagnostic method?"
+            ]
+          ],
+          "options": [
+            "Raise the container memory limit so restarts happen monthly instead of weekly",
+            "Add --max-old-space-size tuning until the growth fits under the limit",
+            "Heap snapshots over time: capture snapshots at intervals (inspector or --heapsnapshot flags / v8.getHeapSnapshot), compare retained objects between them in DevTools to find what accumulates (cache entries, listener closures), then fix the retention and prove flat growth under a load replay",
+            "Log process.memoryUsage() hourly and eyeball which route correlates"
+          ],
+          "correct": 2,
+          "explain": "Leaks are retention questions — which objects survive each GC, and who holds them? Snapshot comparison answers exactly that: the delta between two snapshots names the accumulating constructor and its retainer chain (the classic results: a Map that only grows, listeners capturing per-request closures). Memory limits and flags change the restart cadence, not the diagnosis; usage logs can confirm growth but cannot name the retainer."
+        }
+      ],
+      "debrief": "node:test is the built-in runner: node --test discovers and runs test files with describe/it, assertions via node:assert, hooks, and mocking utilities — no dependency required for a solid unit/integration baseline.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "nodejs-csim-1",
+      "title": "Write the route module",
+      "console": "code-editor",
+      "domain_id": "node-express",
+      "difficulty": 1,
+      "debrief": "Order is behavior in Express: declare the pipeline deliberately and the health route inherits the right treatment.",
+      "brief": "The health route answers before auth has run — no, worse, it never answers at all, because routes.js registers it in the wrong place in the pipeline. Middleware executes in registration order: app-level concerns before routes, error handling last. Run the module to the route registration and fix the health route line the app mounts after its parsers and auth.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file routes.js.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "routes.js"
+            }
+          },
+          "hint": "Open routes.js in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Run the code to the breakpoint so execution pauses at the faulty line in routes.js.",
+          "validate": {
+            "action": "run-to-breakpoint",
+            "params": {}
+          },
+          "hint": "Run to breakpoint and observe the state at the faulty line."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 6 in routes.js: the health route is not registered as a GET handler returning the ok payload. Replace the line with: router.get('/health', (req, res) => res.json({ ok: true }))",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "routes.js",
+              "line": 6,
+              "text": "router.get('/health', (req, res) => res.json({ ok: true }))"
+            }
+          },
+          "hint": "Fix the line: FILE=routes.js, LINE=6, TEXT=router.get('/health', (req, res) => res.json({ ok: true }))"
+        }
+      ]
+    },
+    {
+      "id": "nodejs-csim-tick-1",
+      "title": "Open the The Runtime — Modules (CommonJS & ESM), npm… case",
+      "console": "ticketing",
+      "domain_id": "node-runtime",
+      "difficulty": 1,
+      "brief": "The The Runtime — Modules (CommonJS & ESM), npm & package.json review needs an owner and a paper trail. Open it as a P2 ticket and take ownership of the seeded ticket INC-9001.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a ticket titled 'Node.js & Express: The Runtime — Modules (CommonJS & ESM), npm & package.json…' with priority P2.",
+          "validate": {
+            "action": "create-ticket",
+            "params": {
+              "title": "Node.js & Express: The Runtime — Modules (CommonJS & ESM), npm & package.json…",
+              "priority": "P2"
+            }
+          },
+          "hint": "Open New ticket: TITLE='Node.js & Express: The Runtime — Modules (CommonJS & ESM), npm & package.json…', PRIORITY=P2."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign ticket INC-9001 to candidate.",
+          "validate": {
+            "action": "assign-ticket",
+            "params": {
+              "id": "INC-9001",
+              "assignee": "candidate"
+            }
+          },
+          "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+        }
+      ],
+      "debrief": "The review is now tracked work with an owner — not a hallway intention."
+    },
+    {
+      "id": "nodejs-csim-tick-2",
+      "title": "Close the Event Loop, Streams, Buffers & Async… case",
+      "console": "ticketing",
+      "domain_id": "node-async",
+      "difficulty": 2,
+      "brief": "The Event Loop, Streams, Buffers & Async Patterns review is done. Advance INC-9001, log the outcome, and resolve it with the result recorded.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set ticket INC-9001 status to in-progress.",
+          "validate": {
+            "action": "update-status",
+            "params": {
+              "id": "INC-9001",
+              "status": "in-progress"
+            }
+          },
+          "hint": "Update INC-9001: STATUS=in-progress."
+        },
+        {
+          "id": "t2",
+          "instruction": "Add a note to INC-9001: 'Event Loop, Streams, Buffers & Async Patterns review completed and evidence attached.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "Event Loop, Streams, Buffers & Async Patterns review completed and evidence attached."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        },
+        {
+          "id": "t3",
+          "instruction": "Resolve INC-9001 with resolution 'Event Loop, Streams, Buffers & Async Patterns baseline approved.'",
+          "validate": {
+            "action": "resolve-ticket",
+            "params": {
+              "id": "INC-9001",
+              "resolution": "Event Loop, Streams, Buffers & Async Patterns baseline approved."
+            }
+          },
+          "hint": "Resolve INC-9001 with the exact resolution text."
+        }
+      ],
+      "debrief": "Findings logged, outcome recorded — the case closes audit-ready."
+    },
+    {
+      "id": "nodejs-csim-git-1",
+      "title": "Branch the Express — Routing, Middleware & Error… work",
+      "console": "git-host",
+      "domain_id": "node-express",
+      "difficulty": 2,
+      "brief": "The Express — Routing, Middleware & Error Handling materials belong in version control — reviewed, not emailed. Create the branch and open the pull request into main.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a branch named feat/node-express.",
+          "validate": {
+            "action": "create-branch",
+            "params": {
+              "name": "feat/node-express"
+            }
+          },
+          "hint": "Open Branches and create: NAME=feat/node-express."
+        },
+        {
+          "id": "t2",
+          "instruction": "Open a pull request titled 'Express — Routing, Middleware & Error Handling materials' from feat/node-express into main.",
+          "validate": {
+            "action": "open-pr",
+            "params": {
+              "title": "Express — Routing, Middleware & Error Handling materials",
+              "base": "main",
+              "head": "feat/node-express"
+            }
+          },
+          "hint": "Open a PR: TITLE='Express — Routing, Middleware & Error Handling materials', BASE=main, HEAD=feat/node-express."
+        }
+      ],
+      "debrief": "The work now arrives with a diff, a history and a review — like every durable change."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "nodejs-mission-1",
+      "title": "Injection dies with parameterization",
+      "domain_id": "node-data",
+      "difficulty": 1,
+      "brief": "A review finds user input concatenated straight into SQL strings. Injection dies with parameterization: queries use placeholders so user input is always data and never query structure. Log the placeholder fix and the middleware-order check done in the same pass.",
+      "objectives": [
+        "Log the query rebuilt with placeholders for user input",
+        "Log error middleware registered last with four arguments"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"query parameterized - input stays data : PARAMS-OK",
+          "expect_contains": "PARAMS-OK",
+          "hint": "Type exactly: echo \"query parameterized - input stays data : PARAMS-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"error middleware last with four args : MIDDLEWARE-OK",
+          "expect_contains": "MIDDLEWARE-OK",
+          "hint": "Type exactly: echo \"error middleware last with four args : MIDDLEWARE-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Two production habits in one change: data never becomes structure, and errors land in the handler built for them."
+    },
+    {
+      "id": "nodejs-mission-2",
+      "title": "Inventory the Event Loop, Streams, Buffers & Async Patterns workspace",
+      "domain_id": "node-async",
+      "difficulty": 1,
+      "brief": "Before working in Event Loop, Streams, Buffers & Async Patterns, look at what is here. List the workspace — the practice files are your inventory.",
+      "objectives": [
+        "List the workspace"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls — list the workspace."
+        }
+      ],
+      "success_message": "Inventory complete. You work from what exists, not what you assume."
+    },
+    {
+      "id": "nodejs-mission-3",
+      "title": "Declare the middleware principle",
+      "domain_id": "node-express",
+      "difficulty": 1,
+      "brief": "State the theme of Express — Routing, Middleware & Error Handling out loud: echo a line containing middleware — the keyword this part of Node.js & Express turns on.",
+      "objectives": [
+        "Declare the middleware theme"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo\\s+.*middleware.*$",
+          "expect_contains": "middleware",
+          "hint": "Run: echo with a line containing middleware (e.g. echo \"middleware confirmed\")."
+        }
+      ],
+      "success_message": "Middleware declared. The theme is on the record."
+    },
+    {
+      "id": "nodejs-mission-4",
+      "title": "Verify the full identity for Data Access, Validation, Authentication & Security",
+      "domain_id": "node-data",
+      "difficulty": 2,
+      "brief": "Access reviews for Data Access, Validation, Authentication & Security read the whole identity string, not just the name. Print your identity record.",
+      "objectives": [
+        "Print your identity record"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id — print the full identity record."
+        }
+      ],
+      "success_message": "Identity verified: uid=1000. Reviews check the whole record."
+    },
+    {
+      "id": "nodejs-mission-5",
+      "title": "Name the Testing, Debugging & Profiling station",
+      "domain_id": "node-testing",
+      "difficulty": 2,
+      "brief": "Print the hostname — the station name every Testing, Debugging & Profiling log line and result will cite.",
+      "objectives": [
+        "Print the hostname"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname — print the station name."
+        }
+      ],
+      "success_message": "Station named: interstitium. Work is traceable to a place."
+    },
+    {
+      "id": "nodejs-mission-6",
+      "title": "Check the platform under Production Node — Scaling, Clustering & Deployment",
+      "domain_id": "node-production",
+      "difficulty": 2,
+      "brief": "Know the platform you stand on while studying Production Node — Scaling, Clustering & Deployment. Print the full system information string.",
+      "objectives": [
+        "Print full system information"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a — print the full platform string."
+        }
+      ],
+      "success_message": "Platform identified: 6.8.0-ilb. You cannot judge what you cannot name."
+    },
+    {
+      "id": "nodejs-mission-7",
+      "title": "Confirm your position in The Runtime — Modules (CommonJS & ESM), npm & package.json",
+      "domain_id": "node-runtime",
+      "difficulty": 3,
+      "brief": "Print your working directory, then echo a confirmation containing 'commonjs' — position and theme, attested together.",
+      "objectives": [
+        "Print working directory",
+        "Attest the commonjs position"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd — print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*commonjs.*$",
+          "expect_contains": "commonjs",
+          "hint": "Run: echo with a line containing commonjs (e.g. echo \"commonjs confirmed\")."
+        }
+      ],
+      "success_message": "Position confirmed, commonjs attested. That pairing is the habit this course drills."
+    }
+  ],
+  "sections": [
+    {
+      "id": "nodejs-sec",
+      "title": "Node.js & Express — core path",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "nodejs-lab1",
+        "nodejs-lab2",
+        "nodejs-lab3"
+      ],
+      "drill_domain_ids": [
+        "node-runtime",
+        "node-async",
+        "node-express",
+        "node-data",
+        "node-testing",
+        "node-production"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a time a Node service fell over under load. What actually saturated first?",
+      "framework": "STAR",
+      "points": [
+        "The symptom and the measurement that identified the saturated resource (loop, pool, memory, downstream)",
+        "Why the obvious suspect (usually the database) was or was not guilty",
+        "The fix matched to the resource: process scaling, offloading, backpressure, caching",
+        "The metric or alert that now watches that resource"
+      ],
+      "pitfalls": [
+        "Scaling the wrong layer and declaring victory on a quieter day",
+        "No measurement — only a plausible story"
+      ]
+    },
+    {
+      "prompt": "Describe blocking the event loop in production — yours or a teammate's code. How was it found?",
+      "framework": "STAR",
+      "points": [
+        "How the stall manifested (all routes slow, health checks failing)",
+        "The evidence: lag measurement, CPU profile, the one-core signature",
+        "The blocking call and why it was in the request path",
+        "The structural fix and the guard (lint, review rule, lag alert)"
+      ],
+      "pitfalls": [
+        "Blaming traffic volume alone",
+        "A fix that moved the same sync work to a different route"
+      ]
+    },
+    {
+      "prompt": "Tell me about a security finding in a Node API you fixed: injection, auth, or a boundary validation gap.",
+      "framework": "STAR",
+      "points": [
+        "The concrete exploit path, demonstrated safely",
+        "Which boundary was missing (parameterization, schema, signature verification)",
+        "The fix and how you verified the exploit now fails",
+        "The sweep you ran for the same pattern in sibling endpoints"
+      ],
+      "pitfalls": [
+        "Fixing the single reported input and moving on",
+        "Describing the vulnerability class without the instance"
+      ]
+    },
+    {
+      "prompt": "Walk me through a deploy or shutdown bug: dropped requests, hung drains, a bad rollback.",
+      "framework": "STAR",
+      "points": [
+        "What users experienced and how it was detected",
+        "The signal/lifecycle mechanics responsible (SIGTERM handling, keep-alive, pool close order)",
+        "The corrected sequence and how you rehearsed it",
+        "What the deploy checklist now contains because of it"
+      ],
+      "pitfalls": [
+        "Accepting dropped requests as normal deploy behavior",
+        "No rehearsal — hoping production is kinder next time"
+      ]
+    },
+    {
+      "prompt": "Describe a memory leak or growth problem in a long-running Node process.",
+      "framework": "STAR",
+      "points": [
+        "The growth evidence and the restart cadence it forced",
+        "Heap snapshot comparison: what accumulated and what retained it",
+        "The fix (bounded cache, listener cleanup, stream discipline)",
+        "Proof of flat growth under a replayed workload"
+      ],
+      "pitfalls": [
+        "Raising memory limits as the resolution",
+        "Guessing at the leaking structure without snapshot evidence"
+      ]
+    },
+    {
+      "prompt": "Tell me about a testing gap that let a bug ship, and the test architecture you built afterwards.",
+      "framework": "STAR",
+      "points": [
+        "The bug and why existing tests could not see it (live-port flakes, mocked-away pipeline, missing cross-user case)",
+        "The restructure: app/server split, supertest layer, built-in runner, real-DB integration where it mattered",
+        "The specific regression test now guarding the bug",
+        "The suite's speed and reliability after the change"
+      ],
+      "pitfalls": [
+        "Adding more tests of the same blind kind",
+        "Flaky tests deleted rather than restructured"
+      ]
+    },
+    {
+      "prompt": "Describe migrating a codebase between Node versions or from CommonJS to ESM.",
+      "framework": "STAR",
+      "points": [
+        "The scope and the order you migrated in (tooling, libraries, app code)",
+        "The seams that hurt: __dirname, JSON imports, dual-package hazards, native modules",
+        "How you verified parity at each step (tests, canary, dual-run)",
+        "What you would sequence differently next time"
+      ],
+      "pitfalls": [
+        "A flag-day conversion with no verification gates",
+        "Leaving permanent shims everywhere instead of finishing the migration"
+      ]
+    },
+    {
+      "prompt": "Tell me about an Express design decision you reversed: middleware layout, error shape, or a version migration.",
+      "framework": "STAR",
+      "points": [
+        "The original design and the pressure that produced it",
+        "The concrete cost it imposed (bugs, duplicated wrappers, leaked internals)",
+        "The redesign — e.g. adopting Express 5's native async errors, centralizing the error contract",
+        "How you migrated callers/handlers without a flag day"
+      ],
+      "pitfalls": [
+        "Keeping a workaround after the platform absorbed it",
+        "A reversal driven by fashion rather than a named cost"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Node 24 LTS is the production line; pin it with engines + .nvmrc, commit the lockfile, npm ci to install.",
+            "ESM first: import/export and import.meta.url paths — require/__dirname do not exist in ESM scope.",
+            "Runtime imports live in dependencies; --omit=dev production installs are the audit that proves it.",
+            "The event loop is one thread: no sync I/O or heavy CPU in request paths — cache it, stream it, or worker-thread it.",
+            "Streams bound memory only with backpressure honored; pipeline() is the default composition.",
+            "Buffers are bytes: accumulate chunks, Buffer.concat, decode once — never string-concat binary.",
+            "Express is a pipeline: order is execution; error middleware is 4-argument and goes last.",
+            "Express 5: async rejections forward to error handlers natively; req.body needs express.json(); wildcards are named (/*splat).",
+            "Boundary law: parameterized queries only, schema-validate all input, verify JWT signatures + exp, hash passwords with argon2/bcrypt.",
+            "Testing seam: export the app, listen elsewhere; supertest in-process, node:test as the runner.",
+            "Scale by replicating processes per core; shared state moves to shared stores.",
+            "Shutdown is a sequence: SIGTERM → stop accepting → drain → close pools → exit 0. Uncaught errors: log and exit."
+          ]
+        }
+      ]
+    },
+    "links": [
+      {
+        "label": "OpenJS Foundation — Node.js — nodejs.org",
+        "url": "https://nodejs.org/docs/latest/api/"
+      },
+      {
+        "label": "OpenJS Foundation — Node.js — expressjs.com",
+        "url": "https://expressjs.com/"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "The Runtime — Modules (CommonJS & ESM), npm & package.json",
+        "def": "Node.js 24 as a runtime: its V8/libuv architecture, the two module systems — CommonJS (require/module.exports) and ESM (import/export, \"type\": \"module\") — and the package contract in package.json (dependencies vs devDependencies, engines, exports, scripts) managed by npm. This domain follows the Node.js API documentation's Modules and package documentation, in the ESM-first posture of the current LTS era."
+      },
+      {
+        "term": "Event Loop, Streams, Buffers & Async Patterns",
+        "def": "Node's concurrency model: a single-threaded event loop over libuv, its phases, and what blocks it; streams (Readable, Writable, Transform) with backpressure as the memory-safety contract for large data; Buffers for binary work; and async patterns — callbacks, promises, async/await, error propagation, and concurrency control. This domain follows the Node.js API documentation for Stream and Buffer and the official event-loop guidance."
+      },
+      {
+        "term": "Express — Routing, Middleware & Error Handling",
+        "def": "Express 5 as the HTTP layer: app and Router organization, the middleware pipeline (order is execution), route parameters and query parsing under the new path-to-regexp, body parsing as explicit middleware, and error handling — including Express 5's headline change, automatic forwarding of rejected promises from async handlers to error middleware. This domain follows the Express 5 guide and migration documentation on expressjs.com."
+      },
+      {
+        "term": "Data Access, Validation, Authentication & Security",
+        "def": "The trust boundary of a Node backend: parameterized data access (never string-built queries), schema validation of every inbound payload, authentication done with adaptive password hashing and verified tokens, and the baseline Express security posture — helmet headers, deliberate CORS, rate limiting, and payload limits. This domain follows the Node.js security best practices and the Express security guidance, applied to Express 5 services."
+      },
+      {
+        "term": "Testing, Debugging & Profiling",
+        "def": "Proving Node services work: the built-in node:test runner and assertions, integration testing an Express app in-process with supertest (app exported separately from the listener), debugging with --inspect and structured breakpoints, and profiling — CPU profiles and heap snapshots for leaks, event-loop-lag measurement for stalls. This domain follows the Node.js API documentation for Test runner, Diagnostics, and the Inspector."
+      },
+      {
+        "term": "Production Node — Scaling, Clustering & Deployment",
+        "def": "Running Node services for real: using all cores (cluster mode / multiple processes behind a load balancer, since one process uses one core for JS), graceful shutdown on SIGTERM (stop accepting, drain in-flight work, close resources, exit), configuration and secrets from the environment, health versus readiness endpoints, and the crash philosophy — an uncaught exception means an unknown state, so log and exit for the orchestrator to restart, never swallow and continue. This domain follows the Node.js production and Docker best-practice guidance."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For The Runtime — Modules (CommonJS & ESM), npm & package.json: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Event Loop, Streams, Buffers & Async Patterns lab from scratch without looking at the steps.",
+      "Recite the key Express — Routing, Middleware & Error Handling terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging Node.js coach preparing the learner for backend engineering on Node.js 24 LTS and Express 5. Ask one focused question at a time, grounded in the runtime, async behavior, Express, security, or production operation as the topic demands, and probe the reasoning: what blocks the loop here, where is the trust boundary, what happens on SIGTERM? Correct Express 4-era and CommonJS-era habits with the current idiom and a short contrast, keep every example original, and stay on Node.js and Express topics.",
+    "topics": [
+      {
+        "id": "node-runtime",
+        "name": "The Runtime — Modules (CommonJS & ESM), npm & package.json",
+        "key_points": [
+          "Node 24 LTS ('Krypton') is the production line: even-numbered releases enter LTS; Current releases are for evaluation. Pin the line with engines and .nvmrc so dev, CI, and production run the same runtime.",
+          "ESM is the modern default for new projects: \"type\": \"module\", import/export syntax, top-level await — and no __dirname/__filename, which are CommonJS globals; derive paths from import.meta.url with fileURLToPath.",
+          "Interop is one-directional by default: ESM can import CommonJS (receiving module.exports as the default), while require() of an ES module is restricted — authoring new shared code as ESM avoids the seam; createRequire bridges deliberate exceptions.",
+          "dependencies are installed in production (npm ci --omit=dev skips only devDependencies): a package imported by runtime code that sits in devDependencies is a production outage waiting for a clean deploy.",
+          "package.json \"exports\" defines a package's public entry points and encapsulates internals; consumers deep-importing unlisted paths are depending on files you never promised to keep."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "node-async",
+        "name": "Event Loop, Streams, Buffers & Async Patterns",
+        "key_points": [
+          "The event loop runs your JavaScript on one thread: any synchronous work (big JSON parses, crypto, regex on hostile input, readFileSync in a handler) blocks every concurrent request, not just its own.",
+          "process.nextTick and promise microtasks run between loop phases and can starve I/O if they reschedule themselves indefinitely; timers, poll (I/O), and check (setImmediate) are the macrotask phases to reason with.",
+          "Streams process data in chunks with bounded memory; backpressure is the contract: write() returns false when the internal buffer is full, and the producer must wait for 'drain' — pipeline() wires this (plus error propagation and cleanup) for you.",
+          "Buffers hold raw bytes: string conversion needs an explicit encoding, multibyte characters can split across chunk boundaries, and concatenating with string += corrupts binary data — accumulate Buffers and decode once.",
+          "Promise.all fails fast on the first rejection; Promise.allSettled reports every outcome; unbounded Promise.all over thousands of tasks opens thousands of concurrent operations — real workloads need a concurrency limit."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "node-express",
+        "name": "Express — Routing, Middleware & Error Handling",
+        "key_points": [
+          "Middleware executes in registration order: app-level (logging, body parsing, auth) before routes, error-handling middleware (four arguments: err, req, res, next) after everything it must catch — a handler registered in the wrong slot is a feature that silently never runs or never fires.",
+          "Express 5 forwards rejected promises from async handlers to error middleware automatically; in Express 4 the same rejection hung or crashed the request unless every handler wrapped itself in try/catch or a wrapper — code migrated to 5 should delete the wrappers, not stack them.",
+          "Bodies are not parsed by default in Express 5: without express.json() (or the relevant parser), req.body is undefined — a missing-parser bug masquerades as 'the client sent nothing'.",
+          "Express 5's router (path-to-regexp v8) changed wildcard syntax: a bare * is invalid; named wildcards like /*splat (and optional groups) are the spelling — and the query parser default is now 'simple', so nested query objects need 'extended' set explicitly if an API depends on them.",
+          "Routers are mountable mini-apps: express.Router() per resource, mounted with app.use('/orders', ordersRouter), keeps route files cohesive and lets middleware apply per resource area."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "node-data",
+        "name": "Data Access, Validation, Authentication & Security",
+        "key_points": [
+          "Injection dies with parameterization: queries use placeholders ($1 in pg, ? in mysql2) so user input is always data and never query structure — in SQL and in NoSQL alike, where an object like { $gt: '' } smuggled through req.body becomes an operator unless the shape is validated first.",
+          "Validate at the boundary with a schema (e.g. zod): parse req.body/params/query into a typed, whitelisted shape and reject with 400 — code downstream of validation should be able to trust its inputs completely.",
+          "Passwords are hashed with an adaptive algorithm (argon2 or bcrypt) with per-password salts; verification compares hashes, and plaintext or fast hashes (SHA-256, MD5) are never acceptable storage.",
+          "Tokens are verified, not decoded-and-trusted: check the JWT signature and expiry on every request (the payload is merely base64), keep secrets in environment/secret stores, and prefer httpOnly, Secure, SameSite cookies for browser session tokens so scripts cannot read them.",
+          "Baseline Express hardening: helmet for security headers, CORS as an explicit origin allowlist (never * together with credentials), rate limiting on authentication endpoints, small body limits, and dependency hygiene (npm audit, lockfile discipline) as a standing practice."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "node-testing",
+        "name": "Testing, Debugging & Profiling",
+        "key_points": [
+          "node:test is the built-in runner: node --test discovers and runs test files with describe/it, assertions via node:assert, hooks, and mocking utilities — no dependency required for a solid unit/integration baseline.",
+          "Testable Express structure separates the app from the server: build and export the app in one module, call listen() in another — supertest then exercises the real middleware pipeline in-process without binding a port.",
+          "Debugging starts with the inspector: node --inspect (or --inspect-brk) plus Chrome DevTools gives breakpoints, stepping, and watch expressions in the actual runtime — superior to console.log archaeology for state-dependent bugs.",
+          "CPU profiling (--cpu-prof, or the inspector's profiler) answers 'where does time go' with sampled stacks; heap snapshots compared over time answer 'what keeps growing' for leaks (retained objects via closures, caches, listeners).",
+          "Event-loop lag is measurable (e.g. a timer-drift check or perf_hooks.monitorEventLoopDelay) and belongs in service metrics: rising lag is the early warning of blocking code long before timeouts report it."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "node-production",
+        "name": "Production Node — Scaling, Clustering & Deployment",
+        "key_points": [
+          "One Node process executes JS on one core: scale CPU-bound throughput with multiple processes (Node's cluster module, a process manager's cluster mode, or multiple containers) behind a load balancer — worker_threads serve in-process CPU offloading, not request scaling.",
+          "Graceful shutdown is a sequence: on SIGTERM, stop accepting new connections (server.close), let in-flight requests finish (with a bounded drain timeout), close database pools and consumers, then exit 0 — orchestrators send SIGTERM before SIGKILL precisely to buy this sequence its seconds.",
+          "Configuration comes from the environment (twelve-factor): no secrets in the repo or image, per-environment values injected by the platform, and the app fails fast at boot when a required variable is missing rather than misbehaving later.",
+          "Health (liveness: the process is up) and readiness (dependencies reachable, able to serve) are different endpoints with different consumers — failing liveness restarts the container; failing readiness only removes it from rotation.",
+          "An uncaughtException or unhandledRejection means the process state is unknown: log it with full context and exit non-zero; 'catch and continue' keeps a corrupt process serving traffic, converting one crash into unbounded weirdness."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 12,
+    "minutes": 90,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "JavaScript fluency (async/await, promises, closures)",
+      "why_needed": "Node's entire model is JavaScript's: the event loop, promise semantics, and module systems assume you already speak the language."
+    },
+    {
+      "track": "HTTP fundamentals",
+      "why_needed": "Status codes, headers, CORS, and caching are protocol facts Express merely exposes; debugging APIs without them is guesswork."
+    },
+    {
+      "track": "SQL and relational basics",
+      "why_needed": "Parameterized queries, transactions, and indexes are database concepts the Node layer must use correctly, not abstractions it replaces."
+    }
+  ],
+  "math": [],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "node-runtime",
+        "lesson_title": "One Runtime, Two Module Systems, One Manifest",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "73a400ac971cf597dd8a1397884be8e4ea344b8fd644bcae8d8abf3edcbe4d57",
+        "words": 172,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 78.665,
+        "rms_db": -24.49,
+        "audio_sha256": "977c0eeda6ac91fa8cc9a0788bf08f50d7b0128ab5bc3f87b80c3129ad90260e"
+      },
+      {
+        "lesson_ref": "node-async",
+        "lesson_title": "The Loop Is the Product: Never Block It, Always Feed It Backpressure",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "a90fea7d423a82242c462c2e362803732ead4c7344e5293ea8848975aec69c30",
+        "words": 173,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 73.289,
+        "rms_db": -24.3,
+        "audio_sha256": "84fa27b3ed727ded4dbfad0cdd362f2e2f707f0ed3bf5a852486417e1e5e4b97"
+      },
+      {
+        "lesson_ref": "node-express",
+        "lesson_title": "The Pipeline Is the Architecture",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "4d4723f35c7f41c714c4449a1f6e88c423c605808e847d03a18970df1f91e31e",
+        "words": 171,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 76.916,
+        "rms_db": -24.4,
+        "audio_sha256": "55b7d8289209ab9af1178e196776a7652fab347b737cfabd91f87601bd68f324"
+      },
+      {
+        "lesson_ref": "node-data",
+        "lesson_title": "Trust Nothing at the Boundary, Verify Everything on Arrival",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "e88bb7b81be574f170c278ab2101770360e95aee50f5b88fa3a63dca4294915d",
+        "words": 176,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 77.62,
+        "rms_db": -24.43,
+        "audio_sha256": "dc00aa500b7d6f0eea4de06254a3e1c414b6ed036a75fc1458f0b683f4e3e854"
+      },
+      {
+        "lesson_ref": "node-testing",
+        "lesson_title": "Evidence Over Intuition: Tests, Inspector, Profiles",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "c7e2fd3a3324ba8dfe4b50c310bfad3aa61caa93f9f76aa64f60092140075ae7",
+        "words": 173,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 80.841,
+        "rms_db": -24.33,
+        "audio_sha256": "9b6b461fec5093a58277387db6cba45f20b6d987abfd539ca8d179a48ce5f9ca"
+      },
+      {
+        "lesson_ref": "node-production",
+        "lesson_title": "Operate It Like You Own the Pager",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "cd96b1fff180786ad26432d234a5965e2c65c5b217eab860a26e64fe60fbb544",
+        "words": 171,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 78.132,
+        "rms_db": -24.34,
+        "audio_sha256": "58e7bd425f27861b441f54aea9e87ecf0b1deb34b95d313c95962308cbe028a8"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "One Thread, Never Blocked",
+      "url": "/assets/videos/bc-bbg-b49-node-loop.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Node 24 runs JavaScript on V8 over libuv's event loop: a single thread executes your code while I/O is delegated - so the loop's throughput is the product's throughput, and blocking it is a denial of service against every request. (Build-to-baseline Batch B49 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-b49-node-loop.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-b49-node-loop.narration.md",
+      "verifiedUtc": "2026-10-25T09:46:16Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "The Pipeline Is the Architecture",
+      "url": "/assets/videos/bc-fireship-b49-node-pipeline.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "An Express application is a pipeline with a reading order - logging, parsing, security, authentication, authorization, routers, 404 handler, and finally four-argument error middleware - and Express 5 handles async errors natively through that order. (Build-to-baseline Batch B49 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-fireship-b49-node-pipeline.vtt",
+      "narrationUrl": "/assets/videos/bc-fireship-b49-node-pipeline.narration.md",
+      "verifiedUtc": "2026-10-25T09:46:16Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Operate It Like You Own the Pager",
+      "url": "/assets/videos/bc-story-b49-node-pager.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Production Node is replicated loops: N processes sized to the host's cores behind a load balancer, shared state moved to shared stores, graceful shutdown - with the app/server split keeping integration tests in-process and fast. (Build-to-baseline Batch B49 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-b49-node-pager.vtt",
+      "narrationUrl": "/assets/videos/bc-story-b49-node-pager.narration.md",
+      "verifiedUtc": "2026-10-25T09:46:16Z",
+      "httpStatus": 200
+    }
+  ]
+}

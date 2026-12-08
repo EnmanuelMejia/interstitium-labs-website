@@ -1,0 +1,3 @@
+# Identity & Access Management — Least Privilege & MFA — narration script (Kokoro am_michael, staged)
+
+Identity is the perimeter now, and account management — a line in this job description — is where the CSO will weigh you. The spine is least privilege and lifecycle discipline: joiners get what the job needs, movers get changes rather than accumulation, leavers get disabled the same day. Privilege is separate, vaulted, and reviewed; MFA is everywhere, with PKI smart cards as the DoD gold standard. And the metrics are yours to volunteer: dormant accounts, stale privileged memberships, deprovisioning time. An admin who reports his own hygiene numbers is an admin a security chief stops worrying about.

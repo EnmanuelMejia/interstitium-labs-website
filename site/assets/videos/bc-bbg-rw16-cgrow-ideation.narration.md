@@ -1,0 +1,34 @@
+# Ideas Are a Volume Game - Full Explainer Narration Script (Baseline Rework Wave 16)
+
+**Course:** THE CREATOR GROWTH METHOD - INTERSTITIUM LABS  
+**Video:** `bc-bbg-rw16-cgrow-ideation.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The method opens with an uncomfortable arithmetic from its source's public talks: the creator now synonymous with engineered hits did not begin with hits - he began with years of uploads nobody watched, studying the platform like a laboratory. The Creator Growth Method - this program's distillation of Jimmy Donaldson's publicly shared framework, from his public interviews and talks only - starts where he starts: ideas are a volume game, and the funnel is wide at the top because almost everything in it will, and should, die there.
+
+**[2 - Plain-English definition]** Requirements before design, creator edition: what must be true before a camera rolls? In plain English, ideation at scale means generating premises - one-line promises of a video - in deliberate dozens, then filtering: is the promise instantly understandable, honestly deliverable, and interesting to someone who owes you nothing? The Forty-Premise Funnel Sprint laboratory makes the volume a discipline with a clock: forty premises generated, scored against the promise test, cut without sentimentality. The companion skill is reading the mirror: the platform's analytics as an honest reflection of what you actually make - not what you intended to make - because the funnel and the mirror correct each other: volume without the mirror repeats the same miss forty times, and the mirror without volume gives you exquisite insight into three videos a year. This program's scope discipline rides along from the first lesson: the framework is distilled from the public record - interviews, talks, stated methods - and the line between a public method and a private formula is respected exactly, because a method you can inspect beats a mythology you can only worship.
+
+**[3 - Where you already use it]** You already play this volume game choosing a restaurant name, a headline, a gift: the first idea is rarely the best - it is merely the first - and professionals in every field brainstorm in dozens precisely because quality hides at quantity's far end.
+
+**[4 - Honest trade-off]** The honest trade-off: volume ideation feels wasteful - thirty-nine premises discarded for one filmed - and creators cling to the first decent idea to avoid the waste. The method's arithmetic is colder: the discarded thirty-nine cost an afternoon; the mediocre video costs the channel's scarcest asset, a slot in the audience's trust.
+
+**[5 - Sticky analogy]** Think of the funnel as a gold pan: nobody calls the river wasteful for carrying gravel - the gravel is the price of the geology that also carries gold, and the pan's job is to be wide, shaken, and unsentimental.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Our charter's Blue Ocean rule for creators: compete on the funnel's discipline, where almost nobody actually competes. Next, Genesis packages the survivor - title and thumbnail as one promise, made before the premiere, never after.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Years of misses came first
+- `[0:08-0:12]` Volume, filtered unsentimentally
+- `[0:12-0:16]` First ideas are rarely best
+- `[0:16-0:20]` Mediocre slots cost trust
+- `[0:20-0:23]` Wide pan, shaken honestly
+- `[0:23-0:26]` Next: one promise, two elements
+
+## Full script (continuous)
+
+The method opens with an uncomfortable arithmetic from its source's public talks: the creator now synonymous with engineered hits did not begin with hits - he began with years of uploads nobody watched, studying the platform like a laboratory. The Creator Growth Method - this program's distillation of Jimmy Donaldson's publicly shared framework, from his public interviews and talks only - starts where he starts: ideas are a volume game, and the funnel is wide at the top because almost everything in it will, and should, die there. Requirements before design, creator edition: what must be true before a camera rolls? In plain English, ideation at scale means generating premises - one-line promises of a video - in deliberate dozens, then filtering: is the promise instantly understandable, honestly deliverable, and interesting to someone who owes you nothing? The Forty-Premise Funnel Sprint laboratory makes the volume a discipline with a clock: forty premises generated, scored against the promise test, cut without sentimentality. The companion skill is reading the mirror: the platform's analytics as an honest reflection of what you actually make - not what you intended to make - because the funnel and the mirror correct each other: volume without the mirror repeats the same miss forty times, and the mirror without volume gives you exquisite insight into three videos a year. This program's scope discipline rides along from the first lesson: the framework is distilled from the public record - interviews, talks, stated methods - and the line between a public method and a private formula is respected exactly, because a method you can inspect beats a mythology you can only worship. You already play this volume game choosing a restaurant name, a headline, a gift: the first idea is rarely the best - it is merely the first - and professionals in every field brainstorm in dozens precisely because quality hides at quantity's far end. The honest trade-off: volume ideation feels wasteful - thirty-nine premises discarded for one filmed - and creators cling to the first decent idea to avoid the waste. The method's arithmetic is colder: the discarded thirty-nine cost an afternoon; the mediocre video costs the channel's scarcest asset, a slot in the audience's trust. Think of the funnel as a gold pan: nobody calls the river wasteful for carrying gravel - the gravel is the price of the geology that also carries gold, and the pan's job is to be wide, shaken, and unsentimental. I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Our charter's Blue Ocean rule for creators: compete on the funnel's discipline, where almost nobody actually competes. Next, Genesis packages the survivor - title and thumbnail as one promise, made before the premiere, never after.

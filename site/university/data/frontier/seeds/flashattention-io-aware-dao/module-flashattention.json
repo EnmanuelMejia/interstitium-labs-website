@@ -1,0 +1,123 @@
+{
+ "id": "frontier-seed-flashattention",
+ "title": "FlashAttention: Exact Attention Priced in Bytes Moved, Not FLOPs",
+ "seed": "flashattention-io-aware-dao",
+ "source_url": "https://arxiv.org/abs/2205.14135",
+ "as_of": "2026-11-15",
+ "license_note": "One public research paper is linked and credited, not reproduced: Dao, Fu, Ermon, Rudra & Re, FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness (arXiv:2205.14135, 2022, v2). This module restates its method and results in original prose.",
+ "notes": "Frontier-core module for IL-23: IO-aware attention. Dao et al. show attention's binding cost is HBM accesses, not arithmetic, and compute exact attention without materialising the N x N matrix — tiling plus incremental softmax in the forward pass, recomputation in the backward pass — cutting HBM accesses to Theta(N^2 d^2 M^-1) with O(N) extra memory. Paper-era results (2022, v2) against named PyTorch/HuggingFace/Megatron/MLPerf baselines on A100 hardware only; quadratic compute scaling and the hand-written-kernel cost are taught as part of the result, and no successor kernel is characterised.",
+ "objectives": [
+  "Explain: IO-awareness",
+  "Explain: The GPU memory hierarchy (paper's A100 figures)",
+  "Explain: Memory-bound vs compute-bound",
+  "Explain: Standard attention's IO cost",
+  "Explain: Tiling",
+  "Explain: Incremental (online) softmax",
+  "Explain: Recomputation in the backward pass",
+  "Explain: Exactness and memory (Theorem 1)",
+  "Explain: IO complexity (Theorem 2 and the lower bound)",
+  "Explain: Figure 2: more FLOPs, less time",
+  "Explain: Block-sparse FlashAttention",
+  "Explain: What the efficiency buys (paper-era results)"
+ ],
+ "cards": [
+  {
+   "term": "IO-awareness",
+   "definition": "Designing an algorithm around reads and writes between levels of a memory hierarchy, not just its arithmetic count. Dao et al. argue this is the missing principle in attention: on modern GPUs most Transformer operations are bottlenecked by memory accesses, so an algorithm that ignores IO optimises the wrong quantity."
+  },
+  {
+   "term": "The GPU memory hierarchy (paper's A100 figures)",
+   "definition": "High bandwidth memory (HBM): 40-80 GB at 1.5-2.0 TB/s. On-chip SRAM: 192 KB per streaming multiprocessor (108 on the A100) at an estimated ~19 TB/s — roughly an order of magnitude faster, and many orders of magnitude smaller. Attention's large intermediates live in the slow tier under the standard implementation."
+  },
+  {
+   "term": "Memory-bound vs compute-bound",
+   "definition": "Classified by arithmetic intensity (operations per byte of memory access). Large matrix multiplies are compute-bound; elementwise operations and reductions such as softmax, batch norm and layer norm are memory-bound — their time is set by data movement. Standard attention mixes both, and its memory-bound parts dominate wall-clock time."
+  },
+  {
+   "term": "Standard attention's IO cost",
+   "definition": "The standard implementation materialises S = QK^T and P = softmax(S) to HBM in separate steps: O(N^2) memory and Theta(Nd + N^2) HBM accesses. Masking and dropout on those matrices add further passes. This is why FLOP-cutting approximate methods often show no wall-clock speedup — they leave the IO cost in place."
+  },
+  {
+   "term": "Tiling",
+   "definition": "Splitting Q, K, V into blocks sized to fit SRAM, loading each block once, and computing partial attention on-chip. Tiling is what allows all of FlashAttention's steps to be fused into a single CUDA kernel — load from HBM, compute, write back once — instead of round-tripping intermediates through HBM."
+  },
+  {
+   "term": "Incremental (online) softmax",
+   "definition": "Softmax couples all columns, so tiling needs it computed block by block. Tracking each row's running maximum m(x) and unnormalised sum l(x), and rescaling earlier partial results when a new block raises the maximum, recovers the exact full softmax from per-block pieces. Only the two statistics (m, l) per row must be kept."
+  },
+  {
+   "term": "Recomputation in the backward pass",
+   "definition": "The backward pass normally needs the stored N x N matrices S and P. FlashAttention stores only the output O and the statistics (m, l) and recomputes S and P block-wise in SRAM from Q, K, V. It is selective gradient checkpointing that runs faster than storing, because recomputation spends abundant on-chip arithmetic to save scarce HBM traffic."
+  },
+  {
+   "term": "Exactness and memory (Theorem 1)",
+   "definition": "Algorithm 1 returns exactly softmax(QK^T)V — the same function as standard attention, with no approximation — using O(N^2 d) FLOPs and only O(N) additional memory beyond inputs and output. Memory therefore grows linearly in sequence length, where the standard implementation's grows quadratically."
+  },
+  {
+   "term": "IO complexity (Theorem 2 and the lower bound)",
+   "definition": "Standard attention: Theta(Nd + N^2) HBM accesses. FlashAttention: Theta(N^2 d^2 M^-1), with d the head dimension and M the SRAM size; for typical d (64-128) and M (~100 KB) that is up to 9x fewer accesses. Proposition 3 proves no exact-attention algorithm can asymptotically improve on that count over all SRAM sizes in the range."
+  },
+  {
+   "term": "Figure 2: more FLOPs, less time",
+   "definition": "GPT-2 medium, sequence 1024, A100: FlashAttention does MORE arithmetic than standard attention (75.2 vs 66.6 GFLOPs, the recomputation cost) but moves far less data (4.4 vs 40.3 GB HBM reads/writes) and finishes forward+backward in 7.3 ms vs 41.7 ms. The paper's controlled demonstration that HBM access, not FLOPs, was setting the runtime."
+  },
+  {
+   "term": "Block-sparse FlashAttention",
+   "definition": "The extension that skips zero blocks of a block-structured sparsity mask, cutting IO complexity by a factor proportional to the sparsity s. Unlike FlashAttention itself it IS approximate — and it is the paper's proof that IO-awareness is what lets a sparsity method convert FLOP savings into speed: 2-4x faster than FlashAttention, scaling to sequence length 64K."
+  },
+  {
+   "term": "What the efficiency buys (paper-era results)",
+   "definition": "BERT-large trained 15% faster than the MLPerf 1.1 record (17.4 vs 20.0 min); GPT-2 up to 3x faster than HuggingFace at identical perplexity; GPT-2 with 4K context still ~30% faster than a 1K-context Megatron run while 0.7 perplexity better; first above-chance Transformer on Path-X (61.4% at 16K); memory up to 20x smaller than exact baselines. All against named 2022 baselines on A100 hardware."
+  }
+ ],
+ "quiz": [
+  {
+   "question": "Why do many approximate attention methods fail to achieve wall-clock speedup despite reducing FLOPs?",
+   "answer": "They optimise arithmetic while ignoring IO. Attention's runtime is dominated by reads and writes of the large N x N matrices between HBM and SRAM, so cutting FLOPs to linear or near-linear leaves the binding cost untouched."
+  },
+  {
+   "question": "State the two memory tiers FlashAttention is designed around, with the paper's A100 bandwidth figures.",
+   "answer": "HBM: 40-80 GB at 1.5-2.0 TB/s. On-chip SRAM: 192 KB per streaming multiprocessor at an estimated ~19 TB/s — about an order of magnitude faster but many orders of magnitude smaller."
+  },
+  {
+   "question": "What two technical problems must be solved to avoid materialising the attention matrix in HBM?",
+   "answer": "Computing the softmax reduction without access to the whole input at once, and not storing the large intermediate attention matrix for the backward pass. Tiling with incremental softmax solves the first; recomputation from stored (m, l) statistics solves the second."
+  },
+  {
+   "question": "How does incremental softmax keep FlashAttention exact?",
+   "answer": "Each row's running maximum m and unnormalised sum l are tracked across blocks, and earlier partial outputs are rescaled whenever a new block raises the maximum. Combining the blocks with those statistics reproduces the full softmax exactly — no approximation is introduced."
+  },
+  {
+   "question": "Why is FlashAttention's recomputation faster than the standard approach, when checkpointing usually trades speed for memory?",
+   "answer": "Because the trade is priced in the right resource: recomputation spends on-chip arithmetic, which is abundant, to avoid HBM reads and writes, which are the bottleneck. Reading the stored N x N matrix from HBM costs more time than recomputing it in SRAM."
+  },
+  {
+   "question": "Contrast the HBM-access complexity of standard and FlashAttention, and state the lower-bound result.",
+   "answer": "Standard: Theta(Nd + N^2). FlashAttention: Theta(N^2 d^2 M^-1) — many times fewer for typical head dimensions and SRAM sizes. Proposition 3 shows no exact-attention algorithm can asymptotically beat that count across all SRAM sizes in the stated range."
+  },
+  {
+   "question": "In Figure 2, FlashAttention uses 75.2 GFLOPs against standard attention's 66.6, yet runs in 7.3 ms against 41.7 ms. Explain.",
+   "answer": "The extra FLOPs are recomputation. The deciding quantity is data movement: 4.4 GB of HBM reads/writes against 40.3 GB. Runtime follows the HBM traffic, not the arithmetic count — the paper's central empirical claim."
+  },
+  {
+   "question": "Does FlashAttention make attention linear-time? State precisely what becomes linear and what does not.",
+   "answer": "No. Compute stays O(N^2 d) and measured runtime still grows quadratically with sequence length. What becomes linear is the memory footprint — O(N) additional memory — and what falls severalfold is the number of HBM accesses."
+  },
+  {
+   "question": "How does block-sparse FlashAttention differ from FlashAttention in exactness and in IO complexity?",
+   "answer": "FlashAttention is exact; block-sparse is approximate — it skips masked-out blocks. Its IO complexity improves on FlashAttention's by a factor proportional to the sparsity s, which is why it is faster still and reaches sequence length 64K."
+  },
+  {
+   "question": "Give two quality results the paper attributes to longer context rather than to speed, with figures.",
+   "answer": "GPT-2 small at 4K context reaches perplexity 17.5 versus 18.2 at 1K — 0.7 better — while still training faster than the 1K baseline. And FlashAttention is the first Transformer above chance on Path-X, 61.4% at sequence length 16K, where prior models ran out of memory or stayed at chance."
+  },
+  {
+   "question": "What training-speed results does the paper report for BERT-large and GPT-2, and against what baselines?",
+   "answer": "BERT-large reaches the MLPerf target in 17.4 minutes versus NVIDIA's MLPerf 1.1 record implementation at 20.0 minutes (15% faster). GPT-2 trains up to 3x faster than the HuggingFace implementation and about 1.7-1.8x faster than Megatron-LM, at identical perplexity."
+  },
+  {
+   "question": "What limitation does the paper itself state for its approach?",
+   "answer": "Each new attention variant requires a hand-written CUDA kernel — significant low-level engineering effort — and kernels may not transfer across GPU architectures. The paper proposes high-level compilation to IO-aware kernels as future work, not as a result."
+  }
+ ]
+}

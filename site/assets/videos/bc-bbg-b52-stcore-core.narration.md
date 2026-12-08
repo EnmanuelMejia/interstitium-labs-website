@@ -1,0 +1,34 @@
+# The 210-213 Core and Its Two Clocks - Full Explainer Narration Script (Batch B52 - Build to Baseline)
+
+**Course:** HARVARD PHD STATISTICS - CORE SEQUENCE - INTERSTITIUM LABS  
+**Video:** `bc-bbg-b52-stcore-core.mp4` (narrated final, 191s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V51, 2026-10-31. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -25.3 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Harvard's Statistics doctorate publishes its arithmetic with unusual candour: sixteen courses, eight of them at the 200 level, one four-course core - and two clocks, named G2 and G3, that pace the whole degree. Arithmetic plus clocks plus a subtle distinction between a mentor and an advisor: this companion starts, as the department does, with the numbers.
+
+**[2 - Plain-English definition]** In plain English, the coursework structure is this. Sixteen courses in total, of which eight must be 200-level - the graduate altitude at which the department certifies doctoral substance. At the centre sits the core sequence, Stat 210 through 213: probability, statistical inference, and the theory-and-methods spine the qualifying examination of our next video is built directly upon. The clocks give the arithmetic its tempo: G2 - the end of the second year - and G3 - the end of the third - are the degree's named deadlines, the points by which coursework stages and the G3 notifications must be complete, so progress is measured against the calendar in units every student shares. The advising design deserves its own sentence, because the program's own lesson title insists on it: mentors are not advisors. A mentor guides the person - trajectory, choices, the human navigation of the degree; the advisor directs the research. Harvard Statistics names both roles because a doctorate fails in both dimensions, and each failure deserves its own accountable relationship. All of this runs under the current published rules - the Fall-2022 framework the department posts - because in this degree the governing document is a living page, and reading the current version is itself a professional skill.
+
+**[3 - Where you already use it]** You already run two-clock systems in a well-run project: the milestone clock that paces deliverables and the review clock that paces decisions - conflate them and either the work or the judgment starts arriving late.
+
+**[4 - Honest trade-off]** The honest trade-off: sixteen courses with eight at altitude, on named clocks, is a heavy formal load in years when research identity is also forming - the structure buys calibration and breadth at the price of early freedom, and students feel the exchange rate term by term.
+
+**[5 - Sticky analogy]** Think of the two clocks as a railway's pair of signals: the G2 signal governs the coursework train, the G3 the candidacy train - same track, different blocks, and the timetable is published so no passenger guesses.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Blue Ocean rule from our charter: win on governance so legible the student can navigate by it alone. Next, Genesis opens the qualifying examination - three branches, three temperaments, and one branch you can earn your way out of.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Sixteen courses, two clocks
+- `[0:08-0:12]` Mentors are not advisors
+- `[0:12-0:16]` Milestone clock, review clock
+- `[0:16-0:20]` Calibration costs early freedom
+- `[0:20-0:23]` Two signals, one track
+- `[0:23-0:26]` Next: the three branches
+
+## Full script (continuous)
+
+Harvard's Statistics doctorate publishes its arithmetic with unusual candour: sixteen courses, eight of them at the 200 level, one four-course core - and two clocks, named G2 and G3, that pace the whole degree. Arithmetic plus clocks plus a subtle distinction between a mentor and an advisor: this companion starts, as the department does, with the numbers. In plain English, the coursework structure is this. Sixteen courses in total, of which eight must be 200-level - the graduate altitude at which the department certifies doctoral substance. At the centre sits the core sequence, Stat 210 through 213: probability, statistical inference, and the theory-and-methods spine the qualifying examination of our next video is built directly upon. The clocks give the arithmetic its tempo: G2 - the end of the second year - and G3 - the end of the third - are the degree's named deadlines, the points by which coursework stages and the G3 notifications must be complete, so progress is measured against the calendar in units every student shares. The advising design deserves its own sentence, because the program's own lesson title insists on it: mentors are not advisors. A mentor guides the person - trajectory, choices, the human navigation of the degree; the advisor directs the research. Harvard Statistics names both roles because a doctorate fails in both dimensions, and each failure deserves its own accountable relationship. All of this runs under the current published rules - the Fall-2022 framework the department posts - because in this degree the governing document is a living page, and reading the current version is itself a professional skill. You already run two-clock systems in a well-run project: the milestone clock that paces deliverables and the review clock that paces decisions - conflate them and either the work or the judgment starts arriving late. The honest trade-off: sixteen courses with eight at altitude, on named clocks, is a heavy formal load in years when research identity is also forming - the structure buys calibration and breadth at the price of early freedom, and students feel the exchange rate term by term. Think of the two clocks as a railway's pair of signals: the G2 signal governs the coursework train, the G3 the candidacy train - same track, different blocks, and the timetable is published so no passenger guesses. I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Blue Ocean rule from our charter: win on governance so legible the student can navigate by it alone. Next, Genesis opens the qualifying examination - three branches, three temperaments, and one branch you can earn your way out of.

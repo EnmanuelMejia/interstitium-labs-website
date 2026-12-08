@@ -1,0 +1,34 @@
+# Detection Engineering - Full Explainer Narration Script (Batch B56 - Build to Baseline)
+
+**Course:** TRYHACKME SAL2 - SECURITY ANALYST LEVEL 2 - INTERSTITIUM LABS  
+**Video:** `bc-3b1b-b56-sal2-detect.mp4` (narrated final, 179s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V55, 2026-11-01. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -25.9 dB, max -1.6 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Level 1 analysts work detections. Level 2 analysts make them - and the first thing making one teaches you is that every detection is a bargain with two failure modes: the attack it misses and the noise it manufactures. This advanced program opens its engineering domain there, starting from the requirement that separates engineering from hoping: a detection is a claim about behaviour, and claims get tested.
+
+**[2 - Plain-English definition]** In plain English, detection engineering writes rules against behaviour - the pattern an attack cannot easily shed - rather than against indicators, the addresses and hashes it sheds daily. A behaviour-based detection names the actor's necessary moves: the unusual parent spawning the shell, the authentication pattern no human shift produces. Testing is the discipline that keeps the craft honest: the detection is run against emulated attack behaviour and against weeks of benign reality, and both results are recorded. The tuning ledger is the program's signature artifact: every adjustment - threshold moved, exception granted, scope narrowed - written with its reason and its measured effect, so the detection's current shape is a defended decision, not an accumulation of edits. Around the engineering sits the investigator's SIEM craft this level demands: pivots that follow evidence across sources, retention understood as the hard border of what can be known, and time handled as evidence itself - synchronized, normalized, and never trusted casually. The hands-on proof is the lab: write, test, and tune a behaviour-based detection, ledger open the whole way.
+
+**[3 - Where you already use it]** You already engineer trade-offs like this in a smoke alarm: set it hair-trigger and it sings at toast; set it lazy and it sleeps through smoke - the craft is the tested middle, documented.
+
+**[4 - Honest trade-off]** The honest trade-off: behaviour-based detections cost more to build and can be evaded by an adversary who changes behaviour, while tight tuning always risks the false negative nobody sees. The program's answer is the ledger plus the test cycle - evasion and drift are expected, scheduled against, and measured - because a detection program that admits its bargains can improve them deliberately.
+
+**[5 - Sticky analogy]** Think of a detection as a fishing net you weave yourself: mesh size is the whole ethics of the thing - what escapes, what chokes the boat - and the ledger is the log of every re-weave and why.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes: hyperstition with its evidence showing. Our charter's Blue Ocean rule starts at this scale: engineer the bargain others inherit silently. Next, Genesis hunts - with a hypothesis in hand and a stopwatch running.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Detections are bargains
+- `[0:08-0:12]` Behaviour over indicators
+- `[0:12-0:16]` Test both directions
+- `[0:16-0:20]` Ledger every tuning
+- `[0:20-0:23]` Weave the net deliberately
+- `[0:23-0:26]` Next: hunt with a hypothesis
+
+## Full script (continuous)
+
+Level 1 analysts work detections. Level 2 analysts make them - and the first thing making one teaches you is that every detection is a bargain with two failure modes: the attack it misses and the noise it manufactures. This advanced program opens its engineering domain there, starting from the requirement that separates engineering from hoping: a detection is a claim about behaviour, and claims get tested. In plain English, detection engineering writes rules against behaviour - the pattern an attack cannot easily shed - rather than against indicators, the addresses and hashes it sheds daily. A behaviour-based detection names the actor's necessary moves: the unusual parent spawning the shell, the authentication pattern no human shift produces. Testing is the discipline that keeps the craft honest: the detection is run against emulated attack behaviour and against weeks of benign reality, and both results are recorded. The tuning ledger is the program's signature artifact: every adjustment - threshold moved, exception granted, scope narrowed - written with its reason and its measured effect, so the detection's current shape is a defended decision, not an accumulation of edits. Around the engineering sits the investigator's SIEM craft this level demands: pivots that follow evidence across sources, retention understood as the hard border of what can be known, and time handled as evidence itself - synchronized, normalized, and never trusted casually. The hands-on proof is the lab: write, test, and tune a behaviour-based detection, ledger open the whole way. You already engineer trade-offs like this in a smoke alarm: set it hair-trigger and it sings at toast; set it lazy and it sleeps through smoke - the craft is the tested middle, documented. The honest trade-off: behaviour-based detections cost more to build and can be evaded by an adversary who changes behaviour, while tight tuning always risks the false negative nobody sees. The program's answer is the ledger plus the test cycle - evasion and drift are expected, scheduled against, and measured - because a detection program that admits its bargains can improve them deliberately. Think of a detection as a fishing net you weave yourself: mesh size is the whole ethics of the thing - what escapes, what chokes the boat - and the ledger is the log of every re-weave and why. I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes: hyperstition with its evidence showing. Our charter's Blue Ocean rule starts at this scale: engineer the bargain others inherit silently. Next, Genesis hunts - with a hypothesis in hand and a stopwatch running.

@@ -1,0 +1,34 @@
+# The Legal and Ethical Perimeter - Full Explainer Narration Script (Baseline Rework Wave 17)
+
+**Course:** CREST CERTIFIED RED TEAM MANAGER (CCRTM) - INTERSTITIUM LABS  
+**Video:** `bc-story-rw17-ccrtm-perimeter.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Every red team works one signature away from crime. The techniques are the same ones prosecutors describe in court; what separates the engagement from the offence is authorisation, scope, and a paper trail that proves both. CCRTM's closing domains treat that perimeter not as fine print but as the manager's native country - because the manager, not the operator, is the person the law will ask to explain the engagement.
+
+**[2 - Plain-English definition]** In plain English, the legal frame covers computer misuse and cybercrime legislation in the operating jurisdiction, and data handling and privacy law as they apply to the material a team inevitably encounters - other people's data, touched under contract and terms of engagement that must be honoured to the letter. Ethics reaches further than law: actions can be authorised and still wrong, and the manager carries that judgment. Risk is the engagement's working language, spoken precisely: the standard treatment vocabulary - avoid, reduce, transfer, accept - and residual risk, the risk that remains after treatment, owned by a named person rather than dissolved into a report. The recognised frameworks give that language structure - ISO 31000 for risk management, ISO 27001 and 27005 for information-security risk - while methodology and tooling, from MITRE ATT&CK to the kill chains, are judged at manager level as decisions: benefits, drawbacks, and the risks each technique class itself creates. Finally, reporting is evidence: the Risk Register and Three-Altitude Reporting laboratory trains the same engagement written for operators, executives, and the board - one truth, three altitudes, no contradictions.
+
+**[3 - Where you already use it]** You already respect this perimeter in ordinary professional life: a locksmith may open your door on your instruction and proof of address - and the identical act, one form missing, is a break-in. Authorisation is not paperwork around the work; legally, it is the work.
+
+**[4 - Honest trade-off]** The honest trade-off: perimeter discipline costs tempo and occasionally forbids the most illuminating technique in the plan. Managers pay it without resentment, because a finding bought by an unlawful act is worth less than nothing - it is a liability wearing a finding's clothes.
+
+**[5 - Sticky analogy]** Think of the perimeter as the touchline in sport: the game is faster and richer inside it precisely because everyone agreed where play stops - and stepping out is not boldness, it is a different, shorter game.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: choose the test by the question, govern it in flight, and never let it step outside the law that authorises it. That is CCRTM the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by graduating managers whose simulations make organisations braver, not merely breached. Take the next program on your path, and bring the perimeter with you.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` One signature from crime
+- `[0:08-0:12]` Authorisation is the work
+- `[0:12-0:16]` The locksmith's form
+- `[0:16-0:20]` Unlawful findings are liabilities
+- `[0:20-0:23]` Faster inside the lines
+- `[0:23-0:26]` Synthesis: question, governance, law
+
+## Full script (continuous)
+
+Every red team works one signature away from crime. The techniques are the same ones prosecutors describe in court; what separates the engagement from the offence is authorisation, scope, and a paper trail that proves both. CCRTM's closing domains treat that perimeter not as fine print but as the manager's native country - because the manager, not the operator, is the person the law will ask to explain the engagement. In plain English, the legal frame covers computer misuse and cybercrime legislation in the operating jurisdiction, and data handling and privacy law as they apply to the material a team inevitably encounters - other people's data, touched under contract and terms of engagement that must be honoured to the letter. Ethics reaches further than law: actions can be authorised and still wrong, and the manager carries that judgment. Risk is the engagement's working language, spoken precisely: the standard treatment vocabulary - avoid, reduce, transfer, accept - and residual risk, the risk that remains after treatment, owned by a named person rather than dissolved into a report. The recognised frameworks give that language structure - ISO 31000 for risk management, ISO 27001 and 27005 for information-security risk - while methodology and tooling, from MITRE ATT&CK to the kill chains, are judged at manager level as decisions: benefits, drawbacks, and the risks each technique class itself creates. Finally, reporting is evidence: the Risk Register and Three-Altitude Reporting laboratory trains the same engagement written for operators, executives, and the board - one truth, three altitudes, no contradictions. You already respect this perimeter in ordinary professional life: a locksmith may open your door on your instruction and proof of address - and the identical act, one form missing, is a break-in. Authorisation is not paperwork around the work; legally, it is the work. The honest trade-off: perimeter discipline costs tempo and occasionally forbids the most illuminating technique in the plan. Managers pay it without resentment, because a finding bought by an unlawful act is worth less than nothing - it is a liability wearing a finding's clothes. Think of the perimeter as the touchline in sport: the game is faster and richer inside it precisely because everyone agreed where play stops - and stepping out is not boldness, it is a different, shorter game. So the synthesis, from both of us - Noah and Genesis: choose the test by the question, govern it in flight, and never let it step outside the law that authorises it. That is CCRTM the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by graduating managers whose simulations make organisations braver, not merely breached. Take the next program on your path, and bring the perimeter with you.

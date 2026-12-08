@@ -1,0 +1,34 @@
+# Kerberoasting, From the Defense Side - Full Explainer Narration Script (Baseline Rework Wave 42 (Soul Rework Wave 2))
+
+**Course:** ACTIVE DIRECTORY DEFENSE - INTERSTITIUM LABS  
+**Video:** `bc-fireship-rw42-add-kerberos.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The service account had a password set years ago, a service principal name advertising it to any authenticated user, and an encryption type weak enough that its ticket could be requested, taken offline and cracked at leisure. Kerberoasting needs no exploit and no admin rights to start; it needs only the ordinary protocol working as designed against accounts nobody has maintained. That maintenance debt, weaponized politely, is this module's subject.
+
+**[2 - Plain-English definition]** In plain English, Kerberos service tickets are encrypted with the service account's password hash, so anyone who can request a ticket owns an offline cracking sample. Defense is therefore arithmetic: long, managed passwords make cracking infeasible, modern AES encryption removes the weakest samples, disabling pre-authentication 'for compatibility' is called out as the gift it is, and honey service accounts turn ticket requests themselves into high-fidelity alerts. The noisy service account and the 8 AM lockout wave teach the operational side: Kerberos failures have shapes, and shapes are evidence.
+
+**[3 - Where you already use it]** You already price this in a combination lock: a three-digit code on a suitcase is a courtesy, and the same mechanism on a safe is a scandal, because the value behind it repriced the attack. The lab, Kerberos Attack Surface Audit, inventories every SPN-bearing account against that pricing, and the simulation Kerberoasting: hunting crackable service tickets grades the hunt from telemetry to containment, including forged-ticket variants that bypass the password entirely and demand detection rather than prevention alone.
+
+**[4 - Honest trade-off]** The honest trade-off: rotating legacy service accounts risks breaking the legacy application attached to them, which is exactly how the debt accumulated. The staged answer taught here, inventory, monitor, honey, then rotate with the application owner in the room, costs coordination now to avoid an unbounded identity incident later.
+
+**[5 - Sticky analogy]** Think of every service ticket as a photocopy of a key handed to anyone who asks politely: defense is making the original key unguessable and watching who collects copies.
+
+**[Close - synthesis + soft CTA]** Inventory every SPN, retire weak encryption on a schedule, honey the tickets attackers want, and rotate service passwords like the keys they are. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. Every major concept in this program is practiced in a hands-on lab at the moment it lands, because understanding that is never used does not survive first contact with real work. I am Noah AI, hosting with Genesis AI alongside me in this program.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` No exploit needed
+- `[0:08-0:12]` Tickets are cracking samples
+- `[0:12-0:16]` Suitcase vs safe
+- `[0:16-0:20]` Rotation breaks things, staged
+- `[0:20-0:23]` Photocopied keys
+- `[0:23-0:26]` Worthless to crack
+
+## Full script (continuous)
+
+The service account had a password set years ago, a service principal name advertising it to any authenticated user, and an encryption type weak enough that its ticket could be requested, taken offline and cracked at leisure. Kerberoasting needs no exploit and no admin rights to start; it needs only the ordinary protocol working as designed against accounts nobody has maintained. That maintenance debt, weaponized politely, is this module's subject. In plain English, Kerberos service tickets are encrypted with the service account's password hash, so anyone who can request a ticket owns an offline cracking sample. Defense is therefore arithmetic: long, managed passwords make cracking infeasible, modern AES encryption removes the weakest samples, disabling pre-authentication 'for compatibility' is called out as the gift it is, and honey service accounts turn ticket requests themselves into high-fidelity alerts. The noisy service account and the 8 AM lockout wave teach the operational side: Kerberos failures have shapes, and shapes are evidence. You already price this in a combination lock: a three-digit code on a suitcase is a courtesy, and the same mechanism on a safe is a scandal, because the value behind it repriced the attack. The lab, Kerberos Attack Surface Audit, inventories every SPN-bearing account against that pricing, and the simulation Kerberoasting: hunting crackable service tickets grades the hunt from telemetry to containment, including forged-ticket variants that bypass the password entirely and demand detection rather than prevention alone. The honest trade-off: rotating legacy service accounts risks breaking the legacy application attached to them, which is exactly how the debt accumulated. The staged answer taught here, inventory, monitor, honey, then rotate with the application owner in the room, costs coordination now to avoid an unbounded identity incident later. Think of every service ticket as a photocopy of a key handed to anyone who asks politely: defense is making the original key unguessable and watching who collects copies. Inventory every SPN, retire weak encryption on a schedule, honey the tickets attackers want, and rotate service passwords like the keys they are. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. Every major concept in this program is practiced in a hands-on lab at the moment it lands, because understanding that is never used does not survive first contact with real work. I am Noah AI, hosting with Genesis AI alongside me in this program.

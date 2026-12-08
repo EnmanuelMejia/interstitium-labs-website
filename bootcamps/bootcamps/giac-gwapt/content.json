@@ -1,0 +1,2998 @@
+{
+ "slug": "giac-gwapt",
+ "title": "GIAC GWAPT — Web Application Penetration Tester",
+ "tagline": "Find and prove web application flaws the GWAPT way — protocol-first mapping, authentication and session attacks, SQL injection, client-side exploitation, configuration auditing, and tool-assisted testing with manual confirmation.",
+ "vendor": {
+  "name": "GIAC",
+  "certs": [
+   "GWAPT"
+  ],
+  "docs": [
+   "https://www.giac.org/certifications/web-application-penetration-tester-gwapt"
+  ]
+ },
+ "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public exam objectives of GIAC Web Application Penetration Tester (GWAPT). Not affiliated with, endorsed by, or sponsored by GIAC. Confers no certificate. All scenarios and lessons are original practice content; no exam content is reproduced.",
+ "accent": "#7c3aed",
+ "domains": [
+  {
+   "id": "gwapt-overview",
+   "name": "Web Application Overview",
+   "summary": "How web applications are built and spoken to: HTTP and HTTPS, request and response structure, HTML and JavaScript, AJAX, APIs, and the roles of browsers, proxies, servers, and databases. GIAC publishes GWAPT objective areas without percentage weights, so no weight is stated here. Knowing the protocol cold is what lets a tester tell a real flaw from normal behavior.",
+   "key_points": [
+    "An HTTP transaction is method, target, headers, and body in, status, headers, and body out — read both directions raw, not just the rendered page.",
+    "Cookies, hidden fields, and URL parameters are all client-controlled input until the server proves otherwise.",
+    "AJAX and APIs move logic to JSON endpoints; the browser view hides most of the attack surface.",
+    "HTTPS encrypts transport, not application logic — TLS does not fix injection, authorization, or session flaws.",
+    "Status codes, content types, and error detail are reconnaissance: they leak stack, framework, and sometimes data."
+   ],
+   "scenarios": [
+    {
+     "id": "giac-gwapt-sc1",
+     "title": "Reading the raw exchange",
+     "situation": "During a test of a retail checkout app, the rendered page looks ordinary, but the raw response sets two cookies, returns a JSON body the page never displays, and includes a verbose server header. Your proxy history shows the browser silently calling an extra endpoint.",
+     "prompt": "What is the best first interpretation and next step?",
+     "evidence": [],
+     "choices": [
+      "Treat the unseen JSON endpoint and response metadata as real attack surface — map and test them like any visible feature, because the application, not the rendered page, is the target",
+      "Ignore the extra endpoint because users never see it in the interface",
+      "Assume the JSON must be public data since the browser received it",
+      "Report the server header alone as a critical finding and stop testing"
+     ],
+     "answer": 0,
+     "why": "The application is everything the server will answer, not only what the UI renders. Hidden endpoints routinely expose data or functions with weaker checks because developers assumed obscurity was protection.",
+     "hint": "Start from what the server actually sent, not what the page chose to show.",
+     "objectives": [
+      "GWAPT — Web Application Overview"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc2",
+     "title": "Method matters",
+     "situation": "A profile-update form submits with POST, but you discover the same endpoint also accepts GET with parameters in the URL and changes the account email. Logs, browser history, and a referrer header to a third-party site now contain the request.",
+     "prompt": "Why is the GET behavior itself a problem worth reporting?",
+     "evidence": [],
+     "choices": [
+      "GET is faster, so the only issue is performance under load",
+      "State-changing GET requests put sensitive parameters in URLs that get logged, cached, and leaked via referrers — state changes belong on POST with anti-forgery controls",
+      "URLs are encrypted by HTTPS, so nothing about the request can ever leak",
+      "The endpoint should accept every method so clients are never blocked"
+     ],
+     "answer": 1,
+     "why": "HTTPS protects the path in transit to the origin, but URLs persist in server and proxy logs, history, and referrer headers. Safe methods must not change state; that is a protocol-level design rule, not a style preference.",
+     "hint": "Think about where a URL ends up after the request finishes.",
+     "objectives": [
+      "GWAPT — Web Application Overview"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc3",
+     "title": "Where validation lives",
+     "situation": "A developer says a comment field is safe because the React front end limits it to 200 characters and strips angle brackets. You submit directly through your proxy with a longer payload containing markup, and the server stores it.",
+     "prompt": "What does this prove?",
+     "evidence": [],
+     "choices": [
+      "The proxy is at fault for letting you edit a request the browser made correctly",
+      "Storing the payload is harmless unless the front end renders it unchanged",
+      "Client-side validation is a usability aid, never a security control — the server accepted unvalidated input, so every control must be re-implemented and enforced server-side",
+      "The finding is only theoretical because real users cannot install a proxy"
+     ],
+     "answer": 2,
+     "why": "Anyone can send any request their tooling can craft; the browser is under the tester's control. A stored payload accepted by the server demonstrates missing server-side validation regardless of what one particular client enforces.",
+     "hint": "Whose machine runs the client-side check, and who controls that machine?",
+     "objectives": [
+      "GWAPT — Web Application Overview"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-sc4",
+     "title": "AJAX surface",
+     "situation": "A dashboard loads instantly, then populates account balances a second later. The page source contains almost no data. Your proxy shows a call to an API endpoint returning balances for an account identifier supplied in the request.",
+     "prompt": "Where should testing concentrate?",
+     "evidence": [],
+     "choices": [
+      "On the page's CSS, since the data appears in the browser eventually",
+      "Nowhere — API calls made by JavaScript are internal and out of scope by definition",
+      "On speeding up the call, because a one-second delay indicates a vulnerability",
+      "On the API endpoint and its authorization — the data and the access decision live server-side in that call, and the identifier is attacker-controlled input"
+     ],
+     "answer": 3,
+     "why": "AJAX shifts the real application into API requests the page makes after loading. Those endpoints need the same authentication, authorization, and input testing as classic pages — often more, because they were built assuming only the app calls them.",
+     "hint": "Follow the data: which request actually carried the balances?",
+     "objectives": [
+      "GWAPT — Web Application Overview"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc5",
+     "title": "Error as oracle",
+     "situation": "Submitting a malformed parameter returns a detailed framework error naming the database type, a file path, and a code line number. Valid requests return normal pages.",
+     "prompt": "How should a tester use and report this behavior?",
+     "evidence": [],
+     "choices": [
+      "Record it as information disclosure that guides further testing — verbose errors reveal the stack and help target later probes, and production should return generic errors while logging detail server-side",
+      "Ignore errors entirely; only successful responses matter in a web test",
+      "Cause as many errors as possible on the production site to map the whole codebase",
+      "Treat the error page as proof the application is already compromised"
+     ],
+     "answer": 0,
+     "why": "Verbose errors are both a finding and a tool: they fingerprint technology and expose internals that sharpen subsequent attacks. The remediation is generic user-facing errors with detail kept in server logs.",
+     "hint": "What did the error teach you that the normal page did not?",
+     "objectives": [
+      "GWAPT — Web Application Overview"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-x11",
+     "title": "One Endpoint, Whole Schema",
+     "situation": "A GraphQL endpoint answers an introspection query from a low-privilege account, and a mutation reserved for admins executes under the same account.",
+     "prompt": "What is the correct ruling?",
+     "evidence": [],
+     "choices": [
+      "Introspection is the only issue",
+      "Introspection is recon (note it); the finding is per-field/per-object authorization failure — GraphQL moves the surface into the query language, and the two-account discipline applies per resolver",
+      "GraphQL is out of scope for GWAPT",
+      "Disable GraphQL"
+     ],
+     "answer": 1,
+     "why": "Modern transports keep the same discipline: enumerate (introspection), then test authorization per object and function.",
+     "hint": "Same discipline, new transport.",
+     "objectives": [
+      "Web Application Overview"
+     ],
+     "mins": 4
+    }
+   ]
+  },
+  {
+   "id": "gwapt-recon",
+   "name": "Reconnaissance and Mapping",
+   "summary": "Systematically discovering what exists before attacking it: DNS and port scanning, service and configuration identification, spidering and forced browsing, application flow charting, and session analysis. GIAC publishes no percentage weights for GWAPT objectives. A test can only cover what its map contains, so mapping quality caps finding quality.",
+   "key_points": [
+    "Map in layers: hosts, ports, services, applications, authenticated features — each layer scopes the next.",
+    "Spidering follows links the app offers; forced browsing and wordlists find what it does not offer.",
+    "robots.txt, sitemaps, JavaScript files, and comments are mapping gold — they describe intended and forgotten surface.",
+    "Chart application flow (roles, states, multi-step processes) before testing logic; you cannot spot a skipped step you never charted.",
+    "Stay inside the authorized scope and rate limits: mapping is still touching the target."
+   ],
+   "scenarios": [
+    {
+     "id": "giac-gwapt-sc6",
+     "title": "The unlinked directory",
+     "situation": "Spidering a marketing site finds 40 pages, but a wordlist probe discovers an unlinked /admin-old directory with a login form. It was absent from every menu and the sitemap.",
+     "prompt": "What is the correct handling?",
+     "evidence": [],
+     "choices": [
+      "Skip it because the application does not link to it, so users cannot reach it",
+      "Include it in the map and test it within scope — unlinked does not mean unreachable, and forgotten interfaces are prime targets because they miss patches and monitoring",
+      "Report the directory name as the finding without testing whether it functions",
+      "Assume it is a honeypot and avoid it without telling the client"
+     ],
+     "answer": 1,
+     "why": "Reachability, not linkage, defines attack surface. Anything the server answers is testable surface, and legacy admin interfaces are a classic breach path precisely because they were forgotten.",
+     "hint": "If an attacker with a wordlist can find it, whose map should contain it?",
+     "objectives": [
+      "GWAPT — Reconnaissance and Mapping"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc7",
+     "title": "Spider limits",
+     "situation": "Your spider returns only the homepage of a JavaScript-heavy application. Manual browsing through the proxy, however, reveals dozens of authenticated features and API calls.",
+     "prompt": "What went wrong and what fixes it?",
+     "evidence": [],
+     "choices": [
+      "The application has only one page, so the spider result should be accepted",
+      "Spiders fail only when the site blocks them; retrying the same crawl louder will work",
+      "Automated spiders miss JavaScript-driven and authenticated surface — supplement with manual exploration through the proxy, browser-driven crawling, and API discovery",
+      "Authenticated areas are out of scope for mapping by definition"
+     ],
+     "answer": 2,
+     "why": "Modern apps build navigation in the browser, so a link-following crawler sees a shell. Proxy-captured manual traffic shows the real surface, and authenticated mapping matters because most value sits behind login.",
+     "hint": "Which tool actually watched the application being used?",
+     "objectives": [
+      "GWAPT — Reconnaissance and Mapping"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc8",
+     "title": "Flow before flaws",
+     "situation": "A loan application has five steps: eligibility, documents, review, e-sign, funding. You notice the funding endpoint can be requested directly after eligibility if you replay its URL with your session.",
+     "prompt": "What mapping artifact made this testable?",
+     "evidence": [],
+     "choices": [
+      "The port scan, because open ports reveal business logic order",
+      "The robots.txt file, because it lists every workflow step",
+      "Nothing — logic flaws are found by fuzzing alone, without any model of the process",
+      "The application flow chart — charting the intended step order and state transitions is what exposes a direct jump as a broken workflow control"
+     ],
+     "answer": 3,
+     "why": "You cannot detect a skipped step without a model of the steps. Flow charting during mapping turns business logic from invisible to testable, which is why mapping includes states and roles, not just URLs.",
+     "hint": "What did you compare the direct request against?",
+     "objectives": [
+      "GWAPT — Reconnaissance and Mapping"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-sc9",
+     "title": "Fingerprint first",
+     "situation": "Before testing a login page, you want to know the server, framework, and whether a web application firewall is present. Response headers, error behavior, cookie names, and file extensions all offer clues.",
+     "prompt": "Why fingerprint before exploiting?",
+     "evidence": [],
+     "choices": [
+      "Identification targets the rest of the test — known stacks have known misconfigurations, default files, and bypass techniques, and a WAF changes how payloads must be delivered",
+      "Fingerprinting is a formality; exploit payloads work identically on every stack",
+      "The goal is to name the vendor in the report, which is the whole value",
+      "Fingerprinting replaces vulnerability testing once the version is known"
+     ],
+     "answer": 0,
+     "why": "Reconnaissance buys precision: the same test differs against different frameworks and behind a WAF. Fingerprinting evidence is probabilistic, so corroborate across several signals rather than trusting one header.",
+     "hint": "Which later decisions change depending on the stack you identify?",
+     "objectives": [
+      "GWAPT — Reconnaissance and Mapping"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc10",
+     "title": "Scope discipline",
+     "situation": "While enumerating subdomains in scope for example.com, you find one that resolves to a third-party SaaS tenant shared with other companies, and another belonging to a subsidiary the engagement letter excludes.",
+     "prompt": "What is the disciplined move?",
+     "evidence": [],
+     "choices": [
+      "Test both, because they resolve from the in-scope domain",
+      "Test only what authorization covers — flag the SaaS tenant and excluded subsidiary to the client for a scope decision instead of probing them on your own authority",
+      "Test the subsidiary, since it belongs to the same corporate family",
+      "Ignore both silently and omit them from the report entirely"
+     ],
+     "answer": 1,
+     "why": "Discovery is not authorization. Good mapping records everything found, then tests only what the engagement covers, surfacing boundary cases to the client rather than expanding scope unilaterally.",
+     "hint": "Who grants scope — the DNS record or the engagement letter?",
+     "objectives": [
+      "GWAPT — Reconnaissance and Mapping"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-x1",
+     "title": "The Tool You Cannot Name",
+     "situation": "A junior tester reports 'the proxy found nothing' but cannot say which proxy, which component, or what was replayed by hand.",
+     "prompt": "What is the correct ruling?",
+     "evidence": [],
+     "choices": [
+      "Tool output is tool output — accept the report",
+      "Fluency is the requirement: Burp (Proxy/Repeater/Intruder) or ZAP named and component-level work shown — replay one request in Repeater with a controlled change before any 'nothing found' claim stands",
+      "Buy a second scanner license",
+      "Clear the application"
+     ],
+     "answer": 1,
+     "why": "GWAPT tests named-tool fluency (SEC542 bench: Burp Suite, OWASP ZAP, sqlmap, ffuf, Nmap); a finding of absence requires demonstrated manual work, not an unnamed tool's silence.",
+     "hint": "Name the tool, name the component.",
+     "objectives": [
+      "Web Application Testing Tools"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gwapt-x3",
+     "title": "The Version Nobody Retired",
+     "situation": "The UI calls /api/v2/orders. JavaScript from an old bundle references /api/v1/orders, which answers — without the authorization fix shipped in v2.",
+     "prompt": "What is the correct ruling?",
+     "evidence": [],
+     "choices": [
+      "v1 is legacy — out of scope by default",
+      "The API surface is enumerated independently of the UI: v1 is live attack surface, tested with the same two-account matrix, and reported as the authorization bypass it is",
+      "Only test what the UI links",
+      "Ask the scanner"
+     ],
+     "answer": 1,
+     "why": "APIs are enumerated from OpenAPI, JS bundles, and versioned paths — not from what the current UI calls.",
+     "hint": "Enumerate independently.",
+     "objectives": [
+      "Reconnaissance and Mapping"
+     ],
+     "mins": 4
+    }
+   ]
+  },
+  {
+   "id": "gwapt-auth",
+   "name": "Web Application Authentication Attacks",
+   "summary": "How web applications prove identity, and how that proof fails: credential enumeration, password guessing and spraying, weak recovery flows, MFA weaknesses, and authentication bypass. GIAC publishes no percentage weights for GWAPT objectives. The tester distinguishes a genuinely weak mechanism from a strong one used carelessly.",
+   "key_points": [
+    "Enumeration leaks (different errors, timing, or recovery responses for valid vs invalid users) turn guessing from blind to targeted.",
+    "Online guessing is throttled by lockout, rate limiting, and alerting — test whether those controls actually trigger.",
+    "Password spraying tries few common passwords across many accounts to stay under per-account lockouts.",
+    "Recovery and enrollment flows are authentication too — a weak reset can be softer than the login it protects.",
+    "Test authentication with authorization in mind: what an account may do matters as much as how it logs in."
+   ],
+   "scenarios": [
+    {
+     "id": "giac-gwapt-sc11",
+     "title": "Two different no's",
+     "situation": "A login form answers 'user not found' for unknown accounts but 'wrong password' for real ones. Timing is identical, and there is no CAPTCHA or throttling after 30 attempts.",
+     "prompt": "What is the primary finding?",
+     "evidence": [],
+     "choices": [
+      "The wording difference is cosmetic and cannot help an attacker",
+      "The risk is only that users get confused by inconsistent messages",
+      "Username enumeration combined with unthrottled guessing — the differing response confirms which accounts exist, and nothing slows an attacker from then attacking their passwords",
+      "Throttling is unnecessary because passwords are hashed server-side"
+     ],
+     "answer": 2,
+     "why": "Enumeration converts a password attack into a targeted one. Response uniformity and throttling work as a pair; missing both means credential attacks run at machine speed against a confirmed account list.",
+     "hint": "What can an attacker learn from a failed login here, besides 'no'?",
+     "objectives": [
+      "GWAPT — Web Application Authentication Attacks"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc12",
+     "title": "Spray, don't hammer",
+     "situation": "Lockout triggers after five failures per account, and the client concludes online guessing is impossible. Their workforce uses seasonal and company-themed passwords, and the VPN and webmail share the same directory.",
+     "prompt": "Why is the conclusion wrong?",
+     "evidence": [],
+     "choices": [
+      "Attackers can simply reset the lockout by waiting, so lockout never matters at all",
+      "Spraying only works against accounts with no password policy, which this client has",
+      "Hammering one account is the only guessing pattern lockout was designed for — and it is the only one that exists",
+      "Password spraying stays under the per-account threshold by trying one or two likely passwords across many accounts — lockout counts per account, not per attacker"
+     ],
+     "answer": 3,
+     "why": "Per-account lockout stops focused hammering, not distributed patience. Spraying exploits the arithmetic: a thousand accounts times two guesses is two thousand chances that never trip a five-strike rule on any single account.",
+     "hint": "Count the attempts from the attacker's side, not one account's side.",
+     "objectives": [
+      "GWAPT — Web Application Authentication Attacks"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc13",
+     "title": "Recovery is the soft door",
+     "situation": "Login requires MFA, but 'forgot password' emails a link that, once used, lets the user set a new password and lands them fully signed in — no MFA prompt, and the link works for three days and multiple times.",
+     "prompt": "How should this be reported?",
+     "evidence": [],
+     "choices": [
+      "As an authentication bypass through the recovery flow — the reset grants a full session without the second factor and the long-lived, reusable link widens exposure if mail is compromised",
+      "As a usability strength, because users are never locked out for long",
+      "Only as a minor link-expiry observation; MFA on login covers the risk",
+      "Not at all — recovery flows are out of scope for authentication testing"
+     ],
+     "answer": 0,
+     "why": "The strength of authentication is the strength of its weakest path to a session. A reset that mints an MFA-free session makes the login's second factor decorative for anyone who can reach the mailbox or the link.",
+     "hint": "Follow the reset to its end: what kind of session does it create?",
+     "objectives": [
+      "GWAPT — Web Application Authentication Attacks"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-sc14",
+     "title": "Default and dormant",
+     "situation": "An appliance web console in scope still accepts its vendor default administrator password, and the account's last login predates the current IT team. The console can reconfigure network settings.",
+     "prompt": "What makes this more than a password hygiene note?",
+     "evidence": [],
+     "choices": [
+      "Default passwords are low severity whenever the product is old",
+      "A privileged, unmonitored, default-credential console is a ready-made foothold — severity follows the account's power and the absence of anyone watching it",
+      "The account being dormant means an attacker would avoid it",
+      "Only internet-facing defaults matter; internal consoles are trusted"
+     ],
+     "answer": 1,
+     "why": "Impact is privilege times exposure times detection gap. A dormant admin account with a published password gives an attacker powerful access nobody will notice being used.",
+     "hint": "What could someone do in the first five minutes with that account?",
+     "objectives": [
+      "GWAPT — Web Application Authentication Attacks"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc15",
+     "title": "Token in the URL",
+     "situation": "After login, the application puts a session-like 'auth token' in the URL that the support team asks users to paste into tickets when reporting problems. The token stays valid until password change.",
+     "prompt": "Why is this design dangerous even over HTTPS?",
+     "evidence": [],
+     "choices": [
+      "HTTPS encrypts URLs, so a token in one can never be exposed anywhere",
+      "The danger is only that URLs look untidy in support tickets",
+      "URLs get logged, screenshotted, and shared — a long-lived bearer token in a URL will be copied into tickets and logs, and whoever holds it holds the session",
+      "Tokens in URLs expire when the browser tab closes, so the risk is brief"
+     ],
+     "answer": 2,
+     "why": "Bearer tokens belong in headers or secure cookies with bounded lifetimes, not in the most-copied string in computing. Support workflows guarantee this token will be pasted into systems with far weaker protection than the app itself.",
+     "hint": "Where do URLs routinely end up besides the address bar?",
+     "objectives": [
+      "GWAPT — Web Application Authentication Attacks"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-x4",
+     "title": "The Token That Verifies Itself",
+     "situation": "A JWT with header alg changed to 'none' and its signature removed is accepted by the API, returning the named user's data.",
+     "prompt": "What is the finding?",
+     "evidence": [],
+     "choices": [
+      "A weak password policy",
+      "Signature verification failure: the server accepts unsigned tokens (alg=none) — a token-pipeline verification flaw, proven by the tampered request",
+      "A session timeout issue",
+      "Nothing — the payload was valid"
+     ],
+     "answer": 1,
+     "why": "JWT failures are verification failures; the tampered-token request is the evidence and the fix lives in verification configuration.",
+     "hint": "Tamper and replay.",
+     "objectives": [
+      "Web Application Authentication Attacks"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gwapt-x5",
+     "title": "Invoice 1042 Is Not Yours",
+     "situation": "Logged in as customer A, requesting customer B's invoice ID returns B's invoice in full. The UI never shows the link.",
+     "prompt": "What is the correct classification and next step?",
+     "evidence": [],
+     "choices": [
+      "Normal behavior — IDs are guessable",
+      "BOLA/IDOR: run the full two-account object-swap matrix across every identifier-bearing endpoint before reporting, so the finding carries its true scope",
+      "Report this one URL only",
+      "An authentication failure"
+     ],
+     "answer": 1,
+     "why": "BOLA is proven per object but scoped by the full swap matrix; single-URL reports understate systemic authorization failure.",
+     "hint": "Two accounts, whole matrix.",
+     "objectives": [
+      "Web Application Authentication Attacks"
+     ],
+     "mins": 4
+    }
+   ]
+  },
+  {
+   "id": "gwapt-config",
+   "name": "Web Application Configuration Testing",
+   "summary": "Auditing the platform beneath the code: server and framework settings, default content and credentials, directory and backup-file exposure, TLS and header configuration, error handling, and administrative interfaces. GIAC publishes no percentage weights for GWAPT objectives. Misconfiguration is a finding class of its own, independent of code flaws.",
+   "key_points": [
+    "Defaults are public knowledge: default pages, sample apps, manager consoles, and setup wizards must be removed or locked down.",
+    "Backup, source, and archive files left in the web root hand attackers the code — or the credentials inside it.",
+    "Security headers (CSP, X-Content-Type-Options, frame controls, HSTS) are configuration, and their absence is testable.",
+    "TLS configuration includes versions, ciphers, certificate validity, and whether HTTP truly redirects everywhere.",
+    "Old and parallel versions (staging, backup vhosts) often run with none of production's hardening."
+   ],
+   "scenarios": [
+    {
+     "id": "giac-gwapt-sc16",
+     "title": "The helpful backup file",
+     "situation": "Requesting /config.php returns the normal page, but /config.php.bak downloads as text and contains database credentials. The file was left by an editor during an incident fix months ago.",
+     "prompt": "What is the finding and its real impact?",
+     "evidence": [],
+     "choices": [
+      "A minor housekeeping issue, since the live config file itself is not readable",
+      "No impact, because the credentials are for the application's own database account",
+      "Only a problem if the database port is also open, so check that and close the ticket either way",
+      "Source and credential disclosure via a backup file in the web root — the attacker now holds database credentials, so impact extends beyond the web app to the data itself"
+     ],
+     "answer": 3,
+     "why": "Web servers serve unknown extensions as downloads; editor backups are a classic source leak. Credentials in the file collapse the distance between 'found a file' and 'owns the data', which drives severity.",
+     "hint": "What is inside the file matters more than the file's name.",
+     "objectives": [
+      "GWAPT — Web Application Configuration Testing"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc17",
+     "title": "Manager console exposed",
+     "situation": "A Tomcat manager interface is reachable on the production host and accepts a well-known default credential pair. From it, an attacker can deploy a new web application.",
+     "prompt": "How should severity be framed?",
+     "evidence": [],
+     "choices": [
+      "Critical — a deployable manager console with default credentials is effectively remote code execution on the server, not merely an information issue",
+      "Low — manager consoles are administrative conveniences, not vulnerabilities",
+      "Medium — the console is password protected, even if the password is known",
+      "Informational — default credentials are the vendor's responsibility to report"
+     ],
+     "answer": 0,
+     "why": "Judge configuration findings by the capability they grant. Application deployment means attacker-supplied code runs on the host; that is the top of the impact scale regardless of how tidy the login page looks.",
+     "hint": "What is the most powerful thing this console lets its user do?",
+     "objectives": [
+      "GWAPT — Web Application Configuration Testing"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-sc18",
+     "title": "Headers as evidence",
+     "situation": "A banking app sends no Content-Security-Policy, allows framing by any site, and serves its login over HTTPS but without HSTS. Cookies are set without Secure on some responses.",
+     "prompt": "What is the coherent configuration story?",
+     "evidence": [],
+     "choices": [
+      "Each missing header is an unrelated coincidence with no shared cause",
+      "Defense-in-depth headers are missing as a class — clickjacking, downgrade, and content-injection risks rise together, and the pattern suggests no hardening baseline is applied or checked",
+      "Headers are browser cosmetics and never change real attack outcomes",
+      "HSTS alone would compensate for all the other absences"
+     ],
+     "answer": 1,
+     "why": "Single missing headers are notes; a missing family is a process finding. Testers report the pattern because the fix is a baseline and a check, not four unrelated tickets.",
+     "hint": "Is this one oversight, or evidence about how servers here get built?",
+     "objectives": [
+      "GWAPT — Web Application Configuration Testing"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc19",
+     "title": "The forgotten vhost",
+     "situation": "The main site is hardened, but requesting the same IP with a staging hostname reaches an older copy of the app with debug mode on and no authentication on its admin section. DNS for the staging name is public.",
+     "prompt": "How do you treat a non-production copy in a production test?",
+     "evidence": [],
+     "choices": [
+      "Ignore it because staging is never part of a security assessment",
+      "Merge its findings into the main site's without naming the host",
+      "As in-scope production risk if it shares data or network trust — debug output and an open admin on a reachable copy are real exposure, and findings should state exactly which host and data were involved",
+      "Assume staging data is fake, so nothing found there can matter"
+     ],
+     "answer": 2,
+     "why": "Copies drift from production hardening while often keeping production data for 'realistic testing'. The report must attribute findings to the exact host so the client can find and fix the forgotten twin.",
+     "hint": "Same IP, different name — did the server answer differently?",
+     "objectives": [
+      "GWAPT — Web Application Configuration Testing"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc20",
+     "title": "Directory listing on",
+     "situation": "A static assets directory returns an auto-generated listing showing file names, sizes, and dates, including several export files with customer surnames in their names.",
+     "prompt": "What is the risk beyond tidiness?",
+     "evidence": [],
+     "choices": [
+      "Listings are safe because the files still require knowing their exact URLs",
+      "The only risk is that competitors see how the site is organized",
+      "Listings matter only for directories containing executable code",
+      "Listings turn guessing into browsing — attackers enumerate content they were never linked to, and names alone can leak sensitive information and guide targeted requests"
+     ],
+     "answer": 3,
+     "why": "Auto-indexing removes the need to guess URLs, which is the only thing protecting unlinked files. Filenames frequently leak structure, timing, and personal data before a single file is opened.",
+     "hint": "What does the listing give an attacker that guessing would not?",
+     "objectives": [
+      "GWAPT — Web Application Configuration Testing"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-x12",
+     "title": "A Finding Without a Number",
+     "situation": "A thorough test report describes a critical BOLA flaw in prose but gives no CVSS score, no request/response evidence, no remediation, and no retest plan. The development team deprioritizes it.",
+     "prompt": "What was missing?",
+     "evidence": [],
+     "choices": [
+      "More prose",
+      "The engagement-delivery standard: CVSS-scored, evidence-backed findings with developer-actionable remediation and a retest step — the report, not the exploit, is what the client acts on (live JD demand)",
+      "A longer executive summary",
+      "More findings"
+     ],
+     "answer": 1,
+     "why": "BX-JD demand (ASM/PNC postings): validated findings, risk ratings, remediation recommendations, and stakeholder-ready reporting are the job's deliverable.",
+     "hint": "The report is the product.",
+     "objectives": [
+      "Web Application Configuration Testing"
+     ],
+     "mins": 4
+    }
+   ]
+  },
+  {
+   "id": "gwapt-session",
+   "name": "Web Application Session Management",
+   "summary": "How sessions are created, carried, and ended: token generation and entropy, cookies and their flags, fixation, timeout, invalidation on logout and on privilege change, and TLS protection of the session. GIAC publishes no percentage weights for GWAPT objectives. Whoever holds a valid session token is, to the server, the user.",
+   "key_points": [
+    "Session tokens must be long, random, and unpredictable — sequential or timestamp-based tokens are guessable sessions.",
+    "Fixation: a token set before login must be rotated at login, or an attacker can plant a known token in a victim's browser.",
+    "Cookies need Secure, HttpOnly, and a considered SameSite; flags are session security, not decoration.",
+    "Logout and password change must invalidate server-side; clearing a cookie client-side leaves the token alive.",
+    "Idle and absolute timeouts bound how long a stolen token stays useful."
+   ],
+   "scenarios": [
+    {
+     "id": "giac-gwapt-sc21",
+     "title": "Predictable tokens",
+     "situation": "Session IDs from consecutive logins differ only in the last digits and appear to increment. You collect 200 samples from your own accounts and the pattern holds with no randomness you can detect.",
+     "prompt": "What is the attack and the correct tester action?",
+     "evidence": [],
+     "choices": [
+      "Session prediction — demonstrate with your own accounts that the sequence is forecastable, report it as broken token generation, and never hijack a real user's session to prove it",
+      "Collect a few thousand real user tokens to confirm the pattern statistically",
+      "Brute-force the next token against a live executive account for maximum report impact",
+      "Note it as a theoretical weakness only, since tokens also require a username"
+     ],
+     "answer": 0,
+     "why": "Token strength is entropy. An incrementing counter has none, so session hijacking needs no theft at all — just arithmetic. Proof uses tester-owned accounts; ethics and scope forbid touching real users' sessions.",
+     "hint": "What separates a token you must steal from a token you can compute?",
+     "objectives": [
+      "GWAPT — Web Application Session Management"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc22",
+     "title": "Fixation in practice",
+     "situation": "An unauthenticated visit sets a session cookie. After login, the same token value is still in use, now bound to your authenticated identity. The app accepts a token you supply in the URL from another browser.",
+     "prompt": "Why is this fixation, and what is the fix?",
+     "evidence": [],
+     "choices": [
+      "It is safe because the token became associated with a password at login",
+      "The pre-auth token survived the privilege change, so an attacker who plants a token in a victim's browser knows a valid authenticated token — rotate the session identifier at login and reject externally supplied tokens",
+      "The fix is a longer token; length alone prevents fixation",
+      "Fixation requires physical access to the victim's browser, so it cannot happen here"
+     ],
+     "answer": 1,
+     "why": "Fixation exploits continuity: the value the attacker chose before authentication becomes the victim's authenticated credential. Rotation at the trust boundary destroys the planted value's usefulness.",
+     "hint": "When did the token's privilege change, and did its value?",
+     "objectives": [
+      "GWAPT — Web Application Session Management"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc23",
+     "title": "Logout that doesn't",
+     "situation": "After clicking logout and seeing a goodbye page, you press Back and the app shows a login screen — but replaying the pre-logout request from your proxy, with the old cookie, returns your account page with HTTP 200.",
+     "prompt": "What did logout actually do?",
+     "evidence": [],
+     "choices": [
+      "Logout worked correctly; the proxy replay must have used cached content",
+      "The browser is at fault for resending a valid cookie after logout",
+      "It cleared state in the browser but never invalidated the session server-side — the token remains a working credential for anyone who captured it",
+      "This is expected behavior for all web applications"
+     ],
+     "answer": 2,
+     "why": "A session ends when the server forgets it, not when the browser is told to. Replaying a captured request is the definitive test, and it is why token theft stays dangerous long after victims 'log out' on shared machines.",
+     "hint": "Whose memory decides whether a session is over — client or server?",
+     "objectives": [
+      "GWAPT — Web Application Session Management"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-sc24",
+     "title": "Flags on the cookie",
+     "situation": "The session cookie is set without Secure and without HttpOnly, and the site also loads over plain HTTP on one legacy subdomain with the same cookie domain. A separate page on the app has a reflected script flaw.",
+     "prompt": "How do the session findings combine?",
+     "evidence": [],
+     "choices": [
+      "Each flag is an independent low, and findings should never be combined",
+      "HttpOnly alone makes a session cookie safe against all theft",
+      "Cookies are protected by the browser automatically, so flags change nothing",
+      "Missing flags plus a script flaw plus an HTTP surface make token theft practical — HttpOnly would have limited script access, Secure would limit network exposure, and the broad cookie domain shares the token with the weak subdomain"
+     ],
+     "answer": 3,
+     "why": "Session risk is a chain: one flaw steals, another exposes, a third widens where the token is sent. Testers explain the combined path because defenders otherwise fix flags one ticket at a time while the chain stays intact.",
+     "hint": "List every way this token could leave the user's browser.",
+     "objectives": [
+      "GWAPT — Web Application Session Management"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc25",
+     "title": "Timeout theater",
+     "situation": "A finance app advertises a 10-minute idle timeout. You find the JavaScript shows a timeout popup at 10 minutes, but the session still answers requests an hour later if you send them from the proxy.",
+     "prompt": "What is the real control state?",
+     "evidence": [],
+     "choices": [
+      "The timeout is enforced only in the presentation layer — server-side the session lives far longer, so a stolen or left-behind session remains usable well past the advertised window",
+      "The popup proves the session expired; proxy responses must be stale",
+      "Client-side timeout is the industry norm and is sufficient for finance apps",
+      "Timeout matters only for shared computers, which are out of scope"
+     ],
+     "answer": 0,
+     "why": "Security controls live where the trust decision is made: the server. A client-side popup is a reminder, not an expiry, and testing from the proxy strips the presentation away to reveal the truth.",
+     "hint": "Send the request without the browser's cooperation — does the server still say yes?",
+     "objectives": [
+      "GWAPT — Web Application Session Management"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-x6",
+     "title": "The ID That Never Changed",
+     "situation": "A tester's session ID noted before login is byte-identical after login, and the pre-login ID — set earlier by visiting an attacker link — still works.",
+     "prompt": "What is the finding?",
+     "evidence": [],
+     "choices": [
+      "Strong session management",
+      "Session fixation: the application accepts a pre-authentication ID and does not rotate it at login; rotation at trust changes, with the old ID invalidated, is the fix",
+      "A cookie length issue",
+      "CSRF"
+     ],
+     "answer": 1,
+     "why": "Fixation = attacker-minted ID + no rotation at authentication; the before/after comparison is the test.",
+     "hint": "Compare before and after login.",
+     "objectives": [
+      "Web Application Session Management"
+     ],
+     "mins": 4
+    }
+   ]
+  },
+  {
+   "id": "gwapt-sqli",
+   "name": "Web Application SQL Injection Attacks",
+   "summary": "Detecting and exploiting SQL injection: error-based, union-based, boolean and time-based blind techniques, second-order injection, and the difference between proving a flaw and exfiltrating a database. GIAC publishes no percentage weights for GWAPT objectives. Parameterized queries are the durable fix; filtering is not.",
+   "key_points": [
+    "Injection means user input changes the query's structure, not just its data — the test is whether syntax escapes its quotes.",
+    "Blind injection infers answers one bit at a time from true/false page differences or response timing.",
+    "Union-based extraction needs matching column counts and a visible column; errors often reveal both.",
+    "Second-order injection stores the payload safely, then detonates it in a later query built by another feature.",
+    "Proof should be minimal: version string or a single row from a test record, not a dumped customer table."
+   ],
+   "scenarios": [
+    {
+     "id": "giac-gwapt-sc26",
+     "title": "True page, false page",
+     "situation": "A product search returns results for a valid term. Adding a condition that is always true returns the same results; an always-false condition returns none, though no error ever appears and the page looks otherwise identical.",
+     "prompt": "What technique does this support and why?",
+     "evidence": [],
+     "choices": [
+      "No injection is possible because the application never shows a database error",
+      "Boolean-based blind injection — the application's differing response to true versus false conditions becomes a one-bit oracle an attacker can query character by character",
+      "The only conclusion is that search is case-sensitive",
+      "This proves the search uses stored procedures, which are always safe"
+     ],
+     "answer": 1,
+     "why": "Blind does not mean silent. When content differs reliably between true and false injected conditions, each request answers one yes/no question, and automation turns that into full extraction without any error message.",
+     "hint": "If errors are absent, what observable difference can carry information?",
+     "objectives": [
+      "GWAPT — Web Application SQL Injection Attacks"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc27",
+     "title": "Timing as an oracle",
+     "situation": "A login lookup shows no content difference for true and false conditions, but adding a conditional delay makes the response take five seconds only when the condition is true. You reproduce it three times.",
+     "prompt": "What have you established?",
+     "evidence": [],
+     "choices": [
+      "Nothing — response time is network noise and can never be evidence",
+      "A denial-of-service finding only, since delay is the sole effect",
+      "Time-based blind injection — a controllable, condition-dependent delay proves input reaches the query's logic, and the channel can enumerate data despite identical page content",
+      "Proof the database is slow, unrelated to injection"
+     ],
+     "answer": 2,
+     "why": "A single slow response is noise; a reproducible delay that tracks your condition is a signal you control. Reproduction and controls separate the two, which is why testers run true and false cases repeatedly before claiming the flaw.",
+     "hint": "Can you turn the delay on and off by changing only the condition?",
+     "objectives": [
+      "GWAPT — Web Application SQL Injection Attacks"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc28",
+     "title": "How much proof is enough",
+     "situation": "You confirm union-based injection in a reporting parameter and can see the query's output column. The client asks whether you dumped the user table; your rules of engagement require minimal-impact proof.",
+     "prompt": "What is the professional standard for proof?",
+     "evidence": [],
+     "choices": [
+      "Dump a sample of a thousand real rows so the client takes it seriously",
+      "Extract the full schema and password hashes, since anything less is deniable",
+      "Take no evidence at all; a verbal claim should be enough",
+      "Extract the smallest decisive evidence — database version or one tester-created record — document the capability, and stop; bulk exfiltration of real customer data is harm, not proof"
+     ],
+     "answer": 3,
+     "why": "Severity is established by demonstrated capability, not by volume of stolen data. Minimal proof protects the client's data during the very test meant to protect it, and it is what separates testing from the attack it simulates.",
+     "hint": "What is the smallest output that leaves no doubt the flaw is real?",
+     "objectives": [
+      "GWAPT — Web Application SQL Injection Attacks"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-sc29",
+     "title": "Stored, then triggered",
+     "situation": "A username field rejects quote characters at registration. Weeks of use are fine — until an admin exports users, and the export feature errors with database messages referencing a username containing a classic payload your earlier test account used in a different field.",
+     "prompt": "What class of injection is this likely to be?",
+     "evidence": [],
+     "choices": [
+      "Second-order injection — the payload was stored safely by one feature, then trusted and concatenated into a query by a second feature that assumed stored data was clean",
+      "Impossible — input that passes one validation can never inject later",
+      "A client-side issue in the export's spreadsheet program only",
+      "Evidence that registration validation makes the whole application safe"
+     ],
+     "answer": 0,
+     "why": "Data does not become trustworthy by surviving storage. Features that build queries from database values — exports, reports, merges — are injection points whose input source is the database itself.",
+     "hint": "Where did the second query get its input — from a user, or from storage it trusted?",
+     "objectives": [
+      "GWAPT — Web Application SQL Injection Attacks"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc30",
+     "title": "The proposed fix",
+     "situation": "A developer proposes fixing injection by blocking the words SELECT, UNION, and a single-quote character at the web application firewall, and asks you to retest the same payloads only.",
+     "prompt": "Why is this fix inadequate, and what is the durable one?",
+     "evidence": [],
+     "choices": [
+      "The fix is adequate because attackers only use the exact payloads you tested",
+      "Blocklists are bypassable with encodings, comments, and alternate syntax, and they protect only the paths the WAF sees — parameterized queries separate code from data at the query itself, which is the durable fix",
+      "WAF rules fail only when the attacker knows the product name",
+      "Parameterized queries are slower, so filtering is the recommended primary control"
+     ],
+     "answer": 1,
+     "why": "Injection exists because data is parsed as code. Filtering guesses at what code looks like; parameterization removes the ambiguity structurally, for every payload and every path, including ones the WAF never sees.",
+     "hint": "Does the fix change how the query is built, or only what it tries to catch?",
+     "objectives": [
+      "GWAPT — Web Application SQL Injection Attacks"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-x7",
+     "title": "The Login That Matched Everyone",
+     "situation": "A JSON login body with the password field replaced by an operator object ({\"$ne\": null}) logs the tester in as the first user in the database.",
+     "prompt": "What is the finding?",
+     "evidence": [],
+     "choices": [
+      "SQL injection",
+      "NoSQL injection: the query's structure was injected via an operator object; probe JSON parameters by behavior change and report the authentication bypass",
+      "A client-side validation bug",
+      "Normal API behavior"
+     ],
+     "answer": 1,
+     "why": "NoSQL injection attacks JSON-shaped query structure; operator payloads and behavior oracles are the proof.",
+     "hint": "Operators in JSON.",
+     "objectives": [
+      "Web Application SQL Injection Attacks"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gwapt-x8",
+     "title": "Settings That Stuck to Everyone",
+     "situation": "Posting a settings object containing a __proto__ key changes the application's default role for subsequently created users.",
+     "prompt": "What is the correct ruling and severity logic?",
+     "evidence": [],
+     "choices": [
+      "Harmless parser quirk",
+      "Prototype pollution with a live gadget: the polluted default is read by account creation, so severity follows the gadget (authorization impact) — proven, then cleaned up and documented by exact key path",
+      "Automatic critical regardless of gadget",
+      "A frontend bug only"
+     ],
+     "answer": 1,
+     "why": "Pollution severity lives in the gadget that reads the polluted property; proof plus cleanup plus the key path is the standard.",
+     "hint": "Pollute, observe, clean up.",
+     "objectives": [
+      "Web Application SQL Injection Attacks"
+     ],
+     "mins": 4
+    }
+   ]
+  },
+  {
+   "id": "gwapt-client",
+   "name": "Cross Site Request Forgery, Cross Site Scripting and Client Injection Attack",
+   "summary": "Attacks executed in or through the victim's browser: reflected, stored, and DOM-based cross-site scripting, cross-site request forgery against state-changing requests, and other client-side injection. GIAC publishes no percentage weights for GWAPT objectives. The core questions are where untrusted data lands and what authority the browser lends the attacker.",
+   "key_points": [
+    "XSS impact depends on context: HTML, attribute, JavaScript, and URL contexts each need different encoding — one filter rarely fits all.",
+    "Stored XSS reaches many victims through the application's own trusted pages; reflected needs a delivered link; DOM XSS may never touch the server.",
+    "CSRF borrows the browser's ambient authority — cookies ride along automatically, so state changes need unforgeable tokens or SameSite defenses.",
+    "An alert box proves execution, not impact; reporting should show the realistic consequence (session actions, content manipulation, admin reach).",
+    "CSP is mitigation, not a substitute for encoding output correctly."
+   ],
+   "scenarios": [
+    {
+     "id": "giac-gwapt-sc31",
+     "title": "Stored in the helpdesk",
+     "situation": "Agents view customer-submitted ticket text in an internal console. You submit a ticket whose body contains script markup from a test customer account; when an agent opens it, code runs in the agent's authenticated console session.",
+     "prompt": "Why is this stored XSS more severe than a reflected case on the public site?",
+     "evidence": [],
+     "choices": [
+      "Stored and reflected XSS are always the same severity",
+      "It is less severe because the console is internal and therefore trusted",
+      "It delivers itself to privileged victims in a trusted internal context — every agent who opens the ticket executes it, no link delivery needed, and the session it reaches is more powerful",
+      "The only impact is a popup; scripting in an agent's browser cannot affect tickets"
+     ],
+     "answer": 2,
+     "why": "Persistence plus audience decides severity. The application itself stores and serves the payload to exactly the users whose sessions an attacker wants — support staff — making this a delivery system, not a curiosity.",
+     "hint": "Who opens the payload, in what session, without being sent anything?",
+     "objectives": [
+      "GWAPT — Client-Side Attacks (XSS/CSRF)"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc32",
+     "title": "Which context",
+     "situation": "A name parameter is reflected inside a JavaScript string in the page. A payload with angle brackets is encoded by the app's filter and fails, but breaking out of the quoted string with a quote character succeeds in executing code.",
+     "prompt": "What lesson does the bypass teach?",
+     "evidence": [],
+     "choices": [
+      "The filter failed because it was too short; doubling its length would fix it",
+      "Any encoding applied anywhere protects every context equally",
+      "JavaScript contexts cannot be attacked if HTML tags are stripped",
+      "Output encoding must match the sink context — HTML encoding does not neutralize a JavaScript string context, where quote and escape handling are what matter"
+     ],
+     "answer": 3,
+     "why": "XSS defense is contextual: the browser parses the same bytes differently depending on where they land. A tester who identifies the context can predict which encoding is required and which filter is theater.",
+     "hint": "Where exactly do your bytes land in the page — markup, attribute, or code?",
+     "objectives": [
+      "GWAPT — Client-Side Attacks (XSS/CSRF)"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-sc33",
+     "title": "One click, money moved",
+     "situation": "A bank's transfer form relies on cookies alone: no anti-forgery token, cookies are SameSite=None for a partner integration, and a GET preview endpoint actually commits small transfers. A test page you control causes a logged-in test user's browser to issue the request.",
+     "prompt": "What makes the CSRF succeed here?",
+     "evidence": [],
+     "choices": [
+      "The browser automatically attaches the session cookie to a cross-site request the attacker triggers, and the server cannot distinguish it from intent — no token, permissive SameSite, and a state-changing path complete the chain",
+      "The attacker must have stolen the cookie for CSRF to work",
+      "CSRF succeeds because the bank uses cookies at all; header-only apps are immune by design",
+      "The transfer endpoint being predictable is irrelevant to the attack"
+     ],
+     "answer": 0,
+     "why": "CSRF needs no theft: the browser itself presents the credential. Defenses break the chain by demanding something a cross-site page cannot supply — a secret token — or by withholding cookies cross-site.",
+     "hint": "Who supplied the credential on the attacker's request — attacker, or browser?",
+     "objectives": [
+      "GWAPT — Client-Side Attacks (XSS/CSRF)"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc34",
+     "title": "DOM-only trail",
+     "situation": "A fragment identifier (#...) in the URL is read by page JavaScript and written into the DOM. Your payload executes, yet server logs show the payload never reached the application and the WAF saw nothing suspicious.",
+     "prompt": "Why does this DOM-based case evade server defenses?",
+     "evidence": [],
+     "choices": [
+      "Server logs missing the payload proves the execution was a browser artifact, not real XSS",
+      "The fragment is not sent in HTTP requests, and the injection happens entirely in client code — server-side filtering and logging never see the payload, so the fix must be in the JavaScript sink",
+      "A WAF rule for fragments would close this class completely",
+      "DOM XSS is harmless because the server was not involved"
+     ],
+     "answer": 1,
+     "why": "DOM XSS lives in the page's own script: source (location, storage, messages) to sink (innerHTML and friends). Because fragments stay client-side, only code review and client testing find it — and victim browsers still execute it fully.",
+     "hint": "Follow the bytes: did they ever cross the network to the server?",
+     "objectives": [
+      "GWAPT — Client-Side Attacks (XSS/CSRF)"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc35",
+     "title": "Beyond the popup",
+     "situation": "Your report draft rates a stored XSS in an admin-reviewed comment queue as medium because 'only an alert was demonstrated'. The reviewer pushes back.",
+     "prompt": "What impact framing is defensible without overstating?",
+     "evidence": [],
+     "choices": [
+      "Keep medium: without stealing a password, XSS impact is always limited",
+      "Claim full server compromise, since all script execution leads there",
+      "Script running in an admin's browser can act with the admin's session — queue actions, content changes, or a pivot to authenticated functions — so rate by the reachable victim's authority and demonstrate a benign in-session action, not just a popup",
+      "Rate it critical automatically because the word 'stored' appears"
+     ],
+     "answer": 2,
+     "why": "An alert proves execution; severity comes from whose browser and what that session can do. A restrained demonstration — performing a harmless action as the victim — makes impact concrete without crossing into real harm.",
+     "hint": "What can the victim's session do that yours cannot?",
+     "objectives": [
+      "GWAPT — Client-Side Attacks (XSS/CSRF)"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-x9",
+     "title": "The Fetcher That Fetched Inside",
+     "situation": "A URL-preview feature, given a link-local metadata address inside authorized scope, returns cloud instance credentials in the preview.",
+     "prompt": "What is the finding and its class?",
+     "evidence": [],
+     "choices": [
+      "An information disclosure in the preview UI",
+      "SSRF: the server fetched an attacker-chosen internal URL; the proof ladder (callback, then metadata, in scope) and the parse/resolve/connect layer of the failed defense define the report",
+      "A cloud misconfiguration only",
+      "XXE"
+     ],
+     "answer": 1,
+     "why": "SSRF is server-side fetching under attacker control; cloud metadata is its canonical high-impact proof.",
+     "hint": "The server fetched it.",
+     "objectives": [
+      "Cross Site Request Forgery, Cross Site Scripting and Client Injection Attack"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gwapt-x10",
+     "title": "The Helpful Image",
+     "situation": "An SVG avatar upload is parsed server-side; an external-entity definition in the SVG causes a callback to the tester's unique hostname.",
+     "prompt": "What is the finding?",
+     "evidence": [],
+     "choices": [
+      "A file upload acceptance issue",
+      "Blind XXE: XML parsing of the SVG resolved an external entity, proven out-of-band by the unique callback — any XML input (SOAP, SVG, documents) is in scope",
+      "Stored XSS",
+      "A content-type bug"
+     ],
+     "answer": 1,
+     "why": "XXE abuses XML parsers wherever XML enters — including image formats — and blind cases are proven with unique out-of-band hostnames.",
+     "hint": "XML in, entities out.",
+     "objectives": [
+      "Cross Site Request Forgery, Cross Site Scripting and Client Injection Attack"
+     ],
+     "mins": 4
+    }
+   ]
+  },
+  {
+   "id": "gwapt-tools",
+   "name": "Web Application Testing Tools",
+   "summary": "The tester's instrument bench: intercepting proxies, scanners, fuzzers, spidering and directory discovery, and scripting repetitive attacks — plus knowing each tool's blind spots. GIAC publishes no percentage weights for GWAPT objectives. Tools generate candidates; the tester's judgment confirms or discards them.",
+   "key_points": [
+    "The intercepting proxy is the workbench: it records real traffic, enables request editing and replay, and preserves evidence.",
+    "Scanners are strong on known patterns, weak on logic, workflow, and authorization — a clean scan is not a clean application.",
+    "Fuzzing varies one input systematically (values, lengths, encodings) and reads differences in status, length, timing, and content.",
+    "Every automated hit needs manual confirmation: identify the false-positive pattern before reporting.",
+    "Scripting (proxy macros, small programs) turns a one-request observation into a reliable, repeatable proof."
+   ],
+   "scenarios": [
+    {
+     "id": "giac-gwapt-sc36",
+     "title": "Scanner says clean",
+     "situation": "An automated scan of a banking app reports only informational findings. Manual testing later finds an authorization flaw: changing an account number in an API call shows another customer's balance.",
+     "prompt": "Why did the scanner miss what manual testing found?",
+     "evidence": [],
+     "choices": [
+      "The scanner was misconfigured because it did not run long enough",
+      "Authorization flaws cannot exist if a reputable scanner finds none",
+      "Manual findings after a clean scan are usually false positives",
+      "Scanners test inputs, not entitlements — the request was well-formed and returned success, and detecting the flaw requires understanding that this user should not see that account, a business rule the scanner was never taught"
+     ],
+     "answer": 3,
+     "why": "A scanner can know what a malformed request looks like; it cannot know your business rules. Logic and authorization are semantic, which is why GWAPT treats tools as support for — never a substitute for — a tester's model of the application.",
+     "hint": "What knowledge did the human use that the tool never had?",
+     "objectives": [
+      "GWAPT — Web Application Testing Tools"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc37",
+     "title": "Fuzz with a hypothesis",
+     "situation": "You suspect a coupon parameter is validated only in the UI. Rather than spraying random strings, you plan fuzz cases varying length, numeric boundaries, negative values, duplicate parameters, and encodings, watching response differences.",
+     "prompt": "What makes this good fuzzing rather than noise?",
+     "evidence": [],
+     "choices": [
+      "Each case tests a specific assumption about validation, and a defined oracle — status, length, error, or timing differences — decides what counts as interesting",
+      "More cases are always better; a million random strings beats fifty designed ones",
+      "Fuzzing succeeds when the server eventually returns any error",
+      "Watching responses is optional once the fuzzer is configured"
+     ],
+     "answer": 0,
+     "why": "Fuzzing is experimentation: hypothesis, controlled variation, observable result. Designed cases that differ in one dimension produce interpretable differences; undifferentiated noise produces logs nobody can read.",
+     "hint": "For each case you send, what question is it asking?",
+     "objectives": [
+      "GWAPT — Web Application Testing Tools"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-sc38",
+     "title": "Confirm before you claim",
+     "situation": "A scanner flags 'SQL injection' on a search parameter. Manually, the flagged payload returns a generic error page — as do a nonsense parameter, a very long string, and taking the database offline in the lab copy. True/false condition pairs produce no difference.",
+     "prompt": "What is the correct disposition of the scanner hit?",
+     "evidence": [],
+     "choices": [
+      "Report it as confirmed injection, since scanner findings are evidence by themselves",
+      "Treat it as unconfirmed and likely a false positive — the error appears to be a generic failure response, and without a differential signal (error specificity, boolean, or timing) there is no evidence of injection",
+      "Report it as critical but note the client may dispute it",
+      "Delete the hit silently and omit any mention of scanner use"
+     ],
+     "answer": 1,
+     "why": "Tools propose; testers dispose. The generic error firing for unrelated inputs destroys the causal link to the payload. Honest reporting — unconfirmed, with what was tried — protects the report's credibility for the findings that are real.",
+     "hint": "What evidence would connect the error to your payload specifically?",
+     "objectives": [
+      "GWAPT — Web Application Testing Tools"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-sc39",
+     "title": "Proxy as evidence",
+     "situation": "Mid-test you find an exploitable request, but you explored for an hour in the proxy without saving the project and cannot reconstruct which variation worked. The client asks for reproduction steps.",
+     "prompt": "What practice prevents this, and why does it matter professionally?",
+     "evidence": [],
+     "choices": [
+      "Findings can be described from memory; exact requests are optional detail",
+      "Re-running the scanner at report time regenerates any needed evidence",
+      "Save proxy projects, bookmark and annotate key requests as you go, and record exact requests/responses for each finding — a finding the client cannot reproduce cannot be fixed or verified as fixed",
+      "Screenshots of the browser are a complete substitute for request data"
+     ],
+     "answer": 2,
+     "why": "Reproducibility is the product. The proxy history is the lab notebook of web testing: preserved, annotated traffic turns an anecdote into a finding a developer can replay, fix, and retest.",
+     "hint": "Could someone else replay your finding from your notes alone?",
+     "objectives": [
+      "GWAPT — Web Application Testing Tools"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "giac-gwapt-sc40",
+     "title": "Script the repetition",
+     "situation": "Proving a blind flaw needs 400 nearly identical requests differing in one character position, with answers read from response length. Doing this by hand in the proxy would take hours and invite mistakes.",
+     "prompt": "What is the tooling judgment?",
+     "evidence": [],
+     "choices": [
+      "Manual work is more rigorous, so spend the hours; tooling weakens proof",
+      "Write a script, but keep it secret so the client cannot check the method",
+      "Send all 400 requests at maximum speed against production without regard to load",
+      "Automate it with a script or proxy intruder-style tool — mechanical repetition is what tooling is for, and scripted requests are consistent, logged, and re-runnable if the client questions the result"
+     ],
+     "answer": 3,
+     "why": "Choosing tools is judgment about scale and care: blind extraction is infeasible manually, so scripting is the rigorous option — paired with rate awareness on a production target and a method the client may inspect.",
+     "hint": "Is the bottleneck your insight, or your typing speed?",
+     "objectives": [
+      "GWAPT — Web Application Testing Tools"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gwapt-x2",
+     "title": "Two Hundreds That Lie",
+     "situation": "An ffuf run returns 400 results with status 200; 398 share the login page's exact length.",
+     "prompt": "What do the results actually show?",
+     "evidence": [],
+     "choices": [
+      "400 discovered pages",
+      "A baseline failure: the 398 identical-length 200s are the error/login page served with 200 — filter by the baseline length and only the 2 outliers are candidates",
+      "A server fault",
+      "Wordlist too large"
+     ],
+     "answer": 1,
+     "why": "Fuzzing is judged against a baseline (status/length/timing); identical-length responses are one page, not hundreds of discoveries.",
+     "hint": "Baseline first, filter by length.",
+     "objectives": [
+      "Web Application Testing Tools"
+     ],
+     "mins": 4
+    }
+   ]
+  }
+ ],
+ "lessons": [
+  {
+   "domain_id": "gwapt-overview",
+   "title": "Read the Protocol, Not the Page",
+   "concepts": [
+    "HTTP is a text conversation with strict grammar: a request line naming method and target, headers carrying metadata and credentials, and an optional body. Responses mirror the shape with a status code that classifies the outcome. A tester who reads raw exchanges sees parameters, cookies, and endpoints the rendered page conceals, and can rebuild any request by hand.",
+    "Everything the browser sends is attacker-controlled: user agents lie, hidden fields are visible, referrers are optional, and JavaScript validation can be bypassed by sending requests directly. This single fact organizes web security — any control that runs only in the client is a suggestion. Server-side enforcement is the only enforcement.",
+    "Modern applications are APIs with a web front end. AJAX calls fetch JSON, single-page apps route in the browser, and mobile clients hit the same endpoints. Testing must therefore inventory API operations with the same rigor as pages, because authorization and validation gaps concentrate where developers assumed only their own client would call.",
+    "State is manufactured: HTTP is stateless, so applications bolt on cookies, tokens, and server-side session stores to remember users. Every mechanism for remembering is a mechanism for impersonating. Understanding where state lives — client, server, or token itself — tells you what stealing or forging it requires.",
+    "Errors, headers, and status codes are the application's accent: they reveal framework, version habits, and internal structure. Testers collect them passively throughout an engagement. Defenders treat that accent as disclosure, returning uniform errors and minimal headers while keeping detail in private logs."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "GET /account?id=1042 HTTP/1.1\nHost: shop.example\nCookie: session=9f2c...\nAccept: application/json\n\nHTTP/1.1 200 OK\nContent-Type: application/json\nSet-Cookie: prefs=dark; Path=/\n\n{\"id\":1042,\"balance\":118.20,\"tier\":\"gold\"}\n\nReading notes:\n- id is client-supplied input: test authorization, not just format\n- balance/tier were never rendered on the page you came from\n- cookie carried the session; no token in the body means cookie is the credential"
+   },
+   "pitfalls": [
+    "Testing only what the UI shows and missing API surface",
+    "Trusting client-side validation as a control",
+    "Ignoring errors and headers as mere noise"
+   ],
+   "try_it": "In 25 minutes, browse a practice app (e.g. a local OWASP Juice Shop) through an intercepting proxy. List every distinct endpoint, method, and parameter you triggered, and mark which responses contained data the page never displayed."
+  },
+  {
+   "domain_id": "gwapt-recon",
+   "title": "Mapping Caps Finding Quality",
+   "concepts": [
+    "Mapping proceeds in layers, and each layer scopes the next: network discovery finds hosts, port scanning finds services, fingerprinting identifies stacks, spidering and browsing find application features, and authenticated exploration finds the features that hold value. Skipping a layer does not save time; it silently removes a class of findings.",
+    "Two discovery styles complement each other. Spidering follows what the application offers — links, forms, scripts — and therefore models intended use. Forced browsing guesses what the application hides, using wordlists of common paths, backups, and admin names. Intended surface shows you the design; hidden surface shows you the history, including everything that was supposed to be temporary.",
+    "JavaScript-heavy and authenticated applications defeat naive crawlers, so mapping is partly manual: browse every role through the proxy, let the proxy accumulate the true map, and mine JavaScript files for endpoint strings. Role matters — the same application is three different maps for anonymous, customer, and administrator users.",
+    "Flow charting converts a pile of URLs into a model: states, transitions, roles allowed at each step, and data carried between steps. That model is the reference against which workflow abuse, forced browsing, and missing authorization become visible. Without it, logic testing is guessing.",
+    "Mapping touches the target, so it inherits engagement discipline: respect scope, watch rates so discovery does not become denial of service, and log what you find even when authorization is unclear. Found-but-untested items belong in the report as observations with a scope note, not in a scanner pointed onward."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Target: training portal (in scope)\nLayer  Hosts/ports        Surface found\n-----  -----------------  ---------------------------\nDNS    portal, api, old   3 hosts (old = out of scope?)\nPorts  443 all, 8080 api  mgmt console on api:8080\nSpider 34 pages            + JS mining: 61 API routes\nRoles  anon 12, user 48,  admin +19 routes\nFlow   enroll>pay>exam    pay step accepts direct\n                           jump from enroll (test!)\nRule: every row either gets tested or gets a scope note."
+   },
+   "pitfalls": [
+    "Accepting the spider's map as the application's map",
+    "Testing discovered systems that authorization does not cover",
+    "Charting URLs but never roles, states, or workflow order"
+   ],
+   "try_it": "Take an application you may test and produce a one-page map: hosts, ports, roles, the ten most sensitive endpoints, and one multi-step flow charted as states. Note one thing forced browsing found that spidering did not."
+  },
+  {
+   "domain_id": "gwapt-auth",
+   "title": "Authentication Is a System, Not a Screen",
+   "concepts": [
+    "A login form is the visible tip of an identity system that also includes registration, recovery, enrollment, MFA, remember-me, and account lockout. Attackers shop the whole system for the softest path to a session. Testers must therefore enumerate every path that mints or restores a session and rate the system's strength by its weakest one.",
+    "Enumeration is the attacker's first gift: responses, timing, registration errors, and recovery messages that distinguish real from fake accounts convert blind guessing into targeted attack. Uniform responses and uniform timing are cheap controls, but they must cover every oracle — a safe login beside a chatty recovery form still leaks the directory.",
+    "Guessing defenses are arithmetic, not vibes. Per-account lockout stops hammering one account; spraying spreads few passwords across many accounts and stays under thresholds; credential stuffing replays breached pairs at machine scale. Effective defense layers velocity checks per source, per account, and across accounts, plus breached-password screening and MFA.",
+    "MFA raises the cost of password compromise only when every session-minting path demands it. Resets, fallback codes, enrollment changes, and 'trusted device' cookies are part of MFA's real strength. A tester traces each path to the session it produces and checks whether the second factor was actually required.",
+    "Dormant, default, and service accounts are authentication's long tail: they hold privilege, escape password rotation, and are watched by nobody. Inventorying them is testing, not housekeeping, because an attacker will inventory them too. Findings should name the account, its privilege, its last use, and the monitoring gap."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Path audit for one app:\nPath             Factor(s)      Session minted   Verdict\nlogin            pw + TOTP      full             ok\nreset via email  mail only      full (!)         bypass\nremember-me      cookie 30d     full, no TOTP    weak\nadmin default    pw (default)   full             critical\nhelpdesk reset   agent verbal   full             review\nRule: system strength = weakest row, not the login row."
+   },
+   "pitfalls": [
+    "Testing the login page and declaring authentication strong",
+    "Counting lockout as proof guessing is impossible (spraying)",
+    "Treating recovery and enrollment as out of scope for authentication"
+   ],
+   "try_it": "In 30 minutes, list every way a practice application lets a user obtain or regain a session (login, reset, remember-me, SSO, enrollment). For each, write the factors required and the session's powers, then identify the weakest path."
+  },
+  {
+   "domain_id": "gwapt-config",
+   "title": "The Platform Is Part of the Application",
+   "concepts": [
+    "Configuration testing starts from a simple premise: beneath your code sits a stack — server, framework, libraries, TLS, headers — whose settings are public knowledge when they are defaults. Attackers carry checklists of those defaults. Testers do too, and work them host by host rather than sampling one 'representative' server.",
+    "Exposure findings cluster: backup and source files in the web root, directory listings, sample applications, setup wizards never removed, and management consoles reachable from networks that should never see them. Each is trivially checked and disproportionately damaging, because they hand over code, credentials, or control rather than mere data.",
+    "Transport and header configuration form the defensive shell: TLS versions and ciphers, certificates, genuine HTTP-to-HTTPS enforcement, HSTS, content-type sniffing controls, framing policy, and a content security policy. Testers check the shell on every vhost, including the forgotten ones, because shells are applied per-server and forgotten servers are forgotten completely.",
+    "Error handling is configuration with a security voice: detailed errors help developers and inform attackers in equal measure. The production posture is generic outward errors, rich inward logs, and a tester verifies both halves — triggering errors as an anonymous user and confirming nothing structural leaks.",
+    "Parallel environments are configuration's shadow: staging, backup, old, and test vhosts often share production data and network trust with none of production's hardening. A serious configuration review inventories every name that resolves to the infrastructure and tests the twins, not just the flagship."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Hardening check (per host!):\nItem                     prod   staging  verdict\ndefault console removed  yes    NO       critical\nbackup files in webroot  none   2 found  high\nTLS 1.0/1.1              off    ON       medium\nHSTS                     on     off      medium\nverbose errors           off    ON       medium\ndirectory listing        off    ON       low\nSame build script, different result = no baseline."
+   },
+   "pitfalls": [
+    "Checking one host and generalizing to the estate",
+    "Rating deployable consoles and source leaks by how tidy they look",
+    "Accepting 'staging has fake data' without verifying it"
+   ],
+   "try_it": "Pick a server you administer or a local test stack. Write a 10-item hardening checklist from this lesson, run it against two environments (or two vhosts), and compare — then write the baseline rule that would have prevented the differences."
+  },
+  {
+   "domain_id": "gwapt-session",
+   "title": "Whoever Holds the Token Is the User",
+   "concepts": [
+    "A session token is a bearer credential: the server trusts whoever presents it. Its security therefore rests on three properties — it must be unguessable (sufficient length from a strong random source), unstealable in practice (protected in transit and in the browser), and revocable (the server can kill it). Testing examines all three, because failure in any one is sufficient.",
+    "Generation flaws are studied statistically with tester-owned accounts: collect many tokens, look for structure — timestamps, counters, short alphabets, embedded user data. You do not need to predict a stranger's token to prove the scheme is broken; showing the generator's pattern from your own samples establishes it.",
+    "Fixation is a lifecycle flaw: the token's value survives the moment its privilege changes. The general rule is rotation at every trust transition — authentication, privilege escalation, password change. A tester checks by comparing token values before and after each transition, and by testing whether the application accepts a token value the tester chose.",
+    "Cookie flags are small text with large consequences. Secure keeps the token off plaintext channels, HttpOnly keeps it away from scripts (limiting XSS fallout), SameSite limits cross-site sending, and Path/Domain scope decides which sibling applications receive it. Broad scope to a weak subdomain is a session finding, not a DNS detail.",
+    "Ending sessions is a server decision. Logout, password change, and administrative disablement must invalidate the server's record; idle and absolute timeouts bound the residue. The definitive test is replay: capture a token, end the session by each route, and replay — any 200 response afterward is the finding, whatever the UI claimed."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Token lifecycle test:\nEvent              Token before  Token after  Server accepts old?\nanon visit         -             A            -\nafter login        A             A (!)        yes  -> fixation\nafter logout       A             (cleared)    YES (!) -> no kill\nafter pw change    B             C            no (B dead)\nidle 15 min        C             C            yes  -> check policy\nTwo lifecycle failures, both invisible from the UI."
+   },
+   "pitfalls": [
+    "Judging session strength by token length alone",
+    "Testing logout by watching the browser instead of replaying",
+    "Forgetting that subdomain scope shares tokens with weaker apps"
+   ],
+   "try_it": "Using two accounts you own on a practice app, run the lifecycle table: record the token at visit, login, logout, and password change, and replay the old token after each event. Report which transitions rotate and which invalidate."
+  },
+  {
+   "domain_id": "gwapt-sqli",
+   "title": "Injection Is a Grammar Problem",
+   "concepts": [
+    "SQL injection happens when a query is built by gluing strings together, so user input is parsed as part of the query's grammar. Once input can alter grammar — closing a quote, adding a condition, appending a statement — the attacker is programming the database with the application's privileges. Every detection technique is a way of proving that grammar escaped.",
+    "Error-based detection leans on the database talking back: malformed syntax produces errors whose wording fingerprints the engine and sometimes the query itself. It is fast but depends on verbose errors, which well-run applications suppress — so absence of errors proves nothing, and testers move to inference techniques.",
+    "Blind inference turns the application into an oracle. Boolean-based attacks read true/false from content differences; time-based attacks read them from delays the attacker controls. Both extract data character by character using comparisons, which is slow by hand and trivial by script — a key reason 'blind' never means 'safe' or 'low severity'.",
+    "Union-based extraction is the direct route when the query's output reaches the page: match the column count, place your data in a visible column, and read rows directly. Between union, error, boolean, and timing, a tester picks whichever channel the application happens to leave open — the application's behavior chooses the technique.",
+    "Only parameterization closes the class: the query's grammar is fixed before data arrives, and input can only ever be a value. Escaping, filtering, and WAF rules are speed bumps with known bypasses. A complete test also checks second-order paths, where stored data is later glued into queries by features that trusted it."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Inference, one character at a time:\nGoal: first letter of admin's reset token\nInjected condition        Page    Meaning\n'token' LIKE 'a%'          full    not a\n'token' LIKE 'b%'          empty   ...\n... binary search ...\n'token' LIKE 'm%'          full    first char = m\nEach request = 1 yes/no answer.\n~5 requests per char (binary search over alphabet)\nFull token = patience x automation, nothing more."
+   },
+   "pitfalls": [
+    "Declaring 'no errors, no injection' without blind testing",
+    "Proving injection by dumping real customer tables",
+    "Accepting WAF keyword blocking as the fix"
+   ],
+   "try_it": "Against a deliberately vulnerable local app (e.g. DVWA at low security), confirm one injection three ways if possible: error, boolean difference, and timing. Write which channel each used and why the others were or were not available."
+  },
+  {
+   "domain_id": "gwapt-client",
+   "title": "The Browser Is an Execution Environment You Share",
+   "concepts": [
+    "Cross-site scripting is a data-flow problem: untrusted input reaches a browser sink — HTML, attribute, script, URL — without encoding matched to that sink. The browser cannot tell the application's bytes from the attacker's, so it executes both with the application's authority. Classify every case by storage (reflected, stored, DOM) and by sink context; the two axes together predict impact and fix.",
+    "Stored XSS is the heavyweight because the application becomes the delivery mechanism and the victims are whoever reads the content — often staff. Reflected XSS needs a crafted link delivered to a victim, which lowers reach but not per-victim impact. DOM XSS lives in client code and may never appear in server logs, so it is found by reading JavaScript, not by watching the server.",
+    "CSRF is the mirror image: instead of injecting code into a trusted page, the attacker submits requests from an untrusted page and lets the browser attach the victim's ambient credentials. The server sees a perfectly authenticated request. Defenses must therefore demand evidence of intent — a secret token, a strict SameSite policy, or a custom header a cross-site form cannot set.",
+    "Impact analysis separates professionals from payload collectors. Script in a victim's browser can perform any action that victim can, read what they can read on that origin, and rewrite what they see. Report that reachable impact, demonstrated benignly, rather than stopping at an alert dialog or inflating to server compromise without a path.",
+    "Defenses layer but do not substitute: contextual output encoding is the fix for XSS; tokens and SameSite are the fix for CSRF; a content security policy buys down XSS consequences when encoding misses a spot. A tester verifies the primary control, then notes the layers — and never accepts a policy header as proof the underlying flaw is gone."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Source -> sink map for one page:\nSource                 Sink              Class    Fix\nticket body (stored)   agent innerHTML   stored   encode on output\n?q= param reflected    JS string         refl.    JS-context encode\nlocation.hash          element.innerHTML DOM      textContent instead\nform POST (no token)   /transfer action  CSRF     token + SameSite\nFour rows, four different fixes — 'sanitize input'\nis not one of them."
+   },
+   "pitfalls": [
+    "Proving XSS with an alert and never analyzing victim or impact",
+    "Assuming one encoding routine protects every sink context",
+    "Believing cookies alone cause CSRF and tokens are optional"
+   ],
+   "try_it": "On a practice app, find one input that reaches a page. Record its source, sink, and context, predict the correct encoding, and test one payload per context (HTML, attribute, script) to see which the application actually neutralizes."
+  },
+  {
+   "domain_id": "gwapt-tools",
+   "title": "Tools Propose, Testers Dispose",
+   "concepts": [
+    "The intercepting proxy is the center of web testing because it sees ground truth: every request and response, editable and replayable. Fluency means more than watching traffic — it means scoping the target, filtering noise, bookmarking evidence, and using match-and-replace or macros deliberately. A tester's proxy project is their lab notebook and should be saved, annotated, and exportable.",
+    "Scanners automate known patterns at scale: they are excellent at coverage of common checks across hundreds of parameters and poor at anything requiring understanding — workflow, authorization, business rules, multi-step state. The professional posture is to run them early for breadth, then spend human time where scanners are blind, and to say so in the report's methodology.",
+    "Fuzzing is disciplined variation: choose an input, a dimension to vary (encoding, length, boundary, type, duplication), and an oracle that flags interesting responses. Intruder-style tools and small scripts make the variation mechanical so the tester can do the thinking — reading differences and deciding which deserve a manual second look.",
+    "Confirmation is a formal step, not a courtesy. For each automated hit, reproduce it manually, test the controls (does the same error fire for benign nonsense?), and classify: confirmed, false positive, or unconfirmed with reasons. Reports that carry unconfirmed scanner output as findings destroy the credibility of the real ones.",
+    "Scripting extends the tester's hands for tasks that are mechanical but judgment-gated: blind extraction, token sampling, session lifecycle checks across accounts. Scripts should be rate-aware on production targets, logged, and shown to the client on request — method transparency is part of why the results can be trusted."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Tool workflow for one target:\n1 proxy: browse all roles -> site map (ground truth)\n2 scanner: run scoped, authenticated -> candidate list\n3 triage: 41 hits -> 9 confirmed, 30 false pos,\n   2 unconfirmed (documented why)\n4 manual: logic, authz, workflow (scanner-blind zone)\n   -> 6 findings, incl. the engagement's only critical\n5 fuzz/script: prove blind + lifecycle cases\nReport methodology names which step found what."
+   },
+   "pitfalls": [
+    "Reporting scanner output without manual confirmation",
+    "Letting a clean scan shorten manual logic and authorization testing",
+    "Losing evidence by not saving and annotating proxy work"
+   ],
+   "try_it": "Run a scanner against a practice app, take its five highest hits, and manually confirm or refute each with control tests. Write the disposition and the evidence for each — this triage table is the exercise's deliverable."
+  },
+  {
+   "domain_id": "gwapt-tools",
+   "title": "The Named Bench: Burp Suite, OWASP ZAP, sqlmap, ffuf, and Nmap — Fluency, Not Button-Pushing",
+   "concepts": [
+    "Burp Suite is the tester's workbench: Proxy intercepts every request for manual inspection and modification, Repeater replays a single request with controlled changes, Intruder automates patterned variations, and the site map accumulates the application's true shape from real browsing. Fluency means knowing which component answers which question — not running the scanner and reading its verdicts.",
+    "OWASP ZAP is the open-source counterpart: an intercepting proxy and scanner whose value in an engagement is a second, independent view. Where Burp and ZAP disagree, the disagreement itself is the finding to investigate — two tools rarely share the same blind spot.",
+    "sqlmap automates SQL injection detection and exploitation once a tester has found a candidate parameter by hand. Its discipline is order: manual proof first (one boolean or timing oracle), then sqlmap with the exact request file, the tamper and technique flags chosen deliberately, and output treated as evidence to verify — never as a finding by itself.",
+    "ffuf is the fuzzer for content and parameter discovery: a wordlist, a FUZZ marker, and response filtering by status, size, and word count so the signal is not drowned in identical error pages. Nmap owns the layer below the application — ports, services, and versions — because a web test that never looks at the host misses the forgotten service on the forgotten port.",
+    "Exam discipline: a stem asking how to replay one modified request rewards Burp Repeater; a stem about discovering unlinked paths at speed rewards ffuf with response filtering; a stem about confirming a hand-found injection parameter rewards sqlmap run against the saved request."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "BENCH CARD\nBurp: Proxy/Repeater/Intruder/sitemap | ZAP: independent second view\nsqlmap: after manual proof, on the saved request | ffuf: FUZZ + filter by size/status\nNmap: the host beneath the app — ports, services, versions"
+   },
+   "pitfalls": [
+    "Reporting a scanner or sqlmap output line as a finding without a manual control test.",
+    "Fuzzing with no response filtering, then drowning in identical 404/200 noise.",
+    "Testing the application for days without ever scanning the host it runs on."
+   ],
+   "try_it": [
+    "In a local practice app: capture one request in Burp Proxy, replay it in Repeater with one parameter changed, run one filtered ffuf pass, and record what each tool uniquely showed you."
+   ]
+  },
+  {
+   "domain_id": "gwapt-tools",
+   "title": "Fuzzing and Scanning as a Workflow: Wordlists, Baselines, and False-Positive Control",
+   "concepts": [
+    "Fuzzing starts from a baseline: request the known-good and known-bad cases first and record their status, length, and timing. Every later response is judged against that baseline — a 200 that matches the error page's length is an error page wearing a 200, and a length change of a few bytes on one parameter value is often the real signal.",
+    "Wordlist choice is a hypothesis: a common-paths list tests for forgotten standard content, a technology-specific list tests what this stack usually ships, and a parameter list tests what developers usually name. Running the biggest list available is not thoroughness — it is noise generation with a runtime cost the engagement clock pays for.",
+    "Scanning is triage, not testing: the scanner proposes candidates ranked by its own confidence, and the tester's job is the control test — reproduce the claimed flaw by hand, with a benign and a malicious input, and record both responses. A candidate that cannot be reproduced manually is reported as unconfirmed or not at all, never upgraded by the scanner's severity label.",
+    "Rate and scope discipline are part of the craft: fuzzing and scanning run inside the authorized scope, at rates the target can bear, with the engagement's rules of engagement consulted before any aggressive Intruder or scan configuration — a denial of service caused by the tester is a finding about the tester.",
+    "Exam discipline: a stem with identical-length responses across all fuzz results rewards the baseline-comparison ruling; a stem with an unreproducible scanner critical rewards the manual control-test ruling; a stem about crashing a fragile target rewards the rate/scope ruling."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "FUZZ CARD\nBaseline first: known-good + known-bad, status/length/timing\nWordlist = hypothesis, not volume | Scanner proposes, control test disposes\nStay in scope, at a rate the target can bear"
+   },
+   "pitfalls": [
+    "Treating response count as coverage.",
+    "Reporting scanner severities without reproduction.",
+    "Aggressive scan settings against a target whose fragility was never assessed."
+   ],
+   "try_it": [
+    "Fuzz one parameter of a practice app: record the baseline pair, run two different wordlists, and write the one-paragraph triage note for each candidate the run produced."
+   ]
+  },
+  {
+   "domain_id": "gwapt-recon",
+   "title": "Testing the API Itself: OpenAPI, Bruno and Postman, and the Surface Behind the UI",
+   "concepts": [
+    "Modern applications are an API with a web page attached. The API surface is enumerated independently of the UI: OpenAPI/Swagger definitions (often publicly reachable), JavaScript bundles that name endpoints the UI never links, mobile traffic, and versioned base paths (v1 endpoints frequently survive, unpatched, beside v2).",
+    "Bruno and Postman turn API testing into a repeatable collection: one request per endpoint and method, environment variables for base URL and tokens, and saved examples for each role. The collection is the test artifact — another tester can replay exactly what was tested, which is what makes API findings defensible.",
+    "API authentication is tested per endpoint, not per application: drop the token, swap in another user's token, replay an expired token, and call the administrative endpoints with a standard user's credentials. APIs fail authorization far more often than they fail authentication, and they fail it endpoint by endpoint.",
+    "Input testing follows the API's own contract: send fields the schema does not declare (mass assignment), types the schema forbids, and sizes the schema limits — then read the error responses, which in APIs routinely leak stack traces, query fragments, and internal hostnames that the UI would never show.",
+    "Exam discipline: a stem about an undocumented older endpoint version rewards the versioned-surface ruling; a stem about adding an undeclared 'role' field to a JSON body rewards the mass-assignment ruling; a stem about replaying tests across roles rewards the saved-collection ruling."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "API CARD\nEnumerate independently: OpenAPI, JS bundles, mobile, old versions\nCollection per endpoint x role = the defensible artifact\nTest auth per endpoint; probe the contract: extra fields, wrong types, error leakage"
+   },
+   "pitfalls": [
+    "Testing only the endpoints the UI happens to call.",
+    "Assuming one authenticated check covers every endpoint.",
+    "Discarding verbose API errors instead of mining them."
+   ],
+   "try_it": [
+    "Against a practice API: build a small Bruno/Postman collection covering every endpoint under two roles, then run the four token tests (none, other-user, expired, low-role-on-admin) and record the matrix."
+   ]
+  },
+  {
+   "domain_id": "gwapt-auth",
+   "title": "Tokens That Lie: JWT Attacks and OAuth/OIDC Weaknesses",
+   "concepts": [
+    "A JSON Web Token (JWT) is a signed claim set the server may trust too much. The tester's first moves are decoding (never 'decrypting' — the payload is only base64url-encoded), reading the header's alg and kid, and inventorying the claims the server appears to act on: sub, role, exp, iss, aud.",
+    "The classic JWT failures are verification failures: alg=none accepted, an RS256 token verified with the public key misused as an HMAC secret, a kid that points to a file or SQL query the attacker controls, a weak HMAC secret that falls to offline guessing, and missing exp/aud checks that let expired or foreign tokens replay. Each is proven with a tampered token the server should have rejected.",
+    "OAuth and OIDC failures live in the flows around tokens: redirect_uri validation that allows attacker domains (authorization-code theft), missing or unbound state (login CSRF), implicit-flow tokens exposed in browser history and referers, and authorization codes replayed because PKCE was absent on a public client.",
+    "Session tokens and JWTs fail differently and are reported differently: a JWT flaw is usually a design/verification flaw in the token pipeline, fixed in the library configuration and key handling — not by telling users to log out. The report names the exact verification step that was skipped, with the tampered-token request as evidence.",
+    "Exam discipline: a stem with an accepted alg=none token rewards the signature-verification ruling; a stem with a code delivered to an attacker-registered redirect rewards the redirect_uri ruling; a stem with a token readable by anyone who finds it rewards the bearer-token handling ruling."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "TOKEN CARD\nJWT: decode, read alg/kid/claims, then tamper and replay\nFailures: none-alg, key confusion, weak secret, no exp/aud check\nOAuth: redirect_uri, state, PKCE — the flow is the attack surface"
+   },
+   "pitfalls": [
+    "Calling a JWT 'encrypted' and skipping the decode step.",
+    "Testing token tampering on one endpoint and clearing the whole API.",
+    "Reporting 'weak tokens' without the tampered request that proves it."
+   ],
+   "try_it": [
+    "Decode a practice JWT, list its claims, then attempt three tamperings (alg change, claim change, signature strip) against the practice API and record which the server rejected and why."
+   ]
+  },
+  {
+   "domain_id": "gwapt-auth",
+   "title": "Authorization Is Per-Object and Per-Function: BOLA, BFLA, and Privilege Escalation",
+   "concepts": [
+    "Broken Object Level Authorization (BOLA, also called IDOR) is the API-era name for the oldest web flaw: the server checks that you are logged in, but not that this object is yours. The test is mechanical and total: for every object identifier — in path, query, body, and headers — request another user's object with your token, using two test accounts whose data you control.",
+    "Broken Function Level Authorization (BFLA) is the vertical twin: standard-user tokens calling administrative functions — user management, configuration, export, deletion. The endpoint inventory from recon is replayed under the lowest-privilege role, and every success is a finding with the role and function named.",
+    "Horizontal and vertical escalation chain: a BOLA that exposes another user's data is serious; a BOLA on an administrative object, or a BFLA that creates an admin account, is critical — the report traces the chain from the first unauthorized response to the business consequence, with the two-account evidence attached.",
+    "The durable fixes are server-side authorization checks on every object access and every privileged function, applied in a shared layer rather than remembered per endpoint — which is why the report recommends the pattern, not just the patch, and why retest replays the full two-account matrix rather than the single reported URL.",
+    "Exam discipline: a stem swapping an invoice ID between two customer accounts rewards the BOLA ruling; a stem calling an admin export with a user token rewards the BFLA ruling; a stem fixing one endpoint rewards the shared-authorization-layer ruling."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "AUTHZ CARD\nBOLA/IDOR: every identifier, two accounts, swap and record\nBFLA: replay the inventory under the lowest role\nFix in a shared server-side layer; retest the whole matrix"
+   },
+   "pitfalls": [
+    "Testing authorization with a single account.",
+    "Checking the UI hides a button and calling the function protected.",
+    "Retesting only the one reported URL."
+   ],
+   "try_it": [
+    "With two practice accounts: build the object-swap matrix for every identifier-bearing endpoint you can find, plus one admin-function replay under the low role, and record pass/fail per cell."
+   ]
+  },
+  {
+   "domain_id": "gwapt-session",
+   "title": "Session Fixation and the Cookie Flags, Attack by Attack",
+   "concepts": [
+    "Session fixation is the attacker minting the session: if the application accepts a session identifier supplied before login — in a URL, a form field, or a pre-auth cookie it never rotates — the attacker sets a victim's session ID to a known value, waits for the victim to authenticate, and then simply uses the now-authenticated known ID. The test: note the pre-login ID, log in, and compare — an unchanged ID after authentication is the finding.",
+    "Rotation at trust changes is the general rule fixation violates: the session identifier must be regenerated at login, at privilege elevation, and after password change, and the old identifier must stop working — a rotated cookie whose old value still authenticates is rotation theater.",
+    "The cookie flags are individual controls with individual tests: Secure (never sent over plain HTTP), HttpOnly (not readable from JavaScript, blunting XSS session theft), SameSite (restricting cross-site sending, blunting CSRF), a scoped Path/Domain (not sprayed across subdomains), and an idle plus absolute timeout enforced server-side — logout must invalidate on the server, not merely clear the browser's copy.",
+    "Token quality is measured, not admired: collect a sample of session IDs and judge length, character set, and predictability — sequential, timestamp-derived, or low-entropy tokens are findings even before any hijack is demonstrated, because whoever holds the token is the user.",
+    "Exam discipline: a stem with the same session ID before and after login rewards the fixation ruling; a stem with a stolen cookie replayed from another machine rewards the server-side invalidation/binding discussion; a stem with a JavaScript-readable session cookie rewards the HttpOnly ruling."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "SESSION CARD\nFixation test: pre-login ID vs post-login ID — must differ, old must die\nRotate at login, elevation, password change | Logout invalidates server-side\nSecure + HttpOnly + SameSite + scoped + server-enforced timeouts"
+   },
+   "pitfalls": [
+    "Accepting a new cookie at login without testing whether the old ID still works.",
+    "Judging token randomness by eyeballing one sample.",
+    "Treating logout's cleared browser cookie as proof of invalidation."
+   ],
+   "try_it": [
+    "Against a practice app: run the fixation test, the old-ID replay test, and a flag inventory of every cookie set, and record each as pass/fail with the raw Set-Cookie lines as evidence."
+   ]
+  },
+  {
+   "domain_id": "gwapt-sqli",
+   "title": "Beyond SQL: NoSQL Injection, Command Injection, and File Inclusion and Upload",
+   "concepts": [
+    "NoSQL injection attacks the query's structure in JSON-shaped languages: in a MongoDB-style query, supplying an operator object such as {\"$ne\": null} or {\"$gt\": \"\"} where a string was expected can turn an equality check into a match-everything — the authentication bypass is the classic proof. The tester probes every JSON parameter with operator payloads and watches for behavior changes, not error messages, because NoSQL engines rarely confess.",
+    "Command injection is data reaching an operating-system shell: ping tools, file converters, image processors, and backup features are the usual carriers. Proof is a controlled command whose effect is observable — a sleep that delays the response by the chosen seconds, or an out-of-band lookup to a tester-controlled listener — never a destructive command on a real target.",
+    "Local and remote file inclusion (LFI/RFI) turn a file-path parameter into the attacker's file choice: path traversal sequences read files outside the web root (configuration and credential files are the proof standard), and upload flaws complete the family — a file the application accepts, stores in a reachable location, and then executes or serves with attacker-controlled type is a shell waiting for its first request.",
+    "Upload testing is a matrix, not a single file: extension checks bypassed by case, double extensions, and content-type spoofing; magic-byte checks bypassed by hybrid files; storage location and the served content-type recorded for every accepted variant. The finding is the combination — accepted, reachable, and interpreted — not any one weakness alone.",
+    "Exam discipline: a stem with a JSON login accepting an operator object rewards the NoSQL ruling; a stem with a diagnostic ping field rewarding a timing proof rewards command injection; a stem with an accepted file that is both reachable and executed rewards the upload-chain ruling."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "INJECTION-2 CARD\nNoSQL: operator objects in JSON params; watch behavior, not errors\nCommand: prove with sleep/out-of-band, never destructively\nLFI: traversal to config/credential proof | Upload: accepted + reachable + interpreted"
+   },
+   "pitfalls": [
+    "Hunting only for SQL syntax errors in JSON APIs.",
+    "Proving command injection with a destructive command.",
+    "Reporting an accepted upload without testing reachability and interpretation."
+   ],
+   "try_it": [
+    "Against practice targets: run one NoSQL operator probe, one timing-based command-injection proof, one traversal read of a harmless canary file, and a four-variant upload matrix — recording the observable proof for each."
+   ]
+  },
+  {
+   "domain_id": "gwapt-sqli",
+   "title": "Prototype Pollution: When the Object Model Itself Is the Injection",
+   "concepts": [
+    "JavaScript objects inherit from prototypes, and prototype pollution is injection into that inheritance: if an application merges attacker-controlled keys — classically __proto__, constructor, or prototype — into an object without filtering, the attacker writes properties onto Object.prototype itself, and every object in the process thereafter behaves as if it had those properties.",
+    "The carriers are the conveniences: recursive merge and extend helpers, query-string and JSON body parsers that build nested objects from bracketed keys, and configuration loaders. The tester hunts wherever user input becomes nested object structure, then probes with a harmless polluted property and checks whether an unrelated object — or an unrelated request — now shows it.",
+    "Impact is decided by what reads the polluted property: a default option the code trusts (an admin flag, an allowlist, a file path, a template setting) turns pollution into authorization bypass, path control, or — when the polluted property reaches a template engine or a child-process call — server-side code execution. Pollution with no gadget is a hardening note; pollution with a gadget is the critical finding, and the report must show the gadget.",
+    "Client-side pollution matters too: in the browser it can rewrite DOM behavior and has been chained into DOM XSS. Server-side proof standards stay strict — pollute, observe on a fresh object or request, clean up, and document the exact key path — because a polluted shared prototype can affect other users of the practice system while the test runs.",
+    "Exam discipline: a stem merging bracketed query keys into a settings object rewards the pollution-surface ruling; a stem where one request changes another user's defaults rewards the prototype-write ruling; a stem demanding impact rewards the gadget ruling — no gadget shown, no critical severity."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "POLLUTION CARD\nMerge/parse of attacker keys (__proto__, constructor) writes Object.prototype\nProbe harmlessly; observe on a fresh object/request; clean up\nSeverity lives in the gadget: trusted default -> bypass, template/exec -> RCE"
+   },
+   "pitfalls": [
+    "Probing with a property name nothing could ever read and claiming impact.",
+    "Leaving a practice prototype polluted for the next tester.",
+    "Looking only in JSON bodies and missing bracketed query-string parsers."
+   ],
+   "try_it": [
+    "In a local Node practice app: pollute one harmless property via each input channel offered, observe it on a fresh request, identify one gadget the app reads, then restart and verify the cleanup."
+   ]
+  },
+  {
+   "domain_id": "gwapt-client",
+   "title": "Server-Side Betrayal: SSRF and XXE",
+   "concepts": [
+    "Server-Side Request Forgery (SSRF) makes the server fetch the attacker's URL: webhook testers, URL previewers, PDF generators, image importers, and metadata lookups are the usual carriers. The proof ladder is controlled: first a tester-controlled external URL (the callback proves the fetch), then the link-local cloud metadata address and internal service names — each step only inside authorized scope, with the response or the callback as evidence.",
+    "SSRF defenses are tested, not assumed: allowlists bypassed by redirects from an allowed host, DNS names that resolve internally (including rebinding between check and fetch), URL parsers that disagree with the fetcher about what the host is, and alternate IP encodings. The tester records which layer — parse, resolve, connect — each bypass defeats, because that is where the fix belongs.",
+    "XML External Entity (XXE) injection abuses the XML parser's willingness to fetch: an external entity defined in a DOCTYPE can read local files into the response, reach internal URLs (an SSRF with a parser accent), or exhaust the parser with entity expansion. Any endpoint accepting XML — including SOAP services, SVG and document uploads, and APIs that still honor an XML content type — is in scope for the probe.",
+    "Blind variants of both flaws are proven out-of-band: when nothing returns in the response, a unique tester-controlled hostname per probe turns DNS/HTTP callbacks into the oracle — which is also why every probe carries a unique identifier, so callbacks can be attributed to the exact parameter that caused them.",
+    "Exam discipline: a stem with a URL-fetch feature rewarding a metadata-address probe rewards SSRF; a stem with an SVG upload parsed server-side rewards the XXE ruling; a stem with no visible output rewards the unique-callback out-of-band ruling."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "BETRAYAL CARD\nSSRF: fetch feature -> callback proof -> metadata/internal, in scope only\nDefenses fail at parse vs resolve vs connect — name the layer\nXXE: any XML in (SOAP, SVG, docs, XML content type); blind = unique OOB hostname"
+   },
+   "pitfalls": [
+    "Probing internal addresses outside the authorized scope.",
+    "Reusing one callback hostname for every probe and being unable to attribute hits.",
+    "Clearing an XML endpoint because the UI never mentions XML."
+   ],
+   "try_it": [
+    "Against practice targets: prove one SSRF with a unique callback URL, test one redirect-based allowlist bypass, and run one blind-XXE probe via an SVG upload — each with its callback log as evidence."
+   ]
+  },
+  {
+   "domain_id": "gwapt-client",
+   "title": "Templates and Objects That Bite Back: SSTI and Insecure Deserialization",
+   "concepts": [
+    "Server-Side Template Injection (SSTI) is user input evaluated by the template engine: a greeting that renders your name is benign until arithmetic in the input — the classic {{7*7}} probe and its per-engine variants — is evaluated rather than printed. Identification is engine fingerprinting: each engine (Jinja2, Twig, Freemarker, and kin) answers different probe syntaxes, and the engine determines both the proof and the path to code execution.",
+    "SSTI impact runs through the engine's object access: from a rendered expression the tester walks to configuration, to classes, to execution primitives — in the lab. On a real engagement the proof stops at the agreed boundary: evaluation proven, one harmless object read documented, and the execution path described from the engine's known behavior rather than exercised destructively.",
+    "Insecure deserialization is untrusted bytes rebuilt into live objects: Java serialized streams, PHP unserialize, .NET formatters, Python pickle, and signed-but-not-encrypted cookie blobs. The questions are always the same — does the application deserialize data the attacker controls, what gadget chains exist in its libraries, and is integrity (signing, and verification before deserialization) actually enforced?",
+    "The tamper test unifies the family: take any opaque object the client carries — cookie, hidden field, view state — decode it, modify a meaningful field, and replay. If the server acts on the modified value, integrity has failed whether or not a full gadget chain is built; the report separates 'integrity absent (proven)' from 'code execution (proven or reasoned)'.",
+    "Exam discipline: a stem where {{7*7}} renders 49 rewards the SSTI ruling; a stem asking which engine rewards the fingerprinting ruling; a stem with a modified cookie changing an account balance rewards the integrity-failure ruling, with execution claimed only as far as it was proven."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "TEMPLATE CARD\nSSTI: probe evaluation ({{7*7}} class), fingerprint the engine, walk objects in lab only\nDeserialization: who controls the bytes, which gadgets, is integrity verified first?\nTamper test separates proven integrity failure from claimed execution"
+   },
+   "pitfalls": [
+    "Claiming RCE from an evaluated arithmetic probe alone.",
+    "Skipping opaque client-carried objects because they 'look random'.",
+    "Testing template input only in the field where the demo showed a name."
+   ],
+   "try_it": [
+    "In practice apps: fingerprint one template engine with two probe syntaxes, and run the decode-modify-replay tamper test on one client-carried object, recording exactly how far each proof legitimately goes."
+   ]
+  },
+  {
+   "domain_id": "gwapt-overview",
+   "title": "The Modern Surface: GraphQL and WebSockets",
+   "concepts": [
+    "GraphQL collapses the API into one endpoint and moves the attack surface into the query language: introspection (often left enabled) hands the tester the full schema — the recon step is a single query — and authorization must then be tested per field and per object, because a GraphQL resolver that forgets its check exposes the field to any authenticated role.",
+    "GraphQL-specific abuse is structural: deeply nested queries and batching as denial-of-service levers, field suggestions that leak schema even with introspection disabled, and mutations replayed across roles. The test plan mirrors REST discipline — two accounts, per-object swaps — executed through queries and mutations rather than URLs.",
+    "WebSockets replace request/response with a persistent, stateful channel: the handshake is HTTP (and is where authentication and origin checks belong — Cross-Site WebSocket Hijacking is CSRF's cousin when the handshake trusts cookies without an origin or token check), and after upgrade, every message is an input vector that frequently receives less validation than the REST API beside it.",
+    "Message-level testing replays the REST checklist inside the socket: swap object IDs in messages, call privileged message types with a low role, fuzz message fields, and test whether authorization is re-checked per message or only assumed from the handshake. Servers commonly authenticate the connection once and trust it forever — the tester's job is to find the message that proves otherwise.",
+    "Exam discipline: a stem beginning an API test rewards the introspection-query ruling; a stem with a privileged socket message accepted from a low role rewards the per-message authorization ruling; a stem about a cookie-only socket handshake from another origin rewards the CSWH ruling."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "MODERN CARD\nGraphQL: introspect first, then per-field/per-object authz, batching/nesting as DoS\nWebSockets: handshake authn + origin (CSWH), then per-message authz — not handshake-only\nSame two-account discipline, new transports"
+   },
+   "pitfalls": [
+    "Skipping an API because 'it is just one endpoint'.",
+    "Testing the socket handshake and never the messages.",
+    "Reporting introspection alone as critical without the authorization findings behind it."
+   ],
+   "try_it": [
+    "Against a practice GraphQL API: run introspection, build the two-account field/object test set, and send one privileged WebSocket message under a low role — recording the server's answer to each."
+   ]
+  },
+  {
+   "domain_id": "gwapt-config",
+   "title": "The WSTG Backbone: Running a Test the OWASP Way, and Scripting the Boring Parts in Python",
+   "concepts": [
+    "The OWASP Web Security Testing Guide (WSTG) is the methodology backbone SEC542 itself is built on: information gathering, configuration and deployment testing, identity management, authentication, authorization, session management, input validation, error handling, cryptography, business logic, client-side testing, and API testing. Running a test 'the WSTG way' means every category is visited, evidenced, and either cleared with the test that cleared it or carried as a finding — coverage becomes auditable.",
+    "The checklist discipline is what separates a methodology from a vibe: each WSTG test ID attempted is logged with its target, technique, and result, so a second tester (or the same tester at retest) can reproduce the coverage exactly. Untested categories are declared as untested — scope honesty is part of the deliverable.",
+    "Python is the tester's scripting hand: the requests library replays and mutates HTTP under program control, which turns a ten-request manual suspicion into a thousand-case systematic test — identifier sweeps for BOLA, token-sample collection for entropy judgment, and response-diffing across roles. Scripts are kept, named, and attached to the engagement record; a result nobody can rerun is an anecdote.",
+    "Scripting discipline mirrors fuzzing discipline: authorized scope only, rate control, unique markers in generated traffic, and a human decision at the end — the script gathers evidence at scale, the tester judges it. Automation bias — believing the script's summary over the raw responses — is the named failure mode.",
+    "Exam discipline: a stem asking how coverage is proven rewards the WSTG test-ID log ruling; a stem needing a thousand identifier variants rewards the Python replay ruling; a stem with a script summary contradicting raw responses rewards the judge-the-evidence ruling."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "BACKBONE CARD\nWSTG categories: visit, evidence, clear-or-carry — log test IDs\nDeclare untested scope honestly | Python+requests: replay, sweep, diff at scale\nScripts kept and rerunnable; the tester judges, the script gathers"
+   },
+   "pitfalls": [
+    "Claiming full coverage from a scanner's category list.",
+    "Throwing away the script that produced a finding.",
+    "Letting a script run unbounded against a fragile target."
+   ],
+   "try_it": [
+    "Take one WSTG category: log its test IDs against a practice app, then write one short Python script that replays a request across twenty identifier values and diffs the responses — and file both as the coverage record."
+   ]
+  }
+ ],
+ "labs": [
+  {
+   "id": "giac-gwapt-lab1",
+   "domain_id": "gwapt-recon",
+   "title": "Build the Real Map",
+   "objective": "Produce a layered map of a practice application using spidering, proxy browsing by role, and forced browsing.",
+   "steps": [
+    "Stand up a local practice app (e.g. OWASP Juice Shop) and set your browser to use your intercepting proxy.",
+    "Spider the application unauthenticated and save the resulting URL list.",
+    "Create a user account, browse every feature manually, and export the proxy site map; diff it against the spider list.",
+    "Run a small common-paths wordlist against the app and record any unlinked paths that answer.",
+    "Use JavaScript files discovered in traffic to mine at least five additional API routes.",
+    "Chart one multi-step flow (cart to checkout) as states, roles, and the request that moves between states."
+   ],
+   "checks": [
+    "The authenticated proxy map is materially larger than the spider map, and the diff is explained.",
+    "At least one unlinked or JS-mined route is documented with its response.",
+    "The flow chart names states and roles, not just URLs."
+   ]
+  },
+  {
+   "id": "giac-gwapt-lab2",
+   "domain_id": "gwapt-sqli",
+   "title": "Three Channels of Injection",
+   "objective": "Confirm one injection point in a local vulnerable app via error, boolean, and timing channels, then verify the parameterized fix.",
+   "steps": [
+    "In a local DVWA-style lab at the lowest setting, identify the injectable parameter from traffic, not the UI.",
+    "Trigger a syntax error and record the exact error text and what it reveals about the database.",
+    "Construct an always-true and always-false pair and record the observable page difference.",
+    "Construct a conditional delay and run the true and false cases three times each, recording timings.",
+    "Extract only the database version string as your proof artifact; do not dump user tables.",
+    "Switch the lab to its parameterized/high setting and repeat the payloads, recording that grammar no longer escapes."
+   ],
+   "checks": [
+    "Error, boolean, and timing evidence are each documented with requests and responses.",
+    "Timings show a reproducible condition-dependent difference, not a single slow response.",
+    "The fixed setting neutralizes all payloads, and you can explain why parameterization — not filtering — did it."
+   ]
+  },
+  {
+   "id": "giac-gwapt-lab3",
+   "domain_id": "gwapt-session",
+   "title": "Session Lifecycle Audit",
+   "objective": "Test token generation, rotation, flags, and invalidation across the full session lifecycle using two accounts you own.",
+   "steps": [
+    "Create two accounts (A and B) in a practice app; log in repeatedly with A and save ten session tokens.",
+    "Inspect the tokens for structure: length, alphabet, counters, timestamps, or embedded data.",
+    "Record the token before and after login, privilege change, logout, and password change for account A.",
+    "After logout, replay a pre-logout request with the old token and record the status code.",
+    "List every cookie flag on the session cookie and note the cookie's domain and path scope.",
+    "Write a one-page audit table of lifecycle events versus token behavior with a verdict per row."
+   ],
+   "checks": [
+    "Token samples come only from your own accounts and are included as evidence.",
+    "Rotation and invalidation verdicts are based on replay results, not UI behavior.",
+    "At least one lifecycle strength and one weakness (or a clean bill, with the tests that earned it) are stated explicitly."
+   ]
+  },
+  {
+   "id": "giac-gwapt-lab-x1",
+   "domain_id": "gwapt-tools",
+   "title": "Full-Shape GWAPT Rehearsal and the SEC542-Shape Capture the Flag Capstone (E1)",
+   "objective": "Rehearse the real exam shape (82 questions / 180 minutes / 71% pass) and then prove the methodology end-to-end in a timed CTF against local practice targets, SEC542-style (35-lab comparator, closing CTF day).",
+   "steps": [
+    "Sit the full-shape rehearsal: 82 questions in 180 minutes, no pauses, 71% pass mark recorded; log per-domain scores against the eight GWAPT objective areas.",
+    "Stand up local practice targets only (e.g. OWASP Juice Shop-class applications) and confirm written lab scope: these targets, this machine, no external systems.",
+    "Run the CTF in SEC542 order: recon and mapping first (Burp site map + ffuf pass + Nmap host scan filed before any exploitation), then authentication/session, then injection and client-side chains.",
+    "Score flags by chain quality, not count: each flag requires the request-level evidence and the WSTG test ID it came from.",
+    "Close with the timed write-up: every flag as a CVSS-scored finding with remediation, produced within the capstone clock."
+   ],
+   "checks": [
+    "Rehearsal sat at full shape with per-domain scores logged and the 71% bar applied",
+    "CTF recon artifacts (site map, fuzz results, host scan) predate the first exploitation request",
+    "Every flag carries request-level evidence and a WSTG test ID",
+    "Capstone write-up scores every finding with CVSS and a remediation"
+   ]
+  },
+  {
+   "id": "giac-gwapt-lab-x2",
+   "domain_id": "gwapt-config",
+   "title": "The Engagement Delivery Pack: Scope to Retest (E2, BX-JD)",
+   "objective": "Execute one complete web application penetration test as live employers define it (ASM Research / PNC JD duties): scoped, manual-plus-automated, triaged, risk-rated, reported for developers, and retested.",
+   "steps": [
+    "Write the scope and rules of engagement: targets, accounts (two per role), rate limits, proof boundaries, and the WSTG category checklist that defines coverage.",
+    "Run the automated pass (scanner + SAST/DAST/SCA outputs where available) and triage every candidate with a manual control test; log confirmed, unconfirmed, and false-positive dispositions separately.",
+    "Run the manual pass the scanners cannot: two-account BOLA/BFLA matrix, token tamper tests, session fixation test, and business-logic probes — each with request/response evidence.",
+    "Produce the delivery report: executive summary, CVSS-scored findings with developer-actionable remediation (pattern-level fixes, not just patches), and a stakeholder walkthrough note recording the risk-rating discussion.",
+    "Retest after fixes by replaying the full matrices — not only the reported URLs — and issue the retest annex closing or carrying each finding."
+   ],
+   "checks": [
+    "Scope, accounts, and WSTG coverage checklist exist before testing starts",
+    "Every automated candidate carries a manual disposition (confirmed / unconfirmed / false positive)",
+    "Report scores findings with CVSS and gives pattern-level remediation a developer can act on",
+    "Retest replays the full matrices and the annex closes or carries each finding explicitly"
+   ]
+  }
+ ],
+ "simulations": [
+  {
+   "id": "giac-gwapt-sim-1",
+   "title": "The page is not the application",
+   "kind": "troubleshoot",
+   "domain_id": "gwapt-overview",
+   "difficulty": 2,
+   "brief": "Testing a web application, the rendered page looks simple — one form, one button. The raw traffic tells a different story. Decide where the real attack surface lives.",
+   "steps": [
+    {
+     "symptom": "The form submits, and a hidden field carries the account role and price back to the server.",
+     "evidence": [
+      [
+       "raw request",
+       "role=user&price=10 in a hidden field, editable"
+      ],
+      [
+       "server",
+       "trusts the submitted values"
+      ]
+     ],
+     "options": [
+      "Trust hidden fields — users cannot see them",
+      "Treat cookies, hidden fields and URL parameters as client-controlled input until the server proves otherwise, and test tampering",
+      "Only test what is visible on the page",
+      "Report the page as low risk"
+     ],
+     "correct": 1,
+     "explain": "Cookies, hidden fields, and URL parameters are all client-controlled input until the server proves otherwise. An HTTP transaction is method, target, headers and body in both directions — read both directions raw, not just the rendered page."
+    },
+    {
+     "symptom": "The browser view shows one page, but the network tab shows a dozen JSON endpoints.",
+     "evidence": [
+      [
+       "endpoints",
+       "/api/orders, /api/users, /api/export returning JSON"
+      ],
+      [
+       "page",
+       "single rendered view"
+      ]
+     ],
+     "options": [
+      "Test only the rendered page",
+      "Assume APIs inherit the page's checks",
+      "Test the JSON endpoints: AJAX and APIs move logic to JSON endpoints and the browser view hides most of the attack surface",
+      "Skip endpoints without documentation"
+     ],
+     "correct": 2,
+     "explain": "AJAX and APIs move logic to JSON endpoints; the browser view hides most of the attack surface."
+    },
+    {
+     "symptom": "Management says the site is safe because it runs over HTTPS.",
+     "evidence": [
+      [
+       "transport",
+       "valid TLS everywhere"
+      ],
+      [
+       "app",
+       "injection and authorization flaws present in test"
+      ]
+     ],
+     "options": [
+      "Correct it: HTTPS encrypts transport, not application logic — TLS does not fix injection, authorization, or session flaws",
+      "Agree — encryption equals safety",
+      "Remove TLS to test faster",
+      "Only check the certificate"
+     ],
+     "correct": 0,
+     "explain": "HTTPS encrypts transport, not application logic. Status codes, content types, and error detail are also reconnaissance: they leak stack, framework, and sometimes data."
+    }
+   ]
+  },
+  {
+   "id": "giac-gwapt-sim-2",
+   "title": "Reading the raw exchange",
+   "kind": "troubleshoot",
+   "domain_id": "gwapt-overview",
+   "difficulty": 2,
+   "brief": "How web applications are built and spoken to: HTTP and HTTPS, request and response structure, HTML and JavaScript, AJAX, APIs, and the roles of browsers, proxies, servers, and databases. Work the three cases in order; each turns on a distinction this domain teaches.",
+   "steps": [
+    {
+     "symptom": "During a test of a retail checkout app, the rendered page looks ordinary, but the raw response sets two cookies, returns a JSON body the page never displays, and includes a verbose server header. Your proxy history shows the browser silently calling an extra endpoint.",
+     "evidence": [
+      [
+       "Course note",
+       "An HTTP transaction is method, target, headers, and body in, status, headers, and body out — read both directions raw, not just the rendered page."
+      ],
+      [
+       "Prompt",
+       "What is the best first interpretation and next step?"
+      ]
+     ],
+     "options": [
+      "Treat the unseen JSON endpoint and response metadata as real attack surface — map and test them like any visible feature, because the application, not the rendered page, is the target",
+      "Ignore the extra endpoint because users never see it in the interface",
+      "Assume the JSON must be public data since the browser received it",
+      "Report the server header alone as a critical finding and stop testing"
+     ],
+     "correct": 0,
+     "explain": "The application is everything the server will answer, not only what the UI renders. Hidden endpoints routinely expose data or functions with weaker checks because developers assumed obscurity was protection."
+    },
+    {
+     "symptom": "A profile-update form submits with POST, but you discover the same endpoint also accepts GET with parameters in the URL and changes the account email. Logs, browser history, and a referrer header to a third-party site now contain the request.",
+     "evidence": [
+      [
+       "Course note",
+       "Cookies, hidden fields, and URL parameters are all client-controlled input until the server proves otherwise."
+      ],
+      [
+       "Prompt",
+       "Why is the GET behavior itself a problem worth reporting?"
+      ]
+     ],
+     "options": [
+      "GET is faster, so the only issue is performance under load",
+      "State-changing GET requests put sensitive parameters in URLs that get logged, cached, and leaked via referrers — state changes belong on POST with anti-forgery controls",
+      "URLs are encrypted by HTTPS, so nothing about the request can ever leak",
+      "The endpoint should accept every method so clients are never blocked"
+     ],
+     "correct": 1,
+     "explain": "HTTPS protects the path in transit to the origin, but URLs persist in server and proxy logs, history, and referrer headers. Safe methods must not change state; that is a protocol-level design rule, not a style preference."
+    },
+    {
+     "symptom": "A developer says a comment field is safe because the React front end limits it to 200 characters and strips angle brackets. You submit directly through your proxy with a longer payload containing markup, and the server stores it.",
+     "evidence": [
+      [
+       "Course note",
+       "AJAX and APIs move logic to JSON endpoints; the browser view hides most of the attack surface."
+      ],
+      [
+       "Prompt",
+       "What does this prove?"
+      ]
+     ],
+     "options": [
+      "The proxy is at fault for letting you edit a request the browser made correctly",
+      "Storing the payload is harmless unless the front end renders it unchanged",
+      "Client-side validation is a usability aid, never a security control — the server accepted unvalidated input, so every control must be re-implemented and enforced server-side",
+      "The finding is only theoretical because real users cannot install a proxy"
+     ],
+     "correct": 2,
+     "explain": "Anyone can send any request their tooling can craft; the browser is under the tester's control. A stored payload accepted by the server demonstrates missing server-side validation regardless of what one particular client enforces."
+    }
+   ],
+   "debrief": "An HTTP transaction is method, target, headers, and body in, status, headers, and body out — read both directions raw, not just the rendered page.",
+   "points": 30
+  },
+  {
+   "id": "giac-gwapt-sim-3",
+   "title": "The unlinked directory",
+   "kind": "troubleshoot",
+   "domain_id": "gwapt-recon",
+   "difficulty": 2,
+   "brief": "Systematically discovering what exists before attacking it: DNS and port scanning, service and configuration identification, spidering and forced browsing, application flow charting, and session analysis. Work the three cases in order; each turns on a distinction this domain teaches.",
+   "steps": [
+    {
+     "symptom": "Spidering a marketing site finds 40 pages, but a wordlist probe discovers an unlinked /admin-old directory with a login form. It was absent from every menu and the sitemap.",
+     "evidence": [
+      [
+       "Course note",
+       "Map in layers: hosts, ports, services, applications, authenticated features — each layer scopes the next."
+      ],
+      [
+       "Prompt",
+       "What is the correct handling?"
+      ]
+     ],
+     "options": [
+      "Skip it because the application does not link to it, so users cannot reach it",
+      "Include it in the map and test it within scope — unlinked does not mean unreachable, and forgotten interfaces are prime targets because they miss patches and monitoring",
+      "Report the directory name as the finding without testing whether it functions",
+      "Assume it is a honeypot and avoid it without telling the client"
+     ],
+     "correct": 1,
+     "explain": "Reachability, not linkage, defines attack surface. Anything the server answers is testable surface, and legacy admin interfaces are a classic breach path precisely because they were forgotten."
+    },
+    {
+     "symptom": "Your spider returns only the homepage of a JavaScript-heavy application. Manual browsing through the proxy, however, reveals dozens of authenticated features and API calls.",
+     "evidence": [
+      [
+       "Course note",
+       "Spidering follows links the app offers; forced browsing and wordlists find what it does not offer."
+      ],
+      [
+       "Prompt",
+       "What went wrong and what fixes it?"
+      ]
+     ],
+     "options": [
+      "The application has only one page, so the spider result should be accepted",
+      "Spiders fail only when the site blocks them; retrying the same crawl louder will work",
+      "Automated spiders miss JavaScript-driven and authenticated surface — supplement with manual exploration through the proxy, browser-driven crawling, and API discovery",
+      "Authenticated areas are out of scope for mapping by definition"
+     ],
+     "correct": 2,
+     "explain": "Modern apps build navigation in the browser, so a link-following crawler sees a shell. Proxy-captured manual traffic shows the real surface, and authenticated mapping matters because most value sits behind login."
+    },
+    {
+     "symptom": "A loan application has five steps: eligibility, documents, review, e-sign, funding. You notice the funding endpoint can be requested directly after eligibility if you replay its URL with your session.",
+     "evidence": [
+      [
+       "Course note",
+       "robots.txt, sitemaps, JavaScript files, and comments are mapping gold — they describe intended and forgotten surface."
+      ],
+      [
+       "Prompt",
+       "What mapping artifact made this testable?"
+      ]
+     ],
+     "options": [
+      "The port scan, because open ports reveal business logic order",
+      "The robots.txt file, because it lists every workflow step",
+      "Nothing — logic flaws are found by fuzzing alone, without any model of the process",
+      "The application flow chart — charting the intended step order and state transitions is what exposes a direct jump as a broken workflow control"
+     ],
+     "correct": 3,
+     "explain": "You cannot detect a skipped step without a model of the steps. Flow charting during mapping turns business logic from invisible to testable, which is why mapping includes states and roles, not just URLs."
+    }
+   ],
+   "debrief": "Map in layers: hosts, ports, services, applications, authenticated features — each layer scopes the next.",
+   "points": 30
+  },
+  {
+   "id": "giac-gwapt-sim-4",
+   "title": "Two different no's",
+   "kind": "troubleshoot",
+   "domain_id": "gwapt-auth",
+   "difficulty": 3,
+   "brief": "How web applications prove identity, and how that proof fails: credential enumeration, password guessing and spraying, weak recovery flows, MFA weaknesses, and authentication bypass. Work the three cases in order; each turns on a distinction this domain teaches.",
+   "steps": [
+    {
+     "symptom": "A login form answers 'user not found' for unknown accounts but 'wrong password' for real ones. Timing is identical, and there is no CAPTCHA or throttling after 30 attempts.",
+     "evidence": [
+      [
+       "Course note",
+       "Enumeration leaks (different errors, timing, or recovery responses for valid vs invalid users) turn guessing from blind to targeted."
+      ],
+      [
+       "Prompt",
+       "What is the primary finding?"
+      ]
+     ],
+     "options": [
+      "The wording difference is cosmetic and cannot help an attacker",
+      "The risk is only that users get confused by inconsistent messages",
+      "Username enumeration combined with unthrottled guessing — the differing response confirms which accounts exist, and nothing slows an attacker from then attacking their passwords",
+      "Throttling is unnecessary because passwords are hashed server-side"
+     ],
+     "correct": 2,
+     "explain": "Enumeration converts a password attack into a targeted one. Response uniformity and throttling work as a pair; missing both means credential attacks run at machine speed against a confirmed account list."
+    },
+    {
+     "symptom": "Lockout triggers after five failures per account, and the client concludes online guessing is impossible. Their workforce uses seasonal and company-themed passwords, and the VPN and webmail share the same directory.",
+     "evidence": [
+      [
+       "Course note",
+       "Online guessing is throttled by lockout, rate limiting, and alerting — test whether those controls actually trigger."
+      ],
+      [
+       "Prompt",
+       "Why is the conclusion wrong?"
+      ]
+     ],
+     "options": [
+      "Attackers can simply reset the lockout by waiting, so lockout never matters at all",
+      "Spraying only works against accounts with no password policy, which this client has",
+      "Hammering one account is the only guessing pattern lockout was designed for — and it is the only one that exists",
+      "Password spraying stays under the per-account threshold by trying one or two likely passwords across many accounts — lockout counts per account, not per attacker"
+     ],
+     "correct": 3,
+     "explain": "Per-account lockout stops focused hammering, not distributed patience. Spraying exploits the arithmetic: a thousand accounts times two guesses is two thousand chances that never trip a five-strike rule on any single account."
+    },
+    {
+     "symptom": "Login requires MFA, but 'forgot password' emails a link that, once used, lets the user set a new password and lands them fully signed in — no MFA prompt, and the link works for three days and multiple times.",
+     "evidence": [
+      [
+       "Course note",
+       "Password spraying tries few common passwords across many accounts to stay under per-account lockouts."
+      ],
+      [
+       "Prompt",
+       "How should this be reported?"
+      ]
+     ],
+     "options": [
+      "As an authentication bypass through the recovery flow — the reset grants a full session without the second factor and the long-lived, reusable link widens exposure if mail is compromised",
+      "As a usability strength, because users are never locked out for long",
+      "Only as a minor link-expiry observation; MFA on login covers the risk",
+      "Not at all — recovery flows are out of scope for authentication testing"
+     ],
+     "correct": 0,
+     "explain": "The strength of authentication is the strength of its weakest path to a session. A reset that mints an MFA-free session makes the login's second factor decorative for anyone who can reach the mailbox or the link."
+    }
+   ],
+   "debrief": "Enumeration leaks (different errors, timing, or recovery responses for valid vs invalid users) turn guessing from blind to targeted.",
+   "points": 30
+  },
+  {
+   "id": "giac-gwapt-sim-5",
+   "title": "The helpful backup file",
+   "kind": "troubleshoot",
+   "domain_id": "gwapt-config",
+   "difficulty": 2,
+   "brief": "Auditing the platform beneath the code: server and framework settings, default content and credentials, directory and backup-file exposure, TLS and header configuration, error handling, and administrative interfaces. Work the three cases in order; each turns on a distinction this domain teaches.",
+   "steps": [
+    {
+     "symptom": "Requesting /config.php returns the normal page, but /config.php.bak downloads as text and contains database credentials. The file was left by an editor during an incident fix months ago.",
+     "evidence": [
+      [
+       "Course note",
+       "Defaults are public knowledge: default pages, sample apps, manager consoles, and setup wizards must be removed or locked down."
+      ],
+      [
+       "Prompt",
+       "What is the finding and its real impact?"
+      ]
+     ],
+     "options": [
+      "A minor housekeeping issue, since the live config file itself is not readable",
+      "No impact, because the credentials are for the application's own database account",
+      "Only a problem if the database port is also open, so check that and close the ticket either way",
+      "Source and credential disclosure via a backup file in the web root — the attacker now holds database credentials, so impact extends beyond the web app to the data itself"
+     ],
+     "correct": 3,
+     "explain": "Web servers serve unknown extensions as downloads; editor backups are a classic source leak. Credentials in the file collapse the distance between 'found a file' and 'owns the data', which drives severity."
+    },
+    {
+     "symptom": "A Tomcat manager interface is reachable on the production host and accepts a well-known default credential pair. From it, an attacker can deploy a new web application.",
+     "evidence": [
+      [
+       "Course note",
+       "Backup, source, and archive files left in the web root hand attackers the code — or the credentials inside it."
+      ],
+      [
+       "Prompt",
+       "How should severity be framed?"
+      ]
+     ],
+     "options": [
+      "Critical — a deployable manager console with default credentials is effectively remote code execution on the server, not merely an information issue",
+      "Low — manager consoles are administrative conveniences, not vulnerabilities",
+      "Medium — the console is password protected, even if the password is known",
+      "Informational — default credentials are the vendor's responsibility to report"
+     ],
+     "correct": 0,
+     "explain": "Judge configuration findings by the capability they grant. Application deployment means attacker-supplied code runs on the host; that is the top of the impact scale regardless of how tidy the login page looks."
+    },
+    {
+     "symptom": "A banking app sends no Content-Security-Policy, allows framing by any site, and serves its login over HTTPS but without HSTS. Cookies are set without Secure on some responses.",
+     "evidence": [
+      [
+       "Course note",
+       "Security headers (CSP, X-Content-Type-Options, frame controls, HSTS) are configuration, and their absence is testable."
+      ],
+      [
+       "Prompt",
+       "What is the coherent configuration story?"
+      ]
+     ],
+     "options": [
+      "Each missing header is an unrelated coincidence with no shared cause",
+      "Defense-in-depth headers are missing as a class — clickjacking, downgrade, and content-injection risks rise together, and the pattern suggests no hardening baseline is applied or checked",
+      "Headers are browser cosmetics and never change real attack outcomes",
+      "HSTS alone would compensate for all the other absences"
+     ],
+     "correct": 1,
+     "explain": "Single missing headers are notes; a missing family is a process finding. Testers report the pattern because the fix is a baseline and a check, not four unrelated tickets."
+    }
+   ],
+   "debrief": "Defaults are public knowledge: default pages, sample apps, manager consoles, and setup wizards must be removed or locked down.",
+   "points": 30
+  }
+ ],
+ "consoleSims": [
+  {
+   "id": "giac-gwapt-csim-1",
+   "title": "Record the lab injection finding",
+   "console": "generic-web",
+   "domain_id": "gwapt-sqli",
+   "difficulty": 2,
+   "brief": "In the authorized lab application's finding form, record the result of the structure test. Set the 'finding-type' field to sql-injection-structure-change and the 'proof-scope' field to single-test-record, then submit the finding.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Set the 'finding-type' field to sql-injection-structure-change.",
+     "validate": {
+      "action": "set-field",
+      "params": {
+       "id": "finding-type",
+       "value": "sql-injection-structure-change"
+      }
+     },
+     "hint": "Set field finding-type to sql-injection-structure-change."
+    },
+    {
+     "id": "t2",
+     "instruction": "Set the 'proof-scope' field to single-test-record.",
+     "validate": {
+      "action": "set-field",
+      "params": {
+       "id": "proof-scope",
+       "value": "single-test-record"
+      }
+     },
+     "hint": "Set field proof-scope to single-test-record."
+    },
+    {
+     "id": "t3",
+     "instruction": "Submit the finding form.",
+     "validate": {
+      "action": "submit-form",
+      "params": {}
+     },
+     "hint": "Click submit on the finding form."
+    }
+   ],
+   "debrief": "Finding recorded at minimal proof: the structure change is documented, and no customer row was ever the evidence."
+  },
+  {
+   "id": "giac-gwapt-csim-tick-1",
+   "title": "Open the Web Application Overview case",
+   "console": "ticketing",
+   "domain_id": "gwapt-overview",
+   "difficulty": 1,
+   "brief": "The Web Application Overview review needs an owner and a paper trail. Open it as a P2 ticket and take ownership of the seeded ticket INC-9001.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create a ticket titled 'GIAC GWAPT — Web Application Penetration Tester: Web Application Overview review' with priority P2.",
+     "validate": {
+      "action": "create-ticket",
+      "params": {
+       "title": "GIAC GWAPT — Web Application Penetration Tester: Web Application Overview review",
+       "priority": "P2"
+      }
+     },
+     "hint": "Open New ticket: TITLE='GIAC GWAPT — Web Application Penetration Tester: Web Application Overview review', PRIORITY=P2."
+    },
+    {
+     "id": "t2",
+     "instruction": "Assign ticket INC-9001 to candidate.",
+     "validate": {
+      "action": "assign-ticket",
+      "params": {
+       "id": "INC-9001",
+       "assignee": "candidate"
+      }
+     },
+     "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+    }
+   ],
+   "debrief": "The review is now tracked work with an owner — not a hallway intention."
+  },
+  {
+   "id": "giac-gwapt-csim-tick-2",
+   "title": "Close the Reconnaissance and Mapping case",
+   "console": "ticketing",
+   "domain_id": "gwapt-recon",
+   "difficulty": 2,
+   "brief": "The Reconnaissance and Mapping review is done. Advance INC-9001, log the outcome, and resolve it with the result recorded.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Set ticket INC-9001 status to in-progress.",
+     "validate": {
+      "action": "update-status",
+      "params": {
+       "id": "INC-9001",
+       "status": "in-progress"
+      }
+     },
+     "hint": "Update INC-9001: STATUS=in-progress."
+    },
+    {
+     "id": "t2",
+     "instruction": "Add a note to INC-9001: 'Reconnaissance and Mapping review completed and evidence attached.'",
+     "validate": {
+      "action": "add-note",
+      "params": {
+       "id": "INC-9001",
+       "text": "Reconnaissance and Mapping review completed and evidence attached."
+      }
+     },
+     "hint": "Add a note on INC-9001 with the exact text."
+    },
+    {
+     "id": "t3",
+     "instruction": "Resolve INC-9001 with resolution 'Reconnaissance and Mapping baseline approved.'",
+     "validate": {
+      "action": "resolve-ticket",
+      "params": {
+       "id": "INC-9001",
+       "resolution": "Reconnaissance and Mapping baseline approved."
+      }
+     },
+     "hint": "Resolve INC-9001 with the exact resolution text."
+    }
+   ],
+   "debrief": "Findings logged, outcome recorded — the case closes audit-ready."
+  },
+  {
+   "id": "giac-gwapt-csim-git-1",
+   "title": "Branch the Web Application Authentication Attacks work",
+   "console": "git-host",
+   "domain_id": "gwapt-auth",
+   "difficulty": 2,
+   "brief": "The Web Application Authentication Attacks materials belong in version control — reviewed, not emailed. Create the branch and open the pull request into main.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create a branch named feat/gwapt-auth.",
+     "validate": {
+      "action": "create-branch",
+      "params": {
+       "name": "feat/gwapt-auth"
+      }
+     },
+     "hint": "Open Branches and create: NAME=feat/gwapt-auth."
+    },
+    {
+     "id": "t2",
+     "instruction": "Open a pull request titled 'Web Application Authentication Attacks materials' from feat/gwapt-auth into main.",
+     "validate": {
+      "action": "open-pr",
+      "params": {
+       "title": "Web Application Authentication Attacks materials",
+       "base": "main",
+       "head": "feat/gwapt-auth"
+      }
+     },
+     "hint": "Open a PR: TITLE='Web Application Authentication Attacks materials', BASE=main, HEAD=feat/gwapt-auth."
+    }
+   ],
+   "debrief": "The work now arrives with a diff, a history and a review — like every durable change."
+  }
+ ],
+ "terminalMissions": [
+  {
+   "id": "giac-gwapt-mission-1",
+   "title": "Log the injection test doctrine",
+   "domain_id": "gwapt-sqli",
+   "difficulty": 2,
+   "brief": "Web assessment notes for the SQL injection section. Injection means user input changes the query's structure, not just its data — the test is whether syntax escapes its quotes. And proof should be minimal: a version string or a single row from a test record, never a dumped customer table. Log the doctrine before the lab work starts.",
+   "objectives": [
+    "Log the structure test: input escaping its quotes and changing query structure",
+    "Log the proof rule: minimal evidence, a version string or one test row"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^echo \"GWAPT injection changes query structure not just data : GWAPT_STRUCTURE_CHANGE",
+     "expect_contains": "GWAPT_STRUCTURE_CHANGE",
+     "hint": "Type exactly: echo \"GWAPT injection changes query structure not just data : GWAPT_STRUCTURE_CHANGE $(date +%F)\""
+    },
+    {
+     "command_pattern": "^echo \"GWAPT proof stays minimal one test record : GWAPT_MINIMAL_PROOF",
+     "expect_contains": "GWAPT_MINIMAL_PROOF",
+     "hint": "Type exactly: echo \"GWAPT proof stays minimal one test record : GWAPT_MINIMAL_PROOF $(date +%F)\""
+    }
+   ],
+   "success_message": "Doctrine logged: structure is the test, minimal proof is the standard — the finding will be undeniable and the data untouched."
+  },
+  {
+   "id": "giac-gwapt-mission-2",
+   "title": "Inventory the Reconnaissance and Mapping workspace",
+   "domain_id": "gwapt-recon",
+   "difficulty": 1,
+   "brief": "Before working in Reconnaissance and Mapping, look at what is here. List the workspace — the practice files are your inventory.",
+   "objectives": [
+    "List the workspace"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^ls$",
+     "expect_contains": "notes.txt",
+     "hint": "Run: ls — list the workspace."
+    }
+   ],
+   "success_message": "Inventory complete. You work from what exists, not what you assume."
+  },
+  {
+   "id": "giac-gwapt-mission-3",
+   "title": "Declare the authentication principle",
+   "domain_id": "gwapt-auth",
+   "difficulty": 1,
+   "brief": "State the theme of Web Application Authentication Attacks out loud: echo a line containing authentication — the keyword this part of GIAC GWAPT — Web Application Penetration Tester turns on.",
+   "objectives": [
+    "Declare the authentication theme"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^echo\\s+.*authentication.*$",
+     "expect_contains": "authentication",
+     "hint": "Run: echo with a line containing authentication (e.g. echo \"authentication confirmed\")."
+    }
+   ],
+   "success_message": "Authentication declared. The theme is on the record."
+  },
+  {
+   "id": "giac-gwapt-mission-4",
+   "title": "Verify the full identity for Web Application Configuration Testing",
+   "domain_id": "gwapt-config",
+   "difficulty": 2,
+   "brief": "Access reviews for Web Application Configuration Testing read the whole identity string, not just the name. Print your identity record.",
+   "objectives": [
+    "Print your identity record"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^id$",
+     "expect_contains": "uid=1000",
+     "hint": "Run: id — print the full identity record."
+    }
+   ],
+   "success_message": "Identity verified: uid=1000. Reviews check the whole record."
+  },
+  {
+   "id": "giac-gwapt-mission-5",
+   "title": "Name the Web Application Session Management station",
+   "domain_id": "gwapt-session",
+   "difficulty": 2,
+   "brief": "Print the hostname — the station name every Web Application Session Management log line and result will cite.",
+   "objectives": [
+    "Print the hostname"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^hostname$",
+     "expect_contains": "interstitium",
+     "hint": "Run: hostname — print the station name."
+    }
+   ],
+   "success_message": "Station named: interstitium. Work is traceable to a place."
+  },
+  {
+   "id": "giac-gwapt-mission-6",
+   "title": "Check the platform under Web Application SQL Injection Attacks",
+   "domain_id": "gwapt-sqli",
+   "difficulty": 2,
+   "brief": "Know the platform you stand on while studying Web Application SQL Injection Attacks. Print the full system information string.",
+   "objectives": [
+    "Print full system information"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^uname\\s+-a$",
+     "expect_contains": "6.8.0-ilb",
+     "hint": "Run: uname -a — print the full platform string."
+    }
+   ],
+   "success_message": "Platform identified: 6.8.0-ilb. You cannot judge what you cannot name."
+  },
+  {
+   "id": "giac-gwapt-mission-7",
+   "title": "Confirm your position in Cross Site Request Forgery, Cross Site Scripting and…",
+   "domain_id": "gwapt-client",
+   "difficulty": 3,
+   "brief": "Print your working directory, then echo a confirmation containing 'scripting' — position and theme, attested together.",
+   "objectives": [
+    "Print working directory",
+    "Attest the scripting position"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^pwd$",
+     "expect_contains": "/home/candidate",
+     "hint": "Run: pwd — print your working directory."
+    },
+    {
+     "command_pattern": "^echo\\s+.*scripting.*$",
+     "expect_contains": "scripting",
+     "hint": "Run: echo with a line containing scripting (e.g. echo \"scripting confirmed\")."
+    }
+   ],
+   "success_message": "Position confirmed, scripting attested. That pairing is the habit this course drills."
+  }
+ ],
+ "sections": [
+  {
+   "id": "giac-gwapt-sec",
+   "title": "GIAC GWAPT — Web Application Penetration Tester — core path",
+   "kind": "path",
+   "lectures": [],
+   "lab_ids": [
+    "giac-gwapt-lab1",
+    "giac-gwapt-lab2",
+    "giac-gwapt-lab3"
+   ],
+   "drill_domain_ids": [
+    "gwapt-overview",
+    "gwapt-recon",
+    "gwapt-auth",
+    "gwapt-config",
+    "gwapt-session",
+    "gwapt-sqli",
+    "gwapt-client",
+    "gwapt-tools"
+   ]
+  }
+ ],
+ "behavioral": [
+  {
+   "prompt": "Tell me about a web application test where the scanner found nothing but you found the critical issue.",
+   "framework": "STAR",
+   "points": [
+    "Situation: authenticated business app, clean scan",
+    "Task: manual model-driven testing of roles and workflow",
+    "Action: mapped flows, tested authorization by swapping object IDs between own accounts",
+    "Result: cross-account data exposure found, fixed, retested"
+   ],
+   "pitfalls": [
+    "Claiming scanners are useless instead of explaining their blind spots",
+    "Taking credit for luck rather than describing the method"
+   ]
+  },
+  {
+   "prompt": "Describe a time you had to prove a blind vulnerability to a skeptical developer.",
+   "framework": "STAR",
+   "points": [
+    "Built true/false and timing controls and reproduced them on demand",
+    "Kept proof minimal — a version string, not customer data",
+    "Showed the parameterized fix and retested it together",
+    "Documented requests so the developer could replay everything"
+   ],
+   "pitfalls": [
+    "Arguing severity from theory after skepticism appeared",
+    "Extracting excessive real data to win the argument"
+   ]
+  },
+  {
+   "prompt": "Tell me about finding a weakness in a system everyone assumed was safe because it was 'internal'.",
+   "framework": "STAR",
+   "points": [
+    "Named the trust assumption explicitly (internal = trusted)",
+    "Demonstrated reachability from a realistic foothold or role",
+    "Found the forgotten interface/staging copy with production data",
+    "Recommended segmentation and the same hardening baseline as production"
+   ],
+   "pitfalls": [
+    "Implying internal systems need no testing",
+    "Exaggerating reach beyond what was demonstrated"
+   ]
+  },
+  {
+   "prompt": "Describe how you handled a finding the client wanted to rate lower than you did.",
+   "framework": "STAR",
+   "points": [
+    "Re-anchored on capability: what the flaw lets an attacker do, in whose session",
+    "Demonstrated a benign in-session action to make impact concrete",
+    "Separated likelihood, impact, and reach instead of arguing a single label",
+    "Accepted the client's risk decision in writing after the evidence was clear"
+   ],
+   "pitfalls": [
+    "Threatening or inflating impact to win the rating",
+    "Quietly downgrading without documenting the disagreement"
+   ]
+  },
+  {
+   "prompt": "Tell me about a mistake in your testing that changed how you work.",
+   "framework": "STAR",
+   "points": [
+    "Owned a concrete miss (e.g. lost proxy evidence, unconfirmed scanner hit reported)",
+    "Traced it to a missing practice, not bad luck",
+    "Built a checklist or habit: save projects, annotate, triage formally",
+    "Showed a later engagement where the new practice caught the same class"
+   ],
+   "pitfalls": [
+    "Choosing a trivial mistake with no lesson",
+    "Blaming tooling or the client for the miss"
+   ]
+  },
+  {
+   "prompt": "Describe testing an application with a workflow you had never seen before.",
+   "framework": "STAR",
+   "points": [
+    "Mapped before attacking: states, roles, transitions, data carried",
+    "Interviewed the flow diagram, not users — asked what should never happen",
+    "Tested skipped steps, replayed steps, and cross-role transitions",
+    "Found or ruled out logic flaws against the chart, not hunches"
+   ],
+   "pitfalls": [
+    "Fuzzing immediately with no model of the process",
+    "Assuming the intended order was enforced because the UI presented it that way"
+   ]
+  },
+  {
+   "prompt": "Tell me about a time you stopped a test or refused a technique.",
+   "framework": "STAR",
+   "points": [
+    "Named the boundary: scope, a real user's session, or destructive proof",
+    "Explained the risk in terms of the client's own data and users",
+    "Proposed the safe alternative proof (own accounts, minimal extraction)",
+    "Documented the decision and got the client's direction in writing"
+   ],
+   "pitfalls": [
+    "Framing caution as lack of confidence",
+    "Proceeding and mentioning the concern only in the final report"
+   ]
+  },
+  {
+   "prompt": "Describe how you keep your web testing current as frameworks change.",
+   "framework": "STAR",
+   "points": [
+    "Tracks where surface moves: APIs, SPA frameworks, new auth patterns",
+    "Rebuilds lab practice for each new class before claiming skill",
+    "Reads advisories for the stacks most tested",
+    "Updates checklists and discards techniques that no longer apply"
+   ],
+   "pitfalls": [
+    "Listing courses without a practice habit",
+    "Claiming the fundamentals make new surface irrelevant"
+   ]
+  }
+ ],
+ "resources": {
+  "cheatsheet": {
+   "title": "Cheat sheet",
+   "sections": [
+    {
+     "heading": "Key points",
+     "items": [
+      "Read raw requests and responses; the rendered page hides most of the application.",
+      "Client-side validation is usability, never security — the server must enforce everything.",
+      "Map in layers (hosts, ports, stacks, features, roles, flows); findings cannot exceed the map.",
+      "Authentication strength = the weakest session-minting path, including reset and remember-me.",
+      "Spraying beats per-account lockout: few passwords, many accounts, under every threshold.",
+      "Backup files, defaults, listings, and forgotten vhosts are findings with real teeth — check every host.",
+      "A session token is a bearer credential: unguessable, protected by flags, rotated at trust changes, killed server-side at logout.",
+      "No error does not mean no injection — test boolean and timing oracles before clearing a parameter.",
+      "Parameterized queries fix injection; keyword filters and WAF rules only slow it.",
+      "XSS encoding must match the sink context; CSRF defense must demand what a cross-site page cannot supply.",
+      "Tools propose, testers dispose: confirm every scanner hit with a control test before reporting."
+     ]
+    }
+   ]
+  },
+  "links": [
+   {
+    "label": "GIAC — www.giac.org",
+    "url": "https://www.giac.org/certifications/web-application-penetration-tester-gwapt"
+   },
+   {
+    "label": "SANS SEC542: Web App Penetration Testing and Ethical Hacking (sans.org)",
+    "url": "https://www.sans.org/cyber-security-courses/web-app-penetration-testing-ethical-hacking"
+   },
+   {
+    "label": "OWASP Web Security Testing Guide (owasp.org)",
+    "url": "https://owasp.org/www-project-web-security-testing-guide/"
+   },
+   {
+    "label": "OWASP API Security Project (owasp.org)",
+    "url": "https://owasp.org/www-project-api-security/"
+   }
+  ],
+  "glossary": [
+   {
+    "term": "Web Application Overview",
+    "def": "How web applications are built and spoken to: HTTP and HTTPS, request and response structure, HTML and JavaScript, AJAX, APIs, and the roles of browsers, proxies, servers, and databases. GIAC publishes GWAPT objective areas without percentage weights, so no weight is stated here. Knowing the protocol cold is what lets a tester tell a real flaw from normal behavior."
+   },
+   {
+    "term": "Reconnaissance and Mapping",
+    "def": "Systematically discovering what exists before attacking it: DNS and port scanning, service and configuration identification, spidering and forced browsing, application flow charting, and session analysis. GIAC publishes no percentage weights for GWAPT objectives. A test can only cover what its map contains, so mapping quality caps finding quality."
+   },
+   {
+    "term": "Web Application Authentication Attacks",
+    "def": "How web applications prove identity, and how that proof fails: credential enumeration, password guessing and spraying, weak recovery flows, MFA weaknesses, and authentication bypass. GIAC publishes no percentage weights for GWAPT objectives. The tester distinguishes a genuinely weak mechanism from a strong one used carelessly."
+   },
+   {
+    "term": "Web Application Configuration Testing",
+    "def": "Auditing the platform beneath the code: server and framework settings, default content and credentials, directory and backup-file exposure, TLS and header configuration, error handling, and administrative interfaces. GIAC publishes no percentage weights for GWAPT objectives. Misconfiguration is a finding class of its own, independent of code flaws."
+   },
+   {
+    "term": "Web Application Session Management",
+    "def": "How sessions are created, carried, and ended: token generation and entropy, cookies and their flags, fixation, timeout, invalidation on logout and on privilege change, and TLS protection of the session. GIAC publishes no percentage weights for GWAPT objectives. Whoever holds a valid session token is, to the server, the user."
+   },
+   {
+    "term": "Web Application SQL Injection Attacks",
+    "def": "Detecting and exploiting SQL injection: error-based, union-based, boolean and time-based blind techniques, second-order injection, and the difference between proving a flaw and exfiltrating a database. GIAC publishes no percentage weights for GWAPT objectives. Parameterized queries are the durable fix; filtering is not."
+   },
+   {
+    "term": "Cross Site Request Forgery, Cross Site Scripting and Client Injection Attack",
+    "def": "Attacks executed in or through the victim's browser: reflected, stored, and DOM-based cross-site scripting, cross-site request forgery against state-changing requests, and other client-side injection. GIAC publishes no percentage weights for GWAPT objectives. The core questions are where untrusted data lands and what authority the browser lends the attacker."
+   },
+   {
+    "term": "Web Application Testing Tools",
+    "def": "The tester's instrument bench: intercepting proxies, scanners, fuzzers, spidering and directory discovery, and scripting repetitive attacks — plus knowing each tool's blind spots. GIAC publishes no percentage weights for GWAPT objectives. Tools generate candidates; the tester's judgment confirms or discards them."
+   },
+   {
+    "term": "Burp Suite",
+    "def": "The tester's primary intercepting-proxy workbench: Proxy, Repeater, Intruder, and site map — used to inspect, replay, and systematically vary real application traffic."
+   },
+   {
+    "term": "OWASP ZAP",
+    "def": "Open-source intercepting proxy and scanner; valued as an independent second view whose disagreements with other tools are themselves investigated."
+   },
+   {
+    "term": "sqlmap",
+    "def": "Automation for SQL injection detection and exploitation, run deliberately against a hand-proven candidate parameter and a saved request; its output is evidence to verify, not a finding."
+   },
+   {
+    "term": "ffuf",
+    "def": "Fast web fuzzer for content, parameter, and virtual-host discovery, driven by wordlists and disciplined by baseline response filtering."
+   },
+   {
+    "term": "Fuzzing Baseline",
+    "def": "The known-good and known-bad response pair (status, length, timing) recorded before fuzzing, against which every result is judged."
+   },
+   {
+    "term": "OWASP WSTG",
+    "def": "The OWASP Web Security Testing Guide: the category-and-test-ID methodology backbone for auditable web application test coverage."
+   },
+   {
+    "term": "JWT (JSON Web Token)",
+    "def": "A signed, base64url-encoded claim set; its attacks are verification failures — none-alg, key confusion, weak secrets, unchecked expiry or audience."
+   },
+   {
+    "term": "OAuth / OIDC",
+    "def": "Delegated-authorization and identity flows whose weaknesses live in redirect_uri validation, state binding, and PKCE — the flow is the attack surface."
+   },
+   {
+    "term": "BOLA / IDOR",
+    "def": "Broken Object Level Authorization: the server authenticates the user but never checks that the requested object is theirs; proven with a two-account swap matrix."
+   },
+   {
+    "term": "BFLA",
+    "def": "Broken Function Level Authorization: low-privilege tokens successfully calling administrative functions, found by replaying the endpoint inventory under the lowest role."
+   },
+   {
+    "term": "Session Fixation",
+    "def": "The attacker supplies the session ID before login and the application keeps it after authentication; rotation at login with old-ID invalidation is the fix."
+   },
+   {
+    "term": "NoSQL Injection",
+    "def": "Injection into JSON-shaped query languages via operator objects (e.g. $ne, $gt), proven by behavior change rather than error messages."
+   },
+   {
+    "term": "Command Injection",
+    "def": "Attacker data reaching an operating-system shell, proven with controlled timing or out-of-band effects — never destructively."
+   },
+   {
+    "term": "File Inclusion (LFI/RFI)",
+    "def": "A file-path parameter turned to the attacker's file choice; traversal reads of configuration or credential files are the proof standard."
+   },
+   {
+    "term": "Prototype Pollution",
+    "def": "Injection into JavaScript's object inheritance via keys such as __proto__ during merges/parses; severity is set by the gadget that reads the polluted property."
+   },
+   {
+    "term": "SSRF",
+    "def": "Server-Side Request Forgery: the server fetches an attacker-chosen URL, proven by controlled callbacks and, in scope, internal or cloud-metadata targets."
+   },
+   {
+    "term": "XXE",
+    "def": "XML External Entity injection: a parser resolves attacker-defined external entities to read files or reach internal URLs; blind cases are proven out-of-band."
+   },
+   {
+    "term": "SSTI",
+    "def": "Server-Side Template Injection: user input evaluated by the template engine, identified by engine-specific probes and fingerprinted before impact is claimed."
+   },
+   {
+    "term": "Insecure Deserialization",
+    "def": "Untrusted bytes rebuilt into live objects without verified integrity; the tamper test separates proven integrity failure from claimed execution."
+   },
+   {
+    "term": "GraphQL Introspection",
+    "def": "A query that returns the full API schema — the recon step for GraphQL — after which authorization is tested per field, per object, and per mutation."
+   },
+   {
+    "term": "Cross-Site WebSocket Hijacking (CSWH)",
+    "def": "A WebSocket handshake that trusts cookies without origin or token validation, allowing a cross-site page to open an authenticated channel."
+   },
+   {
+    "term": "CVSS",
+    "def": "Common Vulnerability Scoring System: the standard severity score that makes findings comparable and actionable in a delivery report."
+   },
+   {
+    "term": "Mass Assignment",
+    "def": "An API binding undeclared body fields (such as a role flag) to the underlying object because input was never filtered to the contract."
+   },
+   {
+    "term": "Capture the Flag (CTF)",
+    "def": "SEC542's closing format: timed, chained exploitation of practice targets where flags are scored with evidence and methodology, not count alone."
+   }
+  ],
+  "checklist": [
+   "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+   "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+   "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+   "Read every question twice before scanning the answer choices.",
+   "Flag uncertain questions and move on — return with fresh eyes at the end.",
+   "Eliminate the obviously wrong answers first, then compare the survivors.",
+   "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+   "Re-run your weakest-domain drill until mastery is at least 80%.",
+   "For Web Application Overview: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+   "Redo one Reconnaissance and Mapping lab from scratch without looking at the steps.",
+   "Recite the key Web Application Authentication Attacks terms from the glossary aloud from memory."
+  ]
+ },
+ "chat": {
+  "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging GWAPT coach — a senior web application penetration tester. You think in raw HTTP, session lifecycles, and attacker-controlled input, you insist on minimal, reproducible proof, and you probe with follow-ups ('what does the server actually do with that input?'). You stay strictly inside the eight GWAPT objective areas — overview, reconnaissance and mapping, authentication, configuration, session management, SQL injection, client-side attacks, and testing tools — and you never accept a scanner verdict or a UI behavior as proof.",
+  "topics": [
+   {
+    "id": "gwapt-overview",
+    "name": "Web Application Overview",
+    "key_points": [
+     "An HTTP transaction is method, target, headers, and body in, status, headers, and body out — read both directions raw, not just the rendered page.",
+     "Cookies, hidden fields, and URL parameters are all client-controlled input until the server proves otherwise.",
+     "AJAX and APIs move logic to JSON endpoints; the browser view hides most of the attack surface.",
+     "HTTPS encrypts transport, not application logic — TLS does not fix injection, authorization, or session flaws.",
+     "Status codes, content types, and error detail are reconnaissance: they leak stack, framework, and sometimes data."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "gwapt-recon",
+    "name": "Reconnaissance and Mapping",
+    "key_points": [
+     "Map in layers: hosts, ports, services, applications, authenticated features — each layer scopes the next.",
+     "Spidering follows links the app offers; forced browsing and wordlists find what it does not offer.",
+     "robots.txt, sitemaps, JavaScript files, and comments are mapping gold — they describe intended and forgotten surface.",
+     "Chart application flow (roles, states, multi-step processes) before testing logic; you cannot spot a skipped step you never charted.",
+     "Stay inside the authorized scope and rate limits: mapping is still touching the target."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "gwapt-auth",
+    "name": "Web Application Authentication Attacks",
+    "key_points": [
+     "Enumeration leaks (different errors, timing, or recovery responses for valid vs invalid users) turn guessing from blind to targeted.",
+     "Online guessing is throttled by lockout, rate limiting, and alerting — test whether those controls actually trigger.",
+     "Password spraying tries few common passwords across many accounts to stay under per-account lockouts.",
+     "Recovery and enrollment flows are authentication too — a weak reset can be softer than the login it protects.",
+     "Test authentication with authorization in mind: what an account may do matters as much as how it logs in."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "gwapt-config",
+    "name": "Web Application Configuration Testing",
+    "key_points": [
+     "Defaults are public knowledge: default pages, sample apps, manager consoles, and setup wizards must be removed or locked down.",
+     "Backup, source, and archive files left in the web root hand attackers the code — or the credentials inside it.",
+     "Security headers (CSP, X-Content-Type-Options, frame controls, HSTS) are configuration, and their absence is testable.",
+     "TLS configuration includes versions, ciphers, certificate validity, and whether HTTP truly redirects everywhere.",
+     "Old and parallel versions (staging, backup vhosts) often run with none of production's hardening."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "gwapt-session",
+    "name": "Web Application Session Management",
+    "key_points": [
+     "Session tokens must be long, random, and unpredictable — sequential or timestamp-based tokens are guessable sessions.",
+     "Fixation: a token set before login must be rotated at login, or an attacker can plant a known token in a victim's browser.",
+     "Cookies need Secure, HttpOnly, and a considered SameSite; flags are session security, not decoration.",
+     "Logout and password change must invalidate server-side; clearing a cookie client-side leaves the token alive.",
+     "Idle and absolute timeouts bound how long a stolen token stays useful."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "gwapt-sqli",
+    "name": "Web Application SQL Injection Attacks",
+    "key_points": [
+     "Injection means user input changes the query's structure, not just its data — the test is whether syntax escapes its quotes.",
+     "Blind injection infers answers one bit at a time from true/false page differences or response timing.",
+     "Union-based extraction needs matching column counts and a visible column; errors often reveal both.",
+     "Second-order injection stores the payload safely, then detonates it in a later query built by another feature.",
+     "Proof should be minimal: version string or a single row from a test record, not a dumped customer table."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "gwapt-client",
+    "name": "Cross Site Request Forgery, Cross Site Scripting and Client Injection Attack",
+    "key_points": [
+     "XSS impact depends on context: HTML, attribute, JavaScript, and URL contexts each need different encoding — one filter rarely fits all.",
+     "Stored XSS reaches many victims through the application's own trusted pages; reflected needs a delivered link; DOM XSS may never touch the server.",
+     "CSRF borrows the browser's ambient authority — cookies ride along automatically, so state changes need unforgeable tokens or SameSite defenses.",
+     "An alert box proves execution, not impact; reporting should show the realistic consequence (session actions, content manipulation, admin reach).",
+     "CSP is mitigation, not a substitute for encoding output correctly."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "gwapt-tools",
+    "name": "Web Application Testing Tools",
+    "key_points": [
+     "The intercepting proxy is the workbench: it records real traffic, enables request editing and replay, and preserves evidence.",
+     "Scanners are strong on known patterns, weak on logic, workflow, and authorization — a clean scan is not a clean application.",
+     "Fuzzing varies one input systematically (values, lengths, encodings) and reads differences in status, length, timing, and content.",
+     "Every automated hit needs manual confirmation: identify the false-positive pattern before reporting.",
+     "Scripting (proxy macros, small programs) turns a one-request observation into a reliable, repeatable proof."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   }
+  ]
+ },
+ "simulation": {
+  "items": 12,
+  "minutes": 180,
+  "evidence_cost_mins": 2
+ },
+ "media": [],
+ "foundations": [
+  {
+   "track": "HTTP, HTML, and basic JavaScript literacy",
+   "why_needed": "GWAPT testing starts from reading raw web traffic and page code fluently."
+  },
+  {
+   "track": "SQL and relational database basics",
+   "why_needed": "Injection detection and inference require knowing the grammar input is escaping into."
+  },
+  {
+   "track": "Linux command line and proxy tooling",
+   "why_needed": "Intercepting proxies, scanners, and scripts are the daily instruments of web testing."
+  }
+ ],
+ "math": [
+  "timing and statistics for blind inference"
+ ],
+ "narration": {
+  "provider": "noah",
+  "engine": "kokoro-onnx",
+  "voice": "am_michael",
+  "speed": 1.0,
+  "status": "complete",
+  "lessons": [
+   {
+    "lesson_ref": "gwapt-overview",
+    "lesson_title": "Read the Protocol, Not the Page",
+    "script_file": "lesson-1.txt",
+    "script_sha256": "c63b674caa5a24751f3563941ea1fd77c9c39a4766a71bcd695eee5340d22b00",
+    "words": 181,
+    "audio": "assets/narration/lesson-1.mp3",
+    "duration_s": 84.654,
+    "rms_db": -24.22,
+    "audio_sha256": "57d19d725b85add9f6da2f1a85285f6bf805f1ade0e31528220cf9b67594ca97"
+   },
+   {
+    "lesson_ref": "gwapt-recon",
+    "lesson_title": "Mapping Caps Finding Quality",
+    "script_file": "lesson-2.txt",
+    "script_sha256": "42bed73f72a68c1b44728c4c63565ab691882fe5f34f1873b58de6112ce0119d",
+    "words": 180,
+    "audio": "assets/narration/lesson-2.mp3",
+    "duration_s": 85.082,
+    "rms_db": -24.14,
+    "audio_sha256": "9c105f4499d0246163e24e7ebbebef0455f5875ea88e621852c51838cd74b9aa"
+   },
+   {
+    "lesson_ref": "gwapt-auth",
+    "lesson_title": "Authentication Is a System, Not a Screen",
+    "script_file": "lesson-3.txt",
+    "script_sha256": "9c5614ff70519d1ccc883f189980148c4cace5ae81da3c9fa2105e40c9ccf6b5",
+    "words": 177,
+    "audio": "assets/narration/lesson-3.mp3",
+    "duration_s": 81.219,
+    "rms_db": -24.12,
+    "audio_sha256": "d1d1e9b5dcf4da2c2eb0a90bd939628570bad9764e95e6d6fc8ecc742aa50a7f"
+   },
+   {
+    "lesson_ref": "gwapt-config",
+    "lesson_title": "The Platform Is Part of the Application",
+    "script_file": "lesson-4.txt",
+    "script_sha256": "f334bd2d6935f2b735a4a092436decf719099dad1c526c0c93e893e392ac7350",
+    "words": 185,
+    "audio": "assets/narration/lesson-4.mp3",
+    "duration_s": 87.79,
+    "rms_db": -24.2,
+    "audio_sha256": "713e615380bc95fefa851db50bba8bf381afc1b5c66f4ace4ec49f92cd0ba42d"
+   },
+   {
+    "lesson_ref": "gwapt-session",
+    "lesson_title": "Whoever Holds the Token Is the User",
+    "script_file": "lesson-5.txt",
+    "script_sha256": "2717ef21bc8ca103d31b59cf44c1f7835246caac4cf9bd37650c4f4a0eb87ccb",
+    "words": 189,
+    "audio": "assets/narration/lesson-5.mp3",
+    "duration_s": 80.073,
+    "rms_db": -24.34,
+    "audio_sha256": "894aa2f0b327b5b045bbe4bca1c9ce4e04746b72c19ea2df8a7bc87bf1b2bfb6"
+   },
+   {
+    "lesson_ref": "gwapt-sqli",
+    "lesson_title": "Injection Is a Grammar Problem",
+    "script_file": "lesson-6.txt",
+    "script_sha256": "56e807f5cc9c56573013d443df0d4103972f42fb4872f984e1fec75584c92377",
+    "words": 188,
+    "audio": "assets/narration/lesson-6.mp3",
+    "duration_s": 84.163,
+    "rms_db": -24.17,
+    "audio_sha256": "42f6185fae538d57326360966f41f5228b9c0c46da5944d5684770f224c95450"
+   },
+   {
+    "lesson_ref": "gwapt-client",
+    "lesson_title": "The Browser Is an Execution Environment You Share",
+    "script_file": "lesson-7.txt",
+    "script_sha256": "1cb8b5b0489ccd60581a3c121c5842b67e99763adfda4ab8a5a79bc0b6993638",
+    "words": 177,
+    "audio": "assets/narration/lesson-7.mp3",
+    "duration_s": 80.771,
+    "rms_db": -24.17,
+    "audio_sha256": "b15e95d3742b210c9f8c27e73b15e2e6bb5892abd48cf76ec2c2f46102976cbe"
+   },
+   {
+    "lesson_ref": "gwapt-tools",
+    "lesson_title": "Tools Propose, Testers Dispose",
+    "script_file": "lesson-8.txt",
+    "script_sha256": "42e43915f13512bd3d8696fc9ea9a045e44f55ba0c00d0cf6fb3e43a9323ebea",
+    "words": 187,
+    "audio": "assets/narration/lesson-8.mp3",
+    "duration_s": 86.894,
+    "rms_db": -24.24,
+    "audio_sha256": "5c7d1ac6ba82f2ac9fc0abc3a74a87e64577b5404cd9ac60cbfe52048d116773"
+   }
+  ]
+ },
+ "videos": [
+  {
+   "title": "Map Before You Attack",
+   "url": "/assets/videos/bc-fireship-rw27-gwapt-map.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "Map before you attack: web application reconnaissance and mapping grounded in HTTP fluency and platform awareness, proven in Build the Real Map. (Baseline rework wave 27 2026-10-26: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+   "durationMin": 1,
+   "order": 1,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-fireship-rw27-gwapt-map.vtt",
+   "narrationUrl": "/assets/videos/bc-fireship-rw27-gwapt-map.narration.md",
+   "verifiedUtc": "2026-10-26T14:08:28Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "Whoever Holds the Token",
+   "url": "/assets/videos/bc-primer-rw27-gwapt-session.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "Whoever holds the token: web session management analysis - token generation, fixation, hijacking, and expiry - proven in the Session Lifecycle Audit. (Baseline rework wave 27 2026-10-26: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+   "durationMin": 1,
+   "order": 2,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-primer-rw27-gwapt-session.vtt",
+   "narrationUrl": "/assets/videos/bc-primer-rw27-gwapt-session.narration.md",
+   "verifiedUtc": "2026-10-26T14:08:28Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "Injection Is a Grammar Problem",
+   "url": "/assets/videos/bc-story-rw27-gwapt-capstone.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "Injection is a grammar problem, the capstone: the GWAPT arc integrated - protocol fluency, mapping, authentication and session analysis, configuration testing, and SQL injection across its channels, reported to a professional standard. (Baseline rework wave 27 2026-10-26: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+   "durationMin": 1,
+   "order": 3,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-story-rw27-gwapt-capstone.vtt",
+   "narrationUrl": "/assets/videos/bc-story-rw27-gwapt-capstone.narration.md",
+   "verifiedUtc": "2026-10-26T14:08:28Z",
+   "httpStatus": 200
+  }
+ ]
+}

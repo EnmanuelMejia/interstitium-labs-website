@@ -1,0 +1,3 @@
+# Security Hardening & DISA STIGs — narration script (Kokoro am_michael, staged)
+
+Hardening is where you prove you can be trusted with a classified system. The law is the DISA STIG — a per-technology checklist with severities, and CAT I means a weakness that can hand over the whole system. Your rhythm: build from a STIG'd golden image, verify with automated checks, and put anything you cannot close onto the POA and M with an owner and a date. Never a false checkmark. The greatest hits never change: legacy protocols off, auditing on, local admin passwords rotated by LAPS, unneeded services gone. the security manager reviews this evidence for a living. Speak it fluently.

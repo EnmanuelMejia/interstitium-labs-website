@@ -1,0 +1,3 @@
+# Monitoring, Logging & Health — narration script (Kokoro am_michael, staged)
+
+You cannot support what you cannot see. Monitoring has three layers — availability, performance, and logs — and one secret: baselines. Slow means nothing until you know what a normal Tuesday looks like. Build the eight AM health check: backup report, patch and antivirus compliance, capacity trends, account hygiene, new recurring errors. Fifteen minutes that put you ahead of the ticket queue every single day. And for the CSO: logs are evidence. Centralized, time-synchronized with NTP, retained per policy. An alert nobody reads is not a control, and an admin who reads logs every morning is.

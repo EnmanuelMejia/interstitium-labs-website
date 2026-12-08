@@ -1,0 +1,1374 @@
+{
+ "resources": [
+  {
+   "id": "cbt-golang-go-data-types",
+   "treatment": "tracer",
+   "title": "Structs, Arrays, Slices & Maps",
+   "subtitle": "Go as the current stable release line — go1.27.2, the stable build listed at go.dev/dl in October 2026 — teaches: packages and explicit flow, slices and maps modeled precisely, implicit interfaces, goroutines and channels, generics with error discipline, and the module-and-testing toolchain that ships with the language.",
+   "kicker": "GO (GOLANG) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Go (Golang) — domain “Structs, Arrays, Slices & Maps”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Structs, Arrays, Slices & Maps",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Go's composite types carry the famous subtlety: arrays are values of fixed size, while slices are lightweight descriptors (pointer, length, capacity) over shared arrays — so appending, copying, and passing slices behave in ways that must be modeled precisely. Structs compose data with embedding, and maps are reference-like key–value stores with a comma-ok read idiom."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Slices Are Windows: The Composite Types Model"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "The array is Go's honest value type: fixed length (part of the type), assignment copies everything, comparison works elementwise. Arrays earn their keep for fixed-size values like hashes and keys.",
+        "From that model, slice behavior is predictable: subslicing creates another window on the same array; append writes within capacity or reallocates beyond it (and always returns the header you must keep); copy duplicates elements into another window;",
+        "Structs are the data-composition type: named fields, no inheritance, anonymous embedded fields for composition. Field tags (strings in backticks) attach metadata that libraries like encoding/json read by reflection — `json:\"name,omitempty\"` is a contract written in a tag.",
+        "Maps are the built-in hash table: keys must be comparable, reads of missing keys return zero values, the comma-ok form reports presence, delete removes, and range order is deliberately randomized — code that depends on map iteration order is buggy by definition.",
+        "Choosing among them is a semantic act: array when the size is the meaning, slice for sequences, map for lookup by identity or key, struct when the fields have names and different types."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "A slice is a header over an array: copying the slice shares the data; len is what you see, cap is what append may reuse",
+        "append returns a new slice you must keep — it reallocates when capacity runs out, silently detaching from the old backing array",
+        "Arrays are values: assignment copies every element; slices and maps are the reference-flavored types"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Discarding append's result and losing growth exactly when capacity ran out",
+        "Assuming two slices from one array are independent and corrupting both",
+        "Depending on map iteration order in output or tests"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Reading a missing map key returns the zero value; the two-value (comma-ok) form distinguishes 'absent' from 'present zero'",
+        "A nil slice or map reads fine (len 0, no keys) but writing to a nil map panics — initialize before storing"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Slices Are Windows: The Composite Types Model",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — a := [4]int{1, 2, 3, 4} // array: a value s := a[1:3] // slice: window {2,3} s[0] = 99 // now a[1] == 99 too s = append(s, 5) // within cap: writes a[3] t := append([]int{}, s...) // owned copy m := map[string]int{\"ada\": 1} v, ok := m[\"bo\"] // 0, false — absent type Point struct{ X, Y int } p := Point{X: 3, Y: 4} // keyed literal type User struct { Name string `json:\"name\"` }"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Build a slice laboratory: demonstrate aliasing, capacity-driven detachment, the three-index slice as a protective cap, and comma-ok map reads — printing len, cap, and contents at each step until the model is boring."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Append that detached** — Code keeps a slice, appends in a helper that returns nothing, and the caller's slice never grows — sometimes. When capacity remains, the change appears; when append reallocates, it does not."
+      },
+      {
+       "t": "check",
+       "q": "What rule explains the intermittency, and what is the fix?",
+       "options": [
+        "append is buggy for slices longer than eight elements",
+        "append writes into the backing array only while capacity lasts and returns a possibly-new header — always assign the result (s = append(s, x)), including across function boundaries",
+        "The helper must receive the slice's address in all cases",
+        "Slices shrink when passed to functions"
+       ],
+       "answer": 1,
+       "why": "The slice header (pointer, len, cap) is passed by value; append may move the data and always may change len, so unassigned results are lost — and the failure appears only on reallocation, hence 'sometimes'. Taking the result (or returning it) is the idiom; pointers to slices are rare and usually a smell."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Append that detached",
+         "Go Tour / slices internals"
+        ],
+        [
+         "The shared subarray",
+         "Go Tour — slices and backing arrays"
+        ],
+        [
+         "Zero or absent?",
+         "Go Tour / Effective Go — maps"
+        ],
+        [
+         "Nil map panic",
+         "Go basics — maps and make"
+        ],
+        [
+         "Array versus slice in the signature",
+         "Effective Go — arrays and slices"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Capitalized = exported; if it is unused, it does not compile",
+        "defer: call postponed, arguments evaluated now; LIFO at exit",
+        "Errors are values — return them, wrap with %w, inspect with Is/As",
+        "A slice is pointer+len+cap over a shared array; always keep append's result"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-golang-go-methods-interfaces",
+   "treatment": "tracer",
+   "title": "Methods, Interfaces & Embedding",
+   "subtitle": "Go as the current stable release line — go1.27.2, the stable build listed at go.dev/dl in October 2026 — teaches: packages and explicit flow, slices and maps modeled precisely, implicit interfaces, goroutines and channels, generics with error discipline, and the module-and-testing toolchain that ships with the language.",
+   "kicker": "GO (GOLANG) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Go (Golang) — domain “Methods, Interfaces & Embedding”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Methods, Interfaces & Embedding",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Methods can be declared on any named type in the same package, with value or pointer receivers deciding both mutation and interface satisfaction. Interfaces in Go are satisfied implicitly — a type implements an interface by having its methods, no declaration required — and struct embedding promotes the embedded type's methods, giving composition where other languages reach for inheritance."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Satisfied, Not Declared: Methods and Interfaces"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Methods attach behavior to any named type in its own package — not just structs: named integer, string, and function types all carry methods in idiomatic Go (time.Duration is an int64 with opinions).",
+        "Method sets follow from that choice: the method set of T contains value-receiver methods; the method set of *T contains both. Interface satisfaction consults the method set of the value actually stored",
+        "Interfaces are satisfied implicitly: no implements clause, no registration. This inverts interface design — instead of a type announcing its contracts, any consumer can define the small interface it needs and accept every type that happens to fit, including types written years earlier in other…",
+        "An interface value pairs a dynamic type with a dynamic value; both must be nil for the interface to be nil. The typed-nil trap — returning a nil *MyError as an error — follows arithmetically, as does the remedy: return untyped nil, or keep concrete error types out of interface returns until checked.",
+        "Embedding completes the composition story: an embedded field promotes its methods and fields to the outer type, which can then satisfy interfaces through the embedded value."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Pointer receiver: the method can mutate and the method set of *T includes it; value receiver: copies, and both T and *T satisfy the interface",
+        "An interface value is (dynamic type, value) — it is nil only when both are nil; a typed nil pointer inside is a classic non-nil trap",
+        "Satisfaction is implicit and checked at use: declare interfaces where they are consumed, keep them small (io.Reader is one method)"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Declaring pointer-receiver methods and wondering why the value type fails an interface check",
+        "Returning typed nil errors and chasing phantom failures",
+        "Designing large producer-side interfaces instead of small consumer-side ones"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Embedding promotes fields and methods of the embedded type; it is composition with forwarding, not inheritance or subtyping",
+        "Type assertions (v.(T)) and type switches extract concrete values from interfaces, with comma-ok for the safe form"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Satisfied, Not Declared: Methods and Interfaces",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — type Stringer interface{ String() string } type Count int // methods on any named type func (c Count) String() string { return fmt.Sprint(int(c)) } func (c *Count) Inc() { *c++ } // pointer receiver: mutates var s Stringer = Count(3) // value method set: OK // var s2 Stringer = ... a *Count also satisfies it type Server struct { *log.Logger // embedded: methods promoted addr string } // Server gains Printf etc. through Logger — composition, // not inheritance; Logger's methods keep Logger as receiver."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Give a named numeric type both a value and a pointer method, test interface satisfaction for both forms, reproduce the typed-nil error bug and fix it, then compose a type via embedding and map exactly which calls forward where."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Mutation that evaporated** — A method meant to increment a counter is declared on a value receiver; it compiles, runs, and the counter never changes back in the caller."
+      },
+      {
+       "t": "check",
+       "q": "What must change, and what else follows from the change?",
+       "options": [
+        "Use a pointer receiver so the method operates on the caller's value — and note the method then lives in *T's method set, which affects which types satisfy interfaces requiring it",
+        "Make the counter a global variable",
+        "Return the counter and reassign at every call forever",
+        "Value receivers mutate through a hidden reference"
+       ],
+       "answer": 0,
+       "why": "A value receiver receives a copy — mutations are real but discarded. A pointer receiver shares the original. The follow-on effect is the method set rule: interfaces requiring the method are satisfied by *T (and by T only for value-receiver methods), which is why receiver choice is an API decision, not a detail."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Mutation that evaporated",
+         "Effective Go — methods and receivers"
+        ],
+        [
+         "The non-nil nil",
+         "Go FAQ / interfaces — typed nil"
+        ],
+        [
+         "Consumer-side contract",
+         "Effective Go — interfaces"
+        ],
+        [
+         "Embedding is not inheritance",
+         "Effective Go — embedding"
+        ],
+        [
+         "Assertion panic",
+         "Go Tour — type assertions"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Capitalized = exported; if it is unused, it does not compile",
+        "defer: call postponed, arguments evaluated now; LIFO at exit",
+        "Errors are values — return them, wrap with %w, inspect with Is/As",
+        "A slice is pointer+len+cap over a shared array; always keep append's result"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-golang-go-concurrency",
+   "treatment": "tracer",
+   "title": "Goroutines, Channels & Synchronization",
+   "subtitle": "Go as the current stable release line — go1.27.2, the stable build listed at go.dev/dl in October 2026 — teaches: packages and explicit flow, slices and maps modeled precisely, implicit interfaces, goroutines and channels, generics with error discipline, and the module-and-testing toolchain that ships with the language.",
+   "kicker": "GO (GOLANG) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Go (Golang) — domain “Goroutines, Channels & Synchronization”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Goroutines, Channels & Synchronization",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Go's concurrency model is CSP in working clothes: goroutines are cheap concurrent functions, channels carry values between them ('share memory by communicating'), and select multiplexes channels. The supporting cast — mutexes for state, WaitGroups for completion, contexts for cancellation — plus the race detector make concurrent Go practical and auditable."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Share Memory by Communicating"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "A goroutine is a function running concurrently, multiplexed by the runtime onto operating-system threads at a cost low enough that 'one goroutine per connection / per task' is a normal design.",
+        "Channels are the coordination primitive: typed conduits that send values and synchronization together. Unbuffered channels rendezvous — send completes only when a receive takes the value; buffered channels absorb up to capacity and then behave unbuffered.",
+        "select is the control structure for concurrency: it blocks until one of several channel operations can proceed, choosing randomly among the ready ones, and with a default case it polls. Timeouts (time.After), cancellation (ctx.Done()), and fan-in patterns are all select shapes.",
+        "Where state rather than communication is the shape of the problem, the sync package answers: Mutex and RWMutex guard critical sections (defer Unlock beside Lock), WaitGroup counts unfinished workers, Once runs initialization exactly once, and sync/atomic handles lone counters.",
+        "Correctness tooling is part of the model: the race detector turns data races into reported failures under -race, the runtime detects total deadlock ('all goroutines are asleep'), and context.Context is the standard cancellation and deadline signal threaded through call trees."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "A goroutine is not a thread: thousands are routine, scheduled by the runtime onto OS threads",
+        "An unbuffered channel synchronizes sender and receiver; a buffered channel decouples up to its capacity",
+        "Only the sender should close a channel; receiving from a closed channel yields drained values then zero values with ok=false"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Closing a channel from the receiver, or from several senders, and panicking",
+        "Sharing a variable between goroutines 'carefully' without synchronization or -race",
+        "Launching goroutines with no plan for how they end (no close, no context, no WaitGroup)"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "select waits on multiple channel operations and, with a default case, becomes non-blocking",
+        "go run -race is not optional hygiene: data races on shared variables are the concurrency bug class it exists to catch"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Share Memory by Communicating",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — func worker(jobs <-chan int, out chan<- int, wg *sync.WaitGroup) { defer wg.Done() for j := range jobs { out <- j * 2 } } func main() { jobs := make(chan int, 3); out := make(chan int, 3) var wg sync.WaitGroup for w := 0; w < 2; w++ { wg.Add(1); go worker(jobs, out, &wg) } for j := 1; j <= 3; j++ { jobs <- j } close(jobs) // sender side closes go func() { wg.Wait(); close(out) }() // ONE closer for v := range out { fmt.Println(v) } select { case <-time.After(time.Second): default: } }"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Build a fan-out/fan-in pipeline with a WaitGroup-coordinated single close, add a select-based timeout, then deliberately introduce a data race on a shared counter, catch it with -race, and fix it twice: once with a mutex, once by giving the counter to one goroutine behind a channel."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Send blocks forever** — A goroutine sends a result on an unbuffered channel inside a function whose caller only receives after that same function returns — the program deadlocks and the runtime reports it."
+      },
+      {
+       "t": "check",
+       "q": "What property of the channel causes this, and what are the legitimate exits?",
+       "options": [
+        "Unbuffered channels drop values when no one listens instantly",
+        "Unbuffered send blocks until a receiver is ready, and here the only receiver is unreachable — restructure so receiving happens concurrently (receive in the caller while the send runs in its own goroutine) or buffer deliberately",
+        "The runtime deadlocks randomly on fast machines",
+        "Closing the channel before sending fixes the ordering"
+       ],
+       "answer": 1,
+       "why": "Unbuffered channels are rendezvous points: send and receive must meet. Buffering changes timing tolerance, goroutine structure changes reachability — both are valid designs, but sending on a closed channel panics, and nothing about the runtime is random here."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Send blocks forever",
+         "Go Tour — channels"
+        ],
+        [
+         "Who closes?",
+         "Effective Go — concurrency and closing channels"
+        ],
+        [
+         "The race the tests missed",
+         "Go memory model / race detector"
+        ],
+        [
+         "Timeout for a slow call",
+         "Go Tour — select"
+        ],
+        [
+         "Cancelled context ignored",
+         "Go docs — context and cancellation"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Capitalized = exported; if it is unused, it does not compile",
+        "defer: call postponed, arguments evaluated now; LIFO at exit",
+        "Errors are values — return them, wrap with %w, inspect with Is/As",
+        "A slice is pointer+len+cap over a shared array; always keep append's result"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-golang-go-generics-errors",
+   "treatment": "tracer",
+   "title": "Generics, Error Handling & Robustness",
+   "subtitle": "Go as the current stable release line — go1.27.2, the stable build listed at go.dev/dl in October 2026 — teaches: packages and explicit flow, slices and maps modeled precisely, implicit interfaces, goroutines and channels, generics with error discipline, and the module-and-testing toolchain that ships with the language.",
+   "kicker": "GO (GOLANG) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Go (Golang) — domain “Generics, Error Handling & Robustness”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Generics, Error Handling & Robustness",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Go 1.18 added generics — type parameters with constraints, including the comparable constraint and type sets — deliberately smaller than other languages' systems. Alongside, Go's error discipline matured: wrapping with %w, inspection with Is and As, and sentinel versus typed errors. This domain joins the two: writing code that is general where it pays and explicit where it matters."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "General Where It Pays, Explicit Where It Matters"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Go's generics (1.18) add type parameters to functions and types, constrained by interfaces read as type sets. A constraint can require methods, list permitted types, or both; the predeclared any and comparable cover the common poles, and packages like cmp define Ordered for the ordered types.",
+        "The design center is restraint: generics pay when one algorithm truly serves several types (containers, slices/maps helpers, numeric utilities) and cost when they generalize speculatively.",
+        "Error handling is the robustness counterpart: error values are created with errors.New and fmt.Errorf, enriched as they cross layers ('load config: %w'), and interrogated with errors.Is (identity through the chain) and errors.As (extract a typed error and its fields).",
+        "Multierror and joining (errors.Join) handle fan-out failures — validating many fields, closing many resources — preserving every cause for Is/As instead of flattening to the first.",
+        "Robustness in Go is therefore mostly typography: signatures that admit failure ((T, error)), wrapping that preserves causes, checks at the point of call, and generics that remove duplicated algorithms without removing clarity."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Constraints are interfaces used as type sets: comparable licenses == on a type parameter; ordering needs a constraint like cmp.Ordered",
+        "Type inference usually fills type arguments from values — write them when the compiler cannot know",
+        "Errors are wrapped with fmt.Errorf and %w; errors.Is compares through the chain, errors.As extracts a typed error"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Using any plus reflection where a constrained type parameter states the truth",
+        "Comparing wrapped errors with == or matching on message text",
+        "Panicking on bad input and sprinkling recover as the handling strategy"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "panic is for unrecoverable programmer errors; recover belongs at boundaries (servers, goroutine supervisors), not as control flow",
+        "Return contextual errors: wrap with what the operation was doing, not just the low-level cause"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — General Where It Pays, Explicit Where It Matters",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — // constraint as a type set type Number interface { ~int | ~float64 } func Sum[T Number](xs []T) T { var total T for _, x := range xs { total += x } return total } var ErrNotFound = errors.New(\"not found\") func load(id int) error { if err := query(id); err != nil { return fmt.Errorf(\"load %d: %w\", id, err) } // wrap with context, keep the cause return nil } // caller: if errors.Is(err, ErrNotFound) { /* 404 */ }"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Write Sum and a generic dedupe (comparable) with tests across two types each; then build a three-layer call that wraps a sentinel twice and prove errors.Is still finds it while == does not — and extract a typed validation error with errors.As."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Sum for every number** — A utility needs one sum function for []int, []float64, and []int32; copy-pasting three versions has already produced a bug fixed in only two of them."
+      },
+      {
+       "t": "check",
+       "q": "What does the generics form look like at its core?",
+       "options": [
+        "Accept []any and type-switch inside the loop",
+        "Generate the three versions with a shell script",
+        "Use float64 for everything and cast results back",
+        "A type parameter constrained to a numeric type set — `func Sum[T Number](xs []T) T` where Number is a constraint interface listing the permitted types — one implementation, checked per instantiation"
+       ],
+       "answer": 3,
+       "why": "Constraints as type sets are Go's generics mechanism: the body is written once against the operations the set guarantees (here +, and the zero value). any-plus-switch reintroduces runtime failure modes, and float64-everywhere silently changes integer semantics — the bug class being escaped."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Sum for every number",
+         "Go generics tutorial / constraints"
+        ],
+        [
+         "== forbidden",
+         "Go generics — comparable constraint"
+        ],
+        [
+         "Wrapped beyond recognition",
+         "Go errors — Is, As, and wrapping"
+        ],
+        [
+         "Sentinel or type?",
+         "Go errors — sentinel and typed errors"
+        ],
+        [
+         "panic as flow control",
+         "Effective Go — panic and recover"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Capitalized = exported; if it is unused, it does not compile",
+        "defer: call postponed, arguments evaluated now; LIFO at exit",
+        "Errors are values — return them, wrap with %w, inspect with Is/As",
+        "A slice is pointer+len+cap over a shared array; always keep append's result"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-golang-go-tooling-stdlib",
+   "treatment": "tracer",
+   "title": "Modules, Testing & the Standard Library",
+   "subtitle": "Go as the current stable release line — go1.27.2, the stable build listed at go.dev/dl in October 2026 — teaches: packages and explicit flow, slices and maps modeled precisely, implicit interfaces, goroutines and channels, generics with error discipline, and the module-and-testing toolchain that ships with the language.",
+   "kicker": "GO (GOLANG) — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from Go (Golang) — domain “Modules, Testing & the Standard Library”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Modules, Testing & the Standard Library",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Go ships its workflow with the language: modules with go.mod/go.sum for reproducible dependencies, gofmt as the universal formatter, go vet and the race detector in the toolchain, table-driven tests with the testing package (plus fuzzing and benchmarks), and a standard library strong enough — net/http, encoding/json, context, slices and maps packages — that reaching for dependencies is a deliberate decision."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "The Toolchain Is the Workflow"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Go's tooling is part of the language's value: go build, go test, go vet, gofmt, and the module commands are one program with one behavior on every machine, which is why Go projects onboard fast.",
+        "Modules define the build's universe: go.mod names the module (an importable path), requires dependencies with semantic versions, and records the Go version's language semantics; go.sum cryptographically pins the exact contents.",
+        "The testing package sets the conventions: tests live beside code in _test.go files, named TestXxx(t *testing.T); table-driven cases with t.Run subtests are the house style; Example functions double as documentation verified by the runner;",
+        "The standard library covers the service mainstream: net/http (with the pattern-routing ServeMux since 1.22), encoding/json, database/sql, context, log/slog for structured logs, and the generics-era slices, maps, and cmp packages that absorbed a generation of hand-written helpers.",
+        "On the verified current release line — Go 1.27 (go1.27.2 is the stable build listed at go.dev/dl) — the workflow gains the toolchain line in go.mod, letting a project name the exact toolchain it expects while older Go installations upgrade themselves to it."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "go.mod declares the module path and Go version; go.sum pins dependency content — `go mod tidy` reconciles both with the code",
+        "A module path is a location: major versions beyond v1 live in the path (…/v2) so versions coexist",
+        "Tests are functions TestXxx in _test.go files; table-driven tests with subtests (t.Run) are the community form"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Treating gofmt and vet as optional polish instead of pipeline gates",
+        "Letting go.mod drift from the imports until a clean machine fails the build",
+        "Writing five copied tests where one table with subtests belongs"
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "go vet runs with go test by default; gofmt -l in CI ends formatting debate permanently",
+        "Modern stdlib: slices and maps packages (generics-based helpers), cmp, slog for structured logging, encoding/json for JSON"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — The Toolchain Is the Workflow",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — # the workflow, as commands $ gofmt -l . # list files needing formatting $ go vet ./... # static checks, toolchain-curated $ go test -race -cover ./... $ go mod tidy # reconcile go.mod / go.sum # go.mod module example.com/shop go 1.27 toolchain go1.27.2 require github.com/some/lib v1.4.2 // table-driven test skeleton // tests := []struct{ name, in, want string }{...} // for _, tc := range tests { t.Run(tc.name, ...) }"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Take a small module from go mod init to a green pipeline: tidy modules, gofmt and vet clean, a table-driven test suite with subtests, one benchmark, -race -cover in the test run, and the toolchain line set to the installed stable release."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Works on my machine (module edition)** — A fresh clone fails to build: the code imports two packages absent from go.mod, and go.sum entries do not match what a teammate's machine downloaded."
+      },
+      {
+       "t": "check",
+       "q": "What command restores a consistent, reproducible module state?",
+       "options": [
+        "Deleting the module cache on every machine",
+        "Committing the entire GOPATH vendor folder by hand",
+        "Pinning the Go version in a README note",
+        "`go mod tidy` — it adds missing requirements, removes unused ones, and regenerates go.sum entries so the build is reproducible from the module files"
+       ],
+       "answer": 3,
+       "why": "Modules are Go's reproducibility contract: go.mod states what the code needs and go.sum verifies the bits. tidy is the reconciliation step after imports change; cache purges and README notes do not alter what the build resolves."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Works on my machine (module edition)",
+         "Go modules reference / tutorial"
+        ],
+        [
+         "v2 without breaking v1",
+         "Go modules — major version updates"
+        ],
+        [
+         "Five tests, one shape",
+         "Go wiki / Effective Go — table-driven tests"
+        ],
+        [
+         "Bug class: format and suspicion",
+         "Go tooling — gofmt and vet"
+        ],
+        [
+         "Server without a framework",
+         "Go standard library — net/http"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Capitalized = exported; if it is unused, it does not compile",
+        "defer: call postponed, arguments evaluated now; LIFO at exit",
+        "Errors are values — return them, wrap with %w, inspect with Is/As",
+        "A slice is pointer+len+cap over a shared array; always keep append's result"
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  }
+ ]
+}

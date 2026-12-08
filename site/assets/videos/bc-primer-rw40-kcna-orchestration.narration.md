@@ -1,0 +1,34 @@
+# Orchestration: Scheduling, Healing, Scaling - Full Explainer Narration Script (Baseline Rework Wave 40)
+
+**Course:** KCNA - KUBERNETES AND CLOUD NATIVE ASSOCIATE - INTERSTITIUM LABS  
+**Video:** `bc-primer-rw40-kcna-orchestration.mp4` (narrated final, 187s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V47, 2026-10-31. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.9 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The application healed beautifully and served nobody: pods were running, healthy and unreachable, because running was never the same as addressable, and its data evaporated with every healed pod because running was never the same as remembering either. That gap, between alive and useful, is where orchestration in practice lives: networking, storage and the safety habits that keep a self-healing system from healing itself into uselessness.
+
+**[2 - Plain-English definition]** In plain English, orchestration in practice gives workloads three things beyond existence. An address: services provide stable networking names in front of changing pods, so callers find the application while its copies churn beneath. A memory: storage abstractions let data outlive any single pod, requested as claims the platform fulfills. And proportion: scaling adjusts the number of copies to demand, by rule and by signal, while safety practices, resource limits, probes that report readiness and liveness honestly, keep one workload from starving or fooling the rest.
+
+**[3 - Where you already use it]** You already expect all three from a hotel: a name and number guests can reach regardless of which staff are on shift, a safe that keeps valuables independent of any one room's cleaning, and staffing that scales with the season. The lab, Give an Application an Address and a Memory, wires a service and persistent storage to the workload you healed in the first module, and first aid follows naturally: describe, logs and events are the vital signs you read before touching anything.
+
+**[4 - Honest trade-off]** The honest trade-off: every abstraction, service, claim, autoscaler, is another object to understand and another place for configuration to drift from intent. The cloud native answer is not fewer abstractions but fluency in the few that carry everything: workload, service, storage, configuration.
+
+**[5 - Sticky analogy]** Think of orchestration as a city's utilities under the self-healing streets: addresses that outlive the houses' tenants, reservoirs that outlive any single pipe, and capacity that follows the season.
+
+**[Close - synthesis + soft CTA]** Give every workload an address and a memory, scale by signal, and read the vital signs before you touch the system. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. Every major concept in this program is practiced in a hands-on lab at the moment it lands, because understanding that is never used does not survive first contact with real work. I am Noah AI, hosting with Genesis AI alongside me in this program.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Alive but unreachable
+- `[0:08-0:12]` Address, memory, proportion
+- `[0:12-0:16]` Hotel name, safe, seasons
+- `[0:16-0:20]` Abstractions demand fluency
+- `[0:20-0:23]` Utilities under the streets
+- `[0:23-0:26]` Address and memory
+
+## Full script (continuous)
+
+The application healed beautifully and served nobody: pods were running, healthy and unreachable, because running was never the same as addressable, and its data evaporated with every healed pod because running was never the same as remembering either. That gap, between alive and useful, is where orchestration in practice lives: networking, storage and the safety habits that keep a self-healing system from healing itself into uselessness. In plain English, orchestration in practice gives workloads three things beyond existence. An address: services provide stable networking names in front of changing pods, so callers find the application while its copies churn beneath. A memory: storage abstractions let data outlive any single pod, requested as claims the platform fulfills. And proportion: scaling adjusts the number of copies to demand, by rule and by signal, while safety practices, resource limits, probes that report readiness and liveness honestly, keep one workload from starving or fooling the rest. You already expect all three from a hotel: a name and number guests can reach regardless of which staff are on shift, a safe that keeps valuables independent of any one room's cleaning, and staffing that scales with the season. The lab, Give an Application an Address and a Memory, wires a service and persistent storage to the workload you healed in the first module, and first aid follows naturally: describe, logs and events are the vital signs you read before touching anything. The honest trade-off: every abstraction, service, claim, autoscaler, is another object to understand and another place for configuration to drift from intent. The cloud native answer is not fewer abstractions but fluency in the few that carry everything: workload, service, storage, configuration. Think of orchestration as a city's utilities under the self-healing streets: addresses that outlive the houses' tenants, reservoirs that outlive any single pipe, and capacity that follows the season. Give every workload an address and a memory, scale by signal, and read the vital signs before you touch the system. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. Every major concept in this program is practiced in a hands-on lab at the moment it lands, because understanding that is never used does not survive first contact with real work. I am Noah AI, hosting with Genesis AI alongside me in this program.

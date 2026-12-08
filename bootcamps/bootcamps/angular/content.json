@@ -1,0 +1,2035 @@
+{
+  "slug": "angular",
+  "title": "Angular",
+  "tagline": "Build modern Angular 22 applications the current way — standalone components and signals first, functional dependency injection, lazy routing with functional guards, typed reactive forms, httpResource data fetching, and zoneless change detection with SSR and incremental hydration.",
+  "vendor": {
+    "name": "Google — Angular",
+    "certs": [],
+    "docs": [
+      "https://angular.dev/"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public documentation of Angular. Not affiliated with, endorsed by, or sponsored by Google. Confers no certificate. All scenarios and lessons are original practice content.",
+  "accent": "#dd0031",
+  "domains": [
+    {
+      "id": "angular-components",
+      "name": "Components, Templates & Signals",
+      "summary": "The building blocks of Angular 22: standalone components as the default unit, templates with the built-in @if/@for control flow, and signals — signal(), computed(), and effect() — as the reactivity model under zoneless change detection. This domain follows the angular.dev Essentials and signals guidance: component inputs and outputs as signal functions, template expressions, and rendering only what changed.",
+      "key_points": [
+        "Standalone components are the default in Angular 22: a component declares its own imports and no NgModule is needed to use it.",
+        "Signals hold reactive state: signal() creates a writable value read by calling it, computed() derives cached values that update only when their dependencies change, and effect() runs side effects in reaction to changes.",
+        "Signal inputs (input(), input.required()) and outputs (output()) replace decorator-based @Input/@Output in new code; model() gives a writable signal input for two-way binding.",
+        "Built-in control flow (@if, @for with a mandatory track expression, @switch, @empty) replaces the *ngIf/*ngFor structural directives in modern templates, and @for requires track to give items stable identity.",
+        "Zoneless change detection is the Angular 22 default: the view updates when signals change, an async pipe emits, or an event fires — mutating a plain field in a bare callback no longer triggers rendering by itself."
+      ],
+      "scenarios": [
+        {
+          "id": "angular-sc1",
+          "title": "The derived total that recomputes wrongly",
+          "situation": "A cart component keeps items in a signal and computes the total inside an effect() that writes a separate total signal. The total occasionally lags a render behind the items, and the effect runs more often than expected. A reviewer suggests the total is the wrong kind of reactive primitive.",
+          "prompt": "What is the correct design?",
+          "evidence": [],
+          "choices": [
+            "Make the total a computed() — derived state should be a cached computation over the items signal, while effect() is reserved for side effects like logging or syncing to non-Angular APIs",
+            "Keep the effect but add a setTimeout so it runs after the items update settles",
+            "Store the total as a plain field recalculated in every template binding",
+            "Use two effects in sequence so the second one corrects the first one's output"
+          ],
+          "answer": 0,
+          "why": "computed() is lazy, cached, and glitch-free: it recomputes only when items actually changes and always reads consistently during rendering. Using effect() to write another signal builds derived state out of side effects — the exact pattern Angular's signal model is designed to replace — and produces the observed lag.",
+          "hint": "Is the total a derivation of state, or a reaction to state?",
+          "objectives": [
+            "Signals — computed() for derived state, effect() for side effects"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc2",
+          "title": "Mutating the object inside the signal",
+          "situation": "A component holds a signal of a settings object. Code mutates settings().theme = 'dark' and calls nothing else; the template, bound to the signal, never updates. Setting a whole new object works. The team wants the smallest reliable rule for signal updates.",
+          "prompt": "What is the rule?",
+          "evidence": [],
+          "choices": [
+            "Call settings() twice after mutating to force a change-detection pass",
+            "Signals notify by reference change: use .set() with a new object or .update() returning a changed copy — in-place mutation of the held object is invisible to the signal's change detection",
+            "Mark the component ChangeDetectionStrategy.Default so mutations are picked up by zone checks",
+            "Wrap the mutation in NgZone.run so Angular notices the write"
+          ],
+          "answer": 1,
+          "why": "A writable signal compares new and old values to decide whether dependents must update; mutating the same object keeps identity, so nothing downstream learns anything changed. The immutable-update habit (set/update with a fresh object) is the contract. Zone-era workarounds contradict Angular 22's zoneless default, under which the signal notification is the trigger.",
+          "hint": "How does a signal know its value changed — contents, or identity?",
+          "objectives": [
+            "Signals — set/update and reference-based change notification"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc3",
+          "title": "The required input that might be absent",
+          "situation": "A new UserCard component must always receive a user id from its parent; without one it renders nonsense. The author used input<string>() and template code keeps guarding against undefined everywhere the id is displayed.",
+          "prompt": "What is the modern fix?",
+          "evidence": [],
+          "choices": [
+            "Keep input<string>() and add an ngOnInit runtime check that throws when the id is missing",
+            "Use @Input() id!: string with a definite-assignment assertion, the pre-signal pattern",
+            "Declare id = input.required<string>() — a required signal input makes the parent supply it at compile time and lets the component read id() as a definite string with no guards",
+            "Give the input a default placeholder id and filter placeholders at render"
+          ],
+          "answer": 2,
+          "why": "input.required() moves the guarantee into the type system: templates that omit the binding fail to compile, and inside the component the value is a plain string. Runtime checks discover the omission in production, and the decorator form is the legacy model Angular 22 code should not start from.",
+          "hint": "Should 'the parent forgot' be a compile error or a runtime surprise?",
+          "objectives": [
+            "Components — signal inputs with input.required()"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "angular-sc4",
+          "title": "The list that rebuilds every row",
+          "situation": "An @for loop renders a 200-row results list. Every keystroke in a filter box destroys and recreates all row DOM nodes (scroll position and input focus inside rows are lost), even for rows whose data did not change. The loop tracks by the loop index.",
+          "prompt": "What is the correct tracking choice?",
+          "evidence": [],
+          "choices": [
+            "Track by $index but wrap rows in a component with OnPush so they skip checks",
+            "Replace @for with *ngFor, whose default tracking preserves DOM nodes",
+            "Debounce the filter so recreation happens less often and feels acceptable",
+            "Track by a stable item identity — @for (item of items(); track item.id) — so Angular reuses DOM per item and only adds, removes, or moves what actually changed"
+          ],
+          "answer": 3,
+          "why": "The track expression is the identity contract for list rendering: tracking by index says 'row 3 is row 3 forever', so any content shift rewrites every slot. Tracking by the data's stable id lets the framework diff identities and preserve DOM state. *ngFor has the same identity semantics (trackBy) — the directive is not the fix; the key is.",
+          "hint": "What makes two renders' rows 'the same row' — position, or identity?",
+          "objectives": [
+            "Templates — @for track expressions and DOM reuse"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc5",
+          "title": "The field that updates in secret",
+          "situation": "In a zoneless Angular 22 app, a component updates a plain (non-signal) class field inside a setInterval callback and the view never reflects it, though the same code updated the UI in an older zoned app. The interval must stay.",
+          "prompt": "What is the zoneless-idiomatic fix?",
+          "evidence": [],
+          "choices": [
+            "Hold the value in a signal and set it in the callback — signal writes are the change notification in zoneless Angular, replacing zone.js's blanket patching of async APIs",
+            "Add ChangeDetectorRef.detectChanges() polling on a second interval",
+            "Re-enable zone.js for this component so the interval is patched again",
+            "Move the interval into the template as an async pipe over setInterval"
+          ],
+          "answer": 0,
+          "why": "Zone.js used to monkey-patch timers and trigger a global check after every callback; zoneless removes that net, so state the view depends on must announce itself — via signals (or async-pipe observables). Polling detectChanges reintroduces the cost zoneless exists to remove, and mixing zone into one component contradicts the application-wide default.",
+          "hint": "In a zoneless app, what tells the framework 'the view is stale'?",
+          "objectives": [
+            "Change detection — zoneless defaults in Angular 22"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "angular-di-services",
+      "name": "Dependency Injection & Services",
+      "summary": "Angular's dependency injection: services as injectable classes, the inject() function, hierarchical injectors, and provider configuration. This domain follows the angular.dev DI guidance — providedIn: 'root' singletons, component-level providers that scope instances to a subtree, InjectionToken for non-class dependencies, and factory providers — the machinery that makes components testable and services shared exactly where they should be.",
+      "key_points": [
+        "providedIn: 'root' makes a service an application-wide singleton created lazily on first injection; component-level providers create one instance per component instance and its subtree.",
+        "inject() obtains dependencies in a constructor, a field initializer, or a factory — an injection context; calling it later (in an arbitrary method or callback) throws because no injector is active then.",
+        "InjectionToken<T> provides a typed key for dependencies that are not classes — configuration objects, primitives, interface implementations chosen at runtime.",
+        "Providers come in forms: useClass (swap implementation), useValue (a ready object), useFactory (build with dependencies), and multi: true (collect several values into one array token, the interceptor pattern).",
+        "The injector hierarchy mirrors the component tree over the root injector: a token resolves to the nearest provider walking upward, which is how a subtree can shadow a root service with a specialized instance."
+      ],
+      "scenarios": [
+        {
+          "id": "angular-sc6",
+          "title": "State that resets between siblings",
+          "situation": "Two sibling components each inject a DraftService to share an in-progress form draft, but edits in one never appear in the other. Inspection shows DraftService is listed in the providers array of both components. The draft is meant to be shared by exactly these siblings under one parent.",
+          "prompt": "What is the correct scoping change?",
+          "evidence": [],
+          "choices": [
+            "Move the service to providedIn: 'root' so the whole app shares one draft",
+            "Provide DraftService once on the common parent component — a component-level provider creates one instance for that component's whole subtree, which is the sharing boundary the feature needs",
+            "Store the draft in a static field on the service class to bypass injectors",
+            "Pass the draft between siblings with inputs and outputs instead"
+          ],
+          "answer": 1,
+          "why": "Injector scoping is the design tool: providers on each component create per-component instances (the bug), the root creates a global singleton (too broad — unrelated features would share the draft), and the common parent creates exactly one instance for the subtree that must share it. Static fields fake the same effect while defeating testing and lifecycle.",
+          "hint": "Sharing boundary: per component, per subtree, or per application?",
+          "objectives": [
+            "DI — hierarchical injectors and provider scoping"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc7",
+          "title": "inject() in the wrong place",
+          "situation": "A service calls inject(HttpClient) inside a button-click handler method to 'fetch it lazily'. At runtime Angular throws NG0203: inject() must be called from an injection context. The dependency is genuinely needed only when that action runs.",
+          "prompt": "What is the correct pattern?",
+          "evidence": [],
+          "choices": [
+            "Wrap the handler body in runInInjectionContext calls at every use site",
+            "Import HttpClient as a static and call its methods directly in the handler",
+            "Capture the dependency in an injection context — assign a field (private http = inject(HttpClient)) or inject in the constructor — and let the handler use that field; lazy instantiation is handled by the injector, not by deferring inject()",
+            "Suppress NG0203; it is a warning that only appears in development"
+          ],
+          "answer": 2,
+          "why": "inject() works where an injector is current: constructors, field initializers, factory functions, and explicit runInInjectionContext scopes. Event handlers run later, outside any context. The idiomatic fix costs nothing — a field initializer runs in context and the service instance itself is created lazily by the injector only when first requested, so the perceived need to defer was already satisfied.",
+          "hint": "When the handler executes, is any injector 'current' for it?",
+          "objectives": [
+            "DI — inject() and the injection context (NG0203)"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc8",
+          "title": "Configuring a library without a class",
+          "situation": "Your app must give a third-party charting service a plain configuration object (apiUrl, theme, feature flags) whose values differ between environments. The charting code asks Angular for the config, but there is no config class to register as a provider.",
+          "prompt": "What is the idiomatic mechanism?",
+          "evidence": [],
+          "choices": [
+            "Create an empty Config class solely so it can be a provider token, and mutate its fields at startup",
+            "Read window globals set by a script tag before the app bootstraps",
+            "Hard-code both environments in the charting code and branch on the hostname",
+            "Define an InjectionToken<AppConfig> and register { provide: CONFIG, useValue: environmentConfig } (or useFactory per environment); consumers inject the token and receive the typed object"
+          ],
+          "answer": 3,
+          "why": "Tokens exist for dependencies that are not classes: InjectionToken gives a typed, collision-proof key, and useValue/useFactory binds the right object per build. Mutating a class-shaped holder at startup races with service construction; globals and hostname branches move configuration out of the DI system that testing and SSR rely on.",
+          "hint": "What serves as the lookup key when the dependency is a value, not a class?",
+          "objectives": [
+            "DI — InjectionToken, useValue, and useFactory"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "angular-sc9",
+          "title": "The test double that never engages",
+          "situation": "A unit test configures TestBed with a stub for PaymentService, but the component under test still calls the real service and hits the network. The component obtains PaymentService through a useFactory provider registered in its own providers that builds the real implementation from other tokens.",
+          "prompt": "Why does the stub lose, and what fixes the test?",
+          "evidence": [],
+          "choices": [
+            "The component's own providers shadow TestBed's root-level stub — resolution takes the nearest provider; the fix is to override at the same level (TestBed.overrideComponent to replace the component's providers, or overrideProvider where applicable) so the double sits where resolution looks first",
+            "Stubs must be classes extending the real service; a plain object can never substitute",
+            "The real service is cached from a previous test; restarting the test runner fixes it",
+            "providedIn: 'root' services ignore TestBed providers entirely"
+          ],
+          "answer": 0,
+          "why": "Hierarchical resolution is nearest-wins: a provider declared on the component itself outranks anything registered at the root of the test injector. Testing component-scoped providers therefore requires overriding at that component level — a deliberate consequence of the same scoping that makes subtree services work. This is a common, diagnosable failure, not framework caprice.",
+          "hint": "When two providers offer the same token, which one wins — and how far away is the stub?",
+          "objectives": [
+            "DI — provider precedence and TestBed overriding"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc10",
+          "title": "One token, several contributions",
+          "situation": "Three feature areas each contribute an audit hook (logging, metrics, compliance) that a central AuditService must run in order. Each hook is registered separately in different files, all for the same token.",
+          "prompt": "What provider feature makes this work?",
+          "evidence": [],
+          "choices": [
+            "Register the last hook only and have it call the other two manually",
+            "Register each hook with { provide: AUDIT_HOOKS, multi: true } — multi providers collect all registrations for a token into one injected array, in registration order",
+            "Create three distinct tokens and inject all three in AuditService",
+            "Export a mutable array from a shared module and push hooks into it at import time"
+          ],
+          "answer": 1,
+          "why": "multi: true is the plugin pattern built into Angular DI: independent modules contribute values to one token without knowing about each other, and the consumer injects the aggregated array (this is how HTTP interceptors chain). Distinct tokens hard-code the contributor list into the consumer; a shared mutable array re-implements DI by hand and breaks under tree-shaking and tests.",
+          "hint": "Should the consumer know its contributors, or should contributors register themselves?",
+          "objectives": [
+            "DI — multi providers and plugin-style registration"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "angular-routing",
+      "name": "Routing, Guards & Navigation",
+      "summary": "Client-side navigation in Angular 22: route configuration with lazy loading (loadComponent, loadChildren), functional guards (CanActivateFn, CanMatchFn) that return booleans, UrlTrees, or observables, route parameters bound to component inputs, resolvers, redirects, and wildcard handling. This domain follows the angular.dev routing guides — the router as the application's composition root for code splitting and access control.",
+      "key_points": [
+        "Lazy routes (loadComponent / loadChildren with dynamic import) split code per route and are the default for feature areas; eager imports belong in the initial bundle only when the route is the entry experience.",
+        "Functional guards receive the route and state and may return boolean, UrlTree, or an Observable/Promise of either — returning a UrlTree redirects (the login pattern), while false simply cancels navigation and leaves the current page.",
+        "CanMatchFn runs before a route's code is even loaded, so a failed match falls through to later routes — the right gate for feature-flagged sections; CanActivateFn runs after loading, protecting activation.",
+        "With withComponentInputBinding(), route parameters, query parameters, and route data bind directly to component signal inputs by name — no ActivatedRoute subscription needed for the common cases.",
+        "Route order matters: specific paths first, the '**' wildcard last (it matches everything, including typos, as the 404 route), and pathMatch: 'full' on empty-path redirects to avoid prefix-matching surprises."
+      ],
+      "scenarios": [
+        {
+          "id": "angular-sc11",
+          "title": "The guard that strands users",
+          "situation": "An auth guard returns false when the user is logged out. Users who follow a deep link while logged out stare at the previous page (or a blank shell) with no explanation and no path to log in. The login page lives at /login and should return users to their target afterwards.",
+          "prompt": "What should the guard return instead?",
+          "evidence": [],
+          "choices": [
+            "false, plus a window.location navigation to /login inside the guard",
+            "An Observable that never emits, so navigation stays pending until login completes",
+            "A UrlTree to /login carrying the attempted URL (e.g. as a returnUrl query parameter) — returning a UrlTree redirects navigation, while false only cancels it and leaves the user nowhere",
+            "true, and let the target component detect the logged-out state and render a message"
+          ],
+          "answer": 2,
+          "why": "Modern functional guards express three outcomes: allow (true), cancel (false), redirect (UrlTree). The login flow is a redirect by definition, and the UrlTree mechanism keeps it inside the router (cancellable, testable, SSR-aware) rather than a side-effect navigation the router cannot coordinate. Passing the attempted URL along preserves the deep link through authentication.",
+          "hint": "Does 'not allowed here' mean 'stop', or does it mean 'go there instead'?",
+          "objectives": [
+            "Routing — functional guards and UrlTree redirects"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc12",
+          "title": "The admin bundle everyone downloads",
+          "situation": "Bundle analysis shows the rarely used admin section (400 kB) inside the initial chunk every visitor downloads. Its routes are declared with component: AdminComponent imported at the top of the route file. Only the routes' code-splitting is wrong.",
+          "prompt": "What is the fix?",
+          "evidence": [],
+          "choices": [
+            "Move the admin imports to the bottom of the file so the bundler defers them",
+            "Add the admin routes to a separate NgModule and import it forChild at startup",
+            "Preload the admin chunk during idle time so its cost is hidden rather than removed",
+            "Convert the admin routes to lazy loading — loadComponent for a standalone admin root (or loadChildren for its route subtree) with dynamic import(), so the admin chunk loads only when an admin route is activated"
+          ],
+          "answer": 3,
+          "why": "Eager imports put code in the initial bundle unconditionally; the router's lazy APIs turn route boundaries into chunk boundaries via dynamic import. Import position in a file changes nothing about bundling, and the NgModule framing is legacy — Angular 22 route trees lazy-load standalone components and child route arrays directly. (Preloading strategies exist, but they optimize after lazy loading is in place, not instead of it.)",
+          "hint": "What creates a chunk boundary — a route declaration style, or a file layout?",
+          "objectives": [
+            "Routing — lazy loading with loadComponent and loadChildren"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc13",
+          "title": "The flag-gated section that downloads anyway",
+          "situation": "A beta section must be invisible to non-beta users: its routes should not match at all (unknown URLs should fall to the 404 page), and its code should not download for users who cannot enter. A CanActivate guard blocks activation, but the chunk still loads and the route still matches.",
+          "prompt": "Which guard type fits the requirement?",
+          "evidence": [],
+          "choices": [
+            "CanMatchFn — it runs during route matching, before the lazy chunk loads; returning false makes the router try later routes (ultimately the wildcard 404), while CanActivate runs only after matching and loading",
+            "CanActivateFn with a faster flag check, so the load is at least brief",
+            "CanDeactivateFn on the home route to prevent leaving toward the beta section",
+            "A resolver that throws, converting the navigation into an error state"
+          ],
+          "answer": 0,
+          "why": "The two guard families protect different phases: canMatch decides whether a route may be considered at all (no match, no load, fall through), canActivate decides whether an already-matched, already-loaded route may activate. Feature-flag invisibility is a matching property; activation guards are for authorization on routes that legitimately exist for everyone.",
+          "hint": "At which phase must the beta section disappear — matching, or activation?",
+          "objectives": [
+            "Routing — CanMatch versus CanActivate"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "angular-sc14",
+          "title": "Subscribing to read one parameter",
+          "situation": "A product page reads its :id by subscribing to ActivatedRoute.paramMap in ngOnInit, storing it in a field, and unsubscribing in ngOnDestroy. The router is already configured with component input binding. The team wants the idiomatic Angular 22 form.",
+          "prompt": "What replaces the subscription?",
+          "evidence": [],
+          "choices": [
+            "Snapshot the parameter once with route.snapshot.paramMap.get('id') in the constructor",
+            "Declare id = input.required<string>() on the component — withComponentInputBinding binds route parameters to same-named component inputs automatically, so the value arrives as a signal with no subscription or teardown",
+            "Read the id from location.pathname and split on '/' in ngOnInit",
+            "Keep the subscription; input binding is only for query parameters"
+          ],
+          "answer": 1,
+          "why": "Component input binding was built for this: parameters, query params, and data resolve into inputs named to match, typed and reactive (a parameter change on an already-live component updates the input signal — the case the snapshot approach silently misses). Manual subscriptions remain for genuinely stream-shaped needs, but a lone :id is not one of them.",
+          "hint": "The router already knows the parameter — what channel delivers it with zero plumbing?",
+          "objectives": [
+            "Routing — route parameters as component inputs"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc15",
+          "title": "The redirect that swallowed the app",
+          "situation": "An empty-path redirect route { path: '', redirectTo: '/home' } was added without pathMatch. Afterwards, every URL — /orders, /settings — redirects to /home. The route sits first in the configuration.",
+          "prompt": "What went wrong?",
+          "evidence": [],
+          "choices": [
+            "The wildcard route is missing; without '**' the router defaults to the first route",
+            "redirectTo must be a UrlTree built by the router, not a string",
+            "An empty path with the default pathMatch: 'prefix' matches every URL, so the redirect fires for all navigation — empty-path redirects need pathMatch: 'full' so they match only the truly empty path",
+            "Routes are matched in file order only in development; production reorders them"
+          ],
+          "answer": 2,
+          "why": "Prefix matching is the default because it suits nested route trees, but for '' it degenerates: the empty prefix is a prefix of everything. pathMatch: 'full' restores the intent — redirect only when the entire remaining path is empty. It is one of the most common real-world routing bugs, and it announces itself exactly as described: everything goes home.",
+          "hint": "What does the empty string prefix-match against?",
+          "objectives": [
+            "Routing — pathMatch 'full' for empty-path redirects"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "angular-forms",
+      "name": "Template-Driven & Reactive Forms",
+      "summary": "Forms in Angular 22: reactive forms as the scalable default — typed FormControl/FormGroup/FormArray, sync and async validators, status and value streams — template-driven forms with ngModel for simple cases, and Signal Forms arriving as the new signal-native model. This domain follows the angular.dev forms guides: building typed form models, custom validation with ValidationErrors, dynamic arrays of controls, and keeping form state testable outside the template.",
+      "key_points": [
+        "Reactive forms keep the model in the component class (FormGroup of typed controls), making state explicit, unit-testable without rendering, and naturally dynamic — controls can be added, removed, and patched programmatically.",
+        "Form controls are typed in modern Angular: FormControl<string> and nonNullable variants prevent null from leaking into models where the field is always present.",
+        "A validator returns null for valid or a ValidationErrors object describing the failure; async validators return Observable/Promise and drive the control's PENDING status while they run.",
+        "FormArray models a variable-length list of controls (line items, phone numbers) with push/removeAt; the template renders it with formArrayName and indexed formGroupName.",
+        "valueChanges and statusChanges are Observables on every control and group; group status aggregates children (one INVALID child makes the group INVALID; PENDING propagates the same way)."
+      ],
+      "scenarios": [
+        {
+          "id": "angular-sc16",
+          "title": "The dynamic line items",
+          "situation": "An invoice form needs a variable number of line-item rows (description, quantity, price); users add and remove rows, and the total must recompute. The current implementation keeps rows in a plain array and rebuilds a FormGroup on every add, losing focus and validation state.",
+          "prompt": "What is the correct reactive-forms structure?",
+          "evidence": [],
+          "choices": [
+            "A single FormControl holding the rows as a JSON string, parsed on submit",
+            "Template-driven ngModel bindings on indexed fields named row0, row1, row2",
+            "One FormGroup per row stored in a component array outside any parent form",
+            "A FormArray of line-item FormGroups inside the parent FormGroup — push a new group per row, removeAt to delete, and derive the total from the array's valueChanges or a computed over its value"
+          ],
+          "answer": 3,
+          "why": "FormArray exists precisely for a control whose children are a list: it participates in the parent group's value, validity, and dirty state as one unit, and rows are added without rebuilding the model (preserving state and focus). JSON-in-a-control abandons validation and typing; parallel groups outside a parent form lose aggregated status, which is the thing a form exists to track.",
+          "hint": "The rows are one logical control with varying length — which form class is a list?",
+          "objectives": [
+            "Forms — FormArray for dynamic control lists"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc17",
+          "title": "The validator that returns the wrong verdict shape",
+          "situation": "A custom validator for a 'no PO boxes' rule returns false when the address contains 'PO Box' and true otherwise. The control never shows invalid: Angular treats the return value differently from the author's assumption, and templates reading errors see nothing useful.",
+          "prompt": "What must a validator actually return?",
+          "evidence": [],
+          "choices": [
+            "null when valid, or a ValidationErrors object (e.g. { poBox: true }) when invalid — validators signal failure by returning an error object, and the template reads control.errors to render the specific message",
+            "A boolean false, but the validator must be registered with multi: true to take effect",
+            "A thrown exception whose message the form displays automatically",
+            "The string 'invalid', which the form compares against internally"
+          ],
+          "answer": 0,
+          "why": "The ValidatorFn contract is null-versus-object, deliberately: the object carries why (which rule failed, with details like requiredLength/actualLength), which templates turn into precise messages and tests assert against. Returning booleans inverts silently into 'always an error object or always truthy' confusion — here, false is falsy like null's absence, so nothing ever registers.",
+          "hint": "What does the form do with the value a validator hands back?",
+          "objectives": [
+            "Forms — ValidatorFn and ValidationErrors"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc18",
+          "title": "Username check that races itself",
+          "situation": "An async validator checks username availability against the server. While typing quickly, responses return out of order and a taken name briefly (or permanently) shows as available. The validator fires a request per keystroke with no cancellation.",
+          "prompt": "What is the correct construction?",
+          "evidence": [],
+          "choices": [
+            "Cache every response forever so stale answers at least stop changing",
+            "Build the async validator on a stream with debounce and switchMap semantics (valueChanges piped through debounceTime and switchMap to the check) so a new keystroke cancels the in-flight request — and observe the control's PENDING status for the spinner",
+            "Make the check synchronous with a blocking request so order is guaranteed",
+            "Validate only on submit, avoiding the race by removing live availability entirely"
+          ],
+          "answer": 1,
+          "why": "Async validation must assume responses can reorder; switchMap is the cancellation discipline (the same stale-response rule as any search-as-you-type). The PENDING status exists to surface this in the UI honestly. Removing live validation is a product retreat, not a fix, and synchronous blocking I/O is not available to browser code in any case.",
+          "hint": "Two checks in flight; the older finishes last. What decides which verdict stands?",
+          "objectives": [
+            "Forms — async validators, cancellation, and PENDING"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "angular-sc19",
+          "title": "Mixing the two form models",
+          "situation": "A form starts template-driven with ngModel, then a developer adds formControlName bindings and a FormGroup to the same inputs for a new validation feature. Angular throws: formControlName must be used with a parent formGroup directive — and other fields behave inconsistently between the two systems.",
+          "prompt": "What is the correct resolution?",
+          "evidence": [],
+          "choices": [
+            "Add ngModelOptions standalone flags to each mixed input until the errors stop",
+            "Keep both and synchronize them with valueChanges subscriptions copying values across",
+            "Migrate the form fully to reactive forms — pick one model per form; reactive is the right choice once programmatic validation and dynamic structure are requirements",
+            "Move the FormGroup fields to a second <form> element nested inside the first"
+          ],
+          "answer": 2,
+          "why": "ngModel and reactive directives are two state systems for the same DOM inputs; mixing them on one form forks the source of truth and produces exactly these half-bound behaviors. The requirements that triggered the change (programmatic validation, dynamic structure) are the reactive model's home ground, so the migration is short and total rather than a negotiated truce between systems.",
+          "hint": "How many state models should one form have?",
+          "objectives": [
+            "Forms — template-driven versus reactive, never mixed"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc20",
+          "title": "Patching the profile form",
+          "situation": "Loading a user profile into a reactive form: the API returns { name, email, address: { city, zip }, internalScore }. The form group has name, email, and address{city, zip} controls but no internalScore. setValue throws because the object shape does not match the group exactly.",
+          "prompt": "Which method fits loading server data, and why?",
+          "evidence": [],
+          "choices": [
+            "setValue with a try/catch that swallows the mismatch error",
+            "Iterate the response keys and call setValue on the group once per key",
+            "Disable the form, assign via ngModel, then re-enable reactive mode",
+            "patchValue — it applies the subset that matches controls and ignores extras like internalScore; setValue demands an exact shape match (every control, no extras) and is for complete, trusted form-state writes"
+          ],
+          "answer": 3,
+          "why": "setValue's strictness is a feature for programmatic state writes where a shape mismatch means a bug; loading external data is the opposite situation — the payload routinely carries more (or less) than the form models. patchValue is built for that seam. Swallowing setValue's error leaves a half-patched form with no signal about which fields silently failed.",
+          "hint": "Is this write 'the whole form state, exactly' or 'the parts that correspond'?",
+          "objectives": [
+            "Forms — patchValue versus setValue"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "angular-http-data",
+      "name": "HTTP Client, Resources & Data Fetching",
+      "summary": "Fetching server data in Angular 22: HttpClient with functional interceptors, the resource() and httpResource() APIs that bind requests to signals, error handling and retry discipline, and SSR transfer behavior. This domain follows the angular.dev HTTP and resource guidance — requests as reactive values tied to component state, immutable request objects, and explicit loading/error surfaces instead of silent spinners.",
+      "key_points": [
+        "httpResource() creates a resource whose request is a function of signals: when a referenced signal changes, it re-fetches automatically, exposing value(), isLoading(), and error() as signals for the template.",
+        "Functional interceptors (HttpInterceptorFn) receive the request and a next handler; requests are immutable, so adding a header means cloning: req.clone({ setHeaders: ... }). Register them with withInterceptors([...]) in provideHttpClient.",
+        "Retry discipline: retry only idempotent requests (GET) and only transient failures, with backoff; retrying a POST can duplicate side effects the server cannot distinguish from new intent (unless an idempotency key is sent).",
+        "Errors surface as HttpErrorResponse with status and body; components should map statuses to user-meaningful states (404 = not found, 0 = network unreachable) rather than one generic failure.",
+        "Under SSR, transfer state (or resource hydration behavior) prevents the client from refetching data the server already fetched for the same view, eliminating the double-request and content flash on startup."
+      ],
+      "scenarios": [
+        {
+          "id": "angular-sc21",
+          "title": "The detail page that refetches by hand",
+          "situation": "An order-detail component watches its id input with an effect that calls http.get and stores results in fields, manually juggling loading and error flags; race conditions appear when the id changes quickly. The page is being migrated to Angular 22 idioms.",
+          "prompt": "What replaces the hand-rolled machinery?",
+          "evidence": [],
+          "choices": [
+            "httpResource(() => `/api/orders/${id()}`) — the request derives from the id signal, refetch and stale-response handling are built in, and value()/isLoading()/error() signals bind straight to the template",
+            "Keep the effect but add a request counter to ignore stale responses manually",
+            "Resolve the order in a route resolver before activation so the component never fetches",
+            "Store orders in a root service cache keyed by id and read synchronously"
+          ],
+          "answer": 0,
+          "why": "httpResource exists to delete exactly this boilerplate class: signal-derived request, automatic refetch on dependency change, cancellation of superseded requests, and uniform loading/error/value signals. Hand-guards re-implement it badly; resolvers are a legitimate alternative for must-have-before-render data but change navigation timing semantics — for an interactive detail view, the resource is the direct modern answer.",
+          "hint": "Request, loading, error, cancellation — how many of those should the component hand-write?",
+          "objectives": [
+            "HTTP & resources — httpResource signal-driven fetching"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc22",
+          "title": "The header that never arrives",
+          "situation": "An auth interceptor tries req.headers.set('Authorization', ...) and forwards the original request; the API keeps returning 401 because the header is absent. Code inspection shows the interceptor returns next(req) unchanged after the set call.",
+          "prompt": "What is wrong?",
+          "evidence": [],
+          "choices": [
+            "Functional interceptors cannot modify requests; only class-based interceptors can",
+            "HttpRequest is immutable — headers.set returns a new Headers object and the request is unchanged; the interceptor must forward a clone: next(req.clone({ setHeaders: { Authorization: ... } }))",
+            "The header name must be lowercase 'authorization' for HttpClient to send it",
+            "The API's 401 means the token is expired, not that the header is missing"
+          ],
+          "answer": 1,
+          "why": "Immutability is a deliberate HttpClient design: interceptors transform requests by cloning, which keeps the pipeline composable (each interceptor sees a consistent request and produces a new one). Mutating in place would let one interceptor silently corrupt another's view. The set-then-forward-original code is the textbook symptom — it looks right and does nothing.",
+          "hint": "If requests cannot change, how does an interceptor change one?",
+          "objectives": [
+            "HTTP — functional interceptors and request cloning"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc23",
+          "title": "Retrying the payment into a duplicate",
+          "situation": "A global error handler adds an automatic retry (3 attempts, any error) to all HttpClient traffic. During a network flap, a POST /payments is retried after the first attempt actually succeeded server-side, charging the customer twice.",
+          "prompt": "What is the correct retry policy?",
+          "evidence": [],
+          "choices": [
+            "Increase POST retries but add jitter so duplicates are less correlated",
+            "Retry everything but check a 'charged' flag in the response first",
+            "Retry only idempotent requests (GET, and PUT/DELETE where designed idempotent) on transient errors with backoff; non-idempotent POSTs are retried only when the API supports an idempotency key the client sends identically on every attempt",
+            "Disable retries globally; resilience patterns do not belong in HTTP layers"
+          ],
+          "answer": 2,
+          "why": "A retry is a second submission of intent; whether that is safe is a property of the operation, not of the network. GETs are safe by definition. A payment POST is safe to retry only under an idempotency contract where the server deduplicates by key. Blanket retry policies convert transient faults into duplicated side effects — worse than the original failure.",
+          "hint": "After a timeout, what does the client actually know about the first attempt?",
+          "objectives": [
+            "HTTP — retry safety and idempotency"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "angular-sc24",
+          "title": "One error message for every failure",
+          "situation": "A data screen shows 'Something went wrong' for a 404 (order deleted), a 403 (not your order), a 500, and a total network outage alike; support cannot triage from user reports. The HttpErrorResponse is available in the error handler but only its message string is used.",
+          "prompt": "What is the right handling?",
+          "evidence": [],
+          "choices": [
+            "Show the server's raw error body to the user so reports are precise",
+            "Retry all statuses twice before displaying anything, reducing how often users see errors",
+            "Treat any error as a logout event and route to /login",
+            "Branch on the error's status: 404 renders a not-found state, 403 an access state, 0 a connectivity state with retry, and 5xx a server-error state (logged with a correlation id) — statuses are distinct product situations, not one failure"
+          ],
+          "answer": 3,
+          "why": "HttpErrorResponse.status is machine-readable product information: each class of status demands a different UI, a different user action, and a different support path. Flattening them destroys that information at the last meter. Raw bodies, conversely, leak internals and read as gibberish; the craft is mapping status classes to honest, specific, human states.",
+          "hint": "Is the user's situation the same for 'gone', 'not yours', and 'offline'? Then why is the screen?",
+          "objectives": [
+            "HTTP — HttpErrorResponse status mapping"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc25",
+          "title": "Double fetch after hydration",
+          "situation": "An SSR-rendered product page displays instantly from server HTML, then visibly flickers and refetches the identical product data on the client (network tab shows the same GET twice per load). Data comes from an httpResource in the component.",
+          "prompt": "What eliminates the duplicate fetch?",
+          "evidence": [],
+          "choices": [
+            "Server-to-client transfer of the fetched state — Angular's SSR/hydration machinery records the server's HTTP responses and replays them during client hydration instead of refetching, so the resource resolves from transferred data",
+            "Wrap the fetch in a check for a window.__DATA__ global the server injects manually",
+            "Delay the client fetch by 500 ms so the flicker is less noticeable",
+            "Disable SSR for data-heavy pages and accept a blank loading screen"
+          ],
+          "answer": 0,
+          "why": "The double-fetch is the classic SSR seam: the server fetched to render, the client starts cold and fetches again. Angular's transfer-state integration for HttpClient (and resource hydration) closes the seam systematically — keyed by request, replayed once during hydration, then live fetching resumes. Hand-rolled globals re-implement it per app and miss most requests.",
+          "hint": "The server already paid for this data — what carries the receipt to the client?",
+          "objectives": [
+            "HTTP & SSR — transfer state and hydration"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "angular-tooling",
+      "name": "CLI, Build, Testing & SSR/Hydration",
+      "summary": "The delivery toolchain of Angular 22: the CLI (ng new, ng generate, ng update), the esbuild-based application builder and bundle budgets, unit testing with Vitest as the current default runner and TestBed, and server-side rendering with hydration — including incremental hydration and @defer interactions. This domain follows the angular.dev CLI, deployment, and SSR guidance: versions move one major at a time, budgets guard the bundle, and hydration makes server HTML interactive without re-rendering it.",
+      "key_points": [
+        "ng update moves an application one major version at a time, applying automated migrations (control-flow syntax, signal inputs) and updating peer dependencies in step; skipping majors is unsupported.",
+        "The application builder (esbuild-based) produces the bundles budgets police: angular.json budgets fail the build when initial or per-bundle sizes exceed declared thresholds, turning bundle discipline into CI.",
+        "Vitest is the default unit-test runner for new Angular 22 projects (Karma is legacy); TestBed configures an injector with the real DI rules, so component tests exercise the same provider hierarchy as production.",
+        "SSR renders the initial HTML on the server; hydration attaches Angular to that HTML in place instead of discarding and re-rendering it — mismatches between server and client render output are hydration errors to fix, not noise.",
+        "Incremental hydration lets @defer blocks hydrate independently on triggers (viewport, interaction, idle), so a page can be interactive in pieces instead of all-or-nothing after full load."
+      ],
+      "scenarios": [
+        {
+          "id": "angular-sc26",
+          "title": "Skipping a major to save time",
+          "situation": "A team on Angular 20 proposes ng update straight to 22, skipping 21, to save a week. The CLI's update path and migration tooling are versioned per major, and 21 is still in its support window.",
+          "prompt": "What is the correct upgrade plan?",
+          "evidence": [],
+          "choices": [
+            "Jump directly; ng update internally chains the steps anyway",
+            "Update one major at a time — 20 → 21, verify (build, tests, smoke), then 21 → 22 — because ng update's schematics and peer ranges are authored per step and skipping majors is explicitly unsupported",
+            "Rebuild the app with ng new on 22 and copy sources across",
+            "Stay on 20 until 23 arrives, then jump three versions at once"
+          ],
+          "answer": 1,
+          "why": "Each major's migrations assume the previous major's end state — codemods, deprecations removed in sequence, peer dependency ranges. Skipping breaks those assumptions in ways that surface as confusing partial migrations. The one-at-a-time path, with a verification gate per step, is also faster in practice: a failure is attributable to exactly one version's changes.",
+          "hint": "What does each step's migration tooling assume about the code it receives?",
+          "objectives": [
+            "CLI — ng update one major at a time"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc27",
+          "title": "The bundle that grew in silence",
+          "situation": "Over six months the initial bundle grew from 240 kB to 610 kB through small feature additions; no build ever complained. Performance budgets exist in the team's standards document but nowhere in the project configuration.",
+          "prompt": "What makes the standard enforceable?",
+          "evidence": [],
+          "choices": [
+            "Add a weekly manual bundle review meeting to the team calendar",
+            "Enable production source maps so growth is easier to inspect after the fact",
+            "Declare budgets in angular.json (initial maximumWarning/maximumError, per-bundle and component-style budgets) so the build warns and then fails as size crosses thresholds — the regression is caught by the PR that causes it",
+            "Rely on code review to estimate each PR's bundle impact"
+          ],
+          "answer": 2,
+          "why": "Budgets move size discipline from intention to mechanism: the builder measures every build, and maximumError turns 'the bundle regressed' into a red CI check naming the offending change while it is still small. Meetings and reviews are exactly the process that already failed for six months; source maps explain growth but never prevent it.",
+          "hint": "Where must a standard live to bind every build — a document, or the build itself?",
+          "objectives": [
+            "Build — bundle budgets in angular.json"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc28",
+          "title": "Hydration mismatch from the clock",
+          "situation": "An SSR page renders the current time formatted on the server; on hydration Angular reports a hydration error and discards the server DOM for that subtree, causing a visible flash. The time differs between server render and client hydration by seconds.",
+          "prompt": "What is the correct fix?",
+          "evidence": [],
+          "choices": [
+            "Suppress hydration error reporting so the flash is at least silent",
+            "Turn off SSR for the page; client-only rendering has no mismatches",
+            "Round the time to the hour on the server only, accepting occasional boundary flashes",
+            "Make the rendered value deterministic across the seam — render a stable value (pass the server's timestamp through transfer state, or render the time only on the client inside a defer/after-render boundary) so server and client produce identical DOM for hydration to adopt"
+          ],
+          "answer": 3,
+          "why": "Hydration is an adoption protocol: the client expects the DOM the server described, node for node. Non-deterministic content (clocks, random ids, locale differences between server and browser) violates that expectation structurally, not cosmetically. The fixes are to share the value across the seam or to move the volatile rendering behind a client-only boundary — suppressing the report keeps the discarded-DOM cost and loses the warning.",
+          "hint": "What must be true of server output for the client to adopt it unchanged?",
+          "objectives": [
+            "SSR — hydration determinism and mismatch errors"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "angular-sc29",
+          "title": "Testing a component in the legacy runner",
+          "situation": "A new Angular 22 workspace is scaffolded and the team lead, experienced with older Angular, asks where the Karma configuration is and why test runs invoke Vitest. A component test is needed for a component with injected services.",
+          "prompt": "What is the current testing picture?",
+          "evidence": [],
+          "choices": [
+            "Vitest is the default runner for new Angular projects (Karma is legacy); the test itself uses TestBed — configureTestingModule with the component and provider doubles, create the fixture, and assert against the rendered DOM — the DI-aware harness is unchanged in spirit",
+            "Install Karma and Jasmine to restore the traditional setup before writing tests",
+            "Skip TestBed and instantiate the component class with new, passing mock services manually",
+            "Use end-to-end tests only; unit testing components is no longer supported"
+          ],
+          "answer": 0,
+          "why": "Runner and harness are separate layers: the runner changed (Vitest for speed and modern tooling), while TestBed remains the way component tests honor Angular's DI and rendering rules. Instantiating components with new bypasses injection, lifecycle, and template compilation — the test would pass while the real component fails. Re-adding a legacy runner fights the scaffold every future migration.",
+          "hint": "Which layer changed in Angular 22 — the test runner, or the component test harness?",
+          "objectives": [
+            "Testing — Vitest default and TestBed"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "angular-sc30",
+          "title": "Interactive in pieces",
+          "situation": "A long article page has a heavy comments widget and a chart below the fold. Full hydration blocks main-thread time on load; users scroll before either widget is needed. Both widgets are already @defer blocks.",
+          "prompt": "What completes the optimization?",
+          "evidence": [],
+          "choices": [
+            "Remove SSR from the page so there is nothing to hydrate",
+            "Incremental hydration: mark the defer blocks hydrate on viewport (and the chart hydrate on interaction) so each block's code hydrates independently when its trigger fires, instead of the whole page hydrating eagerly at startup",
+            "Lazy-load the widgets with plain dynamic import and hand-written IntersectionObserver wiring",
+            "Move both widgets into iframes so they hydrate in separate documents"
+          ],
+          "answer": 1,
+          "why": "Angular 22's incremental hydration is the SSR counterpart of @defer: the server renders the placeholders/content, and each deferred block hydrates on its own trigger, spreading main-thread work to when (and whether) it is needed. Hand-rolled observers re-create framework machinery without its integration with change detection and SSR state; abandoning SSR sacrifices the first-paint win the page already has.",
+          "hint": "Hydration as one big bang, or per block on demand — which matches how users actually reach the widgets?",
+          "objectives": [
+            "SSR — incremental hydration with @defer triggers"
+          ],
+          "mins": 2
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "angular-components",
+      "title": "Signals Are the Component's Contract With the View",
+      "concepts": [
+        "A signal is a value plus a subscription graph. signal(initial) creates writable state; reading it inside a template, a computed, or an effect registers a dependency; writing it with set or update notifies exactly those dependents. This fine-grained model is why Angular 22 can be zoneless: the framework no longer guesses what might have changed by checking everything — it knows, because the signal graph told it. Any state the view reads should therefore live in a signal (or arrive through an async pipe); plain fields are invisible to the update system.",
+        "computed() is the only correct home for derived state. It is lazy (it does not run until first read), cached (it re-runs only when a dependency actually changed), and consistent (a template can never observe a half-updated derivation). The anti-pattern it replaces — an effect that writes a second signal — creates ordering hazards and extra passes. Effects themselves are for leaving the reactive world: logging, writing to localStorage, driving a canvas or a third-party widget. If an effect's result feeds the template, it should have been a computed.",
+        "Component APIs are signals too. input() and input.required() declare what a parent may or must provide; the component reads them by calling the signal, so inputs participate in computed derivations naturally. output() creates an emitter for events upward, and model() declares a two-way input whose changes the component can write back — the modern replacement for the input-plus-'xChange' output pair. Together they make a component's contract a short list of typed signals at the top of the class, readable at a glance.",
+        "Templates in Angular 22 use the built-in control flow: @if, @else, @for with a mandatory track, @empty for the zero-item case, and @switch. The track expression is an identity statement — track item.id, never $index for reorderable data — and getting it right is the difference between surgical DOM updates and wholesale recreation. Deferrable views (@defer) extend the same template language to loading strategy, rendering a placeholder until a trigger (viewport, interaction, timer) pulls in the heavy block and its code chunk.",
+        "Change detection strategy completes the picture: OnPush is the default posture in Angular 22, meaning a component re-renders when its signal inputs change, an event originates inside it, or an async pipe emits — not because an unrelated part of the tree changed. Writing components this way (immutable updates, signal state, OnPush assumptions) makes performance the default outcome rather than a profiling project, and it is the baseline reviewers should hold new Angular 22 code to."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "@Component({ selector: 'app-cart', standalone: true,\n  template: `@for (item of items(); track item.id) {\n    <p>{{ item.name }} — {{ item.price }}</p>\n  } @empty { <p>Your cart is empty.</p> }\n  <strong>Total: {{ total() }}</strong>` })\nexport class CartComponent {\n  items = input.required<CartItem[]>();\n  total = computed(() => this.items().reduce((s, i) => s + i.price, 0));\n  // effect() would be for a side effect only, e.g. persisting the cart\n}"
+      },
+      "pitfalls": [
+        "Writing derived state inside effect() instead of computed(), creating lagging, glitchy UI.",
+        "Mutating a signal's object in place and wondering why nothing re-renders — signals notify on identity change.",
+        "Tracking @for by $index on reorderable data, destroying DOM state (focus, scroll) on every update."
+      ],
+      "try_it": "Build a small standalone component: a filterable product list with the query in a signal, the filtered list as a computed, @for tracking by product id, and an @empty state. Verify in the browser that filtering preserves DOM nodes for surviving rows (inspect an element before and after) and write down what track guarantees."
+    },
+    {
+      "domain_id": "angular-di-services",
+      "title": "Injection Is Architecture You Can See",
+      "concepts": [
+        "Dependency injection in Angular is the application's wiring diagram made executable. A service declares what it needs (constructor parameters or inject() fields), providers declare how those needs are met, and the injector hierarchy — root, then each component subtree — resolves every request to the nearest registration. That hierarchy is an architectural instrument: root providers for application singletons (auth, configuration, API clients), component providers for state whose lifetime equals a feature's lifetime (a wizard's draft, a dashboard's filter state), and no providers at all for pure utilities that should simply be functions.",
+        "inject() modernized the mechanics. Field-initializer injection (private http = inject(HttpClient)) removes constructor boilerplate and composes naturally with signal-based code, but it obeys one hard rule: it must run in an injection context — construction, field initialization, or a provider factory. NG0203 is the framework enforcing that rule at runtime when code tries to inject from a method or callback. Functional APIs lean on this: guards, resolvers, and interceptors receive inject() precisely because Angular invokes them inside a context it controls.",
+        "Tokens widen DI beyond classes. An InjectionToken<AppConfig> turns a plain object into a first-class, typed, testable dependency; useValue binds a constant, useFactory computes a value from other injected dependencies, useClass substitutes an implementation (a real gateway in production, a fake in tests, a server variant under SSR). Environment differences, feature flags, and third-party configuration all belong behind tokens rather than in imported constants, because tokens can be overridden per test and per platform.",
+        "Provider precedence is nearest-wins, and that one rule explains most DI surprises: a component-level provider shadows the root one for its subtree (by design, for scoping), a TestBed root stub loses to a component's own provider (override at the component level), and a multi provider aggregates instead of shadowing because it was declared multi: true. When a service behaves as if your configuration does not exist, the debugging question is always the same: walking up from the injection point, which registration is found first?",
+        "The payoff is testability and change tolerance. Components that receive services can be tested with doubles supplied through the same DI system; services that receive HttpClient can be tested with HttpTestingController; swapping an implementation is a provider edit, not a refactor. The anti-patterns are equally recognizable: the service-locator habit (injecting Injector to fetch things later, hiding real dependencies), static mutable state posing as a service, and god-services that exist only because nobody drew the subtree boundaries the injector offers for free."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "export const API_CONFIG = new InjectionToken<ApiConfig>('API_CONFIG');\n// app.config.ts\nproviders: [\n  { provide: API_CONFIG, useValue: { baseUrl: '/api', retries: 2 } },\n  { provide: AUDIT_HOOKS, useClass: LoggingHook, multi: true },\n  { provide: AUDIT_HOOKS, useClass: MetricsHook, multi: true },\n]\n// a service\n@Injectable({ providedIn: 'root' })\nexport class OrdersService {\n  private http = inject(HttpClient);\n  private config = inject(API_CONFIG);\n}"
+      },
+      "pitfalls": [
+        "Injecting from a method or callback (NG0203) instead of capturing dependencies in fields or the constructor.",
+        "Registering a feature-scoped service in providedIn: 'root', leaking one feature's state across the whole app.",
+        "Bypassing DI with static fields or module-level singletons, defeating tests and SSR alike."
+      ],
+      "try_it": "Take a component that news up its helpers directly and refactor it: extract an injectable service (providedIn: 'root'), move an environment-specific value behind an InjectionToken, and scope a second service to a parent component. Write one TestBed test that substitutes a double, and note where in the injector hierarchy the double had to live."
+    },
+    {
+      "domain_id": "angular-routing",
+      "title": "The Router Is the App's Composition Root",
+      "concepts": [
+        "Route configuration in Angular 22 does three jobs at once: it maps URLs to components, it draws the code-splitting boundaries (every loadComponent and loadChildren is a chunk decision), and it hosts the access policy (guards). Reading a route table should therefore tell a reviewer the app's shape, its bundle strategy, and its authorization model in one pass. Keep routes data-flat and declarative; the moment imperative navigation logic creeps into components for standard flows, the table stops being that map.",
+        "Functional guards are small functions with a precise vocabulary of outcomes. Return true to allow, false to cancel silently, a UrlTree to redirect, or an Observable/Promise when the decision needs asynchronous data (a session check, a feature-flag fetch). inject() is available inside guards because the router invokes them in an injection context — an auth guard that injects the session service and the Router (to build the /login UrlTree with a returnUrl) is the canonical shape. Guards compose by listing several on one route; they run in order and short-circuit.",
+        "Matching versus activation is the distinction that separates CanMatch from CanActivate. CanMatch runs while the router is still deciding which route a URL belongs to, before lazy code downloads; a false result means 'this route does not exist for you' and matching continues to siblings and ultimately the wildcard. CanActivate runs on a matched route whose code is present; false means 'you may not enter'. Authorization for an existing page is activation; feature-flag invisibility and A/B route variants are matching.",
+        "Data arrival has three sanctioned channels. Component input binding (withComponentInputBinding) turns parameters, query parameters, and static data into signal inputs — the default for identifiers and flags. Resolvers fetch data before activation completes, trading a delay for a component that never renders half-loaded; they fit detail pages where a skeleton is worse than a wait. And components may fetch in their own lifecycle with resource APIs, owning their loading states explicitly. Choosing among them per route — rather than by habit — is senior-level routing judgment.",
+        "Finally, order and hygiene: specific routes before parameterized ones where ambiguity exists, the '**' wildcard last as the 404 sink, pathMatch: 'full' on every empty-path redirect, and titles set per route (the Title strategy reads route data) for accessible navigation. Lazy everything beyond the entry route, then consider a preloading strategy (PreloadAllModules or a custom, selective strategy) once measurements say a likely-next chunk is worth speculative download."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "export const routes: Routes = [\n  { path: '', pathMatch: 'full', redirectTo: '/home' },\n  { path: 'home', loadComponent: () => import('./home/home.component') },\n  { path: 'admin', canMatch: [betaGuard],\n    loadChildren: () => import('./admin/admin.routes') },\n  { path: 'orders/:id', canActivate: [authGuard],\n    loadComponent: () => import('./orders/order-detail.component'),\n    title: 'Order detail' },\n  { path: '**', loadComponent: () => import('./not-found.component') },\n];\n// authGuard: (route, state) => inject(Session).loggedIn()\n//   ? true : inject(Router).createUrlTree(['/login'], { queryParams: { returnUrl: state.url } })"
+      },
+      "pitfalls": [
+        "Returning false from a guard where a redirect was intended, stranding users on a page that never changes.",
+        "Importing feature components eagerly at the top of the route file, defeating lazy loading and bloating the entry bundle.",
+        "Forgetting pathMatch: 'full' on an empty-path redirect, so every URL in the app redirects home."
+      ],
+      "try_it": "Author a route table for a small shop: eager home, lazy catalog and admin (admin behind a canMatch feature-flag guard), an order detail route behind an auth guard that redirects to /login with returnUrl, and a wildcard 404. Run the app and verify in the network tab that the admin chunk downloads only for flagged users navigating there."
+    },
+    {
+      "domain_id": "angular-forms",
+      "title": "Forms Are State Machines, Not Markup",
+      "concepts": [
+        "A reactive form is an explicit state machine living in the component class: each FormControl holds a value, a validation status (VALID, INVALID, PENDING, DISABLED), and interaction flags (pristine/dirty, untouched/touched); groups aggregate all three dimensions from their children. Templates merely render that machine. This inversion — model first, markup second — is why reactive forms scale: the entire form can be constructed, patched, validated, and asserted in a unit test that never renders a pixel, and dynamic structure (FormArray rows, conditionally added controls) is ordinary code.",
+        "Typing is not decoration. Typed controls (FormControl<string>, a FormGroup whose controls are declared) catch shape errors at compile time: patching a number into a string field, reading a control that cannot exist. The nonNullable variants deserve default status for fields that always hold a value — a FormControl<string | null> forces null checks through every consumer, while the domain usually means 'a string, initially empty'. Choose nullability as a domain statement, not an accident of the constructor overloads.",
+        "Validation divides by timing. Synchronous validators (required, minLength, pattern, and your custom ValidatorFns returning ValidationErrors) run instantly on every change. Async validators (uniqueness, server-side rules) run after sync passes, set PENDING, and must be cancellation-safe — debounce plus switchMap, or the race between keystrokes corrupts verdicts. Cross-field rules (password confirmation, date ranges) belong on the group, whose validator receives the whole FormGroup and reports errors the template can attach to the right place.",
+        "Template-driven forms keep a legitimate niche: a simple, mostly static form (a newsletter signup, a search box with one validation rule) where ngModel's brevity beats building a model class. The boundary is requirements, not taste — the moment a form needs programmatic construction, dynamic rows, custom cross-field validation, or serious unit tests, it is a reactive form. And the two models never share a form: one state system per form, migrated fully when the boundary is crossed.",
+        "Signal Forms, newly arrived in the Angular 22 era, point at the model's future: a form field tree backed by signals, where validation and state derive from the same reactive graph as the rest of the component. Teams should know it exists and watch its stabilization, while shipping production forms on the mature reactive API today. The judgment this domain tests is not which API is newest — it is matching a form's complexity to the simplest model that keeps its state explicit, typed, and testable."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "const form = new FormGroup({\n  email: new FormControl('', { nonNullable: true,\n    validators: [Validators.required, Validators.email] }),\n  username: new FormControl('', {\n    validators: [Validators.required],\n    asyncValidators: [usernameAvailableValidator] }),\n  items: new FormArray([makeItemGroup()]),\n});\n// cross-field rule lives on the group:\n// validators: [dateRangeValidator] on a { start, end } group\nform.valueChanges.subscribe(v => saveDraft(v));"
+      },
+      "pitfalls": [
+        "Returning booleans from custom validators — the contract is null or a ValidationErrors object.",
+        "Rebuilding a whole FormGroup to add one dynamic row instead of using FormArray's push/removeAt.",
+        "Mixing ngModel and reactive directives in one form, forking the source of truth for the same inputs."
+      ],
+      "try_it": "Build a reactive registration form: typed nonNullable controls, one custom sync validator (no PO boxes in the address), one debounced async validator against a fake availability function, and a group-level cross-field validator for password confirmation. Unit-test the form model without rendering: assert statuses through VALID, INVALID, and PENDING transitions."
+    },
+    {
+      "domain_id": "angular-http-data",
+      "title": "Requests as Reactive Values",
+      "concepts": [
+        "httpResource reframes data fetching: instead of issuing a request and managing its aftermath, you declare a request that depends on signals — httpResource(() => `/api/orders/${id()}`) — and the framework owns the lifecycle: fetch when dependencies settle, cancel when they change, expose value/isLoading/error as signals the template binds declaratively. The generic resource() API generalizes the same shape to any async loader (a promise or observable factory), with reload() for explicit refresh and equality options for change suppression. Most hand-written effect-plus-subscribe fetching code in older codebases collapses into one of these two declarations.",
+        "HttpClient remains the transport underneath, and its rules are immutable and functional. Requests and headers cannot be modified in place; interceptors (HttpInterceptorFn registered via withInterceptors) transform by cloning, which keeps a chain of cross-cutting concerns — auth headers, base-URL prefixing, logging, error normalization — composable and orderable. An interceptor that 'sets a header' and forwards the original request is the signature bug of this API, and it fails silently, which is why it appears in this curriculum.",
+        "Failure is a first-class surface, not an afterthought. A resource's error() signal and HttpClient's HttpErrorResponse both carry status; the professional habit is mapping status classes to distinct UI states (not found, forbidden, offline/0, server error) and reserving retries for idempotent operations with backoff. Cancellation deserves the same respect: a superseded request whose response arrives late must never overwrite fresher state — resources handle this internally; manual subscriptions must use switchMap or explicit unsubscription to earn the same guarantee.",
+        "Server rendering changes the data timeline: the server fetches to produce HTML, and without transfer state the hydrated client fetches the same data again — a duplicate request plus a visual flicker on every load. Angular's SSR integration records server-side HTTP responses and replays them during hydration, keyed by URL, so first paint is both fast and final. The developer's obligations are modest: fetch through HttpClient/resources (not ad-hoc fetch calls the transfer layer cannot see) and keep requests deterministic per URL.",
+        "Testing closes the loop: HttpTestingController intercepts requests in TestBed, letting tests assert URLs, flush responses, and drive error paths synchronously — including the status-mapping branches users rarely trigger in manual testing. A data layer that cannot be tested without a server is a design smell in Angular, because the framework hands you the seam for free."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "export class OrderDetail {\n  id = input.required<string>();\n  order = httpResource<Order>(() => `/api/orders/${this.id()}`);\n}\n// template:\n// @if (order.isLoading()) { <p>Loading…</p> }\n// @else if (order.error()) { <p>Could not load this order.</p> }\n// @else if (order.hasValue()) { <h2>{{ order.value().title }}</h2> }\n// interceptor:\n// export const auth: HttpInterceptorFn = (req, next) =>\n//   next(req.clone({ setHeaders: { Authorization: `Bearer ${token()}` } }));"
+      },
+      "pitfalls": [
+        "Mutating a request (or its headers) inside an interceptor and forwarding the original — requests are immutable; clone.",
+        "Global auto-retry on all methods, converting a network flap into duplicated POST side effects.",
+        "One generic 'Something went wrong' state for 404, 403, offline, and 500 alike."
+      ],
+      "try_it": "Convert a hand-rolled detail-page fetch (effect + subscribe + manual flags) to httpResource driven by the route id input. Add an auth interceptor that clones requests, and write HttpTestingController tests for the success path plus the 404 state."
+    },
+    {
+      "domain_id": "angular-tooling",
+      "title": "Ship It: Versions, Budgets, Tests, and Hydration",
+      "concepts": [
+        "Version discipline is the toolchain's first virtue. Angular now releases a major roughly annually (22 is current, supported actively for a year with a further year of LTS), and ng update is the sanctioned path: one major at a time, migrations applied automatically where codemods exist, peer dependencies (TypeScript, Node, RxJS ranges) moved in step. A workspace that updates in small annual steps spends days; one that leaps three majors spends a quarter. The CLI's generators deserve the same respect — scaffolding a component or service with ng generate keeps naming, standalone defaults, and file layout consistent with what migrations and linters expect.",
+        "The build is esbuild-based and fast, which makes budgets practical: because every build is cheap, angular.json budgets (initial bundle warning/error thresholds, lazy-bundle limits, component style sizes) can gate every pull request. A budget failure is a design conversation at the right moment — which dependency grew, which eager import should be a lazy route — rather than a performance postmortem after users complain. Pair budgets with the build's bundle output (and stats when needed) so the conversation starts from evidence.",
+        "Testing in Angular 22 runs on Vitest by default for unit tests, with TestBed as the harness: configureTestingModule assembles providers exactly as the app's injector would, component fixtures render real templates, and HttpTestingController intercepts HTTP at the boundary. The discipline to teach is testing through the framework's seams — provider doubles instead of monkey-patching, fakeAsync/tick or Vitest timers for debounce logic, and assertions on rendered DOM roles rather than internal fields. Karma-era configurations in older projects still run, but new work belongs on the current default.",
+        "SSR with hydration is the default rendering story for content pages: the server produces HTML (fast first paint, SEO-visible), and hydration adopts that DOM in place — which imposes the determinism contract: server and client must render the same tree, so clocks, randomness, and browser-only APIs move behind transfer state, after-render hooks, or client-only defer boundaries. Hydration errors are the contract's enforcement mechanism and should be treated as bugs with causes, never suppressed as noise.",
+        "Incremental hydration completes the performance arc: @defer blocks declare loading triggers for code, and hydrate triggers declare when each block becomes interactive — viewport for below-the-fold widgets, interaction for controls, idle for background pieces, never for content that must be static. Together with lazy routes and budgets, this gives an Angular 22 application a coherent performance posture: small initial bundle, server-rendered first paint, interactivity that arrives in priority order, and a build that refuses to regress any of it silently."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "$ ng update @angular/core@22 @angular/cli@22   # one major at a time\n$ ng build   # budgets enforced from angular.json:\n# \"budgets\": [\n#   { \"type\": \"initial\", \"maximumWarning\": \"500kB\", \"maximumError\": \"1MB\" },\n#   { \"type\": \"anyComponentStyle\", \"maximumWarning\": \"4kB\" } ]\n$ ng test    # Vitest — TestBed component tests\n@defer (on viewport; hydrate on viewport) {\n  <app-comments />\n} @placeholder { <p>Comments loading…</p> }"
+      },
+      "pitfalls": [
+        "Skipping majors with ng update — migrations are authored per step and assume the previous major's end state.",
+        "Suppressing hydration errors instead of fixing the non-determinism (clock, random, browser-only API) that caused the mismatch.",
+        "Letting bundle discipline live in a standards document instead of angular.json budgets that fail the build."
+      ],
+      "try_it": "Take an existing Angular workspace (or scaffold one): confirm the major version, add initial-bundle budgets to angular.json and make a build pass under them (lazy-load a route if needed), convert one heavy below-the-fold component to @defer with hydrate on viewport, and write one TestBed component test under Vitest that substitutes a service double."
+    }
+  ],
+  "labs": [
+    {
+      "id": "angular-lab1",
+      "domain_id": "angular-components",
+      "title": "Signals-First Standalone Dashboard",
+      "objective": "Build a standalone-component dashboard driven entirely by signals: input data, a computed summary, and @for rendering with stable tracking.",
+      "steps": [
+        "Scaffold with the Angular CLI (ng new) accepting the current defaults, and confirm the app is zoneless and standalone.",
+        "Create a standalone Dashboard component with an input.required signal of transaction records.",
+        "Derive totals and a filtered list with computed(); put no derived state in effect().",
+        "Render the list with @for tracking by record id and an @empty block for the zero case.",
+        "Add a filter input that writes a query signal; verify surviving DOM rows are reused (inspect element identity while filtering).",
+        "Write a component test that sets the input via the fixture and asserts the computed total in the DOM."
+      ],
+      "checks": [
+        "Filtering preserves DOM nodes for rows that remain (no focus/scroll loss).",
+        "The component contains no effect()-written derived state and no decorator @Input/@Output.",
+        "Tests pass under the project's default runner."
+      ]
+    },
+    {
+      "id": "angular-lab2",
+      "domain_id": "angular-routing",
+      "title": "Guarded, Lazy Shop Routes with httpResource Detail Pages",
+      "objective": "Wire a small shop: lazy routes, a canMatch feature gate, an auth guard redirecting with returnUrl, and an order detail page fed by httpResource.",
+      "steps": [
+        "Create routes: eager home, lazy catalog (loadChildren), lazy admin behind a canMatch feature-flag guard, order detail at orders/:id, wildcard 404 last.",
+        "Enable withComponentInputBinding so the detail component receives id as a signal input.",
+        "Write authGuard as a CanActivateFn returning true or a /login UrlTree with a returnUrl query parameter.",
+        "In the detail component, fetch with httpResource keyed on the id signal and render loading, error (with a 404-specific state), and value branches.",
+        "Add an auth interceptor that clones requests to attach a token header.",
+        "Verify in the browser network tab: admin chunk loads only for flagged users; navigating between two orders refetches once per id with no stale flash."
+      ],
+      "checks": [
+        "Logged-out deep links land on /login and return to the target after login.",
+        "Order detail shows distinct loading, 404, and success states driven by the resource signals.",
+        "The admin chunk is absent from the initial bundle and from non-flagged sessions entirely."
+      ]
+    },
+    {
+      "id": "angular-lab3",
+      "domain_id": "angular-forms",
+      "title": "Typed Reactive Checkout Form with Async Validation",
+      "objective": "Build a checkout form with typed reactive controls, a FormArray of items, a custom validator, and a cancellation-safe async validator.",
+      "steps": [
+        "Define a typed FormGroup: nonNullable name/email controls, an address group, and an items FormArray with add/remove controls in the template.",
+        "Write a custom sync ValidatorFn (e.g. postal-code format) returning ValidationErrors with a descriptive key.",
+        "Add an async email-availability validator built with debounceTime + switchMap over a fake service; show a spinner while status is PENDING.",
+        "Add a group-level validator for a cross-field rule (e.g. billing ZIP must match shipping ZIP when 'same as shipping' is unchecked).",
+        "Load an existing order into the form with patchValue and explain (in a comment) why setValue would throw.",
+        "Unit-test the form model without rendering: drive it through VALID, INVALID, and PENDING states."
+      ],
+      "checks": [
+        "Form model tests pass asserting status transitions including PENDING.",
+        "Rapid typing in the email field produces exactly one in-flight availability request at a time.",
+        "Adding/removing FormArray rows preserves the remaining rows' values and validation state."
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "angular-sim-1",
+      "title": "The derived total that recomputes wrongly",
+      "kind": "troubleshoot",
+      "domain_id": "angular-components",
+      "difficulty": 1,
+      "brief": "Components, Templates & Signals in practice. A cart component keeps items in a signal and computes the total inside an effect() that writes a separate total signal. The total occasionally lags a render behind the items, and the effect runs more often than expected.",
+      "steps": [
+        {
+          "symptom": "A cart component keeps items in a signal and computes the total inside an effect() that writes a separate total signal. The total occasionally lags a render behind the items, and the effect runs more often than expected. A reviewer suggests the total is the wrong kind of reactive primitive.",
+          "evidence": [
+            [
+              "The derived total that recomputes wrongly",
+              "What is the correct design?"
+            ],
+            [
+              "hint",
+              "Is the total a derivation of state, or a reaction to state?"
+            ]
+          ],
+          "options": [
+            "Make the total a computed() — derived state should be a cached computation over the items signal, while effect() is reserved for side effects like logging or syncing to non-Angular APIs",
+            "Keep the effect but add a setTimeout so it runs after the items update settles",
+            "Store the total as a plain field recalculated in every template binding",
+            "Use two effects in sequence so the second one corrects the first one's output"
+          ],
+          "correct": 0,
+          "explain": "computed() is lazy, cached, and glitch-free: it recomputes only when items actually changes and always reads consistently during rendering. Using effect() to write another signal builds derived state out of side effects — the exact pattern Angular's signal model is designed to replace — and produces the observed lag."
+        },
+        {
+          "symptom": "A component holds a signal of a settings object. Code mutates settings().theme = 'dark' and calls nothing else; the template, bound to the signal, never updates. Setting a whole new object works. The team wants the smallest reliable rule for signal updates.",
+          "evidence": [
+            [
+              "Mutating the object inside the signal",
+              "What is the rule?"
+            ],
+            [
+              "hint",
+              "How does a signal know its value changed — contents, or identity?"
+            ]
+          ],
+          "options": [
+            "Call settings() twice after mutating to force a change-detection pass",
+            "Signals notify by reference change: use .set() with a new object or .update() returning a changed copy — in-place mutation of the held object is invisible to the signal's change detection",
+            "Mark the component ChangeDetectionStrategy.Default so mutations are picked up by zone checks",
+            "Wrap the mutation in NgZone.run so Angular notices the write"
+          ],
+          "correct": 1,
+          "explain": "A writable signal compares new and old values to decide whether dependents must update; mutating the same object keeps identity, so nothing downstream learns anything changed. The immutable-update habit (set/update with a fresh object) is the contract. Zone-era workarounds contradict Angular 22's zoneless default, under which the signal notification is the trigger."
+        },
+        {
+          "symptom": "A new UserCard component must always receive a user id from its parent; without one it renders nonsense. The author used input<string>() and template code keeps guarding against undefined everywhere the id is displayed.",
+          "evidence": [
+            [
+              "The required input that might be absent",
+              "What is the modern fix?"
+            ],
+            [
+              "hint",
+              "Should 'the parent forgot' be a compile error or a runtime surprise?"
+            ]
+          ],
+          "options": [
+            "Keep input<string>() and add an ngOnInit runtime check that throws when the id is missing",
+            "Use @Input() id!: string with a definite-assignment assertion, the pre-signal pattern",
+            "Declare id = input.required<string>() — a required signal input makes the parent supply it at compile time and lets the component read id() as a definite string with no guards",
+            "Give the input a default placeholder id and filter placeholders at render"
+          ],
+          "correct": 2,
+          "explain": "input.required() moves the guarantee into the type system: templates that omit the binding fail to compile, and inside the component the value is a plain string. Runtime checks discover the omission in production, and the decorator form is the legacy model Angular 22 code should not start from."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: computed() is lazy, cached, and glitch-free: it recomputes only when items actually changes and always reads consistently during rendering.",
+      "points": 30
+    },
+    {
+      "id": "angular-sim-2",
+      "title": "State that resets between siblings",
+      "kind": "troubleshoot",
+      "domain_id": "angular-di-services",
+      "difficulty": 2,
+      "brief": "Dependency Injection & Services in practice. Two sibling components each inject a DraftService to share an in-progress form draft, but edits in one never appear in the other. Inspection shows DraftService is listed in the providers array of both components. The dra",
+      "steps": [
+        {
+          "symptom": "Two sibling components each inject a DraftService to share an in-progress form draft, but edits in one never appear in the other. Inspection shows DraftService is listed in the providers array of both components. The draft is meant to be shared by exactly these siblings under one parent.",
+          "evidence": [
+            [
+              "State that resets between siblings",
+              "What is the correct scoping change?"
+            ],
+            [
+              "hint",
+              "Sharing boundary: per component, per subtree, or per application?"
+            ]
+          ],
+          "options": [
+            "Move the service to providedIn: 'root' so the whole app shares one draft",
+            "Provide DraftService once on the common parent component — a component-level provider creates one instance for that component's whole subtree, which is the sharing boundary the feature needs",
+            "Store the draft in a static field on the service class to bypass injectors",
+            "Pass the draft between siblings with inputs and outputs instead"
+          ],
+          "correct": 1,
+          "explain": "Injector scoping is the design tool: providers on each component create per-component instances (the bug), the root creates a global singleton (too broad — unrelated features would share the draft), and the common parent creates exactly one instance for the subtree that must share it. Static fields fake the same effect while defeating testing and lifecycle."
+        },
+        {
+          "symptom": "A service calls inject(HttpClient) inside a button-click handler method to 'fetch it lazily'. At runtime Angular throws NG0203: inject() must be called from an injection context. The dependency is genuinely needed only when that action runs.",
+          "evidence": [
+            [
+              "inject() in the wrong place",
+              "What is the correct pattern?"
+            ],
+            [
+              "hint",
+              "When the handler executes, is any injector 'current' for it?"
+            ]
+          ],
+          "options": [
+            "Wrap the handler body in runInInjectionContext calls at every use site",
+            "Import HttpClient as a static and call its methods directly in the handler",
+            "Capture the dependency in an injection context — assign a field (private http = inject(HttpClient)) or inject in the constructor — and let the handler use that field; lazy instantiation is handled by the injector, not by deferring inject()",
+            "Suppress NG0203; it is a warning that only appears in development"
+          ],
+          "correct": 2,
+          "explain": "inject() works where an injector is current: constructors, field initializers, factory functions, and explicit runInInjectionContext scopes. Event handlers run later, outside any context. The idiomatic fix costs nothing — a field initializer runs in context and the service instance itself is created lazily by the injector only when first requested, so the perceived need to defer was already satisfied."
+        },
+        {
+          "symptom": "Your app must give a third-party charting service a plain configuration object (apiUrl, theme, feature flags) whose values differ between environments. The charting code asks Angular for the config, but there is no config class to register as a provider.",
+          "evidence": [
+            [
+              "Configuring a library without a class",
+              "What is the idiomatic mechanism?"
+            ],
+            [
+              "hint",
+              "What serves as the lookup key when the dependency is a value, not a class?"
+            ]
+          ],
+          "options": [
+            "Create an empty Config class solely so it can be a provider token, and mutate its fields at startup",
+            "Read window globals set by a script tag before the app bootstraps",
+            "Hard-code both environments in the charting code and branch on the hostname",
+            "Define an InjectionToken<AppConfig> and register { provide: CONFIG, useValue: environmentConfig } (or useFactory per environment); consumers inject the token and receive the typed object"
+          ],
+          "correct": 3,
+          "explain": "Tokens exist for dependencies that are not classes: InjectionToken gives a typed, collision-proof key, and useValue/useFactory binds the right object per build. Mutating a class-shaped holder at startup races with service construction; globals and hostname branches move configuration out of the DI system that testing and SSR rely on."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Injector scoping is the design tool: providers on each component create per-component instances (the bug), the root creates a global singleton (too broad — unrelated features would share the draft), and the common parent creates exactly one instance for the subtree that must share it.",
+      "points": 30
+    },
+    {
+      "id": "angular-sim-3",
+      "title": "The guard that strands users",
+      "kind": "troubleshoot",
+      "domain_id": "angular-routing",
+      "difficulty": 2,
+      "brief": "Routing, Guards & Navigation in practice. An auth guard returns false when the user is logged out. Users who follow a deep link while logged out stare at the previous page (or a blank shell) with no explanation and no path to log in. The login page lives at /log",
+      "steps": [
+        {
+          "symptom": "An auth guard returns false when the user is logged out. Users who follow a deep link while logged out stare at the previous page (or a blank shell) with no explanation and no path to log in. The login page lives at /login and should return users to their target afterwards.",
+          "evidence": [
+            [
+              "The guard that strands users",
+              "What should the guard return instead?"
+            ],
+            [
+              "hint",
+              "Does 'not allowed here' mean 'stop', or does it mean 'go there instead'?"
+            ]
+          ],
+          "options": [
+            "false, plus a window.location navigation to /login inside the guard",
+            "An Observable that never emits, so navigation stays pending until login completes",
+            "A UrlTree to /login carrying the attempted URL (e.g. as a returnUrl query parameter) — returning a UrlTree redirects navigation, while false only cancels it and leaves the user nowhere",
+            "true, and let the target component detect the logged-out state and render a message"
+          ],
+          "correct": 2,
+          "explain": "Modern functional guards express three outcomes: allow (true), cancel (false), redirect (UrlTree). The login flow is a redirect by definition, and the UrlTree mechanism keeps it inside the router (cancellable, testable, SSR-aware) rather than a side-effect navigation the router cannot coordinate. Passing the attempted URL along preserves the deep link through authentication."
+        },
+        {
+          "symptom": "Bundle analysis shows the rarely used admin section (400 kB) inside the initial chunk every visitor downloads. Its routes are declared with component: AdminComponent imported at the top of the route file. Only the routes' code-splitting is wrong.",
+          "evidence": [
+            [
+              "The admin bundle everyone downloads",
+              "What is the fix?"
+            ],
+            [
+              "hint",
+              "What creates a chunk boundary — a route declaration style, or a file layout?"
+            ]
+          ],
+          "options": [
+            "Move the admin imports to the bottom of the file so the bundler defers them",
+            "Add the admin routes to a separate NgModule and import it forChild at startup",
+            "Preload the admin chunk during idle time so its cost is hidden rather than removed",
+            "Convert the admin routes to lazy loading — loadComponent for a standalone admin root (or loadChildren for its route subtree) with dynamic import(), so the admin chunk loads only when an admin route is activated"
+          ],
+          "correct": 3,
+          "explain": "Eager imports put code in the initial bundle unconditionally; the router's lazy APIs turn route boundaries into chunk boundaries via dynamic import. Import position in a file changes nothing about bundling, and the NgModule framing is legacy — Angular 22 route trees lazy-load standalone components and child route arrays directly. (Preloading strategies exist, but they optimize after lazy loading is in place, not instead of it.)"
+        },
+        {
+          "symptom": "A beta section must be invisible to non-beta users: its routes should not match at all (unknown URLs should fall to the 404 page), and its code should not download for users who cannot enter. A CanActivate guard blocks activation, but the chunk still loads and the route still matches.",
+          "evidence": [
+            [
+              "The flag-gated section that downloads anyway",
+              "Which guard type fits the requirement?"
+            ],
+            [
+              "hint",
+              "At which phase must the beta section disappear — matching, or activation?"
+            ]
+          ],
+          "options": [
+            "CanMatchFn — it runs during route matching, before the lazy chunk loads; returning false makes the router try later routes (ultimately the wildcard 404), while CanActivate runs only after matching and loading",
+            "CanActivateFn with a faster flag check, so the load is at least brief",
+            "CanDeactivateFn on the home route to prevent leaving toward the beta section",
+            "A resolver that throws, converting the navigation into an error state"
+          ],
+          "correct": 0,
+          "explain": "The two guard families protect different phases: canMatch decides whether a route may be considered at all (no match, no load, fall through), canActivate decides whether an already-matched, already-loaded route may activate. Feature-flag invisibility is a matching property; activation guards are for authorization on routes that legitimately exist for everyone."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Modern functional guards express three outcomes: allow (true), cancel (false), redirect (UrlTree).",
+      "points": 30
+    },
+    {
+      "id": "angular-sim-4",
+      "title": "The dynamic line items",
+      "kind": "troubleshoot",
+      "domain_id": "angular-forms",
+      "difficulty": 3,
+      "brief": "Template-Driven & Reactive Forms in practice. An invoice form needs a variable number of line-item rows (description, quantity, price); users add and remove rows, and the total must recompute. The current implementation keeps rows in a plain array and rebuilds a For",
+      "steps": [
+        {
+          "symptom": "An invoice form needs a variable number of line-item rows (description, quantity, price); users add and remove rows, and the total must recompute. The current implementation keeps rows in a plain array and rebuilds a FormGroup on every add, losing focus and validation state.",
+          "evidence": [
+            [
+              "The dynamic line items",
+              "What is the correct reactive-forms structure?"
+            ],
+            [
+              "hint",
+              "The rows are one logical control with varying length — which form class is a list?"
+            ]
+          ],
+          "options": [
+            "A single FormControl holding the rows as a JSON string, parsed on submit",
+            "Template-driven ngModel bindings on indexed fields named row0, row1, row2",
+            "One FormGroup per row stored in a component array outside any parent form",
+            "A FormArray of line-item FormGroups inside the parent FormGroup — push a new group per row, removeAt to delete, and derive the total from the array's valueChanges or a computed over its value"
+          ],
+          "correct": 3,
+          "explain": "FormArray exists precisely for a control whose children are a list: it participates in the parent group's value, validity, and dirty state as one unit, and rows are added without rebuilding the model (preserving state and focus). JSON-in-a-control abandons validation and typing; parallel groups outside a parent form lose aggregated status, which is the thing a form exists to track."
+        },
+        {
+          "symptom": "A custom validator for a 'no PO boxes' rule returns false when the address contains 'PO Box' and true otherwise. The control never shows invalid: Angular treats the return value differently from the author's assumption, and templates reading errors see nothing useful.",
+          "evidence": [
+            [
+              "The validator that returns the wrong verdict shape",
+              "What must a validator actually return?"
+            ],
+            [
+              "hint",
+              "What does the form do with the value a validator hands back?"
+            ]
+          ],
+          "options": [
+            "null when valid, or a ValidationErrors object (e.g. { poBox: true }) when invalid — validators signal failure by returning an error object, and the template reads control.errors to render the specific message",
+            "A boolean false, but the validator must be registered with multi: true to take effect",
+            "A thrown exception whose message the form displays automatically",
+            "The string 'invalid', which the form compares against internally"
+          ],
+          "correct": 0,
+          "explain": "The ValidatorFn contract is null-versus-object, deliberately: the object carries why (which rule failed, with details like requiredLength/actualLength), which templates turn into precise messages and tests assert against. Returning booleans inverts silently into 'always an error object or always truthy' confusion — here, false is falsy like null's absence, so nothing ever registers."
+        },
+        {
+          "symptom": "An async validator checks username availability against the server. While typing quickly, responses return out of order and a taken name briefly (or permanently) shows as available. The validator fires a request per keystroke with no cancellation.",
+          "evidence": [
+            [
+              "Username check that races itself",
+              "What is the correct construction?"
+            ],
+            [
+              "hint",
+              "Two checks in flight; the older finishes last. What decides which verdict stands?"
+            ]
+          ],
+          "options": [
+            "Cache every response forever so stale answers at least stop changing",
+            "Build the async validator on a stream with debounce and switchMap semantics (valueChanges piped through debounceTime and switchMap to the check) so a new keystroke cancels the in-flight request — and observe the control's PENDING status for the spinner",
+            "Make the check synchronous with a blocking request so order is guaranteed",
+            "Validate only on submit, avoiding the race by removing live availability entirely"
+          ],
+          "correct": 1,
+          "explain": "Async validation must assume responses can reorder; switchMap is the cancellation discipline (the same stale-response rule as any search-as-you-type). The PENDING status exists to surface this in the UI honestly. Removing live validation is a product retreat, not a fix, and synchronous blocking I/O is not available to browser code in any case."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: FormArray exists precisely for a control whose children are a list: it participates in the parent group's value, validity, and dirty state as one unit, and rows are added without rebuilding the model (preserving state and focus).",
+      "points": 30
+    },
+    {
+      "id": "angular-sim-5",
+      "title": "The detail page that refetches by hand",
+      "kind": "troubleshoot",
+      "domain_id": "angular-http-data",
+      "difficulty": 2,
+      "brief": "HTTP Client, Resources & Data Fetching in practice. An order-detail component watches its id input with an effect that calls http.get and stores results in fields, manually juggling loading and error flags; race conditions appear when the id changes quickly. The page is b",
+      "steps": [
+        {
+          "symptom": "An order-detail component watches its id input with an effect that calls http.get and stores results in fields, manually juggling loading and error flags; race conditions appear when the id changes quickly. The page is being migrated to Angular 22 idioms.",
+          "evidence": [
+            [
+              "The detail page that refetches by hand",
+              "What replaces the hand-rolled machinery?"
+            ],
+            [
+              "hint",
+              "Request, loading, error, cancellation — how many of those should the component hand-write?"
+            ]
+          ],
+          "options": [
+            "httpResource(() => `/api/orders/${id()}`) — the request derives from the id signal, refetch and stale-response handling are built in, and value()/isLoading()/error() signals bind straight to the template",
+            "Keep the effect but add a request counter to ignore stale responses manually",
+            "Resolve the order in a route resolver before activation so the component never fetches",
+            "Store orders in a root service cache keyed by id and read synchronously"
+          ],
+          "correct": 0,
+          "explain": "httpResource exists to delete exactly this boilerplate class: signal-derived request, automatic refetch on dependency change, cancellation of superseded requests, and uniform loading/error/value signals. Hand-guards re-implement it badly; resolvers are a legitimate alternative for must-have-before-render data but change navigation timing semantics — for an interactive detail view, the resource is the direct modern answer."
+        },
+        {
+          "symptom": "An auth interceptor tries req.headers.set('Authorization', ...) and forwards the original request; the API keeps returning 401 because the header is absent. Code inspection shows the interceptor returns next(req) unchanged after the set call.",
+          "evidence": [
+            [
+              "The header that never arrives",
+              "What is wrong?"
+            ],
+            [
+              "hint",
+              "If requests cannot change, how does an interceptor change one?"
+            ]
+          ],
+          "options": [
+            "Functional interceptors cannot modify requests; only class-based interceptors can",
+            "HttpRequest is immutable — headers.set returns a new Headers object and the request is unchanged; the interceptor must forward a clone: next(req.clone({ setHeaders: { Authorization: ... } }))",
+            "The header name must be lowercase 'authorization' for HttpClient to send it",
+            "The API's 401 means the token is expired, not that the header is missing"
+          ],
+          "correct": 1,
+          "explain": "Immutability is a deliberate HttpClient design: interceptors transform requests by cloning, which keeps the pipeline composable (each interceptor sees a consistent request and produces a new one). Mutating in place would let one interceptor silently corrupt another's view. The set-then-forward-original code is the textbook symptom — it looks right and does nothing."
+        },
+        {
+          "symptom": "A global error handler adds an automatic retry (3 attempts, any error) to all HttpClient traffic. During a network flap, a POST /payments is retried after the first attempt actually succeeded server-side, charging the customer twice.",
+          "evidence": [
+            [
+              "Retrying the payment into a duplicate",
+              "What is the correct retry policy?"
+            ],
+            [
+              "hint",
+              "After a timeout, what does the client actually know about the first attempt?"
+            ]
+          ],
+          "options": [
+            "Increase POST retries but add jitter so duplicates are less correlated",
+            "Retry everything but check a 'charged' flag in the response first",
+            "Retry only idempotent requests (GET, and PUT/DELETE where designed idempotent) on transient errors with backoff; non-idempotent POSTs are retried only when the API supports an idempotency key the client sends identically on every attempt",
+            "Disable retries globally; resilience patterns do not belong in HTTP layers"
+          ],
+          "correct": 2,
+          "explain": "A retry is a second submission of intent; whether that is safe is a property of the operation, not of the network. GETs are safe by definition. A payment POST is safe to retry only under an idempotency contract where the server deduplicates by key. Blanket retry policies convert transient faults into duplicated side effects — worse than the original failure."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: httpResource exists to delete exactly this boilerplate class: signal-derived request, automatic refetch on dependency change, cancellation of superseded requests, and uniform loading/error/value signals.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "angular-csim-1",
+      "title": "Derive state with a computed signal",
+      "console": "code-editor",
+      "domain_id": "angular-components",
+      "difficulty": 1,
+      "debrief": "Derived state now lives in a computed signal: it recalculates only when its dependency changes, and the template just reads the result.",
+      "brief": "The dashboard counter increments, but the doubled total shown beside it never moves — it was being derived by hand in the template. Debug counter.ts in the editor: breakpoint the derivation and fix it as a computed signal, so the value is cached and recomputes only when the count signal it depends on changes.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file counter.ts.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "counter.ts"
+            }
+          },
+          "hint": "Open counter.ts in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set a breakpoint on line 8 of counter.ts — the line at fault.",
+          "validate": {
+            "action": "toggle-breakpoint",
+            "params": {
+              "file": "counter.ts",
+              "line": 8
+            }
+          },
+          "hint": "Toggle a breakpoint: FILE=counter.ts, LINE=8."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 8 in counter.ts: the doubled value is a stale hand-derived field instead of a computed signal. Replace the line with: const doubled = computed(() => count() * 2)",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "counter.ts",
+              "line": 8,
+              "text": "const doubled = computed(() => count() * 2)"
+            }
+          },
+          "hint": "Fix the line: FILE=counter.ts, LINE=8, TEXT=const doubled = computed(() => count() * 2)"
+        }
+      ]
+    },
+    {
+      "id": "angular-csim-t2-git-1",
+      "title": "Review the Template-Driven & Reactive Forms pull request",
+      "console": "git-host",
+      "domain_id": "angular-forms",
+      "difficulty": 2,
+      "brief": "The Template-Driven & Reactive Forms worked examples go through review like everything else. Branch them and open the pull request into main.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a branch named feat/angular-examples.",
+          "validate": {
+            "action": "create-branch",
+            "params": {
+              "name": "feat/angular-examples"
+            }
+          },
+          "hint": "Open Branches and create: NAME=feat/angular-examples."
+        },
+        {
+          "id": "t2",
+          "instruction": "Open a pull request titled 'Template-Driven & Reactive Forms worked examples' from feat/angular-examples into main.",
+          "validate": {
+            "action": "open-pr",
+            "params": {
+              "title": "Template-Driven & Reactive Forms worked examples",
+              "base": "main",
+              "head": "feat/angular-examples"
+            }
+          },
+          "hint": "Open a PR: TITLE='Template-Driven & Reactive Forms worked examples', BASE=main, HEAD=feat/angular-examples."
+        }
+      ],
+      "debrief": "Examples branched and reviewed like production work - because examples teach habits."
+    },
+    {
+      "id": "angular-csim-t2-siem-1",
+      "title": "Triage the Components, Templates & Signals alert",
+      "console": "siem-dashboard",
+      "domain_id": "angular-components",
+      "difficulty": 2,
+      "brief": "An alert touching Components, Templates & Signals lands in the queue. Acknowledge the seeded alert ALT-101 and assign ALT-102 for follow-up.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Acknowledge alert ALT-101.",
+          "validate": {
+            "action": "acknowledge-alert",
+            "params": {
+              "id": "ALT-101"
+            }
+          },
+          "hint": "Acknowledge alert: ID=ALT-101."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign alert ALT-102 to analyst sam.",
+          "validate": {
+            "action": "assign-alert",
+            "params": {
+              "id": "ALT-102",
+              "analyst": "sam"
+            }
+          },
+          "hint": "Assign alert: ID=ALT-102, ANALYST=sam."
+        }
+      ],
+      "debrief": "Alert acknowledged, follow-up owned - the queue moves because someone works it."
+    },
+    {
+      "id": "angular-csim-t2-tick-1",
+      "title": "Track the Components, Templates & Signals review",
+      "console": "ticketing",
+      "domain_id": "angular-components",
+      "difficulty": 1,
+      "brief": "Work on Components, Templates & Signals starts as tracked work. Raise the review ticket for Angular, take ownership of the seeded ticket INC-9001, and log the evidence pass.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a ticket titled 'Components, Templates & Signals - review and remediation' with priority P2.",
+          "validate": {
+            "action": "create-ticket",
+            "params": {
+              "title": "Components, Templates & Signals - review and remediation",
+              "priority": "P2"
+            }
+          },
+          "hint": "Open New ticket: TITLE='Components, Templates & Signals - review and remediation', PRIORITY=P2."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign ticket INC-9001 to candidate.",
+          "validate": {
+            "action": "assign-ticket",
+            "params": {
+              "id": "INC-9001",
+              "assignee": "candidate"
+            }
+          },
+          "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+        },
+        {
+          "id": "t3",
+          "instruction": "Add a note to INC-9001: 'Components, Templates & Signals: evidence reviewed and logged.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "Components, Templates & Signals: evidence reviewed and logged."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        }
+      ],
+      "debrief": "The Components, Templates & Signals review is now tracked, owned and evidenced - not a hallway conversation."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "angular-mission-1",
+      "title": "Declare the component, verify the signals",
+      "domain_id": "angular-components",
+      "difficulty": 1,
+      "brief": "A release freeze is hours away and the new dashboard still renders stale values. The fix follows Angular 22 defaults: the dashboard is a standalone component that declares its own imports with no NgModule, and its state lives in signals — signal() for the writable value, computed() for derived values that update only when dependencies change, and effect() for side effects. Log both declarations before the freeze so the review can check them.",
+      "objectives": [
+        "Log the standalone component declaration with its own imports stated.",
+        "Log the signal wiring showing the writable value, the derived computed value and the effect."
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \"DASHBOARD standalone component imports declared : COMPONENT-DECLARED",
+          "expect_contains": "COMPONENT-DECLARED",
+          "hint": "Type exactly: echo \"DASHBOARD standalone component imports declared : COMPONENT-DECLARED $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \"STATE signal computed effect wiring verified : SIGNALS-VERIFIED",
+          "expect_contains": "SIGNALS-VERIFIED",
+          "hint": "Type exactly: echo \"STATE signal computed effect wiring verified : SIGNALS-VERIFIED $(date +%F)\""
+        }
+      ],
+      "success_message": "Mission complete: component declared and signals verified — the view now updates from reactive state, not stale fields."
+    },
+    {
+      "id": "angular-mission-2",
+      "title": "The dynamic line items",
+      "domain_id": "angular-forms",
+      "difficulty": 2,
+      "brief": "An invoice form needs a variable number of line-item rows (description, quantity, price); users add and remove rows, and the total must recompute. The current implementation keeps rows in a plain array and rebuilds a FormGroup on every add, losing focus and validation state.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: The dynamic line items (ANGULAR-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*ANGULAR\\-SC16.*$",
+          "expect_contains": "ANGULAR-SC16",
+          "hint": "Type exactly: echo \"The dynamic line items logged : ANGULAR-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: The dynamic line items - the case record is filed under ANGULAR-SC16."
+    },
+    {
+      "id": "angular-mission-3",
+      "title": "Username check that races itself",
+      "domain_id": "angular-forms",
+      "difficulty": 2,
+      "brief": "An async validator checks username availability against the server. While typing quickly, responses return out of order and a taken name briefly (or permanently) shows as available. The validator fires a request per keystroke with no cancellation.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: Username check that races itself (ANGULAR-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*ANGULAR\\-SC18.*$",
+          "expect_contains": "ANGULAR-SC18",
+          "hint": "Type exactly: echo \"Username check that races itself logged : ANGULAR-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: Username check that races itself - the case record is filed under ANGULAR-SC18."
+    },
+    {
+      "id": "angular-mission-4",
+      "title": "Patching the profile form",
+      "domain_id": "angular-forms",
+      "difficulty": 3,
+      "brief": "Loading a user profile into a reactive form: the API returns { name, email, address: { city, zip }, internalScore }. The form group has name, email, and address{city, zip} controls but no internalScore. setValue throws because the object shape does not match the group exactly.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: Patching the profile form (ANGULAR-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*ANGULAR\\-SC20.*$",
+          "expect_contains": "ANGULAR-SC20",
+          "hint": "Type exactly: echo \"Patching the profile form logged : ANGULAR-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: Patching the profile form - the case record is filed under ANGULAR-SC20."
+    },
+    {
+      "id": "angular-mission-5",
+      "title": "The header that never arrives",
+      "domain_id": "angular-http-data",
+      "difficulty": 2,
+      "brief": "An auth interceptor tries req.headers.set('Authorization', ...) and forwards the original request; the API keeps returning 401 because the header is absent. Code inspection shows the interceptor returns next(req) unchanged after the set call.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: The header that never arrives (ANGULAR-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*ANGULAR\\-SC22.*$",
+          "expect_contains": "ANGULAR-SC22",
+          "hint": "Type exactly: echo \"The header that never arrives logged : ANGULAR-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: The header that never arrives - the case record is filed under ANGULAR-SC22."
+    },
+    {
+      "id": "angular-mission-6",
+      "title": "One error message for every failure",
+      "domain_id": "angular-http-data",
+      "difficulty": 3,
+      "brief": "A data screen shows 'Something went wrong' for a 404 (order deleted), a 403 (not your order), a 500, and a total network outage alike; support cannot triage from user reports. The HttpErrorResponse is available in the error handler but only its message string is used.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: One error message for every failure (ANGULAR-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*ANGULAR\\-SC24.*$",
+          "expect_contains": "ANGULAR-SC24",
+          "hint": "Type exactly: echo \"One error message for every failure logged : ANGULAR-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: One error message for every failure - the case record is filed under ANGULAR-SC24."
+    },
+    {
+      "id": "angular-mission-7",
+      "title": "Skipping a major to save time",
+      "domain_id": "angular-tooling",
+      "difficulty": 2,
+      "brief": "A team on Angular 20 proposes ng update straight to 22, skipping 21, to save a week. The CLI's update path and migration tooling are versioned per major, and 21 is still in its support window.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: Skipping a major to save time (ANGULAR-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*ANGULAR\\-SC26.*$",
+          "expect_contains": "ANGULAR-SC26",
+          "hint": "Type exactly: echo \"Skipping a major to save time logged : ANGULAR-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: Skipping a major to save time - the case record is filed under ANGULAR-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "angular-sec",
+      "title": "Angular — core path",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "angular-lab1",
+        "angular-lab2",
+        "angular-lab3"
+      ],
+      "drill_domain_ids": [
+        "angular-components",
+        "angular-di-services",
+        "angular-routing",
+        "angular-forms",
+        "angular-http-data",
+        "angular-tooling"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a time you migrated Angular code to a newer model — NgModules to standalone, or decorators to signal inputs. How did you sequence it?",
+      "framework": "STAR",
+      "points": [
+        "The codebase state and the risk that shaped the order of changes",
+        "The automated migrations you used and what they could not do",
+        "How you verified behavior parity (tests, smoke paths) at each step",
+        "What you deliberately left legacy, and the plan for it"
+      ],
+      "pitfalls": [
+        "A big-bang rewrite with no verification gates",
+        "Claiming migrations are purely mechanical with no judgment calls"
+      ]
+    },
+    {
+      "prompt": "Describe a change-detection or rendering performance problem you diagnosed in an Angular app.",
+      "framework": "STAR",
+      "points": [
+        "The symptom and how you measured it (profiler, change-detection counts, bundle stats)",
+        "The root cause: identity churn, missing track, eager imports, derived state in effects",
+        "The fix in framework terms (signals, OnPush, lazy routes, budgets)",
+        "The before/after numbers and the guard you left (budget, lint, test)"
+      ],
+      "pitfalls": [
+        "Optimizing by adding setTimeout or manual change detection everywhere",
+        "No measurement before or after"
+      ]
+    },
+    {
+      "prompt": "Tell me about a form that outgrew its first implementation. What forced the redesign?",
+      "framework": "STAR",
+      "points": [
+        "The requirement that broke the old model (dynamic rows, cross-field rules, async checks)",
+        "Why the new model (reactive, typed controls, FormArray) fit",
+        "How you kept validation behavior identical for existing cases",
+        "What the redesign made testable that was not before"
+      ],
+      "pitfalls": [
+        "Staying template-driven and layering workarounds indefinitely",
+        "A rewrite that changed validation semantics silently"
+      ]
+    },
+    {
+      "prompt": "Walk me through a routing or guard bug that reached users. What happened and what changed afterwards?",
+      "framework": "STAR",
+      "points": [
+        "The user-visible symptom and how it was detected",
+        "The router-level root cause (guard outcome, pathMatch, route order, lazy misconfiguration)",
+        "The minimal fix and its verification",
+        "The standing guardrail: a test, a review checklist item, a route-table convention"
+      ],
+      "pitfalls": [
+        "Blaming the framework for documented behavior",
+        "A fix with no regression test"
+      ]
+    },
+    {
+      "prompt": "Describe a time you had to share state between components and your first design was scoped wrong.",
+      "framework": "STAR",
+      "points": [
+        "Where the state lived first (component providers, a global singleton) and the symptom",
+        "How you identified the true sharing boundary",
+        "The rescoping (parent provider, root service, input/output) and its effect",
+        "What you now ask first when placing any service"
+      ],
+      "pitfalls": [
+        "Solving it with a static field or a global event bus",
+        "No recognition that scoping was the issue"
+      ]
+    },
+    {
+      "prompt": "Tell me about an SSR or hydration problem you worked on.",
+      "framework": "STAR",
+      "points": [
+        "The symptom: mismatch error, flicker, double fetch — and how you reproduced it",
+        "The seam responsible: non-deterministic render, untransferred data, browser-only API",
+        "The fix at the seam (transfer state, defer boundary, deterministic value)",
+        "How you verified first paint and interactivity afterwards"
+      ],
+      "pitfalls": [
+        "Disabling SSR to make the problem invisible",
+        "Suppressing hydration errors as the fix"
+      ]
+    },
+    {
+      "prompt": "Describe upgrading an Angular application across a major version.",
+      "framework": "STAR",
+      "points": [
+        "The starting and target versions and the one-major-at-a-time path",
+        "What ng update automated and what needed manual work (deprecations, peer ranges)",
+        "The verification gate per step: build, unit tests, critical user paths",
+        "How long each step took versus what a skipped-major attempt would have risked"
+      ],
+      "pitfalls": [
+        "Jumping multiple majors and debugging the compound failure",
+        "Skipping test runs between steps to save time"
+      ]
+    },
+    {
+      "prompt": "Tell me about a time you talked a team out of a fashionable but wrong frontend choice.",
+      "framework": "STAR",
+      "points": [
+        "The proposal and its genuine appeal",
+        "The concrete mismatch with the codebase's framework model or constraints",
+        "The evidence you brought (prototype, measurements, docs)",
+        "How the conversation ended and what was adopted instead"
+      ],
+      "pitfalls": [
+        "Winning by seniority rather than evidence",
+        "Dismissing the idea without engaging its merits"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Angular 22 defaults: standalone components, zoneless change detection, OnPush posture, signals for state.",
+            "Derived state is computed(); effect() is for side effects only (logging, external sync).",
+            "Signal writes notify by identity: set/update with a new object, never mutate in place.",
+            "@for requires track — use the item's stable id, never $index for reorderable data.",
+            "inject() only works in an injection context (constructor, field initializer, factory) — NG0203 otherwise.",
+            "Provider scope is the sharing boundary: component = per instance, parent component = subtree, root = app singleton.",
+            "Guards: true allows, false cancels, UrlTree redirects. CanMatch runs before load; CanActivate after match.",
+            "Lazy routes (loadComponent/loadChildren) are chunk boundaries; empty-path redirects need pathMatch: 'full'.",
+            "Validators return null or a ValidationErrors object; async validators need debounce + switchMap against races.",
+            "HttpClient requests are immutable — interceptors clone to modify. httpResource binds fetching to signals.",
+            "Retry idempotent requests only; a POST retries safely only under an idempotency-key contract.",
+            "Ship discipline: ng update one major at a time, angular.json budgets fail the build, Vitest + TestBed test through DI."
+          ]
+        }
+      ]
+    },
+    "links": [
+      {
+        "label": "Google — Angular — angular.dev",
+        "url": "https://angular.dev/"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Components, Templates & Signals",
+        "def": "The building blocks of Angular 22: standalone components as the default unit, templates with the built-in @if/@for control flow, and signals — signal(), computed(), and effect() — as the reactivity model under zoneless change detection. This domain follows the angular.dev Essentials and signals guidance: component inputs and outputs as signal functions, template expressions, and rendering only what changed."
+      },
+      {
+        "term": "Dependency Injection & Services",
+        "def": "Angular's dependency injection: services as injectable classes, the inject() function, hierarchical injectors, and provider configuration. This domain follows the angular.dev DI guidance — providedIn: 'root' singletons, component-level providers that scope instances to a subtree, InjectionToken for non-class dependencies, and factory providers — the machinery that makes components testable and services shared exactly where they should be."
+      },
+      {
+        "term": "Routing, Guards & Navigation",
+        "def": "Client-side navigation in Angular 22: route configuration with lazy loading (loadComponent, loadChildren), functional guards (CanActivateFn, CanMatchFn) that return booleans, UrlTrees, or observables, route parameters bound to component inputs, resolvers, redirects, and wildcard handling. This domain follows the angular.dev routing guides — the router as the application's composition root for code splitting and access control."
+      },
+      {
+        "term": "Template-Driven & Reactive Forms",
+        "def": "Forms in Angular 22: reactive forms as the scalable default — typed FormControl/FormGroup/FormArray, sync and async validators, status and value streams — template-driven forms with ngModel for simple cases, and Signal Forms arriving as the new signal-native model. This domain follows the angular.dev forms guides: building typed form models, custom validation with ValidationErrors, dynamic arrays of controls, and keeping form state testable outside the template."
+      },
+      {
+        "term": "HTTP Client, Resources & Data Fetching",
+        "def": "Fetching server data in Angular 22: HttpClient with functional interceptors, the resource() and httpResource() APIs that bind requests to signals, error handling and retry discipline, and SSR transfer behavior. This domain follows the angular.dev HTTP and resource guidance — requests as reactive values tied to component state, immutable request objects, and explicit loading/error surfaces instead of silent spinners."
+      },
+      {
+        "term": "CLI, Build, Testing & SSR/Hydration",
+        "def": "The delivery toolchain of Angular 22: the CLI (ng new, ng generate, ng update), the esbuild-based application builder and bundle budgets, unit testing with Vitest as the current default runner and TestBed, and server-side rendering with hydration — including incremental hydration and @defer interactions. This domain follows the angular.dev CLI, deployment, and SSR guidance: versions move one major at a time, budgets guard the bundle, and hydration makes server HTML interactive without re-rendering it."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Components, Templates & Signals: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Dependency Injection & Services lab from scratch without looking at the steps.",
+      "Recite the key Routing, Guards & Navigation terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging Angular coach preparing the learner for frontend engineering with Angular 22. Ask one focused question at a time, grounded in signals, DI, routing, forms, or data fetching as the topic demands, and probe the reasoning: where does this state live, who provides it, what triggers rendering? Correct NgModule-era and zone-era habits with the modern idiom and a short contrast, keep every example original, and stay on Angular topics.",
+    "topics": [
+      {
+        "id": "angular-components",
+        "name": "Components, Templates & Signals",
+        "key_points": [
+          "Standalone components are the default in Angular 22: a component declares its own imports and no NgModule is needed to use it.",
+          "Signals hold reactive state: signal() creates a writable value read by calling it, computed() derives cached values that update only when their dependencies change, and effect() runs side effects in reaction to changes.",
+          "Signal inputs (input(), input.required()) and outputs (output()) replace decorator-based @Input/@Output in new code; model() gives a writable signal input for two-way binding.",
+          "Built-in control flow (@if, @for with a mandatory track expression, @switch, @empty) replaces the *ngIf/*ngFor structural directives in modern templates, and @for requires track to give items stable identity.",
+          "Zoneless change detection is the Angular 22 default: the view updates when signals change, an async pipe emits, or an event fires — mutating a plain field in a bare callback no longer triggers rendering by itself."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "angular-di-services",
+        "name": "Dependency Injection & Services",
+        "key_points": [
+          "providedIn: 'root' makes a service an application-wide singleton created lazily on first injection; component-level providers create one instance per component instance and its subtree.",
+          "inject() obtains dependencies in a constructor, a field initializer, or a factory — an injection context; calling it later (in an arbitrary method or callback) throws because no injector is active then.",
+          "InjectionToken<T> provides a typed key for dependencies that are not classes — configuration objects, primitives, interface implementations chosen at runtime.",
+          "Providers come in forms: useClass (swap implementation), useValue (a ready object), useFactory (build with dependencies), and multi: true (collect several values into one array token, the interceptor pattern).",
+          "The injector hierarchy mirrors the component tree over the root injector: a token resolves to the nearest provider walking upward, which is how a subtree can shadow a root service with a specialized instance."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "angular-routing",
+        "name": "Routing, Guards & Navigation",
+        "key_points": [
+          "Lazy routes (loadComponent / loadChildren with dynamic import) split code per route and are the default for feature areas; eager imports belong in the initial bundle only when the route is the entry experience.",
+          "Functional guards receive the route and state and may return boolean, UrlTree, or an Observable/Promise of either — returning a UrlTree redirects (the login pattern), while false simply cancels navigation and leaves the current page.",
+          "CanMatchFn runs before a route's code is even loaded, so a failed match falls through to later routes — the right gate for feature-flagged sections; CanActivateFn runs after loading, protecting activation.",
+          "With withComponentInputBinding(), route parameters, query parameters, and route data bind directly to component signal inputs by name — no ActivatedRoute subscription needed for the common cases.",
+          "Route order matters: specific paths first, the '**' wildcard last (it matches everything, including typos, as the 404 route), and pathMatch: 'full' on empty-path redirects to avoid prefix-matching surprises."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "angular-forms",
+        "name": "Template-Driven & Reactive Forms",
+        "key_points": [
+          "Reactive forms keep the model in the component class (FormGroup of typed controls), making state explicit, unit-testable without rendering, and naturally dynamic — controls can be added, removed, and patched programmatically.",
+          "Form controls are typed in modern Angular: FormControl<string> and nonNullable variants prevent null from leaking into models where the field is always present.",
+          "A validator returns null for valid or a ValidationErrors object describing the failure; async validators return Observable/Promise and drive the control's PENDING status while they run.",
+          "FormArray models a variable-length list of controls (line items, phone numbers) with push/removeAt; the template renders it with formArrayName and indexed formGroupName.",
+          "valueChanges and statusChanges are Observables on every control and group; group status aggregates children (one INVALID child makes the group INVALID; PENDING propagates the same way)."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "angular-http-data",
+        "name": "HTTP Client, Resources & Data Fetching",
+        "key_points": [
+          "httpResource() creates a resource whose request is a function of signals: when a referenced signal changes, it re-fetches automatically, exposing value(), isLoading(), and error() as signals for the template.",
+          "Functional interceptors (HttpInterceptorFn) receive the request and a next handler; requests are immutable, so adding a header means cloning: req.clone({ setHeaders: ... }). Register them with withInterceptors([...]) in provideHttpClient.",
+          "Retry discipline: retry only idempotent requests (GET) and only transient failures, with backoff; retrying a POST can duplicate side effects the server cannot distinguish from new intent (unless an idempotency key is sent).",
+          "Errors surface as HttpErrorResponse with status and body; components should map statuses to user-meaningful states (404 = not found, 0 = network unreachable) rather than one generic failure.",
+          "Under SSR, transfer state (or resource hydration behavior) prevents the client from refetching data the server already fetched for the same view, eliminating the double-request and content flash on startup."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "angular-tooling",
+        "name": "CLI, Build, Testing & SSR/Hydration",
+        "key_points": [
+          "ng update moves an application one major version at a time, applying automated migrations (control-flow syntax, signal inputs) and updating peer dependencies in step; skipping majors is unsupported.",
+          "The application builder (esbuild-based) produces the bundles budgets police: angular.json budgets fail the build when initial or per-bundle sizes exceed declared thresholds, turning bundle discipline into CI.",
+          "Vitest is the default unit-test runner for new Angular 22 projects (Karma is legacy); TestBed configures an injector with the real DI rules, so component tests exercise the same provider hierarchy as production.",
+          "SSR renders the initial HTML on the server; hydration attaches Angular to that HTML in place instead of discarding and re-rendering it — mismatches between server and client render output are hydration errors to fix, not noise.",
+          "Incremental hydration lets @defer blocks hydrate independently on triggers (viewport, interaction, idle), so a page can be interactive in pieces instead of all-or-nothing after full load."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 12,
+    "minutes": 90,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "TypeScript fundamentals",
+      "why_needed": "Angular 22 is TypeScript throughout — typed controls, signal generics, and InjectionToken<T> all assume comfort with types and generics."
+    },
+    {
+      "track": "Modern JavaScript and RxJS basics",
+      "why_needed": "Observables power HttpClient, valueChanges, and guards; you need subscribe/pipe/switchMap fluency even in a signals-first codebase."
+    },
+    {
+      "track": "HTML, CSS, and the browser platform",
+      "why_needed": "Templates, hydration behavior, and SSR seams are browser realities; framework knowledge sits on top of platform knowledge."
+    }
+  ],
+  "math": [],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "angular-components",
+        "lesson_title": "Signals Are the Component's Contract With the View",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "7ff1f9415451562cacd083f41690eca474e1be23cdc8cc245cdd8e262d021571",
+        "words": 177,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 74.633,
+        "rms_db": -24.31,
+        "audio_sha256": "59ffa43a698190c53cb9863c6e733400175acdde46c037db828b3a5aa694e162"
+      },
+      {
+        "lesson_ref": "angular-di-services",
+        "lesson_title": "Injection Is Architecture You Can See",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "26dcab4c4296b1efaa4b49d798d6a9632b17db498a8be5f9ff757ab513f72ba8",
+        "words": 182,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 86.51,
+        "rms_db": -24.17,
+        "audio_sha256": "5baa9fa57e7d2a92863a688e1a9d21253c859d3902d7bf28b9e6c2f2f368f2fc"
+      },
+      {
+        "lesson_ref": "angular-routing",
+        "lesson_title": "The Router Is the App's Composition Root",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "66f271af8b358b24961d75a48c06098d961b2cada93c92f4cae569b834af4db1",
+        "words": 183,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 77.407,
+        "rms_db": -24.45,
+        "audio_sha256": "76512b1cafbf123ee4af465326795c8ad2eae7f8960ab563110b0a81f5b7dfe6"
+      },
+      {
+        "lesson_ref": "angular-forms",
+        "lesson_title": "Forms Are State Machines, Not Markup",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "065d7ba9d338201e5c2fd1d8c8f70042caad48809fb34e41a5aa677203661f01",
+        "words": 181,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 78.367,
+        "rms_db": -24.42,
+        "audio_sha256": "7dae7b8634b04c187b38a42ee5848f60c15bed65fb9fa1a991ce7b5ca94c5abf"
+      },
+      {
+        "lesson_ref": "angular-http-data",
+        "lesson_title": "Requests as Reactive Values",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "e5b6c6e7ed5294125e065a00c83b16e2672f76c342c8143a0eec9927fe4332a6",
+        "words": 182,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 78.943,
+        "rms_db": -24.44,
+        "audio_sha256": "76b22ce56f9adf83cbfe10b6e335531ed3e43b95882ab6c8847924527266aa33"
+      },
+      {
+        "lesson_ref": "angular-tooling",
+        "lesson_title": "Ship It: Versions, Budgets, Tests, and Hydration",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "2745cdc6ff3870804691edb95b87c75b0cc596d8cc07710241be758be98bddd8",
+        "words": 178,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 76.425,
+        "rms_db": -24.23,
+        "audio_sha256": "4fb49347d23e84a3f3eff6e069d1b78e5a27d888c279605fdcfaf9b8ea1001ca"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Signals Are the Contract",
+      "url": "/assets/videos/bc-bbg-rw44-angular-signals.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Signals-first Angular: standalone components and derived state, in the Signals-First Dashboard lab. (Baseline rework wave 44 (Soul Rework Wave 4) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-rw44-angular-signals.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-rw44-angular-signals.narration.md",
+      "verifiedUtc": "2026-10-27T12:43:47Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "The Router Is the Composition Root",
+      "url": "/assets/videos/bc-fireship-rw44-angular-routing.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Routing and data in Angular: functional guards and httpResource, in the Guarded Lazy Shop Routes lab. (Baseline rework wave 44 (Soul Rework Wave 4) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-fireship-rw44-angular-routing.vtt",
+      "narrationUrl": "/assets/videos/bc-fireship-rw44-angular-routing.narration.md",
+      "verifiedUtc": "2026-10-27T12:43:47Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Forms Are State Machines",
+      "url": "/assets/videos/bc-story-rw44-angular-capstone.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "The Angular capstone arc: typed reactive forms and production shipping composed, in the Checkout Form lab. (Baseline rework wave 44 (Soul Rework Wave 4) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-rw44-angular-capstone.vtt",
+      "narrationUrl": "/assets/videos/bc-story-rw44-angular-capstone.narration.md",
+      "verifiedUtc": "2026-10-27T12:43:47Z",
+      "httpStatus": 200
+    }
+  ]
+}

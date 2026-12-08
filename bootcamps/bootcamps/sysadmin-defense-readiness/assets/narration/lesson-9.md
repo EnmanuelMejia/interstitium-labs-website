@@ -1,0 +1,3 @@
+# Patching & Endpoint Management (WSUS / MECM / Intune class) — narration script (Kokoro am_michael, staged)
+
+Patching is a pipeline, not an event. Assess what shipped, approve it, run a pilot ring, deploy in waves, and verify compliance — actually verify it, with reports, not hope. Know the tool classes: WSUS approves updates, MECM manages endpoints at scale, Intune manages from the cloud. And know the sentence that makes a CSO relax: when he asks your exposure to a new critical vulnerability, you answer with a numerator, a denominator, and an exception list — every unpatched system with an owner, a reason, and an expiry date. That is what 'we manage patching' sounds like when it's true.

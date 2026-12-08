@@ -1,0 +1,3 @@
+# Networking — TCP/IP, VLANs, VPN & Firewalls — narration script (Kokoro am_michael, staged)
+
+Networking is layer elimination. When something breaks, climb the ladder: loopback, own address, gateway, remote address, remote name. The step that fails names the layer, and the layer names the fix. Know the vocabulary cold — VLANs segment, trunks carry, gateways exit, firewalls decide. And know the security framing the CSO wants: segmentation is a control, firewall rules are controlled changes with justifications, and nobody — nobody — exposes RDP to the internet. Ports to memorize tonight: 53, 88, 389, 445, 3389, 443, 22. The math track will make subnetting just as automatic.

@@ -1,0 +1,2638 @@
+{
+ "slug": "giac-gx-fe",
+ "title": "GIAC GX-FE — Applied Knowledge: Forensics",
+ "tagline": "Expert Windows forensic examination in the CyberLive style: proving application execution, file existence and user knowledge, recovering deleted artifacts, and reading cloud, browser, network, USB, account and system artifacts as one corroborated timeline — original practice throughout.",
+ "vendor": {
+  "name": "GIAC (Global Information Assurance Certification)",
+  "certs": [],
+  "docs": [
+   "https://www.giac.org/certifications/",
+   "https://www.GIAC.org/certifications/experienced-forensics-examiner-gxfe"
+  ]
+ },
+ "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the publicly published structure/documentation of the GIAC Experienced Forensics Examiner (GX-FE) certification. Not affiliated with, endorsed by, or sponsored by GIAC (Global Information Assurance Certification) or SANS Institute. Completion confers no certification, credit, or credential. All scenarios and lessons are original practice content. Practice occurs only in isolated lab environments under explicit authorization, on images and devices you own or are authorized to examine.",
+ "accent": "#003a70",
+ "domains": [
+  {
+   "id": "d1",
+   "name": "Identifying Evidence of Application Execution",
+   "summary": "Proving a program actually ran — as opposed to merely existing on disk — is the examiner's core evidentiary move. This domain works the Windows execution artifacts as a corroborating set: Prefetch, Amcache, Shimcache (AppCompatCache), UserAssist, BAM/DAM, SRUM and process-related event logs, and teaches how to weigh what each artifact can and cannot prove about a specific run, user and time.",
+   "key_points": [
+    "Existence is not execution: a binary on disk proves presence only; execution claims need an execution artifact (Prefetch, Amcache execution data, BAM, UserAssist) tied to the right user and time.",
+    "Each artifact has a different witness: Prefetch is system-recorded per program, UserAssist is per-user GUI launches, BAM records per-user background activity keyed to the user's SID — choose the witness that matches the claim.",
+    "Shimcache records file presence and metadata, not reliable execution by itself; treating an AppCompatCache entry as proof a program ran overstates the evidence.",
+    "Timestamps disagree by design: Prefetch stores run times inside the file, Amcache records different events, and file-system times can be timestomped — corroboration across independent artifacts is the standard.",
+    "Count and recency limits matter: Prefetch retains a bounded run history and may be disabled on some builds or SSD-optimized systems, so absence of a Prefetch file is weak evidence a program never ran."
+   ],
+   "scenarios": [
+    {
+     "id": "giac-gx-fe-sc1",
+     "title": "Ran, or merely present?",
+     "situation": "A suspect utility is found in a user's Downloads folder. Counsel asks whether the user ever ran it. The examiner finds no Prefetch file for it, but the per-user BAM registry data shows the program path with a last-execution time under that user's SID, and UserAssist shows a matching GUI launch entry.",
+     "prompt": "What is the defensible conclusion?",
+     "evidence": [],
+     "choices": [
+      "It was never run, because Prefetch is the execution artifact and there is no Prefetch file",
+      "It was run, but by the SYSTEM account, because BAM is a system service record",
+      "Execution cannot be determined without the binary's file-system creation timestamp",
+      "The program was executed by that user at approximately the recorded time: BAM and UserAssist are per-user execution witnesses that corroborate each other, while the missing Prefetch only shows one artifact is absent — it does not outweigh two independent execution records"
+     ],
+     "answer": 3,
+     "why": "Execution is established by execution artifacts, not by any single one. BAM (Background Activity Moderator) stores the last execution time per user SID, and UserAssist records GUI launches per user — together they attribute a run to the person. Prefetch can be missing for many benign reasons (limits, configuration, cleanup), so its absence is weak negative evidence and never cancels positive corroborated evidence.",
+     "hint": "Which artifacts speak per-user, and what does a missing artifact actually prove?",
+     "objectives": [
+      "Execution evidence — corroborating BAM and UserAssist"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc2",
+     "title": "The Shimcache overclaim",
+     "situation": "A draft report states: 'Shimcache proves the malware executed at 14:02.' Review shows the AppCompatCache entry carries the file's path and a timestamp matching the file's last-modified time, and no other execution artifact was examined.",
+     "prompt": "What must change in the report?",
+     "evidence": [],
+     "choices": [
+      "Downgrade the claim: Shimcache reliably shows the file was present and known to the application-compatibility layer (its timestamp tracks file modification, not a run) — execution needs corroboration from Prefetch, Amcache, BAM, SRUM or event logs before the report may say the program ran",
+      "Keep the claim; Shimcache is an execution log maintained by the kernel",
+      "Change only the time: Shimcache proves execution but at the file's creation time instead",
+      "Delete Shimcache from the report entirely; it has no forensic value"
+     ],
+     "answer": 0,
+     "why": "AppCompatCache is one of the most over-claimed artifacts in Windows forensics: it records that a file existed and was shimmed or examined, and its timestamp is generally the file's modified time. It is valuable for proving presence and timeline context, but examiners who call it execution evidence are corrected by any competent reviewer — and by opposing experts in adversarial settings.",
+     "hint": "What event does the Shimcache timestamp actually follow?",
+     "objectives": [
+      "Execution evidence — Shimcache limits"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc3",
+     "title": "Prefetch run counts",
+     "situation": "A Prefetch file for a remote-access tool shows multiple recorded run times, the most recent matching the incident window, and an embedded run count higher than the number of stored run times. A junior examiner reports 'the tool ran exactly once, at the last stored time.'",
+     "prompt": "What is wrong with that reading?",
+     "evidence": [],
+     "choices": [
+      "Nothing: the last stored time is the only run that matters forensically",
+      "Prefetch stores only a bounded set of recent run times (the format keeps the last several runs) while the run count accumulates beyond them — the stored times are the most recent runs, not the complete history, so 'exactly once' is unsupportable; report the recorded runs and note earlier runs beyond the stored window",
+      "The run count is unreliable and should be ignored in favor of the single last time",
+      "A run count above the stored times means the Prefetch file is corrupted"
+     ],
+     "answer": 1,
+     "why": "Windows Prefetch files retain a limited number of run timestamps (eight in current formats) plus a cumulative run counter. Reading the file correctly means distinguishing 'runs we can date' from 'runs that occurred' — the counter proves additional executions happened without dating them. Precision about what an artifact records is the difference between an examiner and a tool operator.",
+     "hint": "If the counter says more runs than there are timestamps, where did the other runs go?",
+     "objectives": [
+      "Execution evidence — Prefetch internals"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc4",
+     "title": "Which user ran it?",
+     "situation": "Two people share a workstation under separate accounts. A data-staging tool ran during the window in question. Prefetch proves the tool executed, but the legal question is which account ran it. The examiner turns to per-user artifacts.",
+     "prompt": "Which evidence answers the attribution question, and why?",
+     "evidence": [],
+     "choices": [
+      "Prefetch, because it is created in the running user's context and inherits their identity",
+      "The file owner of the tool's folder, since the runner must own the directory",
+      "Per-user execution records — UserAssist and BAM entries are stored under each user's hive/SID, and SRUM and security event logs can tie process activity to a logon session — because Prefetch is system-wide and proves a run happened, not whose run it was",
+      "The account that was logged in at the console, since only one user can ever run tools"
+     ],
+     "answer": 2,
+     "why": "Attribution is a separate claim from execution and needs separate evidence. UserAssist lives in each user's NTUSER.DAT, BAM is keyed by SID, and logon-session records (4624 events with logon IDs) let the examiner place a specific account in an interactive session at the run time. Shared machines are where single-artifact reports collapse.",
+     "hint": "Which artifacts are stored per user rather than per machine?",
+     "objectives": [
+      "Execution evidence — user attribution"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc5",
+     "title": "Timestomped binary, honest artifacts",
+     "situation": "A suspicious executable's file-system timestamps claim it was created years before the incident, yet its Prefetch file was created during the incident week and Amcache records a first-seen time in the same window. The defense argues the tool is old and unrelated.",
+     "prompt": "How should the examiner reconcile the conflict?",
+     "evidence": [],
+     "choices": [
+      "Accept the file times; the oldest timestamp on a system is usually the honest one",
+      "Average the conflicting times to produce a compromise timeline",
+      "Discard all timestamps as unreliable once any conflict appears",
+      "Trust the independent system artifacts for the timeline: file $STANDARD_INFORMATION times are user-modifiable (timestomping is a known anti-forensic technique), while Prefetch creation and Amcache inventory times are generated by the system when the file was actually encountered — report the discrepancy itself as a finding consistent with timestamp manipulation"
+     ],
+     "answer": 3,
+     "why": "Not all timestamps have equal provenance. NTFS $STANDARD_INFORMATION attributes can be set by user-level tools, whereas Prefetch and Amcache entries are written by the operating system in response to real events. A conflict between the two classes is not noise to average away — it is positive evidence about which record was tampered with, and it belongs in the report.",
+     "hint": "Which timestamps can the user set with a simple API call, and which does only the OS write?",
+     "objectives": [
+      "Execution evidence — timestamp provenance and timestomping"
+     ],
+     "mins": 4
+    }
+   ]
+  },
+  {
+   "id": "d2",
+   "name": "Proving Existence of Files & Recovering Deleted Artifacts",
+   "summary": "Before an examiner can argue what a user did with a file, they must prove the file existed, that the user knew of it, and — when it was deleted — recover what deletion actually leaves behind. This domain covers the $MFT, $UsnJrnl and $LogFile, shell artifacts that prove knowledge (LNK files, jump lists, shellbags, thumbcache), unallocated-space recovery and carving, and the Recycle Bin's $I/$R record pair.",
+   "key_points": [
+    "Deletion on NTFS is bookkeeping, not erasure: the MFT record is flagged unused and clusters are freed, but content and metadata survive until overwritten — recovery is a race against reuse, not an impossibility.",
+    "Proving existence and proving knowledge are different claims: the $MFT proves a file existed; LNK files, jump lists, RecentDocs and shellbags prove a user or the shell interacted with it.",
+    "The Recycle Bin keeps the receipt: the $I metadata file records the original path, size and deletion time for its paired $R content file — the pair together answer what was deleted, from where, and when.",
+    "The $UsnJrnl is the examiner's change diary: reason codes record creations, renames, data overwrites and deletions with times, often surviving after the file itself is gone.",
+    "Carved content without provenance is weak: a carved file from unallocated space needs its recovery context documented (offset, source image, validation) before it can support a conclusion."
+   ],
+   "scenarios": [
+    {
+     "id": "giac-gx-fe-sc6",
+     "title": "Deleted last week, needed today",
+     "situation": "A spreadsheet central to an insider case was deleted from a workstation six days ago. The drive has seen normal office use since. A stakeholder says recovery is hopeless after a week and wants the line of inquiry closed.",
+     "prompt": "What is the examiner's correct position?",
+     "evidence": [],
+     "choices": [
+      "Recovery is plausible and must be attempted from the forensic image: NTFS deletion frees the MFT record and clusters without wiping them, so content often survives days or longer depending on reuse — and even if content is overwritten, the $MFT record, $UsnJrnl entries and shell artifacts may still prove the file existed and was known to the user",
+      "Agreed — after 24 hours deleted content is unrecoverable as a rule",
+      "Recovery is guaranteed; deleted files persist indefinitely until the disk fills",
+      "Only a full carve of the physical drive can help, and it will restore the file with its original name and path"
+     ],
+     "answer": 0,
+     "why": "Deletion is a metadata operation: the record is marked reusable and clusters return to the free pool, but nothing is actively erased at delete time. Survival is probabilistic — driven by how much new data the volume absorbs — which is why imaging early matters and why 'a week has passed' is not a technical argument. And where content is lost, metadata artifacts still carry the existence-and-knowledge case.",
+     "hint": "What does NTFS actually do at the moment of deletion?",
+     "objectives": [
+      "Deleted files — NTFS deletion mechanics"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc7",
+     "title": "The $I file tells the story",
+     "situation": "In the Recycle Bin of a seized laptop, an examiner finds an orphaned $R file containing a contract draft, but its content alone doesn't show where it came from. The paired $I file is present in the same SID folder.",
+     "prompt": "What does the $I file add to the examination?",
+     "evidence": [],
+     "choices": [
+      "The name of the user who emptied the Recycle Bin",
+      "The provenance: the $I metadata record stores the deleted file's original full path, its original size and the time it was sent to the Recycle Bin — pairing it with the $R content turns an anonymous recovered draft into evidence that this file, from this location, was deleted at this time",
+      "A second copy of the file's content as a backup",
+      "The file's original NTFS permissions and owner only"
+     ],
+     "answer": 1,
+     "why": "Modern Windows Recycle Bin entries are pairs: $R holds the data, $I holds the metadata (original path, size, deletion timestamp), both under the deleting user's SID folder. Examiners who recover only the $R file have content without context; the pair is what lets a report say a specific document was deleted from a specific folder at a specific time.",
+     "hint": "Two files per recycled item — which one is the receipt?",
+     "objectives": [
+      "Deleted files — Recycle Bin $I/$R pairing"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc8",
+     "title": "Prove they knew it was there",
+     "situation": "A prohibited archive is found in an obscure folder. The user claims they never knew it existed — 'something must have copied it there.' The examiner must test the knowledge claim, not just the existence claim.",
+     "prompt": "Which artifact set best tests user knowledge of the file?",
+     "evidence": [],
+     "choices": [
+      "The $MFT record alone: presence on the volume implies the user knew",
+      "The file's owner SID: the owner always knows every file they own",
+      "Shell-interaction artifacts: LNK files and jump lists recording the file being opened, RecentDocs entries, shellbags showing the folder was browsed in Explorer, and thumbcache entries showing its images were rendered — these record the shell and user engaging with the file, which existence in the $MFT alone cannot show",
+      "Antivirus scan logs, which prove the user read the file when it was scanned"
+     ],
+     "answer": 2,
+     "why": "Courts and HR processes distinguish possessing a file from knowingly possessing it, and Windows keeps the distinction for the examiner: filesystem records prove existence; shell artifacts (shortcuts, jump lists, shellbags, thumbnail caches) are generated by user-driven interaction in Explorer and applications. Building the knowledge case from interaction artifacts — and stating plainly when they are absent — is the GX-FE discipline.",
+     "hint": "Which artifacts are created by the user looking, rather than by the file merely being?",
+     "objectives": [
+      "File existence — proving user knowledge"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc9",
+     "title": "The journal remembers the rename",
+     "situation": "An examiner is hunting a file known only by its original name; it is not on the disk under that name or any obvious variant. The $UsnJrnl for the volume is intact for the relevant period.",
+     "prompt": "What can the $UsnJrnl contribute?",
+     "evidence": [],
+     "choices": [
+      "The full content of the file at each change, since the journal versions file data",
+      "Nothing: the journal only tracks currently existing files",
+      "Only the final name: journals record states, not transitions",
+      "A change history keyed by file reference: its reason-coded records show the file's creation, rename events (old and new names), data changes and deletion in time order — letting the examiner follow the file through its rename to its current name or to its deletion, even though the original name no longer exists on the volume"
+     ],
+     "answer": 3,
+     "why": "The NTFS change journal logs metadata events with reason flags (FILE_CREATE, RENAME_OLD_NAME, RENAME_NEW_NAME, FILE_DELETE, DATA_OVERWRITE) against the file's reference number. Following the reference number through those events reconstructs a file's life story — the standard technique when anti-forensic renaming or cleanup has broken name-based searching.",
+     "hint": "Follow the file reference number, not the name — what events does the journal flag?",
+     "objectives": [
+      "Deleted files — $UsnJrnl change history"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc10",
+     "title": "Carved, but can you stand behind it?",
+     "situation": "A carve of unallocated space yields a document fragment supporting the case theory. A colleague wants it quoted in the report as 'the deleted memorandum.' Its file record is overwritten, and the fragment's boundaries were set by header/footer carving.",
+     "prompt": "What must the examiner do before this fragment can carry weight?",
+     "evidence": [],
+     "choices": [
+      "Document and bound it honestly: record the source image, offsets and carving method, validate the content's internal consistency, corroborate the document's existence and identity from independent artifacts ($MFT remnants, $UsnJrnl, LNK or application metadata), and report it as a recovered fragment with stated limits — not as an intact, fully attributed file",
+      "Quote it directly; carved evidence needs no special handling once recovered",
+      "Rename it to the presumed original filename so the report reads cleanly",
+      "Discard it: carved material can never be used in a report"
+     ],
+     "answer": 0,
+     "why": "Carving recovers byte patterns, not files: header/footer carves can truncate, concatenate fragments of different files, and carry no name, path or timestamps of their own. The professional response is neither credulity nor disposal — it is provenance documentation plus corroboration, with the report's language matched to what the recovery method can actually support.",
+     "hint": "What does a carve give you — and what does it never give you by itself?",
+     "objectives": [
+      "Deleted files — carving provenance and corroboration"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gx-fe-x2",
+     "title": "The File Older Than Its Folder",
+     "situation": "A document's $SI creation time is three months before its parent folder was created, set at exactly midnight, while its $FN times and the USN journal agree on a creation last Tuesday.",
+     "prompt": "What does the evidence establish?",
+     "evidence": [],
+     "choices": [
+      "The file is genuinely three months old",
+      "Timestomping: $SI is user-editable and its values diverge from the kernel-kept $FN record and the USN journal — the file was created last Tuesday and its $SI clock was edited; the journal is the surviving witness",
+      "The image is corrupted",
+      "Folders always predate their files in NTFS"
+     ],
+     "answer": 1,
+     "why": "The $SI vs $FN divergence test, corroborated by the USN journal, is how an edited timestamp is proven rather than suspected.",
+     "hint": "Two clocks, one edit.",
+     "objectives": [
+      "$SI / $FN timestomp analysis"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gx-fe-x10",
+     "title": "Minutes, Not Hours",
+     "situation": "A single-user examination must answer execution, deletion, USB, and browser questions across a 30-day window before a same-day briefing. The examiner's plan is a full disk string search.",
+     "prompt": "What is the bench ruling?",
+     "evidence": [],
+     "choices": [
+      "Full search is always the thorough choice",
+      "Wrong instrument order: KAPE target collection plus the EZ parsers answers the named artifact questions in minutes, and a Plaso super-timeline reads the 30 days as one stream — full search is the fallback for what targets cannot answer, not the plan",
+      "Triage collection is never defensible",
+      "The briefing should be postponed a week"
+     ],
+     "answer": 1,
+     "why": "Target-defined collection (KAPE), named parsers (EZ tools), and a super-timeline (Plaso) are the professional-speed bench; exhaustive search is a fallback, not a method.",
+     "hint": "Targets, parsers, timeline.",
+     "objectives": [
+      "Examiner toolchain"
+     ],
+     "mins": 4
+    }
+   ]
+  },
+  {
+   "id": "d3",
+   "name": "Analyzing Cloud Storage Artifacts",
+   "summary": "Cloud sync clients turn a workstation into a two-way mirror of remote storage, and their artifacts record what was synced, shared, downloaded or merely referenced. This domain covers the local databases, logs and cache structures of mainstream sync clients (OneDrive, Google Drive, Dropbox and their kin), placeholder/hydration states, and the examiner's central discipline: distinguishing 'a file synced to this device' from 'a user deliberately fetched it.'",
+   "key_points": [
+    "Sync is not intent by itself: a client syncing a shared folder can place files on a device without any user action — examiners must separate client mechanics from user behavior using logs, hydration state and interaction artifacts.",
+    "Placeholder files are pointers, not content: cloud-files (on-demand) entries may exist as reparse-point placeholders whose content was never downloaded; the artifact question is whether and when hydration occurred.",
+    "Client databases and logs are the timeline: sync-client databases record file IDs, hashes, paths, sharing and sync events that the file system alone does not retain.",
+    "Selective sync and shared-folder membership define the corpus: what a client was configured to sync explains what is present — and what is conspicuously absent.",
+    "Cloud artifacts corroborate, they rarely convict alone: pair sync records with shell interaction, execution and account artifacts before attributing a download or exfiltration to a person."
+   ],
+   "scenarios": [
+    {
+     "id": "giac-gx-fe-sc11",
+     "title": "Synced is not the same as sought",
+     "situation": "Prohibited material is found in a folder synced from a team cloud drive shared with forty staff. The device owner insists they never opened the folder; the sync client's logs show the files arrived during an automatic sync of the shared library, and no shell or application artifact shows the files being opened on this device.",
+     "prompt": "What is the examiner's defensible conclusion?",
+     "evidence": [],
+     "choices": [
+      "The owner possessed the files knowingly; sync requires accepting each file",
+      "The files were synchronized to the device by the client as part of a shared library, and the examined artifacts show no local interaction with them: presence via sync is established, personal knowledge or use is not — the report must state both halves, because attributing deliberate acquisition would require interaction evidence that is absent",
+      "The files should be ignored entirely since sync is automatic",
+      "The owner downloaded them: sync clients only fetch files the user selects"
+     ],
+     "answer": 1,
+     "why": "Sync clients replicate shared content by design and by default. The examiner's job is to reconstruct mechanism: client logs show how the files arrived (automatic library sync versus on-demand fetch), and interaction artifacts show whether a human engaged with them afterward. Collapsing 'on the device' into 'the user got it' is the classic cloud-artifact error — and the reverse error, dismissing synced evidence altogether, is equally wrong.",
+     "hint": "Arrival mechanism plus interaction evidence — which half is missing here?",
+     "objectives": [
+      "Cloud artifacts — sync versus user action"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc12",
+     "title": "The placeholder that was never opened",
+     "situation": "A cloud-on-demand folder lists hundreds of files. Opposing review claims the user 'had the full archive on the laptop.' Examination shows most entries are placeholders with no hydrated content; a small set show local content present and recent access times in the client's database.",
+     "prompt": "How should the examiner characterize the archive?",
+     "evidence": [],
+     "choices": [
+      "The full archive was on the laptop; a directory listing is possession",
+      "Placeholders prove nothing at all, not even cloud existence",
+      "Distinguish listing from possession of content: placeholders prove the files existed in the cloud library and were enumerated to this device, but only the hydrated subset was actually downloaded and present locally — the report should name that subset and its hydration evidence, and describe the rest as cloud-resident references",
+      "All placeholders should be counted as downloaded at their cloud upload times"
+     ],
+     "answer": 2,
+     "why": "Files On-Demand / Files On Demand-style placeholders are reparse points carrying metadata without content until a read triggers hydration. Treating an enumerated placeholder as a downloaded file overstates local possession by orders of magnitude; treating it as nothing understates it — it does prove the item existed in an account or library connected to this device. Hydration state and client-database records draw the line.",
+     "hint": "What is physically on the disk for a placeholder — data, or a pointer?",
+     "objectives": [
+      "Cloud artifacts — placeholders and hydration"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc13",
+     "title": "Exfiltration or ordinary sync?",
+     "situation": "Days before resigning, an employee's workstation shows a large personal-cloud folder syncing thousands of work documents. The sync client database shows most files were added to the sync root months earlier by a one-time 'back up my folders' enrollment, with steady incremental sync since; no burst of new sharing links or manual uploads appears in the logs for the resignation week.",
+     "prompt": "What does this evidence support?",
+     "evidence": [],
+     "choices": [
+      "Clear exfiltration: volume of synced data before resignation proves intent",
+      "No concern at all: automated sync can never be exfiltration",
+      "The artifacts are irrelevant; intent must be decided by interview alone",
+      "A long-standing automated backup configuration, not a resignation-week exfiltration burst: the timing and mechanism in the client records predate the departure and show no behavioral change — the examiner reports the configuration, its start date and the absence of a terminal spike, while noting the policy question (why it was permitted) is for the organization, not the artifacts"
+     ],
+     "answer": 3,
+     "why": "Cloud cases are decided by mechanism and timing. A sync relationship established months earlier with a flat behavioral profile tells a different story than a new account, a changed sync root and a pre-departure spike. Examiners earn their fee by reading the client database's chronology rather than reacting to the raw fact that data and departure coexist in time.",
+     "hint": "When did the sync relationship begin, and did behavior change at the end?",
+     "objectives": [
+      "Cloud artifacts — timeline and mechanism analysis"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gx-fe-sc14",
+     "title": "Deleted from the cloud, present on the disk",
+     "situation": "A file was deleted from the cloud library by its owner, yet a full local copy exists in the device's sync cache area with a hash matching a known document. The device owner claims the file 'no longer exists anywhere.'",
+     "prompt": "What is the examiner's position?",
+     "evidence": [],
+     "choices": [
+      "Cloud deletion does not purge every local remnant: sync caches, offline copies and version stores on enrolled devices can retain content after remote deletion — the cached copy is recoverable evidence whose hash ties it to the known document, and its cache provenance and timestamps must be documented like any other recovered artifact",
+      "The copy must be unrelated; cloud deletion propagates to all caches instantly",
+      "The cached copy proves the owner secretly re-uploaded the file",
+      "Cache content is tool debris and should be excluded from the report"
+     ],
+     "answer": 0,
+     "why": "Sync architectures cache aggressively — for offline access, delta sync and conflict handling — and remote deletion is an instruction the ecosystem honors unevenly and asynchronously. Examiners who understand client cache layout routinely recover 'deleted' cloud content locally; the discipline is documenting where it was found and what its hash and timestamps do and do not establish.",
+     "hint": "What do sync clients keep locally for offline use and delta transfer?",
+     "objectives": [
+      "Cloud artifacts — local caches after remote deletion"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc15",
+     "title": "Whose account was it anyway?",
+     "situation": "A personal cloud account is signed in on a work laptop, and its synced folder contains work documents. Two employees used the laptop at different times. The case turns on who connected the account.",
+     "prompt": "Which evidence best attributes the account connection?",
+     "evidence": [],
+     "choices": [
+      "The laptop's asset tag: the device is assigned, so its assignee connected it",
+      "The client's account-configuration records correlated with user profiles and logon sessions: sync clients store account identity (email/ID), configuration and databases inside a specific Windows user profile, and pairing that profile with logon-session artifacts from the enrollment period attributes the connection to that user's account context",
+      "The cloud provider's marketing page for the client version installed",
+      "Whoever used the laptop last, since clients keep only the latest state"
+     ],
+     "answer": 1,
+     "why": "Sync clients live inside a user profile: their settings, tokens, databases and logs sit under that profile's AppData, so the profile is itself attribution evidence. Correlating the account's recorded identity and enrollment time with the profile owner's logon sessions builds the attribution chain; device assignment alone is administrative, not forensic.",
+     "hint": "Where do sync clients keep their configuration — machine-wide, or inside a profile?",
+     "objectives": [
+      "Cloud artifacts — account attribution"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-x4",
+     "title": "Shared, Not Just Synced",
+     "situation": "A OneDrive-synced spreadsheet sits in a user's folder. The case question is whether the user shared it externally. The sync database records a sharing link creation for the file, timestamped in the window, and the browser record shows the sharing dialog session.",
+     "prompt": "What is proven?",
+     "evidence": [],
+     "choices": [
+      "Only that the file synced to the device",
+      "Sharing is proven as an act: the client's sharing record plus the browser session corroborate link creation by this user in the window — presence alone would have proven nothing about sharing",
+      "Sharing is impossible to prove from a host",
+      "The link proves the recipient downloaded it"
+     ],
+     "answer": 1,
+     "why": "Per-client sharing records, corroborated by the browser session, prove the act of sharing; sync presence and recipient download are different claims with different witnesses.",
+     "hint": "Sharing record + session.",
+     "objectives": [
+      "Cloud storage artifacts"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gx-fe-x9",
+     "title": "The Deleted Message",
+     "situation": "Counsel asks whether a deleted email can be recovered from the subject's Outlook OST. The store has not been compacted since the deletion.",
+     "prompt": "What is the correct answer?",
+     "evidence": [],
+     "choices": [
+      "No — deleted mail is gone",
+      "Possibly, with grade stated: deleted records persist in the store's unallocated pages until compaction, so offline parsing may recover the message — recovered content is reported with its recovery grade and offsets, and mailbox-side records are sought as corroboration",
+      "Only IT can recover it",
+      "The OST should be opened in Outlook to check"
+     ],
+     "answer": 1,
+     "why": "PST/OST deleted-item recovery reads the store's unallocated pages offline; opening the store in Outlook would alter the evidence and compact away the recovery surface.",
+     "hint": "Parse offline, grade recovery.",
+     "objectives": [
+      "Email forensics"
+     ],
+     "mins": 4
+    }
+   ]
+  },
+  {
+   "id": "d4",
+   "name": "Network Activity, Browser Activity & Physical Location",
+   "summary": "A Windows host remembers where it has been — in both senses. This domain reconstructs network history (SRUM network usage, WLAN profiles and connection events, registry network lists), browser artifacts (history, downloads, cache, cookies and session data across mainstream browsers), and the location evidence Windows derives from Wi-Fi positioning — and teaches the examiner to build a movement-and-activity timeline that survives scrutiny of its time zones and clock sources.",
+   "key_points": [
+    "SRUM is the usage ledger: the System Resource Usage Monitor records per-application network bytes and connectivity in time buckets, letting an examiner quantify which program talked, how much, and roughly when — even after logs rotate.",
+    "Browsers keep parallel books: history, download records (with source URL and target path), cache and cookies corroborate each other; a download record is usually the strongest single browser artifact because it binds URL, file and time.",
+    "Network profiles anchor location: WLAN profile and connection events record SSIDs and connection times, and the registry's network profile history ties the machine to named networks in sequence.",
+    "Location artifacts are inferences, not GPS truth: Windows location data derives largely from nearby Wi-Fi and IP context — report it as corroborating evidence with stated precision limits.",
+    "Browser timestamps are epoch-based and time-zone sensitive: converting WebKit/Chrome epoch times incorrectly by an hour or a year is a classic examiner error — validate conversions against a known event."
+   ],
+   "scenarios": [
+    {
+     "id": "giac-gx-fe-sc16",
+     "title": "Which program sent the data?",
+     "situation": "A host shows a large overnight outbound transfer during an incident window, but firewall logs have rotated away. The examiner needs to attribute the transfer to an application on the host itself.",
+     "prompt": "Which on-host artifact is built for this question?",
+     "evidence": [],
+     "choices": [
+      "Prefetch, which logs the size of every network transfer a program makes",
+      "The browser history, which records all application traffic on the host",
+      "SRUM's network usage data: it records, per application and in hourly buckets, bytes sent and received (and the network/interface context), so the examiner can show which executable transferred how much during the incident night — corroborated afterwards against execution artifacts for the same program",
+      "The page file, which preserves a complete packet log for 30 days"
+     ],
+     "answer": 2,
+     "why": "SRUM (in the SRUDB.dat ESE database) exists precisely to answer retrospective per-app usage questions on Windows: application network bytes, connectivity and energy data in time slices. It will not give packet content or exact destinations, and the examiner should say so — but for 'which program moved the data that night,' it is the primary on-host source when network logs are gone.",
+     "hint": "Which Windows database keeps per-application byte counts in time buckets?",
+     "objectives": [
+      "Network activity — SRUM attribution"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc17",
+     "title": "The download that 'never happened'",
+     "situation": "A user denies downloading a tool found (renamed) in their profile. Browser history for the period was cleared. The browser's downloads records and the file's zone information survive, and the download target path matches the renamed file's original name.",
+     "prompt": "What is the strongest reconstruction?",
+     "evidence": [],
+     "choices": [
+      "Nothing can be shown: clearing history erases the browser's download evidence too",
+      "Only the ISP can now prove the download occurred",
+      "The renamed file's current name proves the user hid it; no download evidence is needed",
+      "The download still stands on its own records: the browser's downloads store retains the source URL, the original target path, start/end times and byte count independently of the cleared history list, and the file's Zone.Identifier alternate data stream (when present) records that it arrived from the Internet zone — together they evidence the download despite the cleared history"
+     ],
+     "answer": 3,
+     "why": "History and downloads are separate stores in mainstream browsers; clearing one does not reliably clear the other, and download records are richer — URL, path, size, timing and state. Zone.Identifier (Mark of the Web) adds the file-side half of the story. Examiners test 'it never happened' claims store by store rather than accepting a single cleared list as a wiped slate.",
+     "hint": "Are history and downloads the same database table with the same fate?",
+     "objectives": [
+      "Browser activity — download records and zone identifiers"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc18",
+     "title": "Was the laptop at the office that night?",
+     "situation": "A badge reader gap makes a laptop's location on a specific night legally important. The machine's WLAN event logs and network profile history show it connected to a home-network SSID that evening and rejoined the corporate SSID the next morning; location-derived records are consistent with the home area.",
+     "prompt": "How should the examiner present this?",
+     "evidence": [],
+     "choices": [
+      "As a corroborated network-location timeline: the machine associated with the named home SSID at the recorded times and with the office network the next morning, with location records consistent with that — stated as evidence about the device's network presence, with the limits noted (SSID names can be duplicated; the artifacts locate the laptop, not its user)",
+      "As proof the employee was home: device location and personal location are interchangeable",
+      "Discard it: Wi-Fi artifacts have no evidentiary value for location",
+      "Report the SSID times converted to UTC without recording the machine's time-zone bias, since times are times"
+     ],
+     "answer": 0,
+     "why": "Network-profile and WLAN artifacts are genuinely probative of where a device was: associations are timestamped, SSIDs and gateway details are recorded, and Windows location services add a second, independent line. The examiner's care is in the framing — device versus person, SSID uniqueness limits, and correct time conversion using the machine's recorded time-zone bias — which is what separates a timeline from a guess.",
+     "hint": "What exactly do these artifacts locate, and what conversion must be documented?",
+     "objectives": [
+      "Location — WLAN and network-profile timelines"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gx-fe-sc19",
+     "title": "The hour that wasn't",
+     "situation": "Two examiners' timelines for the same browsing session differ by exactly one hour. One converted the browser's WebKit-epoch timestamps using the machine's current time-zone settings; the events occurred before a daylight-saving change, and the machine had since been reimaged with a different zone setting.",
+     "prompt": "What discipline prevents this error?",
+     "evidence": [],
+     "choices": [
+      "Use local time throughout; UTC conversion is what introduces errors",
+      "Anchor everything to UTC and document conversions: store and compare all artifact times in UTC, derive the machine's historical time-zone bias from the image's registry (including daylight rules in force at the event time), and validate the conversion against an independently known event — never convert with whatever zone the analysis workstation happens to use today",
+      "Split the difference between the two timelines in the joint report",
+      "Trust the browser UI export, which always handles historical zones correctly"
+     ],
+     "answer": 1,
+     "why": "Browser timestamps are stored in epoch formats (WebKit time is microseconds since 1601 UTC), so every local-time rendering is a conversion — and conversions are only as good as the bias applied. The historical bias lives in the evidence image's registry, not in today's workstation settings. One-hour discrepancies across DST boundaries are the signature of this mistake, and opposing experts look for exactly it.",
+     "hint": "Where does the correct historical time-zone bias live — the workstation, or the image?",
+     "objectives": [
+      "Browser activity — time conversion discipline"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc20",
+     "title": "Private browsing is not no browsing",
+     "situation": "A session of interest was conducted in a browser's private/incognito mode. A stakeholder concludes no browser evidence can exist and asks the examiner to skip that line of inquiry.",
+     "prompt": "What is the examiner's correct response?",
+     "evidence": [],
+     "choices": [
+      "Agreed: private mode is cryptographically sealed and leaves no traces anywhere",
+      "Private mode leaves full history in a hidden database the examiner can unlock",
+      "Private mode limits what the browser persists to its own stores, but it does not erase the rest of the system: DNS cache remnants, SRUM network records, pagefile/memory traces, download files on disk, network logs and shell artifacts can still evidence the activity — the examiner works those sources and reports precisely what could and could not be recovered",
+      "The browser vendor can restore the session if formally requested"
+     ],
+     "answer": 2,
+     "why": "Incognito modes are a promise about the browser's own profile stores, not about the operating system or the network. Activity still touches shared system components — name resolution, resource accounting, memory and the file system — which is why experienced examiners treat 'private session' as a change of hunting ground, not the end of the hunt, while staying honest that recovery is partial and probabilistic.",
+     "hint": "Private mode governs whose records — the browser's, or the whole machine's?",
+     "objectives": [
+      "Browser activity — private-mode evidence limits"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-x3",
+     "title": "Cleared History, Loud Freelist",
+     "situation": "A user cleared Chrome history before collection. The History SQLite freelist and the -wal file still hold the deleted rows, including two visits to a file-sharing site.",
+     "prompt": "What is the graded finding?",
+     "evidence": [],
+     "choices": [
+      "No browsing can be established — history was cleared",
+      "The deleted rows are recoverable evidence: the visits are established from freelist/WAL records (with their recovery grade stated), and the clearing itself is a separate anti-forensic finding",
+      "The freelist proves the user planted the records",
+      "SQLite files should be ignored after deletion"
+     ],
+     "answer": 1,
+     "why": "SQLite deletion leaves rows in freelist pages and the WAL until vacuumed; recovery grade and the clearing act are reported as two distinct findings.",
+     "hint": "Freelist + WAL testify.",
+     "objectives": [
+      "Browser database forensics"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gx-fe-x5",
+     "title": "Pinned to an Address",
+     "situation": "A draft report states the subject device 'was at 412 Elm Street at 21:04' from a single WLAN BSSID geolocation lookup with a 400-metre accuracy radius and no other witness.",
+     "prompt": "What must change?",
+     "evidence": [],
+     "choices": [
+      "Nothing — the lookup is precise",
+      "Downgrade and bound it: report association with that access point in the window, the geolocation estimate with its radius, and the timezone proof — a street-address pin needs corroborating witnesses (browser, SRUM, OS location) the draft does not have",
+      "Delete all location evidence",
+      "Use the SSID name as the address"
+     ],
+     "answer": 1,
+     "why": "BSSID geolocation is an estimate with a radius; place claims are graded by witness count and stated with their accuracy bounds.",
+     "hint": "Estimate, radius, corroborate.",
+     "objectives": [
+      "Network & location analysis"
+     ],
+     "mins": 4
+    }
+   ]
+  },
+  {
+   "id": "d5",
+   "name": "File & Folder Interactions and External Device / USB Activity",
+   "summary": "What a user touched, and what they plugged in. This domain reconstructs file and folder interaction from shellbags, LNK files, jump lists, RecentDocs and the $UsnJrnl, and profiles external device usage from the registry's USB storage records, setupapi logs and volume artifacts — the two lines of evidence that together answer the classic questions: did they open it, and did they copy it to something that left the building?",
+   "key_points": [
+    "Shellbags record folder browsing, not file opening: they prove a folder was viewed in Explorer (and preserve deleted folders' names and paths), which is evidence about navigation — pair them with LNK/jump-list data for file-level claims.",
+    "USB attribution is a registry chain: USBSTOR records device model and serial, the device's volume and mounted-device records bind a drive letter and volume name, and setupapi logs give first-install times — together they identify a specific physical device.",
+    "A serial number is the difference between 'a USB drive' and 'this USB drive': devices without unique serials force weaker claims, and the report must reflect which kind of device the evidence describes.",
+    "Copying leaves asymmetric traces: shell and journal artifacts can show source access and target volume presence, but Windows does not keep a general 'file copied' log — examiners state what the combination supports and where inference begins.",
+    "LNK files are double witnesses: they record target path, times and often the volume and machine where the target lived — a shortcut to a file on a removable volume is evidence about both the file and the device."
+   ],
+   "scenarios": [
+    {
+     "id": "giac-gx-fe-sc21",
+     "title": "The specific thumb drive",
+     "situation": "Policy forbids personal USB storage. A workstation's USBSTOR history lists several storage devices. The case needs to tie one specific drive — seized from the employee's bag — to this machine, not just show that 'USB drives were used.'",
+     "prompt": "What makes the attribution specific?",
+     "evidence": [],
+     "choices": [
+      "Matching the drive's brand and capacity to a USBSTOR entry is sufficient specificity",
+      "Any USBSTOR entry during employment proves this particular drive was used",
+      "The drive letter it uses today identifies it, since letters are assigned per device permanently",
+      "The device serial chain: the seized drive's serial number (read from the device) matching the USBSTOR instance for this machine, corroborated by that instance's first-install records in setupapi logs, its volume/mounted-device entries binding its drive letter and volume identity, and any LNK or shell artifacts referencing files on that volume"
+     ],
+     "answer": 3,
+     "why": "Windows records USB storage devices by hardware identity — vendor/product and, critically, the device serial (or an OS-generated identifier when the device offers none). Examiners build the chain serial → registry instance → volume/drive-letter bindings → file artifacts on that volume. Brand-and-capacity matching identifies a class of thousands of drives; the serial chain identifies one.",
+     "hint": "What property of the seized device must match a registry instance to individualize it?",
+     "objectives": [
+      "USB activity — device identification chain"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc22",
+     "title": "Browsed, opened, or neither?",
+     "situation": "Shellbags show the user browsed a folder containing contraband images; there are no LNK files, jump-list entries, RecentDocs records or thumbcache hits for the images themselves. A report draft says the user 'viewed the images.'",
+     "prompt": "What correction is required?",
+     "evidence": [],
+     "choices": [
+      "Shellbags evidence folder navigation in Explorer — the user opened the folder — but viewing the image files themselves needs file-level interaction evidence (thumbnail cache rendering, viewer LNK/jump-list entries, application records); the report should claim the folder browsing the artifacts prove and state that file-level viewing was not established",
+      "No correction: opening a folder in Explorer displays its images, so viewing is implied",
+      "Remove the browsing claim too; shellbags are too unreliable to report at all",
+      "Upgrade the claim: shellbags also record which file was selected and for how long"
+     ],
+     "answer": 0,
+     "why": "Each shell artifact has a precise evidentiary radius. Shellbags are generated by Explorer folder views and are excellent for 'this folder was browsed, even if later deleted.' File viewing lives in other artifacts — thumbcache (rendered thumbnails), viewer application records, LNK and jump lists. Matching claims to radii is the daily craft of forensic reporting, and overstating radius is what collapses reports under review.",
+     "hint": "Which artifact is generated by a folder view, and which by a file render?",
+     "objectives": [
+      "File interaction — shellbag evidentiary radius"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc23",
+     "title": "First time that drive appeared",
+     "situation": "An employee claims a USB drive found in the logs was a one-off plugged in by IT months before the incident. The examiner needs the device's first connection time on this machine and its connection history.",
+     "prompt": "Where does the examiner establish first-seen and recurrence?",
+     "evidence": [],
+     "choices": [
+      "From the current date of the USBSTOR key alone, which stores first use",
+      "From the device's setup and property records: setupapi.dev.log entries and the registry device properties record first-install/first-arrival times for that serial-numbered instance, while last-arrival/removal property values and repeated volume-mount artifacts across the period show recurrence — together refuting or confirming the 'one-off, months ago' account with dates",
+      "From the drive's own file timestamps, which record its first connection",
+      "It cannot be established: Windows keeps no time information for USB devices"
+     ],
+     "answer": 1,
+     "why": "USB device instances carry rich time metadata: first install and first arrival, last arrival and last removal are stored as device properties, and the setupapi log narrates installations. Examiners use these to place a specific device's debut and pattern of use on a specific machine — the standard rebuttal to both 'never used it' and 'IT used it once.'",
+     "hint": "Device property timestamps: first arrival, last arrival, last removal — which store holds them?",
+     "objectives": [
+      "USB activity — first-seen and connection history"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc24",
+     "title": "Copied to USB — what can you actually say?",
+     "situation": "Sensitive files were opened on a workstation the same afternoon a personal USB volume was mounted; the files do not appear anywhere on the workstation afterward, and no explicit copy log exists. Counsel asks: 'Did they copy the files to the stick?'",
+     "prompt": "What is the professionally correct answer shape?",
+     "evidence": [],
+     "choices": [
+      "A bounded reconstruction: Windows keeps no general copy log, so the examiner presents what is established — file access times and shell/journal evidence for the source files, the target volume's mounted window, any LNK or artifacts referencing the files on the removable volume — and states plainly whether the combination supports probable copying or remains consistent with mere viewing, rather than inventing a copy event",
+      "Yes: opening files with a USB volume mounted is proof of copying",
+      "No: without a copy log entry, the answer must be that copying did not occur",
+      "Run the file-recovery tool on the workstation; it logs all past copies"
+     ],
+     "answer": 0,
+     "why": "The copy question is DFIR's classic inference trap. The honest craft is assembling the mosaic — access artifacts, mount windows, target-side artifacts (shortcuts pointing at the removable volume, volume journal remnants when the device is available) — and grading the conclusion's strength in words. Examiners who answer flat yes or flat no from an asymmetric record mislead counsel in opposite directions.",
+     "hint": "What would target-side artifacts look like, and what if the device itself is unavailable?",
+     "objectives": [
+      "File interaction — copy inference discipline"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gx-fe-sc25",
+     "title": "The folder that no longer exists",
+     "situation": "An investigation concerns a folder path that has been deleted from the disk entirely — no $MFT record recovery yields it. Yet the user's shellbags contain an entry for that exact folder path with its subfolder structure.",
+     "prompt": "What does the shellbag entry establish?",
+     "evidence": [],
+     "choices": [
+      "Nothing: artifacts for deleted folders are purged with the folder",
+      "That the folder existed and was browsed in Explorer under that user's profile at some point: shellbags persist folder-view settings independently of the folder's survival, making them a standard source for reconstructing deleted directory structures and proving a user navigated them — while their timestamps must be interpreted with the known care shellbag times require",
+      "The exact deletion time of the folder, which shellbags record",
+      "That the user created the folder, since browsing implies creation"
+     ],
+     "answer": 1,
+     "why": "Shellbags outlive their folders because they live in the user's registry hives and UsrClass.dat as view-state, not in the folder itself. They are a primary tool for reconstructing wiped directory layouts and user navigation. The examiner's caveats are equally standard: shellbag timestamps reflect view-state updates and need careful interpretation, and browsing is not creation.",
+     "hint": "Where do shellbags live — in the folder, or in the user's hive?",
+     "objectives": [
+      "File interaction — shellbags for deleted folders"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-x6",
+     "title": "Typed, Therefore Deliberate",
+     "situation": "A file's presence is disputed as 'background sync.' Evidence: the path appears in TypedPaths, the file appears in OpenSavePidlMRU under the editor's dialog, and WordWheelQuery holds the file's distinctive name.",
+     "prompt": "What do the dialog artifacts establish?",
+     "evidence": [],
+     "choices": [
+      "Nothing — dialogs are cosmetic",
+      "Deliberate hands-on interaction: a typed path, a dialog-mediated open, and a search for the file by name are three independent witnesses of intentional user action that background sync cannot produce",
+      "The file was malware",
+      "The user must have created the file"
+     ],
+     "answer": 1,
+     "why": "Dialog and search artifacts (TypedPaths, OpenSave, WordWheelQuery) are the deliberate-interaction witness set; sync produces none of them.",
+     "hint": "Typed + opened + searched.",
+     "objectives": [
+      "File & folder interactions"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gx-fe-x7",
+     "title": "Two Drives, One Model",
+     "situation": "Two identical-model USB drives are in evidence. An LNK file for the disputed document records a volume serial that matches the MountedDevices entry for drive B's serial, not drive A's.",
+     "prompt": "What is proven?",
+     "evidence": [],
+     "choices": [
+      "The drives are interchangeable; identity cannot be resolved",
+      "The specific device is proven: the volume serial in the shell artifact ties the document's opening to drive B — device identity is a serial match, not a model resemblance",
+      "The LNK file is unreliable",
+      "Both drives were used"
+     ],
+     "answer": 1,
+     "why": "Volume serial numbers recorded in LNK/Jump List artifacts, matched against MountedDevices and USBSTOR serials, are how one physical device is named.",
+     "hint": "Serial match names the device.",
+     "objectives": [
+      "USB device analysis"
+     ],
+     "mins": 4
+    }
+   ]
+  },
+  {
+   "id": "d6",
+   "name": "Profiling Account Usage & System Configurations",
+   "summary": "The frame every other finding hangs on: who was logged in, with what privileges, and what the machine was. This domain profiles account activity from security event logs (logon types, special logons, session pairing), user hives and profile artifacts, and documents system configuration — OS build, boot history, time settings, installed software and system information artifacts — so that execution, file and network findings can be attributed to a person in a session on a known machine state.",
+   "key_points": [
+    "Logon ID is the session glue: security events 4624 (logon) assign a logon ID whose type (2 interactive, 3 network, 10 remote interactive, etc.) characterizes the session, and later activity events carrying the same ID belong to that session.",
+    "Successful and failed logons tell different stories: 4625 failure clusters evidence guessing or misconfiguration, 4672 marks special-privilege assignment — the pattern and the account matter more than any single event.",
+    "Profile artifacts personalize the machine: each user's hives, profile folders and per-user artifacts let the examiner separate 'the machine did X' from 'this account did X' on shared systems.",
+    "System state is context for everything: OS build and install date, boot/shutdown history (6005/6006/6008, Kernel-General time changes), time-service state and installed-software records bound what artifacts can exist and how their times must be read.",
+    "Clock integrity is an examinable fact: event 4616 and time-service records reveal clock changes; a timeline built on a manipulated clock must disclose and correct for it."
+   ],
+   "scenarios": [
+    {
+     "id": "giac-gx-fe-sc26",
+     "title": "Interactive, network, or remote?",
+     "situation": "Activity of interest occurred at 02:10. The security log shows a successful logon for the account at 02:04 — but the examiner must characterize how the user was present before attributing physical actions at the keyboard.",
+     "prompt": "What distinguishes the possible presences, and where is it recorded?",
+     "evidence": [],
+     "choices": [
+      "The event ID alone: every 4624 means someone sat at the keyboard",
+      "The account's group membership, which determines the logon type",
+      "The logon type inside the 4624 event: type 2 is local interactive, type 10 is remote interactive (RDP), type 3 is a network logon to a resource, type 7 is an unlock — reading the type (with source address for remote types) tells the examiner whether the session was at the console, over RDP, or merely a network connection, and the report must match its claims to that type",
+      "Presence cannot be characterized from logs; only badge data can help"
+     ],
+     "answer": 2,
+     "why": "Logon type is the most consequential field in account profiling. The same account at the same hour can be a person at a desk, an RDP session from home, or a service touching a share — and each supports different conclusions about everything else in the case. GX-FE-level work reads the type, source and logon ID before writing a single sentence about 'the user.'",
+     "hint": "Which field inside the logon event names the kind of presence?",
+     "objectives": [
+      "Account profiling — logon types and sessions"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc27",
+     "title": "The 3 a.m. password guessing",
+     "situation": "A review of a workstation's security log finds 240 failed logons (4625) for the administrator account between 03:00 and 03:20 from a network source, followed by one success (4624, type 3) and a special-privileges event (4672) for the same account.",
+     "prompt": "How should this pattern be characterized?",
+     "evidence": [],
+     "choices": [
+      "As a user who forgot their password: 240 tries is normal forgetfulness",
+      "As a logging artifact: failure bursts are generated by Windows Update",
+      "As inconclusive: single events never form patterns worth escalating",
+      "As a probable password-guessing sequence ending in success: a dense burst of failures against a privileged account from one network source, followed by a successful network logon and assignment of sensitive privileges, is the classic brute-force-then-entry pattern — it demands escalation as a security incident, not a footnote about 'some failed logons,' and the successful session's activity becomes the investigation's focus"
+     ],
+     "answer": 3,
+     "why": "Individual events are ambiguous; patterns are testimony. Failure volume, target privilege, source concentration, time of day and the terminal success compose a signature every examiner must recognize — and the discipline cuts both ways: the same pattern with a workstation source and a service account might be a misconfigured service, which is why source and account context are reported alongside the pattern.",
+     "hint": "Read the sequence — volume, target, source, and what came last.",
+     "objectives": [
+      "Account profiling — failure-burst pattern recognition"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc28",
+     "title": "The clock moved",
+     "situation": "Two artifacts in a timeline conflict by 40 minutes with no DST explanation. The system log contains a time-change event (4616) during the period, showing the system clock was set backward by a privileged process.",
+     "prompt": "What must the examiner do with the timeline?",
+     "evidence": [],
+     "choices": [
+      "Rebuild it around the clock change: event 4616 records the previous and new system times, so events before and after the change sit on different clock bases — the examiner segments the timeline at the change, applies the recorded offset, discloses the manipulation prominently, and treats the act of changing the clock as itself a case-relevant event",
+      "Discard the 40 minutes of conflicting events as corrupted",
+      "Keep one timeline in recorded times; clock changes average out",
+      "Assume the later artifacts are timestomped files and exclude them"
+     ],
+     "answer": 0,
+     "why": "All local timestamps inherit the system clock's integrity. A documented clock change is manageable — 4616 gives the before/after values to correct with — but only if the examiner looks for it and discloses it. Undisclosed, a moved clock silently scrambles causality (effects preceding causes) and can be mistaken for artifact tampering or examiner error.",
+     "hint": "Which event records the old and new clock values you need to correct with?",
+     "objectives": [
+      "System profiling — clock-change correction"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gx-fe-sc29",
+     "title": "Whose machine state is it anyway?",
+     "situation": "An execution artifact central to a case is dated three weeks before the workstation's recorded OS install date. A reviewer flags the artifact as impossible and proposes striking it.",
+     "prompt": "What explanations must the examiner test before striking anything?",
+     "evidence": [],
+     "choices": [
+      "Strike it immediately: artifacts cannot predate the OS, full stop",
+      "The install date's meaning: it may record an in-place upgrade or a later feature update rather than the machine's birth, the image may have been restored or the disk moved from another host, and individual artifacts can carry migrated or preserved data — the examiner verifies with setup logs, build history and multiple system-information sources, and strikes the artifact only if no coherent machine history explains it",
+      "Ignore the conflict: install dates are decorative metadata",
+      "Re-date the artifact to the install date in the timeline"
+     ],
+     "answer": 1,
+     "why": "System profiling exists to prevent exactly this false impossibility. 'Install date' on a long-lived Windows system is a layered record — clean installs, feature upgrades and image restores each write different values in different places. The examiner reconstructs the machine's actual biography from setup logs, build numbers and boot history before letting any single field veto other evidence.",
+     "hint": "How many different events can write an 'install date' over a machine's life?",
+     "objectives": [
+      "System profiling — OS history reconstruction"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "giac-gx-fe-sc30",
+     "title": "The shared machine alibi",
+     "situation": "On a three-shift shared workstation, the account that owns the artifacts of interest was logged in — but the logged-in user says a colleague 'borrowed' the unlocked session. No per-action user authentication exists for the period.",
+     "prompt": "What is the honest examiner's framing?",
+     "evidence": [],
+     "choices": [
+      "Attribute to the account holder personally; session ownership is personal identity",
+      "Treat the borrowing claim as proven because it was offered promptly",
+      "Attribute to the account and session, not the person: the evidence establishes that activity occurred within that account's authenticated session (logon ID, unlock history 4778/4800–4801 and session continuity), and the examiner reports exactly that, notes the borrowing claim as untested by the artifacts, and identifies what additional evidence (badge, camera, RDP source data) could resolve personal attribution",
+      "Discard all session evidence whenever a machine is shared"
+     ],
+     "answer": 2,
+     "why": "Forensic attribution has a ceiling, and naming it is expertise, not weakness. Artifacts bind activity to accounts, sessions and devices; binding to a human requires either strong session-continuity evidence or external corroboration. Reports that silently cross from 'the account' to 'the person' are where shared-machine cases are lost — and where innocent account holders are wronged.",
+     "hint": "What do artifacts actually bind activity to — and what would bind it to a human?",
+     "objectives": [
+      "Account profiling — attribution ceilings on shared systems"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gx-fe-x1",
+     "title": "The Unverified Image",
+     "situation": "An examiner begins analysis on an image whose acquisition hash was never recorded. Mid-case, the opposing side asks how anyone knows the image matches the device.",
+     "prompt": "What is the ruling?",
+     "evidence": [],
+     "choices": [
+      "Proceed — the analysis so far looks consistent",
+      "Stop and restore integrity: without a capture-time hash verified against the image, no finding can be tied to the device — re-acquire or verify from the acquisition record before any finding is reported, and disclose the gap",
+      "Hash the image now and backdate the record",
+      "Drop hashing from the report"
+     ],
+     "answer": 1,
+     "why": "Acquisition hashing and custody are what tie findings to a device; a hash computed later proves the image's state now, not at collection.",
+     "hint": "Hash at capture, verify at mount.",
+     "objectives": [
+      "Forensic acquisition & imaging"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gx-fe-x8",
+     "title": "The Event During Shutdown",
+     "situation": "A timeline places a file execution at 03:12. The boot record shows the machine shut down at 02:58 (event 6006) and next booted at 07:30, with no wake events.",
+     "prompt": "What is the examiner's move?",
+     "evidence": [],
+     "choices": [
+      "Report the execution; artifacts do not lie",
+      "Resolve the contradiction before reporting: an event inside a proven shutdown window signals a timestamp, timezone, or artifact-source error — re-check epochs and clock state, because as stated the finding cannot stand",
+      "Delete the boot records",
+      "Assume the clock was wrong and keep both"
+     ],
+     "answer": 1,
+     "why": "System biography bounds all other evidence: boot/shutdown records define when the machine could act, and contradictions are resolved, not reported around.",
+     "hint": "Biography bounds everything.",
+     "objectives": [
+      "System information profiling"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gx-fe-x11",
+     "title": "The Script That Ate the Evidence",
+     "situation": "A trainee's new parser script returns an execution table with zero rows for a period the Prefetch folder plainly covers. The trainee reports 'no executions in the window.'",
+     "prompt": "What failed?",
+     "evidence": [],
+     "choices": [
+      "The Prefetch folder is corrupt",
+      "Verification discipline: an untested script's empty output is a script finding, not an evidence finding — ground-truth the script on a known image and hand-sample its output against raw artifacts before any script-derived claim is reported",
+      "Scripts should never be used",
+      "Zero rows means zero executions"
+     ],
+     "answer": 1,
+     "why": "Automation manufactures or drops evidence silently when unverified; ground-truth testing and hand-sampling are what make script output evidence.",
+     "hint": "Verify before you trust.",
+     "objectives": [
+      "Scripted examination"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "giac-gx-fe-x12",
+     "title": "Nine Minutes a Task",
+     "situation": "A GX-FE candidate knows the artifacts cold but brings unindexed notes and spends 35 minutes perfecting the first CyberLive task.",
+     "prompt": "What is the format failure?",
+     "evidence": [],
+     "choices": [
+      "They needed more knowledge",
+      "Triage failure: 25 tasks in 240 minutes is ~9 minutes per task — the winning method is a practiced artifact-and-verb index for seconds-fast lookup and two passes (bank the clean, mark the stuck, return with saved time)",
+      "The exam is unfair",
+      "Open book means time does not matter"
+     ],
+     "answer": 1,
+     "why": "An Applied Knowledge exam tests retrieval and tool fluency under a clock as much as knowledge; the index and the two-pass discipline are prepared artifacts.",
+     "hint": "Bank, mark, return.",
+     "objectives": [
+      "CyberLive exam craft"
+     ],
+     "mins": 4
+    }
+   ]
+  }
+ ],
+ "lessons": [
+  {
+   "domain_id": "d1",
+   "title": "Execution Artifacts as Corroborating Witnesses",
+   "concepts": [
+    "Prefetch internals: run times, run count, referenced files",
+    "Amcache as an inventory and first-seen record",
+    "Shimcache: presence evidence, not execution proof",
+    "UserAssist: per-user GUI launch counts and last-run (ROT-13 encoded names)",
+    "BAM/DAM: per-SID last execution times",
+    "SRUM and event logs as execution corroboration"
+   ],
+   "example": {
+    "lang": "powershell",
+    "code": "# Corroboration worksheet for one claimed execution (from the mounted image)\n# 1. Prefetch: does C:\\Windows\\Prefetch\\TOOL.EXE-*.pf exist? Record stored run times + run count.\n# 2. Amcache: was the binary inventoried, and what first-seen time is recorded?\n# 3. BAM (per user SID): HKLM\\SYSTEM\\CurrentControlSet\\Services\\bam\\State\\UserSettings\\<SID>\n#    -> value name = full path of the executable; data ends with a FILETIME last-run time.\n# 4. UserAssist (per user hive): ...\\Explorer\\UserAssist\\{GUID}\\Count  (names are ROT-13)\n# Rule of the worksheet: an execution claim needs TWO independent witnesses\n# agreeing on program + approximate time; attribution needs a per-user witness."
+   },
+   "pitfalls": [
+    "Calling Shimcache an execution record",
+    "Reading absence of Prefetch as proof of non-execution",
+    "Ignoring the run-count vs stored-times distinction in Prefetch",
+    "Attributing a system-wide artifact to a specific user without a per-user record"
+   ],
+   "try_it": [
+    "On a practice image, pick any installed program and find two independent execution witnesses for it",
+    "Decode a ROT-13 UserAssist entry by hand and state what it proves",
+    "Find a program present on disk with NO execution witnesses and write the honest one-line conclusion"
+   ]
+  },
+  {
+   "domain_id": "d2",
+   "title": "Existence, Knowledge and the Deleted-File Record",
+   "concepts": [
+    "$MFT records and resident vs non-resident data",
+    "$STANDARD_INFORMATION vs $FILE_NAME timestamps",
+    "$UsnJrnl reason codes and file-reference tracking",
+    "Recycle Bin $I/$R pairing and SID folders",
+    "LNK, jump lists, shellbags and thumbcache as knowledge artifacts",
+    "Carving: headers, validation and provenance documentation"
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Deleted-file workup for report.docx (volume image):\n  $MFT        -> record flagged deleted; name, parent folder, times retained\n  $UsnJrnl    -> FILE_CREATE ... DATA_EXTEND ... RENAME_OLD/NEW ... FILE_DELETE (in order)\n  $I file     -> original path C:\\Users\\...\\Documents\\report.docx, size, deletion time\n  $R file     -> content present in Recycle Bin under the same identifier\n  LNK         -> target = the original path; proves the file was opened from the shell\nConclusion language: 'existed, was known to the user, was deleted at T' --\neach clause is cited to a DIFFERENT artifact above. That is the standard."
+   },
+   "pitfalls": [
+    "Reporting carved content as an intact attributed file",
+    "Claiming knowledge from $MFT presence alone",
+    "Forgetting the $I file when a $R file is recovered",
+    "Treating $STANDARD_INFORMATION times as untamperable"
+   ],
+   "try_it": [
+    "Delete a test file on a practice VM, image it, and recover the $I/$R pair",
+    "Follow one file reference number through a $UsnJrnl export across a rename",
+    "Write existence-only and existence+knowledge versions of the same finding and compare the wording"
+   ]
+  },
+  {
+   "domain_id": "d3",
+   "title": "Reading a Sync Client Like an Examiner",
+   "concepts": [
+    "Sync-client architecture: sync root, databases, logs, cache",
+    "Placeholder (cloud-files) reparse points and hydration state",
+    "Selective sync and shared-library enrollment",
+    "Client database records: file IDs, hashes, sync and sharing events",
+    "Separating client mechanics from user intent"
+   ],
+   "example": {
+    "lang": "bash",
+    "code": "# On a mounted image of a workstation with a sync client:\n# 1. Locate the sync root(s) under the user profile; note which libraries/folders are enrolled.\n# 2. Inspect file attributes in the sync root: placeholder vs hydrated (reparse point flags).\nls -la \"/mnt/image/Users/<user>/OneDrive\"   # illustrative: cloud placeholders vs local content\n# 3. Open the client database/logs from the profile's AppData area:\n#    extract per-file records -> cloud ID, hash, size, sync timestamps, sharing state.\n# 4. For any file of interest answer three questions separately:\n#    (a) how did it arrive (auto-sync / on-demand / local creation)?\n#    (b) was its content ever hydrated to this device?\n#    (c) is there any shell/application evidence a human opened it?"
+   },
+   "pitfalls": [
+    "Equating a directory listing of placeholders with local possession of content",
+    "Calling automatic shared-library sync a deliberate download",
+    "Ignoring enrollment dates when judging pre-departure sync volume",
+    "Reporting cache remnants without documenting their cache provenance"
+   ],
+   "try_it": [
+    "Enroll a test account's sync client on a lab VM, sync a shared folder, and inventory what arrived without any clicks from you",
+    "Create a placeholder-only file set and verify content absence in the image",
+    "Recover a cloud-deleted file from a lab client's local cache and document its provenance"
+   ]
+  },
+  {
+   "domain_id": "d4",
+   "title": "Network, Browser and Location Timelines",
+   "concepts": [
+    "SRUM (SRUDB.dat): per-app network bytes in time buckets",
+    "Browser stores: history, downloads, cache, cookies, sessions",
+    "WebKit/Chrome epoch conversion and historical time-zone bias",
+    "WLAN events and network profile history (SSIDs, gateways, times)",
+    "Windows location evidence and its precision limits",
+    "Zone.Identifier / Mark of the Web"
+   ],
+   "example": {
+    "lang": "python",
+    "code": "# WebKit epoch (Chrome-family browsers) -> UTC datetime\nfrom datetime import datetime, timedelta, timezone\nEPOCH_1601 = datetime(1601, 1, 1, tzinfo=timezone.utc)\ndef webkit_us(v):  # microseconds since 1601-01-01 UTC\n    return EPOCH_1601 + timedelta(microseconds=v)\n# Discipline: convert to UTC, keep UTC in the working timeline,\n# and render local time ONLY at report time using the bias taken\n# from the evidence image's registry for the event date (DST-aware).\n# Validate every conversion chain against one independently known event."
+   },
+   "pitfalls": [
+    "Converting with the analysis workstation's current time zone",
+    "Treating a download's cleared history as a cleared download record",
+    "Reporting Wi-Fi-derived location as GPS-grade precision",
+    "Attributing device location to the device's owner personally"
+   ],
+   "try_it": [
+    "Convert three browser timestamps to UTC and verify one against a known send/receive email time",
+    "From a lab image, build an SSID association timeline for one evening",
+    "Locate the SRUM record for a lab program that transferred a test file overnight"
+   ]
+  },
+  {
+   "domain_id": "d5",
+   "title": "Shell Interactions and the USB Device Chain",
+   "concepts": [
+    "Shellbags: folder views, deleted-folder reconstruction, timestamp care",
+    "LNK anatomy: target, times, volume and machine identifiers",
+    "Jump lists and RecentDocs as application-level interaction records",
+    "USBSTOR instances and serial-number identity",
+    "Device properties: first/last arrival and removal; setupapi.dev.log",
+    "MountedDevices and volume bindings (drive letter, volume name/serial)"
+   ],
+   "example": {
+    "lang": "text",
+    "code": "USB attribution chain (worksheet):\n  1. Seized device -> read its serial number from the device itself.\n  2. USBSTOR (SYSTEM hive) -> instance whose name contains that serial.\n  3. Device properties -> first arrival / last arrival / last removal times.\n  4. setupapi.dev.log -> first-install narrative for the same instance.\n  5. MountedDevices -> which drive letter(s) and volume identity it received.\n  6. Artifact sweep -> LNK targets, shellbags, $UsnJrnl entries referencing that volume.\nEach step cites the previous step's identifier. A break in the chain is\nreported as a break -- never silently bridged in the narrative."
+   },
+   "pitfalls": [
+    "Individualizing a device by brand and capacity instead of serial",
+    "Claiming file viewing from shellbag folder evidence",
+    "Asserting a copy event Windows never logged",
+    "Ignoring devices whose firmware reports no unique serial (weaker claims required)"
+   ],
+   "try_it": [
+    "Plug two same-brand USB drives into a lab VM and separate their registry instances by serial",
+    "Delete a browsed folder on a lab VM and reconstruct it from shellbags",
+    "Write the bounded answer to 'did they copy it?' for a lab scenario with mount + access evidence only"
+   ]
+  },
+  {
+   "domain_id": "d6",
+   "title": "Sessions, Accounts and the Machine's Biography",
+   "concepts": [
+    "4624 logon types (2, 3, 7, 10, 11) and logon-ID session tracking",
+    "4625 failure patterns and 4672 special-privilege logons",
+    "Session events: lock/unlock (4800/4801), reconnect (4778/4779)",
+    "Per-user hives and profile separation on shared machines",
+    "System biography: install/upgrade history, boot events, build numbers",
+    "Clock integrity: 4616 time changes and time-service state"
+   ],
+   "example": {
+    "lang": "powershell",
+    "code": "# Session reconstruction sketch (from an exported Security log)\nGet-WinEvent -FilterHashtable @{LogName='Security'; Id=4624,4625,4634,4672,4616} |\n  Select-Object TimeCreated, Id, Message |\n  Sort-Object TimeCreated\n# For the window of interest, extract from each 4624: account, LOGON ID, LOGON TYPE,\n# source network address. Carry the logon ID forward: every later event bearing it\n# belongs to that session. Flag any 4616 (clock change) inside the window BEFORE\n# trusting cross-artifact time comparisons -- segment and correct first."
+   },
+   "pitfalls": [
+    "Reading every 4624 as physical presence at the keyboard",
+    "Building a timeline across an undisclosed clock change",
+    "Attributing session activity to a person rather than an account on shared machines",
+    "Treating a single 'install date' field as the machine's whole biography"
+   ],
+   "try_it": [
+    "Generate interactive, unlock and RDP logons on a lab VM and separate them by logon type",
+    "Change a lab VM's clock mid-session and rebuild the event timeline using the 4616 record",
+    "Profile a lab machine's biography: install vs upgrade dates from two independent sources"
+   ]
+  },
+  {
+   "domain_id": "d6",
+   "title": "Acquisition First: Imaging, Hashing, Write-Blocking, and Custody",
+   "concepts": [
+    "Every examination begins before analysis: the examiner acquires a forensic image of the source device or volume — E01 or AFF4 container formats carrying embedded metadata and segment hashes, or a verified raw image — through a hardware or software write blocker so the act of collection cannot alter the evidence. FTK Imager is the field's common free acquisition instrument; the transferable skill is the discipline beneath any tool: source identification, destination verification, and acquisition logs.",
+    "Verification is arithmetic, not faith: the acquisition hash (SHA-256 recorded beside MD5 where legacy systems demand it) is computed at imaging, re-verified when the image is mounted for analysis, and matched in the report. A hash mismatch stops the examination — the finding is about the evidence, not the subject, until integrity is restored.",
+    "Chain of custody is the examination's spine: who collected what, from which device (serial recorded), when, by what method, and every hand and storage location since. The Gartner and OpenLoop JDs state the standard plainly — evidence handling that holds up to legal, regulatory, and client scrutiny — and custody gaps are disclosed in the report, never papered over.",
+    "Analysis never touches the original: the examiner mounts or restores a verified copy, works read-only, and keeps contemporaneous notes. Booting a subject image 'to have a look' rewrites the very artifacts the GX-FE outcomes test — Prefetch, registry hives, event logs — and is the one unforgivable examiner error."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "ACQUISITION CARD\nWrite-block -> image (E01/AFF4) -> hash at capture -> verify at mount -> analyze a copy\nCustody: device + serial, collector, method, time, every hand since\nA hash mismatch stops the examination, not the subject's case"
+   },
+   "pitfalls": [
+    "Imaging without a write blocker because 'we only read files' — reads through a live OS still write access times and logs.",
+    "Recording the hash in a chat message instead of the custody record tied to the image.",
+    "Analyzing the original image file in a mode that lets the tool update it."
+   ],
+   "try_it": [
+    "On a practice drive: acquire an E01 image with FTK Imager through write-blocking, record the custody entry, verify the hash on a second mount, and write the one-paragraph integrity statement your report would carry."
+   ]
+  },
+  {
+   "domain_id": "d2",
+   "title": "Two Clocks in Every File: $SI vs $FN, Slack Space, and Carving at Tool Depth",
+   "concepts": [
+    "Every NTFS file carries two timestamp sets: $STANDARD_INFORMATION ($SI), which user-level tools can edit, and $FILE_NAME ($FN), which only the kernel updates. Timestomp analysis is the divergence test: a file whose $SI creation time predates its parent folder, sits at a round-number value, or disagrees with its $FN twin and the USN journal's record of the same events is a file whose clock was edited — and the journal, not the edited attribute, is the witness that survives.",
+    "Slack space is the tail of a file's final cluster beyond its logical end: it retains bytes of whatever previously occupied that cluster. Slack proves prior presence of bytes — a fragment of a deleted document, an earlier version's tail — graded exactly as that, never inflated into a recovered file.",
+    "File carving reconstructs content from unallocated space by header, footer, and internal structure (PhotoRec and Scalpel are the field's open instruments): carved output is graded by validation — a carved JPEG that renders, a carved document whose internal metadata parses — and reported as fragments of proven content with their offsets, so another examiner can re-walk the same clusters.",
+    "The three recovery witnesses answer in order: $MFT/$UsnJrnl/$LogFile bookkeeping first, Volume Shadow Copies second, unallocated carving and slack last — each route's result graded separately, because a case built on a carved fragment must say it was built on a carved fragment."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "TIMESTAMP + RECOVERY CARD\n$SI = user-editable | $FN = kernel-kept | USN journal = the surviving witness\nSlack proves bytes were there, not a document existed\nCarving: header/footer/structure, validated, offsets recorded, graded as fragments"
+   },
+   "pitfalls": [
+    "Reporting $SI times as fact without the $FN and journal comparison — the divergence test is the analysis.",
+    "Presenting slack-space bytes as a recovered document.",
+    "Carving first and skipping the bookkeeping witnesses that would have proven the file intact."
+   ],
+   "try_it": [
+    "On a practice image: pick one timestomped file, prove the edit from $SI/$FN divergence plus the USN record, then carve one deleted file from unallocated space and grade what the carve actually proves."
+   ]
+  },
+  {
+   "domain_id": "d4",
+   "title": "Browsers Are Databases: SQLite Stores, the ESE WebCache, and Deleted Records",
+   "concepts": [
+    "Modern browser forensics is database forensics. Chromium browsers (Chrome, Edge) keep history, downloads, cookies, and logins in SQLite databases — History, Downloads (inside History), Cookies, Login Data — while Internet Explorer/legacy Edge kept them in the ESE database WebCacheV01.dat, and Firefox keeps its record in places.sqlite (history and downloads), cookies.sqlite, and sessionstore files. The examiner queries the store that exists on the image, by browser and version — never a generic 'browser history' that no tool actually reads.",
+    "Deleted browser records are recoverable evidence: SQLite deletions leave rows in freelist pages and in the write-ahead log (the -wal file) until vacuumed or checkpointed, and ESE stores retain deleted records in unallocated database pages. A cleared history with a populated freelist is both a browsing record and an anti-forensic finding, each stated separately.",
+    "Session and tab artifacts complete the story: session/tab restore files prove what was open at capture, cached pages prove content was rendered (not merely requested), and download records carry the referrer chain that ties a file on disk to the page that offered it — the researched-downloaded-ran chain of the core program, now at the database rows that prove each link.",
+    "Time is per-store discipline: Chromium timestamps are microseconds since 1601 (WebKit epoch), Firefox uses Unix microseconds, ESE uses FILETIME — a timeline that mixes epochs without conversion manufactures events. Every queried timestamp is converted, its epoch named in the notes, and cross-checked against a second artifact before it enters the report."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "BROWSER-DATABASE CARD\nChrome/Edge = SQLite (History, Cookies, Login Data) | legacy = ESE WebCacheV01.dat | Firefox = places.sqlite\nDeleted rows live in freelist + WAL until vacuumed — cleared history can still testify\nName the epoch (WebKit 1601 / Unix / FILETIME) or your timeline invents events"
+   },
+   "pitfalls": [
+    "Reporting 'browser history' without naming the browser, store, and table the rows came from.",
+    "Copying the live SQLite file without its -wal companion and losing the newest records.",
+    "Mixing WebKit-epoch and Unix-epoch timestamps in one timeline unconverted."
+   ],
+   "try_it": [
+    "From a practice profile: query History and places.sqlite directly, recover one deleted row from a freelist or WAL page, and convert three timestamps across epochs with the epoch named beside each."
+   ]
+  },
+  {
+   "domain_id": "d3",
+   "title": "One Client at a Time: OneDrive, Google Drive, and Dropbox at Depth",
+   "concepts": [
+    "Cloud examination is per-client examination. OneDrive keeps its sync database and logs under the user's profile, records hydration state per file, and its sharing evidence lives in the database and the web-side record together; Google Drive for Desktop (DriveFS) keeps a SQLite metadata store mapping local placeholders to Drive file IDs, owners, and sharing state; Dropbox keeps its own database and cache with file-version and shared-folder records. The examiner names the client, its store, and its version before claiming anything from it.",
+    "Sharing is the examination question employers actually ask (the SAP and Gartner JDs both name cloud storage forensics): who shared what, with whom, by link or by named account, and when — answered from the client's sharing records corroborated by browser artifacts of the sharing session and, where authorized, the provider's audit record. A synced file proves presence on the device; a sharing record proves the act.",
+    "Version history cuts both ways: a file's prior versions in the client's cache and the provider's version record can recover content the user edited or deleted locally, and can date the edit. The examiner preserves the version chain before drawing conclusions from the current copy.",
+    "Selective sync and Files On-Demand create the examiner's classic trap in reverse: absence of a local file proves nothing about the account, and a placeholder proves the account knew the file, not that the user opened it. Each cloud claim carries its proves / does-not-prove line exactly as host artifacts do."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "PER-CLIENT CARD\nOneDrive store + hydration | DriveFS SQLite: file ID, owner, sharing | Dropbox db + versions\nSharing records prove the act; sync proves presence; placeholders prove account knowledge only\nPreserve the version chain before judging the current copy"
+   },
+   "pitfalls": [
+    "Writing 'cloud artifacts show…' without naming which client's store was read.",
+    "Treating a placeholder file as proof the user opened its content.",
+    "Concluding a file was never in the account because selective sync kept it off this device."
+   ],
+   "try_it": [
+    "On a lab account: examine one file through all three clients' stores (or the clients available), and write the sharing verdict — who, what, when, by what record — with its proves line."
+   ]
+  },
+  {
+   "domain_id": "d4",
+   "title": "Where the Machine Was: WLAN BSSIDs, Geolocation, and the Timezone Proof",
+   "concepts": [
+    "Physical-location evidence is a chain, not a coordinate. Windows records WLAN connection history — network lists and WLAN-AutoConfig events naming SSIDs and the BSSIDs (access-point MAC addresses) the device joined, with first/last connection times. A BSSID becomes a place only through a geolocation database lookup, whose result is an estimate with an accuracy radius, recorded as such — the examiner reports 'associated with an access point geolocated to this area, radius stated,' never 'the device was at this address.'",
+    "Windows location services and browser geolocation grants add a second witness class: per-app location permissions, location-history artifacts where enabled, and browser site-settings recording which sites were granted location. Each is graded by its own mechanism — an OS-level fix, a browser grant, and a WLAN association are three different strengths of place evidence.",
+    "Timezone proof underlies every location claim: the examiner establishes the machine's configured timezone and DST rules at the time of the events (registry TimeZoneInformation, event-log timezone records), states whether each artifact's clock is UTC or local, and shows the conversion. Location and timeline errors in real cases are timezone errors wearing a map.",
+    "Corroboration is the method: WLAN association, a browser map query in history, a cloud-photo upload with network context, and SRUM network records agreeing within a window make a defensible movement timeline; any single one alone is reported as the single witness it is."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "LOCATION CARD\nWLAN history names SSID + BSSID | BSSID -> geolocation estimate, radius stated\nOS location fix, browser grant, WLAN association = three strengths, graded separately\nProve the timezone and DST state first — most location errors are clock errors"
+   },
+   "pitfalls": [
+    "Pinning a device to a street address from one BSSID lookup with no radius or corroboration.",
+    "Building a movement timeline in local time from UTC artifacts without showing conversions.",
+    "Treating a browser location grant as proof a fix was ever taken."
+   ],
+   "try_it": [
+    "From a practice image: build one evening's movement timeline from WLAN, browser, and SRUM evidence, with the timezone proof written first and every place claim carrying its radius and witness count."
+   ]
+  },
+  {
+   "domain_id": "d5",
+   "title": "The Dialogs Remember: OpenSave, LastVisited, TypedPaths, WordWheelQuery, and ActivitiesCache",
+   "concepts": [
+    "File interaction leaves a second, quieter record in the common dialogs and the shell. The OpenSavePidlMRU and LastVisitedPidlMRU keys record files opened or saved through the standard Windows dialogs — LastVisited even names the application that hosted the dialog — while TypedPaths records paths typed into Explorer's address bar, and WordWheelQuery records the terms a user searched for inside Explorer. Together they prove deliberate, hands-on interaction in a way a background sync never can.",
+    "ActivitiesCache.db — the Windows Timeline database — records per-application activity: files opened, applications used, with start and end times, in an SQLite store examiners query directly. It is the closest artifact Windows keeps to a user-activity diary, and its absence on a system where Timeline was disabled is itself a configuration finding, stated as such.",
+    "Search artifacts answer intent questions: WordWheelQuery terms, Search index records, and Cortana/Search history show what the user was looking for, in their own words, before they found it. In insider and legal matters (the Gartner JD's HR/legal investigation class) the search trail is often the strongest evidence of knowledge and purpose — handled with the same authorization and bounded-claim discipline as any other artifact.",
+    "Dialog evidence has limits stated upfront: MRU lists are bounded and rotate, a dialog record proves interaction through that dialog (not every possible opening), and typed paths prove typing, not arrival. The examiner pairs dialog artifacts with LNK/Jump List and $UsnJrnl witnesses before grading a file-interaction claim proven."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "DIALOG CARD\nOpenSave = opened/saved via dialog | LastVisited = + the hosting app | TypedPaths = typed, deliberate\nWordWheelQuery = the user's own search terms | ActivitiesCache = Timeline's per-app activity diary\nBounded, rotating lists — pair with LNK + USN before grading proven"
+   },
+   "pitfalls": [
+    "Claiming a file was 'never opened' because it is absent from a rotated MRU list.",
+    "Reading TypedPaths as proof the path existed or was reached.",
+    "Ignoring ActivitiesCache because the shell artifacts already told a partial story."
+   ],
+   "try_it": [
+    "On a practice image: reconstruct one file's interaction from OpenSave, LastVisited, TypedPaths, and ActivitiesCache, then grade the claim and name the witness that would raise the grade."
+   ]
+  },
+  {
+   "domain_id": "d5",
+   "title": "The Specific Device, Proven: Volume Serials, First Insertion, and the Full USB Chain",
+   "concepts": [
+    "Naming 'a USB drive' is not the examiner's standard — naming the specific device is. The chain runs: USBSTOR records the device's vendor, model, and device serial; MountedDevices ties that device to the volume serial number and drive letter it received; setupapi.dev.log timestamps driver installation — the device's first insertion on this machine; USB and partition events plus $UsnJrnl and LNK records of files on the volume complete first-use, file-transfer, and last-removal evidence.",
+    "The volume serial is the hinge: it is written into LNK files and Jump List records of files opened from the device, so a file interaction on 'removable media' can be tied to one physical device by matching the serial in the shell artifact to the serial in MountedDevices. Without that match, the report says 'a removable device,' and says why it cannot say more.",
+    "First insertion versus every insertion are different questions with different witnesses: setupapi and the device's first-seen registry records answer the first; per-connection event records and WLAN-style connection histories bound the rest. Removal evidence is honestly thinner — last-write and last-connection records bound the window; the examiner reports the window, not an invented removal instant.",
+    "Multiple similar devices are the adversarial test: two drives of the same model are distinguished by device serial and volume serial, or the case honestly reports them indistinguishable on the available evidence. Precision about identity is what makes USB evidence survive challenge."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "USB CHAIN CARD\nUSBSTOR = device serial | MountedDevices = volume serial + letter | setupapi = first insertion\nVolume serial in an LNK ties a file opening to one physical device\nSame model, different serials — or honestly indistinguishable"
+   },
+   "pitfalls": [
+    "Reporting file copying to 'a USB drive' when the volume-serial match to a specific device was available and unchecked.",
+    "Claiming an exact removal time from a last-seen record.",
+    "Collapsing two same-model devices into one because their names look alike."
+   ],
+   "try_it": [
+    "On a practice image with two removable devices: build the full chain for one specific drive — serial, volume serial, first insertion, one file interaction tied by serial, and the bounded removal window."
+   ]
+  },
+  {
+   "domain_id": "d6",
+   "title": "The Machine's Biography, Completed: OS Build, Identity, and Boot History",
+   "concepts": [
+    "System Information is an official GX-FE outcome, and its record set is specific: OS version and build and install date from the SOFTWARE hive and setup records; computer name and domain/workgroup state; the machine's SID and each account's RID, account creation and last-logon records from the SAM and event logs; installed-software inventory from registry uninstall keys and Amcache — the frame that lets every other finding be attributed to a person, in a session, on a known machine state.",
+    "Boot history is read, not assumed: boot and shutdown events (6005/6006/6008, Kernel-General and Kernel-Boot records), uptime arithmetic, and sleep/hibernate transitions bound when the machine could have acted at all. An artifact timestamped inside a proven shutdown window is a timestamp problem to resolve, not an event to report.",
+    "Configuration deltas are findings: timezone changes, clock adjustments (System time change events), audit-policy state, and disabled services each alter what the rest of the evidence can mean. The examiner profiles configuration at the start and re-checks it whenever an artifact surprises — the biography is a working instrument, not report boilerplate.",
+    "Account profiling completes the frame: local versus domain accounts, profile creation times, last-logon and logon-count records, group membership (who was an administrator, and since when), and profile-folder timestamps corroborating the event-log account. Two accounts with similar names are distinguished by SID/RID, always."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "BIOGRAPHY CARD\nOS build + install date | computer name | machine SID + account RIDs | installed-software inventory\nBoot/shutdown events bound when the machine could act at all\nTimezone/clock/policy deltas re-grade every other artifact"
+   },
+   "pitfalls": [
+    "Attributing activity to a username without resolving it to a SID/RID.",
+    "Reporting an event inside a shutdown window without resolving the contradiction.",
+    "Treating the system profile as front-matter instead of re-checking it when artifacts surprise."
+   ],
+   "try_it": [
+    "From a practice image: write the one-page machine biography — OS, identity, accounts by SID/RID, boot history for the incident day, and every configuration delta that changes how the other evidence reads."
+   ]
+  },
+  {
+   "domain_id": "d3",
+   "title": "Mail on the Bench: PST and OST Stores, Webmail Traces, and M365 Artifacts",
+   "concepts": [
+    "Email examination starts with the store that exists. Outlook's PST and OST files are structured databases: folder trees, message records with transport headers, attachment bodies, and deleted items recoverable from the store's unallocated pages until compaction. The examiner parses the store offline, recovers deleted messages with their recovery grade stated, and reads headers — not just bodies — because routing and client evidence lives in the headers.",
+    "Webmail leaves no local store, but it leaves a browser case: history and cache of the mailbox session, downloaded attachments with their download records, and search artifacts showing mailbox queries. The examiner reconstructs webmail activity from the browser databases of the companion lesson, graded link by link, and never claims message content the cache does not hold.",
+    "Microsoft 365 traces on the host — Office document artifacts, OneDrive sync of mail archives, identity sign-in records — corroborate the cloud-side record where authorized access exists. Host and cloud mail evidence are correlated by message ID and time, with each side's limits stated.",
+    "Mail is legally sensitive evidence: privilege, HR, and legal-hold matters (named in the Gartner JD) demand scope discipline — examine what the authorization names, log what was accessed, and report content only to the audience the engagement defines."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "MAIL CARD\nPST/OST = structured store; deleted mail recoverable until compaction; headers are evidence\nWebmail = a browser case: history, cache, downloads, searches — graded link by link\nCorrelate host and cloud by message ID; scope and access-logging are part of the method"
+   },
+   "pitfalls": [
+    "Reading message bodies and skipping the transport headers that prove routing and origin.",
+    "Claiming webmail content from a history row showing only that the mailbox was opened.",
+    "Browsing a mail store beyond the engagement's authorized scope."
+   ],
+   "try_it": [
+    "On a practice PST: recover one deleted message with its grade, prove one message's routing from its headers, and write the scope-and-access note the engagement file would carry."
+   ]
+  },
+  {
+   "domain_id": "d2",
+   "title": "The Examiner's Bench: KAPE, the Zimmerman Parsers, Plaso, and the Suites",
+   "concepts": [
+    "Examination at professional speed runs on a named bench (all three JD samples list it). KAPE collects triage packages by targets — the artifact files that matter, defined once and collected identically — and processes them with modules. The Eric Zimmerman tools are its parser core: MFTECmd for $MFT and the USN journal, PECmd for Prefetch, LECmd for LNK files, JLECmd for Jump Lists, EvtxECmd for event logs, RECmd for registry hives, SrumECmd for the SRUM database. Knowing which parser eats which artifact — and what each parser's output cannot prove — is table stakes.",
+    "Plaso (log2timeline) builds the super-timeline: $MFT, registry, browser databases, event logs, SRUM, and dozens more sources parsed into one timestamped stream, queried as a single record (Timesketch-class analysis) so the single-user story is read across every source at once instead of artifact by artifact. The super-timeline is cited by line in the report, with time-source and epoch conversions stated once, globally.",
+    "Commercial and open suites — Magnet AXIOM, EnCase, FTK, X-Ways, Autopsy/Sleuth Kit — are the licensed benches of employers: the transferable skill is the artifact model beneath them. An examiner who knows what PECmd proves can read any suite's Prefetch view and grade it; an examiner who knows only a suite's buttons is stranded at the next employer.",
+    "FTK Imager closes the bench's loop back to acquisition: the same instrument family that images the evidence also mounts and previews it — and the examiner keeps acquisition, examination, and verification records as one continuous file."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "BENCH CARD\nKAPE targets collect; EZ parsers prove: MFTECmd / PECmd / LECmd / JLECmd / EvtxECmd / RECmd / SrumECmd\nPlaso super-timeline = every source, one stream, cited by line\nSuites change per employer; the artifact model underneath them does not"
+   },
+   "pitfalls": [
+    "Collecting a full disk image for a question a KAPE target set answers in minutes — or the reverse, triaging when the case needs the full image.",
+    "Trusting a suite's parsed view without knowing the underlying artifact's limits.",
+    "Building the timeline artifact-by-artifact when the case's shape is a super-timeline."
+   ],
+   "try_it": [
+    "Define the KAPE target set for a single-user examination, name the EZ parser for each collected artifact, and build a Plaso super-timeline for one incident day, citing three findings by line."
+   ]
+  },
+  {
+   "domain_id": "d6",
+   "title": "Scripted Examination: Python, PowerShell, and Reproducible Parsing",
+   "concepts": [
+    "Senior examiners automate the repetitive half of examination (the Gartner JD names Python/PowerShell automation outright): scripted SQLite queries against browser and ActivitiesCache stores, PowerShell and Python parsers normalizing parser output into one schema, hash-set comparisons across images, and timeline filtering that would take days by hand. The script is part of the evidence file: inputs, outputs, tool and library versions, and the script itself are recorded so the build is re-runnable to the same result.",
+    "Automation has an examiner's failure mode: a script bug silently manufactures or drops evidence at scale. The discipline is verification sampling — hand-check a sample of script output against the raw artifacts, test the script on a small image with known ground truth before trusting it on a case, and grade script-derived findings by the verification actually performed.",
+    "Queries are claims: an SQLite query's joins and filters decide what the 'browser history' contains, so the query text is preserved with the output. Another examiner with the same image and the same query must reach the same rows — reproducibility is the difference between analysis and anecdote.",
+    "Scripting serves the examination questions, in order: execution, existence, interaction, movement. The examiner automates collection and normalization, and keeps judgment — grading, corroboration, the proves line — manual and explicit, because that judgment is the job the credential certifies."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "SCRIPTING CARD\nAutomate collection + normalization; keep grading and judgment manual\nVerify script output by hand-sampling against raw artifacts; ground-truth test first\nPreserve the query/script, versions, inputs, outputs — re-runnable or it is anecdote"
+   },
+   "pitfalls": [
+    "Trusting a new parser script on case evidence without a ground-truth test.",
+    "Reporting query results without preserving the query that produced them.",
+    "Letting a script's join silently drop the deleted records the case turns on."
+   ],
+   "try_it": [
+    "Write one script that normalizes Prefetch, BAM, and UserAssist output into a single execution table; ground-truth it on a lab image, hand-verify a ten-row sample, and file the script with its verification note."
+   ]
+  },
+  {
+   "domain_id": "d6",
+   "title": "Write It So It Stands: The Examination Report, Expert-Witness Discipline, and CyberLive Craft",
+   "concepts": [
+    "The examination report is the deliverable every JD names: the question as posed, scope and authorization, evidence inventory with hashes and chain of custody, system biography, method with tools and versions, the integrated timeline, findings graded proven / supported / consistent-with with a proves and does-not-prove line each, and limitations stated before they are asked about. An examination that holds up to legal scrutiny (the OpenLoop standard) is reproducible: another examiner with the same image reaches the same graded findings.",
+    "Expert-witness discipline is the corroboration rule under oath: never claim one inch beyond the artifact, distinguish observation from inference in the sentence itself, and say 'the evidence does not establish that' as readily as any positive finding. The examiner's credibility is the asset; a single overclaim spends it for the whole report.",
+    "GX-FE itself is the same discipline under a clock: 25 CyberLive hands-on tasks in 240 minutes, open book and open notes, no passing score published on the cert page — roughly nine minutes a task, where the scarce resource is retrieval and tool fluency, not knowledge. The self-built index, keyed by artifact and question verb ('prove execution', 'recover deleted', 'which device'), rehearsed until lookup takes seconds, is the candidate's real study artifact.",
+    "Triage wins the exam as it wins examinations: first pass banks the tasks your hands already know; stuck tasks are marked and abandoned on schedule; the second pass spends the saved clock. Practice is in-format — timed tasks on real images with the real bench (KAPE, the EZ parsers, Plaso, SQLite queries) — because CyberLive rewards hands that have done the task before."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "REPORT + EXAM CARD\nReport: question, scope, custody + hashes, biography, method + versions, timeline, graded findings, limitations first\nExpert discipline: observation vs inference in the sentence; never one inch beyond the artifact\n25 tasks / 240 min / open book: index by artifact + verb; two passes, marks honored"
+   },
+   "pitfalls": [
+    "Writing findings in tool names and adjectives instead of artifacts and graded claims.",
+    "Stating a limitation only after it is challenged.",
+    "Preparing for a hands-on exam by reading about tools instead of running timed tasks with them."
+   ],
+   "try_it": [
+    "Draft the skeleton of a scrutiny-ready examination report for the lab4 capstone (every section headed, the timeline's sources named), then build the first twenty entries of your GX-FE index and run one timed five-task drill, two passes."
+   ]
+  }
+ ],
+ "labs": [
+  {
+   "id": "giac-gx-fe-lab1",
+   "domain_id": "d2",
+   "title": "Recover the Deleted Memorandum",
+   "objective": "From a provided practice Windows image (or a self-built lab VM snapshot), prove a deleted document existed, that the user knew it, and when it was deleted — citing a different artifact for each clause.",
+   "steps": [
+    "Build or obtain a practice image; create and then delete a test document in a lab VM first if building your own ground truth",
+    "Locate the file's $MFT record and record its state, name, parent and timestamps",
+    "Extract the $UsnJrnl entries for the file's reference number and order its create/rename/delete events",
+    "Find the Recycle Bin $I/$R pair (or explain its absence if a hard delete was used) and extract original path and deletion time",
+    "Collect one knowledge artifact (LNK, jump list or shellbag) tying the user to the file or folder",
+    "Attempt content recovery from unallocated space and document offsets and validation",
+    "Write the three-clause finding (existed / known / deleted-when), each clause cited to its artifact"
+   ],
+   "checks": [
+    "Each clause of the finding cites a distinct artifact",
+    "Deletion time agrees across at least two sources or the discrepancy is explained",
+    "Recovered content is described with its recovery provenance and limits"
+   ]
+  },
+  {
+   "id": "giac-gx-fe-lab2",
+   "domain_id": "d1",
+   "title": "Two Witnesses for Every Run",
+   "objective": "On a lab Windows VM, execute a harmless test utility in controlled ways, then prove each run forensically — and identify which runs you cannot prove and why.",
+   "steps": [
+    "Snapshot a clean lab VM; run a test utility interactively as User A, then via a second account User B",
+    "Image or export the relevant hives, Prefetch folder and Amcache",
+    "For each run, complete the corroboration worksheet: Prefetch, Amcache, BAM (per SID), UserAssist",
+    "Attribute each run to its account using only per-user witnesses",
+    "Disable or clear one artifact class in a second round and repeat the worksheet",
+    "Write up which claims survived the missing artifact and which had to be downgraded"
+   ],
+   "checks": [
+    "Every claimed run has two independent witnesses",
+    "Attribution rests only on per-user artifacts",
+    "Downgraded claims are stated explicitly, with the missing witness named"
+   ]
+  },
+  {
+   "id": "giac-gx-fe-lab3",
+   "domain_id": "d5",
+   "title": "Name That Thumb Drive",
+   "objective": "Using two similar USB drives on a lab VM, build the full registry chain that individualizes one specific device and reconstruct its first and last connections.",
+   "steps": [
+    "Connect Drive 1 to the lab VM, copy test files, disconnect; repeat with Drive 2 on a later day/time",
+    "Export the SYSTEM hive and setupapi.dev.log from the VM",
+    "Enumerate USBSTOR instances and match each to a physical drive by serial number",
+    "Record first-arrival, last-arrival and last-removal properties for each instance",
+    "Bind each device to its drive letter and volume via mounted-device records",
+    "Find one file artifact (LNK or journal entry) referencing each volume",
+    "Write the attribution paragraph for Drive 1 as it would appear in a report"
+   ],
+   "checks": [
+    "Devices are individualized by serial, not brand/capacity",
+    "First and last connection times are cited to device properties or setupapi records",
+    "The paragraph states the chain's links in order with identifiers"
+   ]
+  },
+  {
+   "id": "giac-gx-fe-lab4",
+   "domain_id": "d4",
+   "title": "One Evening, Three Timelines",
+   "objective": "Reconstruct a single lab evening three ways — browser activity, network associations and SRUM usage — then merge them into one UTC timeline that survives a daylight-saving trap.",
+   "steps": [
+    "In a lab VM set to a zone with DST, script an evening: browse and download test files, join two different SSIDs, transfer a large test file overnight",
+    "Export browser stores, WLAN/network-profile artifacts and the SRUM database",
+    "Convert all browser timestamps from WebKit epoch to UTC by hand-validated code",
+    "Build the SSID association timeline from WLAN events using the image's recorded bias",
+    "Quantify the overnight transfer per application from SRUM",
+    "Merge the three lines into one UTC timeline and reconcile every conflict in writing",
+    "Render the final timeline in local time and document the conversion used"
+   ],
+   "checks": [
+    "All working times are UTC; local rendering cites the historical bias source",
+    "The transfer is attributed to an application with SRUM figures",
+    "Every cross-source conflict is listed with its resolution or stated as unresolved"
+   ]
+  },
+  {
+   "id": "giac-gx-fe-lab-x1",
+   "domain_id": "d6",
+   "title": "Full-Shape GX-FE Rehearsal and the Single-User Examination Capstone (E1)",
+   "objective": "Rehearse the real exam shape (25 CyberLive hands-on tasks / 240 minutes / open book, no published pass score — your GIAC account's terms govern) and then prove the examiner method end-to-end in a timed single-user capstone on public sample images and isolated lab systems.",
+   "steps": [
+    "Sit the full-shape rehearsal: 25 hands-on tasks in 240 minutes, open book with your self-built artifact-and-verb index only, two passes with marks honored; log per-objective scores against the 9 official GX-FE outcome statements.",
+    "Work the capstone evidence set: one disk image requiring verified acquisition (hash at capture, verified at mount), with deleted and timestomped files, one browser/USB/cloud/account story to reconstruct for a single user, and dialog, mail-store, and location evidence to integrate.",
+    "For every verdict, file the evidence triplet: the artifact, what it proves (and what it does not), and the decision it drove — with the specific USB device named by serial match or honestly reported indistinguishable.",
+    "Close inside the capstone clock with the Plaso super-timeline (or equivalently sourced integrated timeline) and the graded findings list: proven, supported, consistent-with — nothing graded above its evidence."
+   ],
+   "checks": [
+    "Rehearsal sat at full shape (25 tasks / 240 minutes) with per-objective scores logged and the index used, not carried",
+    "Acquisition integrity is documented: hash recorded at capture and verified at mount, custody unbroken",
+    "Every capstone verdict carries its artifact and its proves/does-not-prove line, with timezone proof stated once, globally",
+    "All work occurred on public samples or isolated lab systems under explicit authorization"
+   ]
+  },
+  {
+   "id": "giac-gx-fe-lab-x2",
+   "domain_id": "d6",
+   "title": "The Professional Examiner Pack: Acquire, Examine, Reconstruct, Report (E2, BX-JD)",
+   "objective": "Run one single-user matter through the complete professional examiner workflow as live employers define it (Gartner Lead DFIR / OpenLoop Senior IR / SAP Cyber Defense JD duties): verified acquisition, bench examination, super-timeline reconstruction, scripted parsing, and an examination report that holds up to legal scrutiny.",
+   "steps": [
+    "Acquire: image the source through write-blocking into E01/AFF4, record hashes and the custody entry (device, serial, collector, method, time), and verify integrity at mount before any analysis.",
+    "Examine: collect the KAPE target set, name the Eric Zimmerman parser for each artifact, and work the nine GX-FE outcomes in order — execution, existence/deleted, cloud, browser, network/location, file/folder, USB, account, system — grading every claim.",
+    "Reconstruct: build the Plaso super-timeline across filesystem, registry, browser-database, event-log, SRUM, dialog, and mail sources; automate repetitive parsing with a recorded, ground-truth-tested Python or PowerShell script (query text, versions, and verification sample filed).",
+    "Report: deliver the scrutiny-ready pack — the question as posed, scope and authorization, evidence inventory with hashes and custody, system biography with timezone proof, method with tools and versions, integrated timeline, graded findings with proves lines, the anti-forensic inventory (what was done to the record and which witness survived), and limitations stated first."
+   ],
+   "checks": [
+    "Acquisition is verified and custody is documented end-to-end — findings are tied to the device by hash",
+    "Examination is target-defined with a named parser per artifact and every outcome graded",
+    "Super-timeline build is scripted, ground-truth tested, and re-runnable to the same output",
+    "Report is reproducible: another examiner with the same image reaches the same graded findings"
+   ]
+  }
+ ],
+ "simulations": [
+  {
+   "id": "giac-gx-fe-t2-sim-1",
+   "title": "Ran, or merely present?",
+   "kind": "troubleshoot",
+   "domain_id": "d1",
+   "difficulty": 1,
+   "brief": "Three cases from GIAC GX-FE — Applied Knowledge: Forensics — Identifying Evidence of Application Execution — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+   "steps": [
+    {
+     "symptom": "A suspect utility is found in a user's Downloads folder. Counsel asks whether the user ever ran it. The examiner finds no Prefetch file for it, but the per-user BAM registry data shows the program path with a last-execution time under that user's SID, and UserAssist shows a matching GUI launch entry. What is the defensible conclusion?",
+     "evidence": [
+      [
+       "Ran, or merely present?",
+       "A suspect utility is found in a user's Downloads folder. Counsel asks whether the user ever ran it. The examiner finds no Prefetch file for it, but the per-user BAM registry data shows the program path with a last-execution time under that user's SID, and UserAssist shows a matching GUI launch entry."
+      ]
+     ],
+     "options": [
+      "It was never run, because Prefetch is the execution artifact and there is no Prefetch file",
+      "It was run, but by the SYSTEM account, because BAM is a system service record",
+      "Execution cannot be determined without the binary's file-system creation timestamp",
+      "The program was executed by that user at approximately the recorded time: BAM and UserAssist are per-user execution witnesses that corroborate each other, while the missing Prefetch only shows one artifact is absent — it does not outweigh two independent execution records"
+     ],
+     "correct": 3,
+     "explain": "Execution is established by execution artifacts, not by any single one. BAM (Background Activity Moderator) stores the last execution time per user SID, and UserAssist records GUI launches per user — together they attribute a run to the person. Prefetch can be missing for many benign reasons (limits, configuration, cleanup), so its absence is weak negative evidence and never cancels positive corroborated evidence."
+    },
+    {
+     "symptom": "A draft report states: 'Shimcache proves the malware executed at 14:02.' Review shows the AppCompatCache entry carries the file's path and a timestamp matching the file's last-modified time, and no other execution artifact was examined. What must change in the report?",
+     "evidence": [
+      [
+       "The Shimcache overclaim",
+       "A draft report states: 'Shimcache proves the malware executed at 14:02.' Review shows the AppCompatCache entry carries the file's path and a timestamp matching the file's last-modified time, and no other execution artifact was examined."
+      ]
+     ],
+     "options": [
+      "Downgrade the claim: Shimcache reliably shows the file was present and known to the application-compatibility layer (its timestamp tracks file modification, not a run) — execution needs corroboration from Prefetch, Amcache, BAM, SRUM or event logs before the report may say the program ran",
+      "Keep the claim; Shimcache is an execution log maintained by the kernel",
+      "Change only the time: Shimcache proves execution but at the file's creation time instead",
+      "Delete Shimcache from the report entirely; it has no forensic value"
+     ],
+     "correct": 0,
+     "explain": "AppCompatCache is one of the most over-claimed artifacts in Windows forensics: it records that a file existed and was shimmed or examined, and its timestamp is generally the file's modified time. It is valuable for proving presence and timeline context, but examiners who call it execution evidence are corrected by any competent reviewer — and by opposing experts in adversarial settings."
+    },
+    {
+     "symptom": "A Prefetch file for a remote-access tool shows multiple recorded run times, the most recent matching the incident window, and an embedded run count higher than the number of stored run times. A junior examiner reports 'the tool ran exactly once, at the last stored time.' What is wrong with that reading?",
+     "evidence": [
+      [
+       "Prefetch run counts",
+       "A Prefetch file for a remote-access tool shows multiple recorded run times, the most recent matching the incident window, and an embedded run count higher than the number of stored run times. A junior examiner reports 'the tool ran exactly once, at the last stored time.'"
+      ]
+     ],
+     "options": [
+      "Nothing: the last stored time is the only run that matters forensically",
+      "Prefetch stores only a bounded set of recent run times (the format keeps the last several runs) while the run count accumulates beyond them — the stored times are the most recent runs, not the complete history, so 'exactly once' is unsupportable; report the recorded runs and note earlier runs beyond the stored window",
+      "The run count is unreliable and should be ignored in favor of the single last time",
+      "A run count above the stored times means the Prefetch file is corrupted"
+     ],
+     "correct": 1,
+     "explain": "Windows Prefetch files retain a limited number of run timestamps (eight in current formats) plus a cumulative run counter. Reading the file correctly means distinguishing 'runs we can date' from 'runs that occurred' — the counter proves additional executions happened without dating them. Precision about what an artifact records is the difference between an examiner and a tool operator."
+    }
+   ],
+   "debrief": "Cases closed for Identifying Evidence of Application Execution. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+   "points": 30
+  },
+  {
+   "id": "giac-gx-fe-t2-sim-2",
+   "title": "Deleted last week, needed today",
+   "kind": "troubleshoot",
+   "domain_id": "d2",
+   "difficulty": 2,
+   "brief": "Three cases from GIAC GX-FE — Applied Knowledge: Forensics — Proving Existence of Files & Recovering Deleted Artifacts — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+   "steps": [
+    {
+     "symptom": "A spreadsheet central to an insider case was deleted from a workstation six days ago. The drive has seen normal office use since. A stakeholder says recovery is hopeless after a week and wants the line of inquiry closed. What is the examiner's correct position?",
+     "evidence": [
+      [
+       "Deleted last week, needed today",
+       "A spreadsheet central to an insider case was deleted from a workstation six days ago. The drive has seen normal office use since. A stakeholder says recovery is hopeless after a week and wants the line of inquiry closed."
+      ]
+     ],
+     "options": [
+      "Recovery is plausible and must be attempted from the forensic image: NTFS deletion frees the MFT record and clusters without wiping them, so content often survives days or longer depending on reuse — and even if content is overwritten, the $MFT record, $UsnJrnl entries and shell artifacts may still prove the file existed and was known to the user",
+      "Agreed — after 24 hours deleted content is unrecoverable as a rule",
+      "Recovery is guaranteed; deleted files persist indefinitely until the disk fills",
+      "Only a full carve of the physical drive can help, and it will restore the file with its original name and path"
+     ],
+     "correct": 0,
+     "explain": "Deletion is a metadata operation: the record is marked reusable and clusters return to the free pool, but nothing is actively erased at delete time. Survival is probabilistic — driven by how much new data the volume absorbs — which is why imaging early matters and why 'a week has passed' is not a technical argument. And where content is lost, metadata artifacts still carry the existence-and-knowledge case."
+    },
+    {
+     "symptom": "In the Recycle Bin of a seized laptop, an examiner finds an orphaned $R file containing a contract draft, but its content alone doesn't show where it came from. The paired $I file is present in the same SID folder. What does the $I file add to the examination?",
+     "evidence": [
+      [
+       "The $I file tells the story",
+       "In the Recycle Bin of a seized laptop, an examiner finds an orphaned $R file containing a contract draft, but its content alone doesn't show where it came from. The paired $I file is present in the same SID folder."
+      ]
+     ],
+     "options": [
+      "The name of the user who emptied the Recycle Bin",
+      "The provenance: the $I metadata record stores the deleted file's original full path, its original size and the time it was sent to the Recycle Bin — pairing it with the $R content turns an anonymous recovered draft into evidence that this file, from this location, was deleted at this time",
+      "A second copy of the file's content as a backup",
+      "The file's original NTFS permissions and owner only"
+     ],
+     "correct": 1,
+     "explain": "Modern Windows Recycle Bin entries are pairs: $R holds the data, $I holds the metadata (original path, size, deletion timestamp), both under the deleting user's SID folder. Examiners who recover only the $R file have content without context; the pair is what lets a report say a specific document was deleted from a specific folder at a specific time."
+    },
+    {
+     "symptom": "A prohibited archive is found in an obscure folder. The user claims they never knew it existed — 'something must have copied it there.' The examiner must test the knowledge claim, not just the existence claim. Which artifact set best tests user knowledge of the file?",
+     "evidence": [
+      [
+       "Prove they knew it was there",
+       "A prohibited archive is found in an obscure folder. The user claims they never knew it existed — 'something must have copied it there.' The examiner must test the knowledge claim, not just the existence claim."
+      ]
+     ],
+     "options": [
+      "The $MFT record alone: presence on the volume implies the user knew",
+      "The file's owner SID: the owner always knows every file they own",
+      "Shell-interaction artifacts: LNK files and jump lists recording the file being opened, RecentDocs entries, shellbags showing the folder was browsed in Explorer, and thumbcache entries showing its images were rendered — these record the shell and user engaging with the file, which existence in the $MFT alone cannot show",
+      "Antivirus scan logs, which prove the user read the file when it was scanned"
+     ],
+     "correct": 2,
+     "explain": "Courts and HR processes distinguish possessing a file from knowingly possessing it, and Windows keeps the distinction for the examiner: filesystem records prove existence; shell artifacts (shortcuts, jump lists, shellbags, thumbnail caches) are generated by user-driven interaction in Explorer and applications. Building the knowledge case from interaction artifacts — and stating plainly when they are absent — is the GX-FE discipline."
+    }
+   ],
+   "debrief": "Cases closed for Proving Existence of Files & Recovering Deleted Artifacts. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+   "points": 30
+  },
+  {
+   "id": "giac-gx-fe-t2-sim-3",
+   "title": "Synced is not the same as sought",
+   "kind": "troubleshoot",
+   "domain_id": "d3",
+   "difficulty": 3,
+   "brief": "Three cases from GIAC GX-FE — Applied Knowledge: Forensics — Analyzing Cloud Storage Artifacts — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+   "steps": [
+    {
+     "symptom": "Prohibited material is found in a folder synced from a team cloud drive shared with forty staff. The device owner insists they never opened the folder; the sync client's logs show the files arrived during an automatic sync of the shared library, and no shell or application artifact shows the files being opened on this device. What is the examiner's defensible conclusion?",
+     "evidence": [
+      [
+       "Synced is not the same as sought",
+       "Prohibited material is found in a folder synced from a team cloud drive shared with forty staff. The device owner insists they never opened the folder; the sync client's logs show the files arrived during an automatic sync of the shared library, and no shell or application artifact shows the files being opened on this device."
+      ]
+     ],
+     "options": [
+      "The owner possessed the files knowingly; sync requires accepting each file",
+      "The files were synchronized to the device by the client as part of a shared library, and the examined artifacts show no local interaction with them: presence via sync is established, personal knowledge or use is not — the report must state both halves, because attributing deliberate acquisition would require interaction evidence that is absent",
+      "The files should be ignored entirely since sync is automatic",
+      "The owner downloaded them: sync clients only fetch files the user selects"
+     ],
+     "correct": 1,
+     "explain": "Sync clients replicate shared content by design and by default. The examiner's job is to reconstruct mechanism: client logs show how the files arrived (automatic library sync versus on-demand fetch), and interaction artifacts show whether a human engaged with them afterward. Collapsing 'on the device' into 'the user got it' is the classic cloud-artifact error — and the reverse error, dismissing synced evidence altogether, is equally wrong."
+    },
+    {
+     "symptom": "A cloud-on-demand folder lists hundreds of files. Opposing review claims the user 'had the full archive on the laptop.' Examination shows most entries are placeholders with no hydrated content; a small set show local content present and recent access times in the client's database. How should the examiner characterize the archive?",
+     "evidence": [
+      [
+       "The placeholder that was never opened",
+       "A cloud-on-demand folder lists hundreds of files. Opposing review claims the user 'had the full archive on the laptop.' Examination shows most entries are placeholders with no hydrated content; a small set show local content present and recent access times in the client's database."
+      ]
+     ],
+     "options": [
+      "The full archive was on the laptop; a directory listing is possession",
+      "Placeholders prove nothing at all, not even cloud existence",
+      "Distinguish listing from possession of content: placeholders prove the files existed in the cloud library and were enumerated to this device, but only the hydrated subset was actually downloaded and present locally — the report should name that subset and its hydration evidence, and describe the rest as cloud-resident references",
+      "All placeholders should be counted as downloaded at their cloud upload times"
+     ],
+     "correct": 2,
+     "explain": "Files On-Demand / Files On Demand-style placeholders are reparse points carrying metadata without content until a read triggers hydration. Treating an enumerated placeholder as a downloaded file overstates local possession by orders of magnitude; treating it as nothing understates it — it does prove the item existed in an account or library connected to this device. Hydration state and client-database records draw the line."
+    },
+    {
+     "symptom": "Days before resigning, an employee's workstation shows a large personal-cloud folder syncing thousands of work documents. The sync client database shows most files were added to the sync root months earlier by a one-time 'back up my folders' enrollment, with steady incremental sync since; no burst of new sharing links or manual uploads appears in the logs for the resignation week. What does this evidence support?",
+     "evidence": [
+      [
+       "Exfiltration or ordinary sync?",
+       "Days before resigning, an employee's workstation shows a large personal-cloud folder syncing thousands of work documents. The sync client database shows most files were added to the sync root months earlier by a one-time 'back up my folders' enrollment, with steady incremental sync since; no burst of new sharing links or manual uploads appears in the logs for the resignation week."
+      ]
+     ],
+     "options": [
+      "Clear exfiltration: volume of synced data before resignation proves intent",
+      "No concern at all: automated sync can never be exfiltration",
+      "The artifacts are irrelevant; intent must be decided by interview alone",
+      "A long-standing automated backup configuration, not a resignation-week exfiltration burst: the timing and mechanism in the client records predate the departure and show no behavioral change — the examiner reports the configuration, its start date and the absence of a terminal spike, while noting the policy question (why it was permitted) is for the organization, not the artifacts"
+     ],
+     "correct": 3,
+     "explain": "Cloud cases are decided by mechanism and timing. A sync relationship established months earlier with a flat behavioral profile tells a different story than a new account, a changed sync root and a pre-departure spike. Examiners earn their fee by reading the client database's chronology rather than reacting to the raw fact that data and departure coexist in time."
+    }
+   ],
+   "debrief": "Cases closed for Analyzing Cloud Storage Artifacts. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+   "points": 30
+  },
+  {
+   "id": "giac-gx-fe-t2-sim-4",
+   "title": "Which program sent the data?",
+   "kind": "troubleshoot",
+   "domain_id": "d4",
+   "difficulty": 1,
+   "brief": "Three cases from GIAC GX-FE — Applied Knowledge: Forensics — Network Activity, Browser Activity & Physical Location — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+   "steps": [
+    {
+     "symptom": "A host shows a large overnight outbound transfer during an incident window, but firewall logs have rotated away. The examiner needs to attribute the transfer to an application on the host itself. Which on-host artifact is built for this question?",
+     "evidence": [
+      [
+       "Which program sent the data?",
+       "A host shows a large overnight outbound transfer during an incident window, but firewall logs have rotated away. The examiner needs to attribute the transfer to an application on the host itself."
+      ]
+     ],
+     "options": [
+      "Prefetch, which logs the size of every network transfer a program makes",
+      "The browser history, which records all application traffic on the host",
+      "SRUM's network usage data: it records, per application and in hourly buckets, bytes sent and received (and the network/interface context), so the examiner can show which executable transferred how much during the incident night — corroborated afterwards against execution artifacts for the same program",
+      "The page file, which preserves a complete packet log for 30 days"
+     ],
+     "correct": 2,
+     "explain": "SRUM (in the SRUDB.dat ESE database) exists precisely to answer retrospective per-app usage questions on Windows: application network bytes, connectivity and energy data in time slices. It will not give packet content or exact destinations, and the examiner should say so — but for 'which program moved the data that night,' it is the primary on-host source when network logs are gone."
+    },
+    {
+     "symptom": "A user denies downloading a tool found (renamed) in their profile. Browser history for the period was cleared. The browser's downloads records and the file's zone information survive, and the download target path matches the renamed file's original name. What is the strongest reconstruction?",
+     "evidence": [
+      [
+       "The download that 'never happened'",
+       "A user denies downloading a tool found (renamed) in their profile. Browser history for the period was cleared. The browser's downloads records and the file's zone information survive, and the download target path matches the renamed file's original name."
+      ]
+     ],
+     "options": [
+      "Nothing can be shown: clearing history erases the browser's download evidence too",
+      "Only the ISP can now prove the download occurred",
+      "The renamed file's current name proves the user hid it; no download evidence is needed",
+      "The download still stands on its own records: the browser's downloads store retains the source URL, the original target path, start/end times and byte count independently of the cleared history list, and the file's Zone.Identifier alternate data stream (when present) records that it arrived from the Internet zone — together they evidence the download despite the cleared history"
+     ],
+     "correct": 3,
+     "explain": "History and downloads are separate stores in mainstream browsers; clearing one does not reliably clear the other, and download records are richer — URL, path, size, timing and state. Zone.Identifier (Mark of the Web) adds the file-side half of the story. Examiners test 'it never happened' claims store by store rather than accepting a single cleared list as a wiped slate."
+    },
+    {
+     "symptom": "A badge reader gap makes a laptop's location on a specific night legally important. The machine's WLAN event logs and network profile history show it connected to a home-network SSID that evening and rejoined the corporate SSID the next morning; location-derived records are consistent with the home area. How should the examiner present this?",
+     "evidence": [
+      [
+       "Was the laptop at the office that night?",
+       "A badge reader gap makes a laptop's location on a specific night legally important. The machine's WLAN event logs and network profile history show it connected to a home-network SSID that evening and rejoined the corporate SSID the next morning; location-derived records are consistent with the home area."
+      ]
+     ],
+     "options": [
+      "As a corroborated network-location timeline: the machine associated with the named home SSID at the recorded times and with the office network the next morning, with location records consistent with that — stated as evidence about the device's network presence, with the limits noted (SSID names can be duplicated; the artifacts locate the laptop, not its user)",
+      "As proof the employee was home: device location and personal location are interchangeable",
+      "Discard it: Wi-Fi artifacts have no evidentiary value for location",
+      "Report the SSID times converted to UTC without recording the machine's time-zone bias, since times are times"
+     ],
+     "correct": 0,
+     "explain": "Network-profile and WLAN artifacts are genuinely probative of where a device was: associations are timestamped, SSIDs and gateway details are recorded, and Windows location services add a second, independent line. The examiner's care is in the framing — device versus person, SSID uniqueness limits, and correct time conversion using the machine's recorded time-zone bias — which is what separates a timeline from a guess."
+    }
+   ],
+   "debrief": "Cases closed for Network Activity, Browser Activity & Physical Location. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+   "points": 30
+  },
+  {
+   "id": "giac-gx-fe-t2-sim-5",
+   "title": "The specific thumb drive",
+   "kind": "troubleshoot",
+   "domain_id": "d5",
+   "difficulty": 2,
+   "brief": "Three cases from GIAC GX-FE — Applied Knowledge: Forensics — File & Folder Interactions and External Device / USB Activity — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+   "steps": [
+    {
+     "symptom": "Policy forbids personal USB storage. A workstation's USBSTOR history lists several storage devices. The case needs to tie one specific drive — seized from the employee's bag — to this machine, not just show that 'USB drives were used.' What makes the attribution specific?",
+     "evidence": [
+      [
+       "The specific thumb drive",
+       "Policy forbids personal USB storage. A workstation's USBSTOR history lists several storage devices. The case needs to tie one specific drive — seized from the employee's bag — to this machine, not just show that 'USB drives were used.'"
+      ]
+     ],
+     "options": [
+      "Matching the drive's brand and capacity to a USBSTOR entry is sufficient specificity",
+      "Any USBSTOR entry during employment proves this particular drive was used",
+      "The drive letter it uses today identifies it, since letters are assigned per device permanently",
+      "The device serial chain: the seized drive's serial number (read from the device) matching the USBSTOR instance for this machine, corroborated by that instance's first-install records in setupapi logs, its volume/mounted-device entries binding its drive letter and volume identity, and any LNK or shell artifacts referencing files on that volume"
+     ],
+     "correct": 3,
+     "explain": "Windows records USB storage devices by hardware identity — vendor/product and, critically, the device serial (or an OS-generated identifier when the device offers none). Examiners build the chain serial → registry instance → volume/drive-letter bindings → file artifacts on that volume. Brand-and-capacity matching identifies a class of thousands of drives; the serial chain identifies one."
+    },
+    {
+     "symptom": "Shellbags show the user browsed a folder containing contraband images; there are no LNK files, jump-list entries, RecentDocs records or thumbcache hits for the images themselves. A report draft says the user 'viewed the images.' What correction is required?",
+     "evidence": [
+      [
+       "Browsed, opened, or neither?",
+       "Shellbags show the user browsed a folder containing contraband images; there are no LNK files, jump-list entries, RecentDocs records or thumbcache hits for the images themselves. A report draft says the user 'viewed the images.'"
+      ]
+     ],
+     "options": [
+      "Shellbags evidence folder navigation in Explorer — the user opened the folder — but viewing the image files themselves needs file-level interaction evidence (thumbnail cache rendering, viewer LNK/jump-list entries, application records); the report should claim the folder browsing the artifacts prove and state that file-level viewing was not established",
+      "No correction: opening a folder in Explorer displays its images, so viewing is implied",
+      "Remove the browsing claim too; shellbags are too unreliable to report at all",
+      "Upgrade the claim: shellbags also record which file was selected and for how long"
+     ],
+     "correct": 0,
+     "explain": "Each shell artifact has a precise evidentiary radius. Shellbags are generated by Explorer folder views and are excellent for 'this folder was browsed, even if later deleted.' File viewing lives in other artifacts — thumbcache (rendered thumbnails), viewer application records, LNK and jump lists. Matching claims to radii is the daily craft of forensic reporting, and overstating radius is what collapses reports under review."
+    },
+    {
+     "symptom": "An employee claims a USB drive found in the logs was a one-off plugged in by IT months before the incident. The examiner needs the device's first connection time on this machine and its connection history. Where does the examiner establish first-seen and recurrence?",
+     "evidence": [
+      [
+       "First time that drive appeared",
+       "An employee claims a USB drive found in the logs was a one-off plugged in by IT months before the incident. The examiner needs the device's first connection time on this machine and its connection history."
+      ]
+     ],
+     "options": [
+      "From the current date of the USBSTOR key alone, which stores first use",
+      "From the device's setup and property records: setupapi.dev.log entries and the registry device properties record first-install/first-arrival times for that serial-numbered instance, while last-arrival/removal property values and repeated volume-mount artifacts across the period show recurrence — together refuting or confirming the 'one-off, months ago' account with dates",
+      "From the drive's own file timestamps, which record its first connection",
+      "It cannot be established: Windows keeps no time information for USB devices"
+     ],
+     "correct": 1,
+     "explain": "USB device instances carry rich time metadata: first install and first arrival, last arrival and last removal are stored as device properties, and the setupapi log narrates installations. Examiners use these to place a specific device's debut and pattern of use on a specific machine — the standard rebuttal to both 'never used it' and 'IT used it once.'"
+    }
+   ],
+   "debrief": "Cases closed for File & Folder Interactions and External Device / USB Activity. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+   "points": 30
+  }
+ ],
+ "consoleSims": [
+  {
+   "id": "giac-gx-fe-csim-1",
+   "title": "Defend the case-image workstation",
+   "console": "siem-dashboard",
+   "domain_id": "d2",
+   "difficulty": 1,
+   "brief": "ALT-102, 'Malware hash match on download' (critical) on wkst-117, touches the workstation used to prove file existence and recover deleted artifacts for live cases. Acknowledge the alert, isolate wkst-117, and assign the alert to forensics-lead.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Acknowledge alert ALT-102.",
+     "validate": {
+      "action": "acknowledge-alert",
+      "params": {
+       "id": "ALT-102"
+      }
+     },
+     "hint": "Acknowledge alert ALT-102."
+    },
+    {
+     "id": "t2",
+     "instruction": "Isolate host wkst-117.",
+     "validate": {
+      "action": "isolate-host",
+      "params": {
+       "host": "wkst-117"
+      }
+     },
+     "hint": "Isolate host wkst-117 from the network."
+    },
+    {
+     "id": "t3",
+     "instruction": "Assign ALT-102 to analyst forensics-lead.",
+     "validate": {
+      "action": "assign-alert",
+      "params": {
+       "id": "ALT-102",
+       "analyst": "forensics-lead"
+      }
+     },
+     "hint": "Assign ALT-102 to forensics-lead."
+    }
+   ],
+   "debrief": "Contained and owned by forensics. Recovered-artifact claims are only credible from images and hosts nobody else could reach — this isolation is part of the evidence story."
+  },
+  {
+   "id": "giac-gx-fe-t2-csim-tick-2",
+   "title": "Close the review loop: Proving Existence of Files & Recovering Dele",
+   "console": "ticketing",
+   "domain_id": "d2",
+   "difficulty": 2,
+   "brief": "Advance INC-9001 for the Proving Existence of Files & Recovering Deleted Artifacts review, log the finding, and resolve it.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Set ticket INC-9001 status to in-progress.",
+     "validate": {
+      "action": "update-status",
+      "params": {
+       "id": "INC-9001",
+       "status": "in-progress"
+      }
+     },
+     "hint": "Update INC-9001: STATUS=in-progress."
+    },
+    {
+     "id": "t2",
+     "instruction": "Add a note to INC-9001: 'Proving Existence of Files & Recovering  reviewed.'",
+     "validate": {
+      "action": "add-note",
+      "params": {
+       "id": "INC-9001",
+       "text": "Proving Existence of Files & Recovering  reviewed."
+      }
+     },
+     "hint": "Add a note on INC-9001 with the exact text."
+    },
+    {
+     "id": "t3",
+     "instruction": "Resolve INC-9001 with resolution 'Review complete.'",
+     "validate": {
+      "action": "resolve-ticket",
+      "params": {
+       "id": "INC-9001",
+       "resolution": "Review complete."
+      }
+     },
+     "hint": "Resolve INC-9001 with the exact resolution text."
+    }
+   ],
+   "debrief": "Reviewed, logged, resolved — the loop is closed in the tracker."
+  },
+  {
+   "id": "giac-gx-fe-t2-csim-web-1",
+   "title": "Publish the study page",
+   "console": "generic-web",
+   "domain_id": "d3",
+   "difficulty": 1,
+   "brief": "The GIAC GX-FE — Applied Knowledge: Forensics study page needs its identity set before it goes live: site name, contact email, then submit.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Set the site_name field to 'GIAC GX-FE — Applied Knowledge: Forensic notes'.",
+     "validate": {
+      "action": "set-field",
+      "params": {
+       "id": "site_name",
+       "value": "GIAC GX-FE — Applied Knowledge: Forensic notes"
+      }
+     },
+     "hint": "Set field: FIELD=site_name, VALUE='GIAC GX-FE — Applied Knowledge: Forensic notes'."
+    },
+    {
+     "id": "t2",
+     "instruction": "Set the admin_email field to 'keeper@example.com'.",
+     "validate": {
+      "action": "set-field",
+      "params": {
+       "id": "admin_email",
+       "value": "keeper@example.com"
+      }
+     },
+     "hint": "Set field: FIELD=admin_email, VALUE=keeper@example.com."
+    },
+    {
+     "id": "t3",
+     "instruction": "Submit the form.",
+     "validate": {
+      "action": "submit-form",
+      "params": {}
+     },
+     "hint": "Click Submit settings."
+    }
+   ],
+   "debrief": "A named, contactable page — published to standard."
+  },
+  {
+   "id": "giac-gx-fe-t2-csim-git-1",
+   "title": "Ship the worked examples",
+   "console": "git-host",
+   "domain_id": "d4",
+   "difficulty": 2,
+   "brief": "The worked examples for Network Activity, Browser Activity & Physical Location are ready for review. Branch them and open the pull request into main.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create a branch named feat/worked-examples.",
+     "validate": {
+      "action": "create-branch",
+      "params": {
+       "name": "feat/worked-examples"
+      }
+     },
+     "hint": "Open Branches and create: NAME=feat/worked-examples."
+    },
+    {
+     "id": "t2",
+     "instruction": "Open a pull request titled 'Worked examples' from feat/worked-examples into main.",
+     "validate": {
+      "action": "open-pr",
+      "params": {
+       "title": "Worked examples",
+       "base": "main",
+       "head": "feat/worked-examples"
+      }
+     },
+     "hint": "Open a PR: TITLE='Worked examples', BASE=main, HEAD=feat/worked-examples."
+    }
+   ],
+   "debrief": "Examples branched and reviewed like production work."
+  }
+ ],
+ "terminalMissions": [
+  {
+   "id": "giac-gx-fe-mission-1",
+   "title": "Prove the file existed",
+   "domain_id": "d2",
+   "difficulty": 2,
+   "brief": "A GX-FE case asks whether a deleted file ever existed on the training image, and the recovery artefacts must answer before opinion does. Deletion on NTFS is bookkeeping, not erasure: the MFT record is flagged unused and clusters are freed, but content and metadata survive until overwritten — recovery is a race against reuse, not an impossibility. Proving existence and proving knowledge are different claims: the $MFT proves a file existed; LNK files, jump lists, RecentDocs and shellbags prove a user or the shell interacted with it.",
+   "objectives": [
+    "Record the dated evidence line for: deleted artefact recovery attempted from image.",
+    "Record the dated evidence line for: file existence claim tied to recovered evidence."
+   ],
+   "checks": [
+    {
+     "command_pattern": "^echo \"deleted artefact recovery attempted from image : GXFE-FILE-OK",
+     "expect_contains": "GXFE-FILE-OK",
+     "hint": "Type exactly: echo \"deleted artefact recovery attempted from image : GXFE-FILE-OK $(date +%F)\""
+    },
+    {
+     "command_pattern": "^echo \"file existence claim tied to recovered evidence : GXFE-FILE-OK",
+     "expect_contains": "GXFE-FILE-OK",
+     "hint": "Type exactly: echo \"file existence claim tied to recovered evidence : GXFE-FILE-OK $(date +%F)\""
+    }
+   ],
+   "success_message": "Mission complete: Prove the file existed — both evidence lines logged with the GXFE-FILE-OK marker and today's date."
+  },
+  {
+   "id": "giac-gx-fe-t2-mission-2",
+   "title": "Inventory the workspace",
+   "domain_id": "d2",
+   "difficulty": 1,
+   "brief": "Before the Proving Existence of Files & Recovering Deleted Artifacts work begins, list the workspace — the practice files are the inventory you start from.",
+   "objectives": [
+    "List the workspace"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^ls$",
+     "expect_contains": "notes.txt",
+     "hint": "Run: ls — list the workspace."
+    }
+   ],
+   "success_message": "Inventory the workspace — done. Proving Existence of Files & Recovering Deleted Artifacts session discipline, verified in the terminal."
+  },
+  {
+   "id": "giac-gx-fe-t2-mission-3",
+   "title": "Declare the focus: checkpoint",
+   "domain_id": "d3",
+   "difficulty": 2,
+   "brief": "State the session's focus out loud: echo a line containing checkpoint — the key term of Analyzing Cloud Storage Artifacts.",
+   "objectives": [
+    "Declare the focus term checkpoint"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^echo\\s+.*checkpoint.*$",
+     "expect_contains": "checkpoint",
+     "hint": "Run: echo with a line containing checkpoint (e.g. echo \"checkpoint confirmed\")."
+    }
+   ],
+   "success_message": "Declare the focus: checkpoint — done. Analyzing Cloud Storage Artifacts session discipline, verified in the terminal."
+  },
+  {
+   "id": "giac-gx-fe-t2-mission-4",
+   "title": "Verify the full identity",
+   "domain_id": "d4",
+   "difficulty": 3,
+   "brief": "Access reviews read the whole identity string, not just the name. Print your identity record before the Network Activity, Browser Activity & Physical Location work.",
+   "objectives": [
+    "Print your identity record"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^id$",
+     "expect_contains": "uid=1000",
+     "hint": "Run: id — print the full identity record."
+    }
+   ],
+   "success_message": "Verify the full identity — done. Network Activity, Browser Activity & Physical Location session discipline, verified in the terminal."
+  },
+  {
+   "id": "giac-gx-fe-t2-mission-5",
+   "title": "Name the station",
+   "domain_id": "d5",
+   "difficulty": 1,
+   "brief": "Print the hostname — the station this File & Folder Interactions and External Device / USB Activit session runs on, so results can be traced to an environment.",
+   "objectives": [
+    "Print the hostname"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^hostname$",
+     "expect_contains": "interstitium",
+     "hint": "Run: hostname — print the station name."
+    }
+   ],
+   "success_message": "Name the station — done. File & Folder Interactions and External Device / USB Activit session discipline, verified in the terminal."
+  },
+  {
+   "id": "giac-gx-fe-t2-mission-6",
+   "title": "Check the platform build",
+   "domain_id": "d6",
+   "difficulty": 2,
+   "brief": "Know the platform you stand on. Print the full system information string before the Profiling Account Usage & System Configurations exercises.",
+   "objectives": [
+    "Print full system information"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^uname\\s+-a$",
+     "expect_contains": "6.8.0-ilb",
+     "hint": "Run: uname -a — print the full platform string."
+    }
+   ],
+   "success_message": "Check the platform build — done. Profiling Account Usage & System Configurations session discipline, verified in the terminal."
+  },
+  {
+   "id": "giac-gx-fe-t2-mission-7",
+   "title": "Confirm your position",
+   "domain_id": "d1",
+   "difficulty": 3,
+   "brief": "Print your working directory, then echo a confirmation containing checkpoint — position and focus for Identifying Evidence of Application Execution, attested together.",
+   "objectives": [
+    "Print working directory",
+    "Attest the focus term checkpoint"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^pwd$",
+     "expect_contains": "/home/candidate",
+     "hint": "Run: pwd — print your working directory."
+    },
+    {
+     "command_pattern": "^echo\\s+.*checkpoint.*$",
+     "expect_contains": "checkpoint",
+     "hint": "Run: echo with a line containing checkpoint (e.g. echo \"checkpoint confirmed\")."
+    }
+   ],
+   "success_message": "Confirm your position — done. Identifying Evidence of Application Execution session discipline, verified in the terminal."
+  }
+ ],
+ "sections": [
+  {
+   "id": "giac-gx-fe-sec",
+   "title": "GX-FE — the six published Areas Covered",
+   "kind": "path",
+   "lectures": [],
+   "lab_ids": [
+    "giac-gx-fe-lab1",
+    "giac-gx-fe-lab2",
+    "giac-gx-fe-lab3",
+    "giac-gx-fe-lab4"
+   ],
+   "drill_domain_ids": [
+    "d1",
+    "d2",
+    "d3",
+    "d4",
+    "d5",
+    "d6"
+   ]
+  }
+ ],
+ "behavioral": [
+  {
+   "prompt": "Tell me about a time your examination proved a file existed but could not prove the user knew about it. How did you report that gap?",
+   "framework": "STAR",
+   "points": [
+    "Separates the existence evidence from the knowledge evidence explicitly",
+    "Describes the additional artifacts searched for knowledge (LNK, jump lists, shellbags, thumbcache)",
+    "Shows report language that claims exactly what the artifacts support",
+    "Explains how the stakeholder reacted and what the honest gap protected"
+   ]
+  },
+  {
+   "prompt": "Describe an occasion when a sync client's automatic behavior made an innocent explanation plausible in a case that first looked like deliberate misconduct. What did you do?",
+   "framework": "STAR",
+   "points": [
+    "Reconstructs the mechanism (enrollment, shared library, automatic sync) from client records",
+    "Checks hydration and interaction evidence before attributing intent",
+    "Reports mechanism and timing, not just file presence",
+    "Notes the policy question the finding raised for the organization"
+   ]
+  },
+  {
+   "prompt": "Tell me about a timeline you built that turned out to rest on a moved clock or a bad time-zone conversion. How did you catch and correct it?",
+   "framework": "STAR",
+   "points": [
+    "Names the detection signal (event conflict, DST signature, impossible ordering)",
+    "Locates the authoritative correction source (4616 record, registry bias)",
+    "Rebuilds and re-issues the timeline with the correction disclosed",
+    "Describes the verification step now applied to every conversion"
+   ]
+  },
+  {
+   "prompt": "Give an example of being pressed by counsel or a manager to state a conclusion more strongly than your artifacts allowed. How did you handle it?",
+   "framework": "STAR",
+   "points": [
+    "States the requested overclaim and the artifact limit it would cross",
+    "Offers the strongest wording the evidence genuinely supports",
+    "Explains the professional risk of the overclaim under opposing review",
+    "Keeps the working relationship intact while holding the line"
+   ]
+  },
+  {
+   "prompt": "Describe attributing activity on a shared workstation where the account holder offered a 'someone borrowed my session' explanation. How did you frame your findings?",
+   "framework": "STAR",
+   "points": [
+    "Attributes to account and session, not to the person, throughout",
+    "Uses logon ID and session-continuity events to bound what is known",
+    "Treats the borrowing claim as untested rather than true or false",
+    "Identifies external evidence that could resolve personal attribution"
+   ]
+  },
+  {
+   "prompt": "Tell me about recovering deleted material whose provenance was imperfect — a carve or a cache remnant. How did you make it usable without overstating it?",
+   "framework": "STAR",
+   "points": [
+    "Documents source, offsets and recovery method contemporaneously",
+    "Validates content internally and corroborates existence independently",
+    "Uses report language matched to fragment/remnant status",
+    "Explains why documented imperfection is stronger than clean silence"
+   ]
+  },
+  {
+   "prompt": "Describe a case where a specific USB device had to be individualized among many similar ones. Walk me through your evidence chain.",
+   "framework": "STAR",
+   "points": [
+    "Starts from the physical device's serial, not its brand",
+    "Chains USBSTOR instance, device properties and setupapi records",
+    "Binds volume and drive letter before citing file artifacts",
+    "States where the chain was weakest and how that bounded the conclusion"
+   ]
+  },
+  {
+   "prompt": "Tell me about mentoring a junior examiner who over-claimed from a single artifact — Shimcache as execution, a placeholder as a download, or similar. What did you teach?",
+   "framework": "STAR",
+   "points": [
+    "Names the artifact and its true evidentiary radius",
+    "Shows the corroborating artifact that the claim actually required",
+    "Gives the junior a repeatable worksheet or rule, not just a correction",
+    "Connects the lesson to how reports survive opposing-expert review"
+   ]
+  }
+ ],
+ "resources": {
+  "cheatsheet": {
+   "title": "Cheat sheet",
+   "sections": [
+    {
+     "heading": "Key points",
+     "items": [
+      "GX-FE identity: GIAC Experienced Forensics Examiner — Applied Knowledge tier, DFIR family, CyberLive format; distinct from GX-FA (Experienced Forensics Analyst), which targets enterprise threat/malware analysis.",
+      "Published exam shape at check time: 1 proctored exam, open book/notes, 4 hours, 25 CyberLive hands-on questions; affiliated primary-fit training FOR500.",
+      "Execution rule: two independent witnesses per claimed run; per-user witnesses (UserAssist, BAM-by-SID) for attribution; Shimcache = presence, not execution.",
+      "Prefetch: bounded stored run times + cumulative run count — the counter can prove runs you cannot date.",
+      "Existence vs knowledge: $MFT proves a file existed; LNK/jump lists/shellbags/thumbcache prove a user engaged with it.",
+      "Deleted on NTFS = flagged and freed, not wiped; $I is the Recycle Bin receipt (original path, size, deletion time) for the $R content.",
+      "$UsnJrnl: follow the file reference number through reason-coded create/rename/delete events to reconstruct a file's life.",
+      "Cloud rule: sync is a mechanism, not an intent — check enrollment, hydration state and interaction artifacts before attributing a download.",
+      "Placeholders are pointers: an enumerated cloud file is not local content until hydration is evidenced.",
+      "SRUM answers 'which app moved how many bytes, roughly when' when network logs are gone.",
+      "USB individualization is a serial-number chain: USBSTOR instance -> device properties (first/last arrival) -> setupapi -> volume/drive-letter -> file artifacts.",
+      "Sessions before stories: read the 4624 logon type and logon ID, check 4616 for clock moves, and convert all times to UTC using the image's historical bias."
+     ]
+    }
+   ]
+  },
+  "required_texts": [],
+  "links": [
+   {
+    "label": "GIAC (Global Information Assurance Certification) — www.giac.org",
+    "url": "https://www.giac.org/certifications/"
+   },
+   {
+    "label": "GIAC (Global Information Assurance Certification) — www.giac.org",
+    "url": "https://www.GIAC.org/certifications/experienced-forensics-examiner-gxfe"
+   },
+   {
+    "label": "GIAC CyberLive — hands-on certification testing (giac.org)",
+    "url": "https://www.giac.org/cyberlive"
+   },
+   {
+    "label": "MITRE ATT&CK — adversary tactics and techniques (attack.mitre.org)",
+    "url": "https://attack.mitre.org/"
+   }
+  ],
+  "glossary": [
+   {
+    "term": "Identifying Evidence of Application Execution",
+    "def": "Proving a program actually ran — as opposed to merely existing on disk — is the examiner's core evidentiary move. This domain works the Windows execution artifacts as a corroborating set: Prefetch, Amcache, Shimcache (AppCompatCache), UserAssist, BAM/DAM, SRUM and process-related event logs, and teaches how to weigh what each artifact can and cannot prove about a specific run, user and time."
+   },
+   {
+    "term": "Proving Existence of Files & Recovering Deleted Artifacts",
+    "def": "Before an examiner can argue what a user did with a file, they must prove the file existed, that the user knew of it, and — when it was deleted — recover what deletion actually leaves behind. This domain covers the $MFT, $UsnJrnl and $LogFile, shell artifacts that prove knowledge (LNK files, jump lists, shellbags, thumbcache), unallocated-space recovery and carving, and the Recycle Bin's $I/$R record pair."
+   },
+   {
+    "term": "Analyzing Cloud Storage Artifacts",
+    "def": "Cloud sync clients turn a workstation into a two-way mirror of remote storage, and their artifacts record what was synced, shared, downloaded or merely referenced. This domain covers the local databases, logs and cache structures of mainstream sync clients (OneDrive, Google Drive, Dropbox and their kin), placeholder/hydration states, and the examiner's central discipline: distinguishing 'a file synced to this device' from 'a user deliberately fetched it.'"
+   },
+   {
+    "term": "Network Activity, Browser Activity & Physical Location",
+    "def": "A Windows host remembers where it has been — in both senses. This domain reconstructs network history (SRUM network usage, WLAN profiles and connection events, registry network lists), browser artifacts (history, downloads, cache, cookies and session data across mainstream browsers), and the location evidence Windows derives from Wi-Fi positioning — and teaches the examiner to build a movement-and-activity timeline that survives scrutiny of its time zones and clock sources."
+   },
+   {
+    "term": "File & Folder Interactions and External Device / USB Activity",
+    "def": "What a user touched, and what they plugged in. This domain reconstructs file and folder interaction from shellbags, LNK files, jump lists, RecentDocs and the $UsnJrnl, and profiles external device usage from the registry's USB storage records, setupapi logs and volume artifacts — the two lines of evidence that together answer the classic questions: did they open it, and did they copy it to something that left the building?"
+   },
+   {
+    "term": "Profiling Account Usage & System Configurations",
+    "def": "The frame every other finding hangs on: who was logged in, with what privileges, and what the machine was. This domain profiles account activity from security event logs (logon types, special logons, session pairing), user hives and profile artifacts, and documents system configuration — OS build, boot history, time settings, installed software and system information artifacts — so that execution, file and network findings can be attributed to a person in a session on a known machine state."
+   },
+   {
+    "term": "E01 / AFF4",
+    "def": "Forensic image container formats carrying embedded acquisition metadata and segment hashes — the verifiable form in which evidence travels from collection to courtroom."
+   },
+   {
+    "term": "Write blocker",
+    "def": "Hardware or software that prevents any write to a source device during acquisition, so collection cannot alter the evidence it collects."
+   },
+   {
+    "term": "Chain of custody",
+    "def": "The documented record of who collected evidence, when, how, and every hand and storage location since — what makes an examination reproducible and defensible."
+   },
+   {
+    "term": "$SI / $FN divergence",
+    "def": "The timestomp test: a file's user-editable $STANDARD_INFORMATION timestamps disagreeing with its kernel-kept $FILE_NAME timestamps and the USN journal record."
+   },
+   {
+    "term": "Slack space",
+    "def": "The tail of a file's final cluster beyond its logical end, retaining bytes of a previous occupant — proof of prior bytes, graded never as a recovered document."
+   },
+   {
+    "term": "File carving",
+    "def": "Reconstructing files from unallocated space by headers, footers, and internal structure (PhotoRec, Scalpel); carved output is validated and graded as fragments with offsets."
+   },
+   {
+    "term": "SQLite freelist / WAL",
+    "def": "Where deleted SQLite records survive: freelist pages inside the database and the write-ahead log beside it — the recovery surface for cleared browser history."
+   },
+   {
+    "term": "WebCacheV01.dat",
+    "def": "The ESE database holding legacy IE/Edge browsing records — history, cookies, and downloads in an Extensible Storage Engine store, parsed as a database, not a folder."
+   },
+   {
+    "term": "places.sqlite",
+    "def": "Firefox's history and download store; with cookies.sqlite and sessionstore files it is the Firefox half of browser-database forensics."
+   },
+   {
+    "term": "ActivitiesCache.db",
+    "def": "The Windows Timeline SQLite database recording per-application user activity — files opened and applications used, with start and end times."
+   },
+   {
+    "term": "OpenSave / LastVisited MRU",
+    "def": "Registry records of files opened or saved through the common dialogs; LastVisited also names the application that hosted the dialog — deliberate-interaction witnesses."
+   },
+   {
+    "term": "TypedPaths / WordWheelQuery",
+    "def": "Explorer records of paths a user typed and terms a user searched for — intent evidence in the user's own words, bounded by MRU rotation."
+   },
+   {
+    "term": "BSSID geolocation",
+    "def": "Locating a device by the access-point identifiers in its WLAN history, resolved through a geolocation database — an estimate with an accuracy radius, never a street address."
+   },
+   {
+    "term": "MountedDevices",
+    "def": "The registry key tying device instances to volume serial numbers and drive letters — the hinge that matches shell artifacts to one physical USB device."
+   },
+   {
+    "term": "setupapi.dev.log",
+    "def": "Windows' device-installation log; its timestamps establish a USB device's first insertion on a machine."
+   },
+   {
+    "term": "Volume serial number",
+    "def": "The identifier written into LNK and Jump List records of files opened from a volume — matching it to MountedDevices names the specific device."
+   },
+   {
+    "term": "Hydration (Files On-Demand)",
+    "def": "A cloud placeholder being materialized into a local file on access; hydration state distinguishes account knowledge of a file from a user opening its content."
+   },
+   {
+    "term": "DriveFS metadata store",
+    "def": "Google Drive for Desktop's SQLite store mapping local placeholders to Drive file IDs, owners, and sharing state."
+   },
+   {
+    "term": "PST / OST",
+    "def": "Outlook's structured mail stores; deleted messages persist in their unallocated pages until compaction and are recovered by offline parsing, graded by recovery quality."
+   },
+   {
+    "term": "KAPE",
+    "def": "Kroll Artifact Parser and Extractor: target-defined triage collection plus module processing — collect the artifacts that matter, identically, every time."
+   },
+   {
+    "term": "Eric Zimmerman tools",
+    "def": "The parser core of modern Windows examination: MFTECmd ($MFT/USN), PECmd (Prefetch), LECmd (LNK), JLECmd (Jump Lists), EvtxECmd (event logs), RECmd (registry), SrumECmd (SRUM)."
+   },
+   {
+    "term": "Plaso / log2timeline",
+    "def": "The super-timeline engine parsing dozens of artifact sources into one timestamped stream for temporal analysis across an entire examination."
+   },
+   {
+    "term": "Super-timeline",
+    "def": "One integrated timeline built from filesystem, registry, browser, log, usage, and mail sources, with epochs and timezone stated — cited by line in the report."
+   },
+   {
+    "term": "Expert-witness discipline",
+    "def": "The corroboration rule under oath: observation distinguished from inference in the sentence itself, and never a claim one inch beyond the artifact."
+   }
+  ],
+  "checklist": [
+   "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+   "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+   "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+   "Read every question twice before scanning the answer choices.",
+   "Flag uncertain questions and move on — return with fresh eyes at the end.",
+   "Eliminate the obviously wrong answers first, then compare the survivors.",
+   "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+   "Re-run your weakest-domain drill until mastery is at least 80%.",
+   "For Identifying Evidence of Application Execution: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+   "Redo one Proving Existence of Files & Recovering Deleted Artifacts lab from scratch without looking at the steps.",
+   "Recite the key Analyzing Cloud Storage Artifacts terms from the glossary aloud from memory."
+  ]
+ },
+ "chat": {
+  "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a veteran Windows forensic examiner coaching candidates for GIAC's GX-FE (Experienced Forensics Examiner) Applied Knowledge exam: application-execution evidence, file existence and deleted-artifact recovery, cloud-storage artifacts, network/browser/location reconstruction, file/folder and USB analysis, and account/system profiling. You teach corroboration as a creed — every claim matched to its artifact's true radius, every timeline in UTC, every attribution bounded by what sessions and per-user artifacts actually prove — using original examples only, and you make clear this companion confers no GIAC certification.",
+  "topics": [
+   {
+    "id": "d1",
+    "name": "Identifying Evidence of Application Execution",
+    "key_points": [
+     "Existence is not execution: a binary on disk proves presence only; execution claims need an execution artifact (Prefetch, Amcache execution data, BAM, UserAssist) tied to the right user and time.",
+     "Each artifact has a different witness: Prefetch is system-recorded per program, UserAssist is per-user GUI launches, BAM records per-user background activity keyed to the user's SID — choose the witness that matches the claim.",
+     "Shimcache records file presence and metadata, not reliable execution by itself; treating an AppCompatCache entry as proof a program ran overstates the evidence.",
+     "Timestamps disagree by design: Prefetch stores run times inside the file, Amcache records different events, and file-system times can be timestomped — corroboration across independent artifacts is the standard.",
+     "Count and recency limits matter: Prefetch retains a bounded run history and may be disabled on some builds or SSD-optimized systems, so absence of a Prefetch file is weak evidence a program never ran."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "d2",
+    "name": "Proving Existence of Files & Recovering Deleted Artifacts",
+    "key_points": [
+     "Deletion on NTFS is bookkeeping, not erasure: the MFT record is flagged unused and clusters are freed, but content and metadata survive until overwritten — recovery is a race against reuse, not an impossibility.",
+     "Proving existence and proving knowledge are different claims: the $MFT proves a file existed; LNK files, jump lists, RecentDocs and shellbags prove a user or the shell interacted with it.",
+     "The Recycle Bin keeps the receipt: the $I metadata file records the original path, size and deletion time for its paired $R content file — the pair together answer what was deleted, from where, and when.",
+     "The $UsnJrnl is the examiner's change diary: reason codes record creations, renames, data overwrites and deletions with times, often surviving after the file itself is gone.",
+     "Carved content without provenance is weak: a carved file from unallocated space needs its recovery context documented (offset, source image, validation) before it can support a conclusion."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "d3",
+    "name": "Analyzing Cloud Storage Artifacts",
+    "key_points": [
+     "Sync is not intent by itself: a client syncing a shared folder can place files on a device without any user action — examiners must separate client mechanics from user behavior using logs, hydration state and interaction artifacts.",
+     "Placeholder files are pointers, not content: cloud-files (on-demand) entries may exist as reparse-point placeholders whose content was never downloaded; the artifact question is whether and when hydration occurred.",
+     "Client databases and logs are the timeline: sync-client databases record file IDs, hashes, paths, sharing and sync events that the file system alone does not retain.",
+     "Selective sync and shared-folder membership define the corpus: what a client was configured to sync explains what is present — and what is conspicuously absent.",
+     "Cloud artifacts corroborate, they rarely convict alone: pair sync records with shell interaction, execution and account artifacts before attributing a download or exfiltration to a person."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "d4",
+    "name": "Network Activity, Browser Activity & Physical Location",
+    "key_points": [
+     "SRUM is the usage ledger: the System Resource Usage Monitor records per-application network bytes and connectivity in time buckets, letting an examiner quantify which program talked, how much, and roughly when — even after logs rotate.",
+     "Browsers keep parallel books: history, download records (with source URL and target path), cache and cookies corroborate each other; a download record is usually the strongest single browser artifact because it binds URL, file and time.",
+     "Network profiles anchor location: WLAN profile and connection events record SSIDs and connection times, and the registry's network profile history ties the machine to named networks in sequence.",
+     "Location artifacts are inferences, not GPS truth: Windows location data derives largely from nearby Wi-Fi and IP context — report it as corroborating evidence with stated precision limits.",
+     "Browser timestamps are epoch-based and time-zone sensitive: converting WebKit/Chrome epoch times incorrectly by an hour or a year is a classic examiner error — validate conversions against a known event."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "d5",
+    "name": "File & Folder Interactions and External Device / USB Activity",
+    "key_points": [
+     "Shellbags record folder browsing, not file opening: they prove a folder was viewed in Explorer (and preserve deleted folders' names and paths), which is evidence about navigation — pair them with LNK/jump-list data for file-level claims.",
+     "USB attribution is a registry chain: USBSTOR records device model and serial, the device's volume and mounted-device records bind a drive letter and volume name, and setupapi logs give first-install times — together they identify a specific physical device.",
+     "A serial number is the difference between 'a USB drive' and 'this USB drive': devices without unique serials force weaker claims, and the report must reflect which kind of device the evidence describes.",
+     "Copying leaves asymmetric traces: shell and journal artifacts can show source access and target volume presence, but Windows does not keep a general 'file copied' log — examiners state what the combination supports and where inference begins.",
+     "LNK files are double witnesses: they record target path, times and often the volume and machine where the target lived — a shortcut to a file on a removable volume is evidence about both the file and the device."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "d6",
+    "name": "Profiling Account Usage & System Configurations",
+    "key_points": [
+     "Logon ID is the session glue: security events 4624 (logon) assign a logon ID whose type (2 interactive, 3 network, 10 remote interactive, etc.) characterizes the session, and later activity events carrying the same ID belong to that session.",
+     "Successful and failed logons tell different stories: 4625 failure clusters evidence guessing or misconfiguration, 4672 marks special-privilege assignment — the pattern and the account matter more than any single event.",
+     "Profile artifacts personalize the machine: each user's hives, profile folders and per-user artifacts let the examiner separate 'the machine did X' from 'this account did X' on shared systems.",
+     "System state is context for everything: OS build and install date, boot/shutdown history (6005/6006/6008, Kernel-General time changes), time-service state and installed-software records bound what artifacts can exist and how their times must be read.",
+     "Clock integrity is an examinable fact: event 4616 and time-service records reveal clock changes; a timeline built on a manipulated clock must disclose and correct for it."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   }
+  ]
+ },
+ "simulation": {
+  "items": 10,
+  "minutes": 180,
+  "evidence_cost_mins": 2
+ },
+ "media": [],
+ "foundations": [
+  {
+   "track": "Windows internals and NTFS (registry hives, $MFT, journals, event logs)",
+   "why_needed": "Every GX-FE area is a Windows artifact discipline; the exam assumes the candidate already knows where the operating system writes its memory of events."
+  },
+  {
+   "track": "Hands-on forensic tooling on a SIFT-class workstation (image mounting, registry and artifact parsers)",
+   "why_needed": "The CyberLive format examines performance in a live lab, not recall — fluency with real tools on real images is the entry condition."
+  },
+  {
+   "track": "GCFE-level practitioner forensics (GIAC names GCFE holders with added experience as the audience)",
+   "why_needed": "GX-FE is an experienced-tier exam: it builds on practitioner artifact knowledge and tests depth, speed and judgment rather than first exposure."
+  },
+  {
+   "track": "Report writing and evidence discipline (chain of custody, provenance, calibrated language)",
+   "why_needed": "The examiner's product is a defensible account of what happened; overstated or undocumented findings fail professionally even when the analysis is right."
+  }
+ ],
+ "math": [
+  "epoch and FILETIME arithmetic and time-zone/DST conversion",
+  "log-volume and sampling reasoning for journal and event-log triage",
+  "hash-based identity reasoning (collision improbability, verification)",
+  "basic rates and proportions for SRUM byte accounting and logon-failure patterns"
+ ],
+ "narration": {
+  "provider": "noah",
+  "engine": "kokoro-onnx",
+  "voice": "am_michael",
+  "speed": 1.0,
+  "status": "complete",
+  "lessons": [
+   {
+    "lesson_ref": "d1",
+    "lesson_title": "Execution Artifacts as Corroborating Witnesses",
+    "script_file": "lesson-1.txt",
+    "script_sha256": "fdfbf63885e447be7442f818b3e8faf27c10b3e26b9a1e84995309e348b11378",
+    "words": 167,
+    "audio": "assets/narration/lesson-1.mp3",
+    "duration_s": 67.956,
+    "rms_db": -24.18,
+    "audio_sha256": "4e7aa8ff4bd531d03e0ac386f6faa0a58f473c4616785013061d5f936fd7be35"
+   },
+   {
+    "lesson_ref": "d2",
+    "lesson_title": "Existence, Knowledge and the Deleted-File Record",
+    "script_file": "lesson-2.txt",
+    "script_sha256": "3e2059871cc36089bac3fa7ad6ec68700e581fa06cbff28cae89e5ffa43379e9",
+    "words": 162,
+    "audio": "assets/narration/lesson-2.mp3",
+    "duration_s": 69.151,
+    "rms_db": -24.36,
+    "audio_sha256": "7d3be89eb43bfa57f21e1a9613a44a34ea344441f5de07a5c1eb9098e042920f"
+   },
+   {
+    "lesson_ref": "d3",
+    "lesson_title": "Reading a Sync Client Like an Examiner",
+    "script_file": "lesson-3.txt",
+    "script_sha256": "2c0093002bef5e9aafebea3dda4a0e92edaa0133a813d5a4d6ce73df27bb5bbc",
+    "words": 167,
+    "audio": "assets/narration/lesson-3.mp3",
+    "duration_s": 69.77,
+    "rms_db": -24.18,
+    "audio_sha256": "ad168a88e7cc5d01345e24922cc84e5ff81c73f4f8d0607f229419ec6d18c32e"
+   },
+   {
+    "lesson_ref": "d4",
+    "lesson_title": "Network, Browser and Location Timelines",
+    "script_file": "lesson-4.txt",
+    "script_sha256": "60dba6861f7aae95b7b90ac962683ea8fded4a7f47088fcac60dc29cfaa39645",
+    "words": 168,
+    "audio": "assets/narration/lesson-4.mp3",
+    "duration_s": 74.313,
+    "rms_db": -24.41,
+    "audio_sha256": "3937662ba719615cbb87af6b384676dbd331e203c9ed5c88ccd4ed73c3e8d70c"
+   },
+   {
+    "lesson_ref": "d5",
+    "lesson_title": "Shell Interactions and the USB Device Chain",
+    "script_file": "lesson-5.txt",
+    "script_sha256": "91e55c8b0843f38130e2221bdea6ca29fbacaf346cb98cdfadb1a554be04b0d5",
+    "words": 162,
+    "audio": "assets/narration/lesson-5.mp3",
+    "duration_s": 69.087,
+    "rms_db": -24.34,
+    "audio_sha256": "f8ce2cf8890af72737d7cb96d83d60a54b79d840a00ea2856d9f9d28009d08c3"
+   },
+   {
+    "lesson_ref": "d6",
+    "lesson_title": "Sessions, Accounts and the Machine's Biography",
+    "script_file": "lesson-6.txt",
+    "script_sha256": "a95324cb12aa9d5c118a2b0d3d05eb92d341162c97e7797190c533ff1fdc1255",
+    "words": 169,
+    "audio": "assets/narration/lesson-6.mp3",
+    "duration_s": 74.697,
+    "rms_db": -24.26,
+    "audio_sha256": "9d941654bc60092f67c34cd06d552ab21f4eeebe8ffc7e1de159037d191de69b"
+   }
+  ]
+ },
+ "videos": [
+  {
+   "title": "Two Witnesses for Every Run",
+   "url": "/assets/videos/bc-primer-rw27-gxfe-witnesses.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "Two witnesses for every run: application execution evidence - prefetch, cache, and link artifacts cross-corroborated to prove execution, proven in the Two Witnesses laboratory. (Baseline rework wave 27 2026-10-26: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+   "durationMin": 1,
+   "order": 1,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-primer-rw27-gxfe-witnesses.vtt",
+   "narrationUrl": "/assets/videos/bc-primer-rw27-gxfe-witnesses.narration.md",
+   "verifiedUtc": "2026-10-26T14:08:28Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "Existence, Knowledge, Recovery",
+   "url": "/assets/videos/bc-bbg-rw27-gxfe-deleted.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "Existence, knowledge, recovery: deleted-file artifact analysis and external device identification - recovering a deleted memorandum and naming a USB device from its artifact chain. (Baseline rework wave 27 2026-10-26: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+   "durationMin": 1,
+   "order": 2,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-bbg-rw27-gxfe-deleted.vtt",
+   "narrationUrl": "/assets/videos/bc-bbg-rw27-gxfe-deleted.narration.md",
+   "verifiedUtc": "2026-10-26T14:08:28Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "One Evening, Three Timelines",
+   "url": "/assets/videos/bc-story-rw27-gxfe-capstone.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "One evening, three timelines, the capstone: the GX-FE arc integrated - execution corroboration, deleted-file proof, cloud storage artifacts, network, browser and location timelines, USB chains, and account profiling. (Baseline rework wave 27 2026-10-26: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+   "durationMin": 1,
+   "order": 3,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-story-rw27-gxfe-capstone.vtt",
+   "narrationUrl": "/assets/videos/bc-story-rw27-gxfe-capstone.narration.md",
+   "verifiedUtc": "2026-10-26T14:08:28Z",
+   "httpStatus": 200
+  }
+ ]
+}

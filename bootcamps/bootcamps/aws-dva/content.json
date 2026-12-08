@@ -1,0 +1,2057 @@
+{
+ "slug": "aws-dva",
+ "title": "AWS Developer Associate (DVA-C02)",
+ "tagline": "A developer-first path through DVA-C02: build with AWS services, secure them properly, deploy with a working rollback, and prove you can find the slow layer when production misbehaves.",
+ "vendor": {
+  "name": "Amazon Web Services",
+  "certs": [
+   "DVA-C02"
+  ],
+  "docs": [
+   "https://aws.amazon.com/certification/certified-developer-associate/"
+  ]
+ },
+ "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public exam objectives of AWS Certified Developer - Associate (DVA-C02). Not affiliated with, endorsed by, or sponsored by Amazon Web Services. Confers no certificate. All scenarios and lessons are original practice content; no exam content is reproduced. The DVA-C02 exam's last day to take is November 30, 2026; its successor is DVA-C03 (registration opens December 1, 2026).",
+ "accent": "#ff9900",
+ "domains": [
+  {
+   "id": "dva-development",
+   "name": "Development with AWS Services",
+   "summary": "This domain, weighted at 32%, is the largest on the exam: writing code that uses AWS services correctly — Lambda, API Gateway, DynamoDB, S3, SQS, SNS, EventBridge, and Step Functions — with the right patterns for messaging, storage, and event-driven design. It rewards developers who know each service's guarantees and limits, not just its API calls.",
+   "key_points": [
+    "Standard SQS queues deliver at least once and unordered; build idempotent consumers keyed on a business ID instead of assuming exactly-once delivery.",
+    "DynamoDB capacity and throttling are governed per partition key — a single hot key can throttle while the table still shows spare capacity.",
+    "Lambda has a hard 15-minute maximum execution time and a 10 GB memory ceiling; long-running work belongs on containers or instances.",
+    "Presigned S3 URLs grant one operation on one object for a short window, enabling direct client uploads while the bucket stays private.",
+    "Fan-out with SNS or EventBridge decouples a producer from its consumers so each can retry, fail, and scale independently."
+   ],
+   "scenarios": [
+    {
+     "id": "aws-dva-sc1",
+     "title": "The checkout queue that backs up at noon",
+     "situation": "A retail API publishes order events to a standard SQS queue. At lunch the consumer Lambda polls in batches, a few messages are processed twice, and finance complains that duplicate charges are a real risk. Throughput, not ordering, is the priority.",
+     "prompt": "What change best protects the downstream payment step without redesigning for strict ordering?",
+     "evidence": [],
+     "choices": [
+      "Move everything to a FIFO queue and enable deduplication — strict ordering solves the duplicate problem outright",
+      "Keep the standard queue and make the consumer idempotent, keyed on the order ID — standard queues are at-least-once, so duplicates must be handled in code",
+      "Increase the Lambda batch size to 10,000 so messages are processed before duplicates can appear",
+      "Shorten the visibility timeout to zero so any duplicate is deleted immediately"
+     ],
+     "answer": 1,
+     "why": "Standard SQS queues deliver at least once, so a well-built consumer assumes duplicates and uses an idempotency key such as the order ID stored conditionally in DynamoDB. FIFO would cap throughput and impose ordering the business does not need, while batch size and visibility tricks do not remove the delivery guarantee.",
+     "hint": "Ask what delivery guarantee a standard queue actually makes.",
+     "objectives": [
+      "Domain 1.1 — Develop code for applications hosted on AWS: messaging and idempotency"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-sc2",
+     "title": "Hot partition on a product table",
+     "situation": "A DynamoDB table stores product reviews by product ID. One viral product receives thousands of writes per second while the rest are quiet, and writes begin throttling even though provisioned capacity looks sufficient on paper.",
+     "prompt": "What is the most likely cause and best first fix?",
+     "evidence": [],
+     "choices": [
+      "The table needs a global secondary index on review date — indexes spread writes evenly",
+      "Raise the table's provisioned write capacity and wait — throttling is always a total-capacity problem",
+      "Add a random suffix or high-cardinality element to the partition key for the hot item — capacity is per partition key, so one key can throttle while the table has headroom",
+      "Switch the table to on-demand mode and add a DAX cluster in the same change — both are required together"
+     ],
+     "answer": 2,
+     "why": "DynamoDB distributes capacity across partition keys, so a single extremely hot key can hit its per-partition limits while aggregate capacity is unused. Write sharding the hot key, or choosing a more distributed key design, addresses the actual bottleneck; simply raising table capacity does not move the per-key ceiling.",
+     "hint": "Where is capacity actually allocated — to the table as a whole, or per key?",
+     "objectives": [
+      "Domain 1.2 — Develop code for AWS applications: DynamoDB key design"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-sc3",
+     "title": "Long task, short timeout",
+     "situation": "An image-processing job takes about twelve minutes per file. A developer puts it in a Lambda function, sets memory higher and higher, and is surprised that every run still stops at the same wall-clock limit.",
+     "prompt": "What should the design do instead?",
+     "evidence": [],
+     "choices": [
+      "Move the long-running work to Amazon ECS on Fargate or a similar container service, triggered by the upload event — Lambda has a hard maximum execution time",
+      "Keep Lambda and split each image across ten concurrent invocations that share one file handle",
+      "Raise Lambda memory to the maximum, because memory and timeout scale together without limit",
+      "Put the file in S3 Glacier and let retrieval finish the processing"
+     ],
+     "answer": 0,
+     "why": "Lambda enforces a maximum invocation duration of fifteen minutes regardless of memory, so work that regularly approaches or exceeds that belongs on a container or instance service designed for longer tasks. Memory tuning improves CPU per invocation but never extends the time ceiling, and splitting one sequential job across invocations does not change its total runtime.",
+     "hint": "Which Lambda limit does memory not move?",
+     "objectives": [
+      "Domain 1.1 — Develop code for applications hosted on AWS: choosing the right compute"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "aws-dva-sc4",
+     "title": "Presigned, not public",
+     "situation": "A mobile app must let each signed-in user upload one profile photo directly to a private S3 bucket. The bucket must stay private, uploads must expire quickly, and the backend should not proxy large files.",
+     "prompt": "What is the correct pattern?",
+     "evidence": [],
+     "choices": [
+      "Make the bucket public for uploads and rely on obscure object names to protect it",
+      "Give the mobile app long-lived IAM user keys embedded in the binary so it can call PutObject directly",
+      "Store the photo as base64 in a DynamoDB item so S3 permissions are unnecessary",
+      "Have the backend return a short-lived S3 presigned URL for a specific key — the user uploads directly, the bucket stays private, and the permission expires"
+     ],
+     "answer": 3,
+     "why": "A presigned URL grants time-limited permission to one operation on one object, signed by credentials the backend controls, so direct upload and a private bucket coexist. Embedded long-lived keys can be extracted from the app, a public bucket exposes every object, and database storage is the wrong tool for binary files.",
+     "hint": "How can an untrusted client be trusted for exactly one upload, for five minutes?",
+     "objectives": [
+      "Domain 1.3 — Use data stores in application development: S3 presigned URLs"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-sc5",
+     "title": "Fan-out without a polling army",
+     "situation": "When a new article is published, three things must happen: thumbnails are generated, a search index is updated, and subscribers are notified. Today the publisher service calls each downstream system in sequence and fails if any one is slow.",
+     "prompt": "What architecture decouples the publisher from its consumers?",
+     "evidence": [],
+     "choices": [
+      "Publish one event to an SNS topic (or EventBridge) and let each consumer subscribe independently — the publisher succeeds once the event is accepted, and each consumer retries on its own",
+      "Wrap the three sequential calls in a larger Lambda timeout so failures have more time to happen",
+      "Write the article to DynamoDB and have each consumer poll the whole table every minute",
+      "Chain the three consumers into one Lambda function so there is only one thing to fail"
+     ],
+     "answer": 0,
+     "why": "Pub/sub fan-out removes temporal coupling: the publisher emits one event and each subscriber processes, retries, and scales independently, so one slow consumer no longer blocks publishing. Sequential calls, giant functions, and table polling all keep the consumers' failures and schedules tied to the publisher.",
+     "hint": "Who should own a retry — the publisher, or the consumer that failed?",
+     "objectives": [
+      "Domain 1.1 — Develop code for applications hosted on AWS: event-driven design"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-x1",
+     "title": "One bad record, a thousand replays",
+     "domain_id": "dva-development",
+     "situation": "An SQS-triggered Lambda processes batches of 500 order records. Roughly one batch in fifty contains a single malformed record. CloudWatch shows successful records being processed up to six times each, and downstream has started double-shipping.",
+     "prompt": "Which change fixes the replay storm at the source?",
+     "choices": [
+      "Enable partial batch responses (ReportBatchItemFailures) so only failed records retry and eventually reach the DLQ, while successful records are deleted once",
+      "Raise the queue's visibility timeout so batches have more time to succeed as a whole",
+      "Switch the queue to FIFO so records are processed in order and cannot repeat",
+      "Increase Lambda memory so the malformed record stops failing"
+     ],
+     "answer": 0,
+     "why": "Without partial batch responses, any failure fails the entire batch: all 500 records return to the queue and replay, which is the double-shipping mechanism. Partial batch responses return only the failed message IDs, so good records complete once and the poison record retries in isolation toward the DLQ. Timeout, ordering, and memory do not change batch failure semantics.",
+     "hint": "The bug is in the batch contract between Lambda and SQS, not in any single record.",
+     "objectives": [
+      "DVA-C02 Domain 1.1 — Develop code for applications hosted on AWS",
+      "Domain 4.1 — Troubleshoot event-driven processing failures"
+     ],
+     "mins": 10,
+     "evidence": [
+      [
+       "Batch size",
+       "500 records per invocation"
+      ],
+      [
+       "Symptom",
+       "Successful records processed up to 6 times"
+      ]
+     ]
+    },
+    {
+     "id": "aws-dva-x4",
+     "title": "The pod needs DynamoDB, the node does not",
+     "domain_id": "dva-development",
+     "situation": "A team runs several services on one EKS managed node group. The orders service's pods must write to one DynamoDB table; no other workload on those nodes needs DynamoDB at all. A developer proposes attaching a broad DynamoDB policy to the node group's instance role 'because the pods run on the nodes anyway,' and, as a fallback, baking a long-lived access key into the orders image.",
+     "prompt": "Which identity design is correct?",
+     "choices": [
+      "Bind the orders workload's Kubernetes service account to its own scoped IAM role via EKS Pod Identity (or IRSA through the cluster OIDC provider), granting only the needed actions on the one table — each workload carries exactly its own permissions, and no other pod on the node inherits them",
+      "Attach the broad policy to the node instance role: pods inherit node permissions by design, and scoping per workload is platform gold-plating",
+      "Bake the long-lived access key into the image as an environment default so the application works in any cluster it lands on",
+      "Store one shared team credential in a plain Kubernetes Secret and mount it into every service for consistency"
+     ],
+     "answer": 0,
+     "why": "Pod identity is the least-privilege unit on EKS: the service account is the workload's identity, and EKS Pod Identity / IRSA maps exactly that account to exactly one IAM role. The node role inverts the model — the most permissive workload silently sets the permission floor for every pod sharing the node — and a baked-in key leaks with the image and rotates by hand. This is DVA-C02's security domain (roles for compute, never static credentials) applied at Kubernetes grain.",
+     "hint": "Whose identity should the permission follow — the machine's, or the workload's?",
+     "objectives": [
+      "DVA-C02 Domain 2 — Security: IAM roles for compute services, no static credentials",
+      "Exceed E3 — EKS operation: EKS Pod Identity / IRSA as per-workload least privilege"
+     ],
+     "mins": 8,
+     "evidence": [
+      [
+       "Workloads",
+       "Several services share one managed node group; only orders needs DynamoDB"
+      ],
+      [
+       "Proposals",
+       "Broad node-role policy, or a long-lived key baked into the image"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dva-security",
+   "name": "Security",
+   "summary": "Security carries 26% of the exam and tests whether a developer can build authentication, authorization, and encryption into an application rather than bolting them on. Expect IAM least privilege, Cognito and API authorizers, Secrets Manager, and KMS to appear as design decisions with a clearly best answer.",
+   "key_points": [
+    "Authentication proves who a caller is; authorization decides what that caller may do — both must be enforced, including per-object ownership checks in the backend.",
+    "An API key identifies a client for throttling and usage plans; it is not user authentication — use a Cognito or Lambda authorizer for identity.",
+    "Secrets belong in Secrets Manager with IAM-scoped retrieval and automatic rotation, never in plaintext environment variables, code, or tickets.",
+    "A customer managed KMS key provides key-policy control, CloudTrail auditing of every use, and the ability to disable the key — SSE-S3 does not.",
+    "A Lambda execution role should name only the actions and resource ARNs the function actually needs; broad roles turn small bugs into account-wide exposure."
+   ],
+   "scenarios": [
+    {
+     "id": "aws-dva-sc6",
+     "title": "Secrets in the environment",
+     "situation": "A Lambda function's database password sits in a plaintext environment variable. It has been copied into screenshots and a ticket. The team needs rotation without redeploying code.",
+     "prompt": "What is the best replacement?",
+     "evidence": [],
+     "choices": [
+      "Encrypt the environment variable with a KMS key and keep copying the value into tickets when needed",
+      "Move the credential to AWS Secrets Manager, reference it at runtime through the function's IAM role, and enable automatic rotation — code fetches the current secret, nothing secret lives in configuration",
+      "Store the password in a private S3 text file and read it on every invocation",
+      "Hard-code the password in the deployment package but only in production"
+     ],
+     "answer": 1,
+     "why": "Secrets Manager exists for exactly this lifecycle: central storage, IAM-scoped retrieval, and automatic rotation for supported databases, with the function fetching the current value rather than holding a copy. KMS-encrypted environment variables still leave a static, copied secret, and files or code merely relocate the exposure.",
+     "hint": "What needs to happen at rotation time — a redeploy, or a fresh lookup?",
+     "objectives": [
+      "Domain 2.1 — Implement authentication and/or authorization: secrets management"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-sc7",
+     "title": "Who can call this API?",
+     "situation": "A public API Gateway endpoint serves order history. Today anyone who finds the URL can call it with no identity at all. The product uses a user pool for sign-in on the web app.",
+     "prompt": "What authorization design fits best?",
+     "evidence": [],
+     "choices": [
+      "Add an API key and treat possession of the key as proof of which user is calling",
+      "Put the API behind CloudFront and rely on the distribution URL staying secret",
+      "Use a Cognito user pool authorizer (or Lambda authorizer) on API Gateway so each request carries a validated token and the backend knows the caller — identity, not obscurity, gates access",
+      "Require users to send their password in a header on every request so the backend can check it"
+     ],
+     "answer": 2,
+     "why": "An authorizer validates the token issued at sign-in before the request reaches the backend, giving per-user identity, expiry, and revocation semantics. API keys identify a client for throttling and plans, not a user; secret URLs and passwords-in-headers are not authorization designs.",
+     "hint": "What should travel with each request — a password, a shared key, or a signed token?",
+     "objectives": [
+      "Domain 2.2 — Implement authorization: API Gateway authorizers and Amazon Cognito"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-sc8",
+     "title": "Least privilege for one function",
+     "situation": "A Lambda function only reads one DynamoDB table and writes logs. Its execution role currently allows all actions on all resources because 'it was easier during development.' An auditor flags it.",
+     "prompt": "What is the correct remediation?",
+     "evidence": [],
+     "choices": [
+      "Leave the role; Lambda functions are isolated so broad permissions carry no risk",
+      "Scope the execution role to only the read actions on that one table's ARN plus basic log creation — least privilege limits what compromised code can reach",
+      "Remove the execution role entirely so the function has no permissions to abuse",
+      "Give the function credentials stored in its environment so the role can be deleted"
+     ],
+     "answer": 1,
+     "why": "An execution role should grant exactly the actions on exactly the resources the code uses; anything broader turns a code flaw into account-wide access. A function with no role cannot do its legitimate work, and isolation does not neutralize permissions the code itself is allowed to exercise.",
+     "hint": "If this function's code were tricked, what could its role let an attacker do today?",
+     "objectives": [
+      "Domain 2.1 — Implement authentication and/or authorization: IAM least privilege"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "aws-dva-sc9",
+     "title": "Encryption choice for stored files",
+     "situation": "A service stores customer documents in S3. Compliance requires encryption at rest with keys the company controls, can audit the use of, and can disable if a key is ever suspected compromised.",
+     "prompt": "Which option matches those requirements?",
+     "evidence": [],
+     "choices": [
+      "SSE-S3, because Amazon manages everything and the company never touches a key",
+      "Client-side encryption with the key printed in the runbook",
+      "SSE-KMS with a customer managed KMS key — key use is logged in CloudTrail, access is governed by key policy, and the key can be disabled",
+      "TLS alone, because encrypting data in transit also encrypts it at rest"
+     ],
+     "answer": 2,
+     "why": "A customer managed KMS key gives the control the requirement describes: a key policy, CloudTrail logging of every use, rotation, and the ability to disable the key. SSE-S3 offers encryption without that key-level control, and TLS protects data moving, not data stored.",
+     "hint": "Which requirement — audit and disable — points at who must manage the key?",
+     "objectives": [
+      "Domain 2.3 — Implement encryption using AWS services: KMS and S3 encryption"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-sc10",
+     "title": "Signed in, wrong customer",
+     "situation": "Users sign in correctly through a user pool, but a bug lets user A fetch user B's invoices by changing an ID in the URL. Authentication is working; something else is missing.",
+     "prompt": "What control is missing, and where does it belong?",
+     "evidence": [],
+     "choices": [
+      "Stronger password rules, so IDs become harder to guess",
+      "Per-request authorization in the backend that checks the caller owns the requested resource — authentication proves who you are, authorization must still be enforced on every object access",
+      "Multi-factor authentication on every API call, not just sign-in",
+      "A WAF rule blocking numeric IDs in URLs"
+     ],
+     "answer": 1,
+     "why": "This is a broken object-level authorization flaw: identity was verified, but ownership of the specific resource was never checked. The fix is a server-side ownership check on each request, because no amount of stronger sign-in prevents an authenticated user from asking for someone else's data.",
+     "hint": "The caller is genuinely logged in. What question was never asked about the invoice itself?",
+     "objectives": [
+      "Domain 2.2 — Implement authorization: object-level checks"
+     ],
+     "mins": 3
+    }
+   ]
+  },
+  {
+   "id": "dva-deployment",
+   "name": "Deployment",
+   "summary": "Deployment accounts for 24% of the exam and covers getting code to production safely: SAM and CloudFormation, CodePipeline/CodeBuild/CodeDeploy, Lambda aliases and gradual traffic shifting, Elastic Beanstalk, and externalized configuration. The recurring theme is promotion of one tested artifact through environments with a working rollback path.",
+   "key_points": [
+    "Weighted Lambda aliases with CodeDeploy shift traffic gradually (canary or linear) and roll back automatically on CloudWatch alarms, bounding blast radius.",
+    "One parameterized SAM/CloudFormation template promoted through environments beats per-environment copies that drift apart.",
+    "A CI gate only gates if failure propagates: a failing test must fail the CodeBuild build and stop the pipeline.",
+    "Schema changes must be backward-compatible (expand, migrate, then contract) or blue/green rollback to the old code becomes impossible.",
+    "AppConfig and Parameter Store externalize configuration so flags and limits change on a controlled path without a code redeploy."
+   ],
+   "scenarios": [
+    {
+     "id": "aws-dva-sc11",
+     "title": "Gradual beats instant",
+     "situation": "A team deploys a new Lambda version for a payment API by shifting the production alias to 100 percent at once. A defect that staging missed takes down all payment traffic until a manual rollback finishes.",
+     "prompt": "What deployment change most reduces this risk?",
+     "evidence": [],
+     "choices": [
+      "Deploy during lunch when traffic is naturally lower",
+      "Use a weighted alias with CodeDeploy to shift traffic gradually, for example ten percent first, with CloudWatch alarms that trigger automatic rollback — a bad version hurts a slice, not everyone",
+      "Publish more versions per day so each one is smaller, but keep shifting all at once",
+      "Keep the old version's code in a comment so rollback is a copy-paste away"
+     ],
+     "answer": 1,
+     "why": "Gradual traffic shifting with alarm-driven rollback bounds the blast radius of a bad release and makes recovery automatic rather than manual. Timing tricks and smaller-but-instant releases still expose one hundred percent of traffic the moment the defect ships.",
+     "hint": "How much traffic should meet an unproven version first?",
+     "objectives": [
+      "Domain 3.1 — Deploy written code: Lambda aliases and gradual deployment"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-sc12",
+     "title": "One template, three environments",
+     "situation": "Developers maintain separate SAM templates for dev, staging, and prod that have quietly diverged. A fix applied to staging never reached prod, causing an incident. Leadership wants one definition of the application.",
+     "prompt": "What is the best approach?",
+     "evidence": [],
+     "choices": [
+      "Keep three templates but add a checklist reminding developers to edit all of them",
+      "Use a single SAM/CloudFormation template with parameters and mappings for environment differences, deployed through a pipeline — the same artifact is promoted, only values change",
+      "Abandon templates and configure prod in the console, using staging as documentation",
+      "Merge the three templates into one file with all three environments' resources side by side permanently"
+     ],
+     "answer": 1,
+     "why": "Promotion should move the same tested definition through environments, varying only parameters such as instance size or feature flags. Three hand-maintained copies guarantee drift, and console configuration is the drift problem in its purest form.",
+     "hint": "Should environments differ in structure, or only in values?",
+     "objectives": [
+      "Domain 3.2 — Deploy application components: infrastructure as code and parameterization"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-sc13",
+     "title": "Config change without a redeploy",
+     "situation": "A support team needs to toggle a feature flag and change a rate limit several times a week. Each change currently means editing code, rebuilding, and redeploying the service, which is slow and risky.",
+     "prompt": "What service pattern removes redeployment from routine configuration changes?",
+     "evidence": [],
+     "choices": [
+      "Store configuration in AWS AppConfig or Parameter Store and have the application read (and validate) it at runtime — configuration ships on its own controlled path, code ships on its own",
+      "Put the flags in environment variables and restart the service hourly so changes eventually apply",
+      "Let support edit the production code in the console and save",
+      "Email the new values to an engineer who updates a config file on each server"
+     ],
+     "answer": 0,
+     "why": "Externalized configuration with a managed deployment and validation path, as AppConfig provides, lets operational values change safely without touching code or rebuilding artifacts. Environment variables still require a restart/redeploy to change, and direct edits are unreviewed and unaudited.",
+     "hint": "What here is actually changing — the program, or just its settings?",
+     "objectives": [
+      "Domain 3.1 — Deploy written code: externalized configuration"
+     ],
+     "mins": 2
+    },
+    {
+     "id": "aws-dva-sc14",
+     "title": "Pipeline stage that proves nothing",
+     "situation": "A CodePipeline runs source, build, and deploy stages. Tests live in the buildspec but a failing test does not stop the pipeline — the build is marked successful anyway and broken code reaches staging weekly.",
+     "prompt": "What is the root fix?",
+     "evidence": [],
+     "choices": [
+      "Add a manual approval stage before staging so a human catches what tests missed",
+      "Make the build fail when tests fail — a non-zero exit in CodeBuild fails the build and stops the pipeline, so the gate actually gates",
+      "Move tests to run after deployment, when they test the real thing",
+      "Rename the test stage to 'quality' so the team takes it seriously"
+     ],
+     "answer": 1,
+     "why": "A pipeline gate only works if failure propagates: CodeBuild fails when its commands return non-zero, and a failed build action halts the pipeline before deployment. Human approval is a useful extra control, but it is not a substitute for tests that can actually block a release.",
+     "hint": "If a red test suite still ships, what signal is being swallowed?",
+     "objectives": [
+      "Domain 3.3 — Deploy applications using CI/CD: CodePipeline and CodeBuild gates"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-sc15",
+     "title": "Blue, green, and a database",
+     "situation": "A team adopts blue/green deployment for an ECS service. The green environment launches against the same production database, runs a destructive schema migration at startup, and the attempt to roll back to blue fails because the schema blue expects is gone.",
+     "prompt": "What lesson should reshape their deployment plan?",
+     "evidence": [],
+     "choices": [
+      "Blue/green is unsuitable for any application with a database, so return to in-place deploys",
+      "Never run migrations; keep the original schema forever",
+      "Make schema changes backward-compatible and deploy them separately from code, in expand-then-contract steps — rollback requires old and new code to coexist against the data layer",
+      "Give green its own database and copy data back during rollback"
+     ],
+     "answer": 2,
+     "why": "Rollback is only real if the previous version can run, which means data changes must tolerate both versions during the transition: add new structures first, migrate, and remove old ones only after the old code is gone. A destructive startup migration destroys the rollback path the deployment strategy exists to provide.",
+     "hint": "After a bad green deploy, what does blue need from the database in order to come back?",
+     "objectives": [
+      "Domain 3.2 — Deploy application components: safe schema evolution"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "aws-dva-x2",
+     "title": "Docker yes, Kubernetes no",
+     "domain_id": "dva-deployment",
+     "situation": "A three-person team containerizes its API and asks for production hosting. Nobody has run Kubernetes, there is no platform engineer, and the requirements are HTTPS, autoscaling between 2 and 20 copies, and deploys from ECR with rollback on failed health checks.",
+     "prompt": "Which hosting choice fits the team and the requirements?",
+     "choices": [
+      "Amazon ECS on Fargate behind an ALB — serverless containers, task/execution role split, rolling or blue/green deploys with circuit-breaker rollback, no nodes or control plane to operate",
+      "Amazon EKS with self-managed node groups for maximum scheduling control",
+      "A single EC2 instance running Docker Compose, fronted by Route 52 weighted records",
+      "AWS Lambda with a container image, ignoring the API's long-lived WebSocket connections and 15-minute execution ceiling"
+     ],
+     "answer": 0,
+     "why": "ECS on Fargate matches every stated constraint: containers without node management, native ALB integration and autoscaling, and deployment circuit breakers for automatic rollback. EKS hands a three-person team a Kubernetes control plane they cannot staff; Compose on one instance has neither autoscaling nor health-checked rollback; Lambda's execution ceiling and connection model contradict the workload.",
+     "hint": "Rank the options by operational overhead against what this team can actually run.",
+     "objectives": [
+      "DVA-C02 Domain 3.1 — Deploy application components (containers)",
+      "Domain 1.1 — Select compute services by operational fit"
+     ],
+     "mins": 10,
+     "evidence": [
+      [
+       "Team",
+       "3 developers, no Kubernetes experience, no platform engineer"
+      ],
+      [
+       "Load",
+       "Scale 2-20 copies, HTTPS, health-checked rollback required"
+      ]
+     ]
+    },
+    {
+     "id": "aws-dva-x6",
+     "title": "Ship the API on EKS, and prove you can run it",
+     "domain_id": "dva-deployment",
+     "situation": "A hiring team's practical brief mirrors a live AWS developer posting: take a containerized API and run it in production on EKS — image delivered through CI/CD, release managed repeatably, the service reachable over HTTPS, healthy under load, observable when it fails, and documented so another engineer can operate it. The candidate must choose the delivery-and-operations package, not just get pods running once.",
+     "prompt": "Which package meets the brief?",
+     "choices": [
+      "Build in the pipeline and push an immutable-tagged image to ECR; release with Helm (values per environment, release history, helm rollback); run a Deployment with resource requests/limits and readiness and liveness probes behind a Service and an ALB Ingress from the AWS Load Balancer Controller; scale replicas with a Horizontal Pod Autoscaler on a stated metric; send logs and Container Insights metrics to CloudWatch; and hand off a runbook recording the deploy, rollback, scaling, and broken-pod triage procedures with the evidence for each",
+      "kubectl run the image once from a laptop, expose it with a NodePort, and hand off the commands used — it is running, which is what production means",
+      "Deploy with maximum replicas and no probes or resource settings, so nothing can be marked unready or evicted, and rely on the cluster to sort out load",
+      "Keep the release manual — direct kubectl edits per environment, no chart — so an experienced operator can adjust anything live during an incident"
+     ],
+     "answer": 0,
+     "why": "This is the live-JD day-to-day performed end-to-end: the Synechron posting names EKS/ECS deployment and management, Kubernetes and Helm, CI/CD with automated testing, monitoring and root-cause work, and documented deployment workflows as the job itself. Immutable ECR images plus Helm give a repeatable, reversible release; probes and requests make the workload schedulable and safe to route to; HPA and the ALB controller make it reachable and elastic; Container Insights and CloudWatch make it observable; and the runbook is the handoff artifact that proves the operation survives its author. A one-off kubectl run proves a demo, not an operation.",
+     "hint": "Which option could a second engineer re-run, roll back, and troubleshoot without its author in the room?",
+     "objectives": [
+      "DVA-C02 Domain 3 — Deployment: CI/CD delivery of container workloads with a working rollback",
+      "BX-JD exceed — Operate a containerized production API on EKS: Helm release, probes, HPA, ingress, observability, runbook handoff"
+     ],
+     "mins": 8,
+     "evidence": [
+      [
+       "Brief",
+       "Production API on EKS via CI/CD: repeatable release, HTTPS, healthy under load, observable, documented"
+      ],
+      [
+       "Bar",
+       "Another engineer must be able to operate it from the handoff alone"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dva-troubleshooting",
+   "name": "Troubleshooting and Optimization",
+   "summary": "Troubleshooting and Optimization, at 18%, tests how a developer finds and fixes real problems: X-Ray tracing, structured CloudWatch logging, caching with DAX or ElastiCache, Lambda memory and concurrency tuning, and recognizing which layer — gateway, function, or data store — is actually throttling. Diagnosis before prescription is the skill being measured.",
+   "key_points": [
+    "Metrics show that something is slow; X-Ray traces with subsegments show which downstream call consumed the time.",
+    "Provisioned concurrency is the managed fix for cold-start latency on spiky, latency-sensitive Lambda workloads; warmer pings are fragile workarounds.",
+    "Cache hot, rarely-changing reads (DAX, ElastiCache) when seconds of staleness are acceptable — it cuts both latency and read cost.",
+    "Structured JSON logs with a propagated correlation ID let one request be followed across every service during an incident.",
+    "Throttling has an address: check whether errors originate at API Gateway limits, Lambda concurrency, or the data layer before changing anything."
+   ],
+   "scenarios": [
+    {
+     "id": "aws-dva-sc16",
+     "title": "Slow function, vague logs",
+     "situation": "A Lambda-backed API intermittently takes eight seconds. CloudWatch metrics show duration spikes but not which downstream call — DynamoDB, a third-party API, or S3 — is responsible.",
+     "prompt": "What should the developer add first?",
+     "evidence": [],
+     "choices": [
+      "Raise the function timeout so slow requests eventually finish and stop being noticed",
+      "Enable AWS X-Ray tracing with subsegments around each downstream call — traces show where time inside the request is actually spent",
+      "Add a second Lambda function that retries slow requests and returns whichever finishes first",
+      "Move the API to a larger instance type the team controls"
+     ],
+     "answer": 1,
+     "why": "Metrics tell you a request was slow; distributed tracing tells you which segment consumed the time, which is the information needed to fix it. Raising timeouts hides the symptom, retries can double downstream load, and Lambda has no instance type for the developer to enlarge.",
+     "hint": "You know it is slow. What do you not know that a trace would show?",
+     "objectives": [
+      "Domain 4.1 — Troubleshoot application code: distributed tracing with X-Ray"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-sc17",
+     "title": "Cold starts on a latency promise",
+     "situation": "A customer-facing function is invoked a few times per minute, unpredictably. P99 latency breaches the target, and investigation shows most slow responses are the first request after idle periods.",
+     "prompt": "What is the targeted fix?",
+     "evidence": [],
+     "choices": [
+      "Provisioned concurrency for the function — it keeps initialized execution environments ready, directly attacking cold-start latency",
+      "Increase the function's memory until cold starts stop appearing in graphs",
+      "Schedule a warmer ping every minute from EventBridge, even during traffic spikes and scale-out",
+      "Accept the breaches; p99 is allowed to be ignored a few times per minute"
+     ],
+     "answer": 0,
+     "why": "Provisioned concurrency pre-initializes environments and is the managed answer to predictable cold-start pain on latency-sensitive, spiky workloads. Warmer pings are fragile workarounds that do not scale with concurrency, and extra memory speeds warm code but does not remove initialization.",
+     "hint": "What is different about the slow requests — the code path, or the environment's age?",
+     "objectives": [
+      "Domain 4.2 — Optimize applications: Lambda cold starts"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-sc18",
+     "title": "Reading the same product page a million times",
+     "situation": "A product catalog changes a few times a day but is read thousands of times per minute from DynamoDB, and read costs dominate the bill. Latency targets are tight and slightly stale prices (by seconds) are acceptable.",
+     "prompt": "What optimization fits best?",
+     "evidence": [],
+     "choices": [
+      "Add DAX or ElastiCache as a read cache in front of DynamoDB — hot, rarely-changing reads are served from memory instead of repeatedly from the table",
+      "Switch the table to provisioned capacity and buy enough read units to brute-force the traffic",
+      "Have every client keep its own permanent copy of the catalog and never refresh it",
+      "Denormalize the catalog into SQS messages that consumers replay to answer reads"
+     ],
+     "answer": 0,
+     "why": "Caching is designed for this exact profile: high read volume, low change rate, tolerance for seconds of staleness. Brute-force capacity pays full price for every repeated read, and permanent client copies trade a cost problem for a correctness problem.",
+     "hint": "How often does the answer change, compared with how often the question is asked?",
+     "objectives": [
+      "Domain 4.2 — Optimize applications: caching strategies"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-sc19",
+     "title": "The log that knew",
+     "situation": "After an outage, the team cannot reconstruct what happened: Lambda logs are unstructured text, request IDs differ between the API and downstream services, and half the functions log nothing on error paths.",
+     "prompt": "What observability fix has the highest leverage?",
+     "evidence": [],
+     "choices": [
+      "Turn on the highest CloudWatch pricing tier so more logs are stored by default",
+      "Have each function print its entire environment and payload at the start of every invocation",
+      "Adopt structured JSON logging with a shared correlation ID propagated across calls, and log errors deliberately — one request becomes searchable end to end",
+      "Store logs in an S3 bucket organized by date so the team can download and grep them"
+     ],
+     "answer": 2,
+     "why": "Correlation is what turns separate log streams into one story: a shared request identifier in structured logs lets investigators follow a single failing request across every service. Volume and storage location do not help if the entries cannot be joined, and dumping payloads creates a security problem on top of a debugging problem.",
+     "hint": "When three services log about one request, what lets you prove they are the same request?",
+     "objectives": [
+      "Domain 4.1 — Troubleshoot application code: logging and correlation"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-sc20",
+     "title": "Throttled at the worst moment",
+     "situation": "During a flash sale, an API begins returning 429 and 503 errors. The Lambda functions themselves show low errors and plenty of concurrency headroom, but API Gateway metrics show throttling at the account/usage-plan level.",
+     "prompt": "Where is the bottleneck, and what addresses it?",
+     "evidence": [],
+     "choices": [
+      "The Lambda reserved concurrency, which must be lowered so API Gateway can keep up",
+      "API Gateway throttling limits — raise the usage-plan or account throttle (or request a limit increase) and add client backoff, because requests are being rejected before they reach the functions",
+      "The DynamoDB table, since every API error ultimately comes from the database",
+      "CloudFront caching headers, which are returning the 429 responses themselves"
+     ],
+     "answer": 1,
+     "why": "The evidence places rejection at the gateway, upstream of Lambda: healthy functions plus gateway throttling metrics mean requests never arrived. The fix targets that layer — limits, usage plans, and sane client retry with backoff — not the downstream services that were never reached.",
+     "hint": "Healthy downstream, errors at the door. Which layer is turning people away?",
+     "objectives": [
+      "Domain 4.2 — Optimize applications: throttling and limits"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-dva-x3",
+     "title": "The 3 a.m. throttle nobody saw coming",
+     "domain_id": "dva-troubleshooting",
+     "situation": "A Lambda-backed API is smooth all day, then a partner's nightly batch job hammers it for ten minutes and real users receive 429s and Lambda throttling errors. Reserved concurrency was never set, and the account's concurrency pool is shared with a noisy internal tool.",
+     "prompt": "Which combination protects users with the least redesign?",
+     "choices": [
+      "Set reserved concurrency on the user-facing function to guarantee its capacity, provisioned concurrency if its cold starts also breach latency targets, and request a quota increase while adding client-side backoff with jitter at the partner",
+      "Raise the account concurrency limit only — a bigger shared pool fixes contention",
+      "Move the partner to a separate API stage and give that stage a lower usage-plan throttle, leaving the function unreserved",
+      "Add an SQS queue in front of the function and make the API asynchronous"
+     ],
+     "answer": 0,
+     "why": "Reserved concurrency is the isolation mechanism: it guarantees the function's slice of the pool and caps the noisy neighbor effect; provisioned concurrency addresses cold starts, and backoff with jitter fixes the client behavior. A larger shared pool still lets the internal tool starve users, stage-level throttles do not reserve function capacity, and forcing an async redesign breaks the API contract for a capacity problem.",
+     "hint": "Separate the two different guarantees: capacity isolation versus account ceiling.",
+     "objectives": [
+      "DVA-C02 Domain 4.2 — Optimize applications (concurrency and throttling)",
+      "Domain 4.1 — Troubleshoot throttling with metrics and quotas"
+     ],
+     "mins": 10,
+     "evidence": [
+      [
+       "Symptom",
+       "429s and Lambda throttles during a 10-minute nightly burst"
+      ],
+      [
+       "Context",
+       "Shared account concurrency pool; no reserved concurrency set"
+      ]
+     ]
+    },
+    {
+     "id": "aws-dva-x5",
+     "title": "The rollout that stalls at two pods",
+     "domain_id": "dva-troubleshooting",
+     "situation": "A Helm release upgrades a production API on EKS. kubectl rollout status stalls: the two new pods cycle in CrashLoopBackOff, their readiness probes never pass, and the old pods continue serving traffic. Users see no errors yet, but the release cannot complete. The on-call developer's first instinct is to delete the failing pods so Kubernetes recreates them.",
+     "prompt": "Which sequence is correct?",
+     "choices": [
+      "Leave the serving version alone and diagnose from evidence first — kubectl logs from the previous container and describe for exit codes and probe results — and if the cause is not immediately fixable, complete the rollback (kubectl rollout undo / helm rollback) to a known-good release, then fix the cause in the chart and re-release through the pipeline",
+      "Delete the failing pods repeatedly until a healthy one appears — CrashLoopBackOff is usually transient",
+      "Force the rollout by removing the readiness probes so the new pods receive traffic and can be debugged live by users",
+      "Scale the Deployment to zero and back up — a clean restart clears whatever the rollout carried"
+     ],
+     "answer": 0,
+     "why": "CrashLoopBackOff is deterministic: the container starts, dies, and will die identically on recreation, so deleting pods only restarts the same failure. The evidence lives in the previous container's logs and the pod's describe output. Readiness probes are doing their one job here — keeping unready pods out of the Service is why users see no errors — and the professional order is diagnose from evidence, roll back to known-good if the fix is not immediate, repair the cause (here it will be chart/config-level) in version control, and re-release. Removing probes converts a contained failed release into a live outage.",
+     "hint": "The pods are telling you why they die — which option listens before it acts?",
+     "objectives": [
+      "DVA-C02 Domain 4 — Troubleshooting: read logs and state before changing the system",
+      "Exceed E3 — EKS day-two operation: rollout, readiness, and rollback discipline"
+     ],
+     "mins": 8,
+     "evidence": [
+      [
+       "State",
+       "New pods CrashLoopBackOff, readiness never passing; old pods still serving"
+      ],
+      [
+       "Temptation",
+       "Delete pods, drop probes, or restart the Deployment blind"
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "lessons": [
+  {
+   "domain_id": "dva-development",
+   "title": "Building with AWS Services — Guarantees Before APIs",
+   "concepts": [
+    "Every AWS service makes a small set of promises, and exam questions are built around them. SQS standard queues promise at-least-once, best-effort-order delivery; FIFO queues promise ordering and deduplication within a five-minute window at lower throughput. SNS promises fan-out, not storage. DynamoDB promises single-digit-millisecond access at scale when the key design spreads load. Choosing a service means choosing its guarantees, so start every design by naming which promise the workload actually needs.",
+    "Lambda's execution model shapes code more than its syntax does. Functions are stateless between invocations, run for at most fifteen minutes, scale by adding concurrent execution environments, and can be throttled at account or function concurrency limits. Work that is long, stateful in memory, or needs a custom runtime environment belongs on ECS, Fargate, or EC2. Code that fits Lambda is short, idempotent, and tolerant of being run more than once for the same event.",
+    "DynamoDB rewards key design and punishes its absence. The partition key decides where data lives and how capacity is shared; a low-cardinality or skewed key concentrates traffic into a hot partition that throttles while the table looks underused. Queries only work efficiently along keys you designed in advance, with secondary indexes added deliberately for real access patterns. Scan is the fallback of a design that did not anticipate its questions.",
+    "Event-driven design replaces chains of direct calls with published facts. A producer writes an order event once; SNS, EventBridge, or an SQS queue delivers it to whoever cares, each consumer retrying and scaling on its own schedule. The gains are decoupling and resilience — one slow consumer no longer blocks the producer — and the costs are eventual consistency and harder end-to-end tracing, which is why idempotency and correlation IDs become non-negotiable habits.",
+    "S3 is object storage with strong consistency for reads after writes, eleven-nines durability design, and a rich set of access patterns: presigned URLs for delegated access, event notifications to trigger processing, versioning and Object Lock for protection, and storage classes plus lifecycle rules for cost. Most exam traps involve access control — a bucket is private by default, and the correct answer is almost never to make it public.",
+    "Step Functions and queues solve different coordination problems. A queue decouples two parties that do not need to know about each other; a state machine orchestrates a visible, multi-step workflow with branching, retries, and error handling as first-class structure. When a scenario describes a process with named steps, human approval, or compensation on failure, think orchestration. When it describes buffering, smoothing spikes, or decoupling, think queues."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Access-pattern-first DynamoDB design\n------------------------------------\nAccess patterns (list BEFORE keys):\n 1. Get one order by order ID\n 2. List orders for a customer, newest first\n 3. Get one product's details (read 5000x/min, changes rarely)\n\nDesign:\n PK = ORDER#<orderId>          -> pattern 1 (GetItem)\n GSI1PK = CUSTOMER#<custId>, GSI1SK = date -> pattern 2 (Query)\n Product reads -> DAX/ElastiCache cache in front -> pattern 3\n\nRule: every hot pattern maps to GetItem/Query on a designed key.\nA Scan in the answer = the design missed a pattern."
+   },
+   "pitfalls": [
+    "Assuming SQS standard queues deliver exactly once — they deliver at least once, so consumers must be idempotent.",
+    "Choosing a partition key for convenience (like a date or a status) instead of for even distribution of real traffic.",
+    "Trying to tune Lambda past its platform limits — memory does not extend the 15-minute timeout."
+   ],
+   "try_it": "In a free-tier account, create a standard SQS queue and a Lambda consumer that writes message IDs to DynamoDB with a conditional write. Send the same message three times deliberately, then verify only one record exists. (~25 minutes)"
+  },
+  {
+   "domain_id": "dva-security",
+   "title": "Identity, Secrets, and Encryption as Code-Level Decisions",
+   "concepts": [
+    "Authentication and authorization answer different questions and fail in different ways. Authentication establishes identity — a user pool issues signed tokens after sign-in, and an API Gateway authorizer validates them on each request. Authorization establishes permission — IAM policies for AWS callers, and application-level checks for business rules like 'this invoice belongs to this customer.' A system can authenticate perfectly and still leak data if object-level authorization is skipped, which is a favorite exam scenario.",
+    "Cognito's two halves are routinely confused. User pools are the identity provider: sign-up, sign-in, and JWTs for your own application's users. Identity pools (federated identities) exchange an external login for temporary AWS credentials that grant direct, IAM-scoped access to AWS resources. If the scenario is about users logging into your app, it is a user pool; if it is about granting AWS permissions to those users, an identity pool is also involved.",
+    "IAM least privilege is a concrete authoring discipline, not a slogan. A Lambda execution role should list the specific actions (for example dynamodb:GetItem, PutItem) against the specific table ARN the code uses, plus the basic logs permissions Lambda needs. Wildcards appear in answers as the tempting shortcut, and they are wrong whenever a scoped alternative exists. Policy evaluation always ends at an explicit deny, and permission boundaries can cap even what an administrator creates.",
+    "Secrets have a lifecycle — creation, distribution, rotation, revocation — and plaintext configuration only handles the first step. Secrets Manager stores the value, scopes retrieval by IAM, logs access, and rotates supported database credentials automatically while applications fetch the current value at runtime. Parameter Store SecureString suits general configuration and simpler secrets. Environment variables, code, and images freeze a secret at deploy time and scatter copies everywhere the artifact travels.",
+    "Encryption questions are really key-management questions. SSE-S3 encrypts with Amazon-managed keys and no visibility. SSE-KMS with a customer managed key adds a key policy you control, CloudTrail records of every use, optional automatic rotation, and the ability to disable the key to cut off access. TLS protects data in transit and is expected everywhere, but it says nothing about data at rest. When a scenario mentions audit, control, or disabling a key, it is asking for KMS."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Least-privilege execution role (sketch)\n--------------------------------------\nAllow:\n  dynamodb:GetItem, dynamodb:PutItem\n  Resource: arn:aws:dynamodb:us-east-1:<acct>:table/Orders\n  logs:CreateLogStream, logs:PutLogEvents\n  Resource: arn:aws:logs:us-east-1:<acct>:log-group:/aws/lambda/orders:*\nDeny / Not granted:\n  dynamodb:* on *        <- the 'easier' version, and the audit finding\n  secretsmanager:*       <- code needs GetSecretValue on ONE secret ARN\n\nCheck: could compromised code delete the table? Export it? Reach S3?\nIf yes to any, the role is broader than the code."
+   },
+   "pitfalls": [
+    "Treating an API key as user authentication — keys identify clients for throttling and plans, not people.",
+    "Reaching for a user pool when the scenario needs AWS credentials (identity pool), or the reverse.",
+    "Encrypting with KMS but granting kms:* to everyone, which quietly returns key control to anyone."
+   ],
+   "try_it": "Take any Lambda function you have written, print its execution role policy, and rewrite it to named actions on named ARNs only. Deploy to a test function and confirm the code still works end to end. (~20 minutes)"
+  },
+  {
+   "domain_id": "dva-deployment",
+   "title": "Shipping Safely — Pipelines, Aliases, and Rollback That Works",
+   "concepts": [
+    "A deployment pipeline is a chain of custody for an artifact. Source is versioned, the build produces one immutable artifact, tests gate its promotion, and the same artifact — not a rebuild — advances through staging to production. CodePipeline orchestrates the stages, CodeBuild compiles and tests, and CodeDeploy or SAM performs the rollout. Any step where a human rebuilds, re-zips, or edits in place breaks the chain and the audit trail with it.",
+    "Lambda versions and aliases turn deployment into traffic management. Each publish creates an immutable version; an alias is a movable pointer that can split traffic by weight between two versions. CodeDeploy's canary and linear configurations move that weight on a schedule, watch CloudWatch alarms, and shift it back automatically on breach. This is why 'deploy' for Lambda should mean 'shift a percentage,' not 'replace everything at midnight.'",
+    "Infrastructure as code follows the same promotion rule as application code. One SAM or CloudFormation template, parameterized for environment differences, is reviewed in change sets before application and checked for drift afterward. Parameters vary values; they should not vary structure. The failure mode to recognize is plural templates quietly diverging until staging no longer predicts production behavior.",
+    "Configuration is a separate artifact with a separate cadence. Feature flags, limits, and endpoints change far more often than code, and AppConfig exists to deploy those changes with validation, gradual rollout, and automatic rollback of its own. Baking operational values into code or environment variables forces a full redeploy — and a full release's risk — for a one-line settings change.",
+    "Rollback is a property you design before you need it. It requires the previous artifact to still exist (immutable versions), traffic to be shiftable back (aliases, blue/green), and the data layer to tolerate both versions (backward-compatible, expand-then-contract schema changes). A destructive migration or overwritten artifact discovered during an incident means the deployment strategy never actually included rollback, whatever the diagram said."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Canary deployment for a Lambda alias (SAM sketch)\n-------------------------------------------------\nAutoPublishAlias: prod\nDeploymentPreference:\n  Type: Canary10Percent10Minutes\n  Alarms: [ ErrorRateAlarm, LatencyP99Alarm ]\n  Hooks: PreTraffic -> validation function\n\nTimeline:\n t+0    prod alias: 90% old / 10% new\n t+10m  alarms green -> 100% new\n any    alarm breaches -> CodeDeploy shifts back to 100% old\n\nRollback cost when designed this way: one alarm, zero humans."
+   },
+   "pitfalls": [
+    "Shifting 100% of traffic to an unproven version — the staging environment is not production traffic.",
+    "Letting failing tests pass the build (exit code swallowed), which converts the pipeline's main gate into decoration.",
+    "Running a destructive database migration at application startup, destroying the old version's ability to run."
+   ],
+   "try_it": "Deploy a trivial Lambda with SAM using a canary DeploymentPreference and an alarm on errors. Publish a deliberately erroring version and watch CodeDeploy roll it back automatically. (~30 minutes)"
+  },
+  {
+   "domain_id": "dva-troubleshooting",
+   "title": "Finding the Slow, the Throttled, and the Silent",
+   "concepts": [
+    "Troubleshooting on AWS is layer identification. A user-visible error can originate at API Gateway (throttling, integration timeouts), Lambda (errors, timeouts, concurrency limits), or the data layer (DynamoDB throttling, hot partitions), and each layer publishes different metrics. Read the evidence for which layer rejected or delayed the request before changing anything — the most common exam trap is a healthy downstream service being 'fixed' for an upstream throttle.",
+    "Metrics, logs, and traces answer different questions. CloudWatch metrics say how much and how often; logs say what the code believed was happening; X-Ray traces say where time went across services, with subsegments for each downstream call. A mature answer usually combines them: alarm on the metric, investigate in the logs, and localize with the trace. Structured JSON logs with a propagated correlation ID are what make the log step possible at all.",
+    "Lambda performance is mostly memory, concurrency, and initialization. Memory also controls CPU share, so raising memory can shorten duration and sometimes lower cost despite the higher per-millisecond price — measure both. Concurrency is capped per account and region; reserved concurrency guarantees capacity for one function, provisioned concurrency pre-warms environments to remove cold starts. Cold starts specifically punish the first request after idle, which shows up at p99 long before it shows at the average.",
+    "Caching is an optimization with a correctness price, so it is chosen from the workload's profile: read-heavy, write-light, and tolerant of brief staleness. DAX gives microsecond reads for DynamoDB with minimal code change; ElastiCache serves broader caching and data-structure needs. The distractors in caching scenarios either cache data that changes constantly, demand strong consistency the cache cannot give, or skip the cache and brute-force capacity at full price.",
+    "Limits and quotas are part of the architecture, not paperwork. API Gateway throttles, Lambda concurrency, and DynamoDB capacity all fail closed under load, usually during the traffic spike you least want to debug. Designing for them means client retries with exponential backoff and jitter, alarms on the approach to limits, and limit-increase requests made before the launch, sale, or migration that will need them."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Localizing an 8-second request\n-------------------------------\nCloudWatch: Lambda Duration p99 = 8.1s, Errors = 0\nAPI Gateway: IntegrationLatency ~= Duration (so not gateway overhead)\nX-Ray trace for one slow request:\n  Lambda segment            8.05s\n   |- DynamoDB GetItem      0.04s\n   |- HTTPS third-party     7.90s   <-- the time lives here\n   |- S3 PutObject          0.09s\nAction: timeout + retry-with-backoff + circuit breaker on the\nthird-party call, cache its response where the business allows.\nNo Lambda setting would have fixed this."
+   },
+   "pitfalls": [
+    "Treating averages as health — cold starts and tail latency live at p95/p99, not at the mean.",
+    "Adding retries without backoff or a cap, converting a slow dependency into a self-inflicted denial of service.",
+    "Caching first and asking about staleness later; the consistency requirement decides whether a cache is allowed at all."
+   ],
+   "try_it": "Enable X-Ray on a small API you own (or build a two-function sample), add subsegments around its DynamoDB and HTTP calls, generate twenty requests, and identify the slowest segment from the service map. (~25 minutes)"
+  },
+  {
+   "title": "Resilient Consumers: DLQs, Partial Batches, and Lambda Destinations",
+   "domain_id": "dva-development",
+   "concepts": [
+    "Every asynchronous Lambda integration needs a failure address. SQS dead-letter queues capture messages that fail processing after maxReceiveCount attempts; the redrive policy (and, for Lambda event source mappings, the maximum concurrency and ReportBatchItemFailures setting) decides how a poison message is isolated instead of blocking or silently vanishing",
+    "Partial batch responses are the professional default for SQS-triggered Lambda: the function returns only the failed message IDs, SQS retries just those, and the 999 good messages in the batch are not reprocessed — without it, one bad record replays the whole batch and multiplies duplicate side effects",
+    "Lambda destinations route invocation outcomes as data: on-success and on-failure destinations (SQS, SNS, EventBridge, another Lambda) capture the full payload and error for asynchronous invocations, giving you an audit trail that a bare DLQ (which applies to SQS sources, not async invokes) does not",
+    "EventBridge Pipes and Scheduler close the remaining integration gaps: Pipes moves records point-to-point between sources (SQS, Kinesis, DynamoDB Streams, MSK) and targets with optional filtering and enrichment — no glue Lambda to write; Scheduler invokes targets on one-time or cron schedules at scale, replacing the 'cron instance' anti-pattern",
+    "Idempotency ties it together: at-least-once delivery at every hop means the consumer, not the transport, owns exactly-once effects — conditional writes keyed on a business ID, processed-message tables with TTLs, and idempotency keys on payment-style APIs"
+   ],
+   "example": {
+    "code": "Partial batch response (Python, SQS event source mapping with ReportBatchItemFailures):\n  def handler(event, context):\n      failures = []\n      for record in event['Records']:\n          try:\n              process(json.loads(record['body']))\n          except Exception:\n              failures.append({'itemIdentifier': record['messageId']})\n      return {'batchItemFailures': failures}  # only these retry / reach the DLQ",
+    "lang": "text",
+    "walkthrough": "The exam distinguishes three failure shelves: the DLQ (message-level, after retries), the on-failure destination (invocation-level, with payload and error context), and CloudWatch (observation only). A scenario asking 'preserve the failed event with its error for replay' wants a destination; 'stop one bad message blocking the queue' wants DLQ plus partial batch."
+   },
+   "pitfalls": [
+    "Enabling a DLQ but never alarming on its depth — an unmonitored DLQ is a silent data-loss shelf",
+    "Returning success for a whole batch when one record failed, deleting good and bad alike",
+    "Writing a glue Lambda for a point-to-point move that EventBridge Pipes does natively"
+   ],
+   "try_it": "Add ReportBatchItemFailures to one SQS-triggered function, send a batch with one malformed message, and verify only that message retries and lands in the DLQ."
+  },
+  {
+   "title": "Containers for Developers: ECR, ECS on Fargate, and App Runner",
+   "domain_id": "dva-development",
+   "concepts": [
+    "DVA-C02 Domain 1 expects working container fluency: build an image, push it to Amazon ECR (with scan-on-push and lifecycle policies), and run it — the exam's gravity is ECS on Fargate, where a task definition declares image, CPU/memory, the task execution role (pull image, write logs) and the separate task role (what the code may call)",
+    "The execution-role versus task-role split is the most-tested container fact: conflating them either breaks image pulls or over-privileges application code. Secrets enter tasks as references to Secrets Manager or Parameter Store resolved by the execution role — never as plaintext environment values in the task definition",
+    "AWS App Runner is the PaaS on-ramp: point it at an ECR image or a GitHub repo and it builds, deploys, load-balances, and auto-scales a web service with no cluster concepts at all — the right answer when a scenario wants containers with the least operational overhead",
+    "Deployment safety mirrors Lambda practice: ECS rolling deployments with minimumHealthyPercent/maximumPercent, circuit-breaker rollback on failed health checks, and CodeDeploy blue/green for services behind an ALB when traffic shifting must be weighted and alarmed",
+    "For APIs that outgrow a single container pattern, AppSync adds managed GraphQL (resolvers onto DynamoDB, Lambda, and HTTP with built-in caching and subscriptions) and API Gateway adds WebSocket APIs for two-way channels — both are in-scope developer surfaces candidates under-study"
+   ],
+   "example": {
+    "code": "Task definition essentials (JSON excerpt):\n  \"executionRoleArn\": \".../ecsTaskExecutionRole\",   <- pulls image, writes logs, reads secrets\n  \"taskRoleArn\": \".../ordersTaskRole\",              <- the code's own AWS permissions\n  \"secrets\": [{ \"name\": \"DB_PASSWORD\", \"valueFrom\": \"arn:aws:secretsmanager:...:secret:db\" }]\n  \"logConfiguration\": { \"logDriver\": \"awslogs\", \"options\": { \"awslogs-group\": \"/ecs/orders\" } }",
+    "lang": "text",
+    "walkthrough": "When a scenario says 'the team knows Docker but has no Kubernetes or cluster experience and wants the least to manage,' the ladder is App Runner (least) -> ECS on Fargate -> ECS on EC2 -> EKS (most control, most overhead). Exam questions reward the rung that matches the stated operational appetite, not the most powerful rung."
+   },
+   "pitfalls": [
+    "Putting application AWS credentials in the execution role, or image-pull permissions in the task role",
+    "Baking secrets into the image or as plaintext task-definition environment variables",
+    "Choosing EKS for a two-person team with no Kubernetes experience — control they cannot operate"
+   ],
+   "try_it": "Push one container image to ECR with scan-on-push, run it on Fargate behind an ALB, and point to which role pulled the image and which role your code used."
+  },
+  {
+   "title": "EKS for Developers: Clusters, Pods, and the Workload You Actually Ship",
+   "domain_id": "dva-development",
+   "concepts": [
+    "An EKS cluster splits in two: the control plane (the Kubernetes API and its state, run by AWS) and the data plane your pods actually run on — either managed node groups (EC2 instances grouped and upgraded as a unit, 'node group' in every console screen) or EKS Fargate profiles, which run individual pods serverlessly with no nodes to patch; a developer chooses between them by workload shape — steady services suit node groups, spiky or isolated jobs suit Fargate profiles — and must be able to say which one a given workload is on before troubleshooting it",
+    "The workload primitives are the developer's vocabulary: a pod is the smallest runnable unit (one or more containers sharing network and storage), a Deployment keeps a declared number of pod replicas alive and replaces them in a controlled rollout, a Service gives those changing pods one stable name and address, a namespace partitions a cluster between teams and environments, and an Ingress routes external HTTP traffic to Services — on EKS usually through the AWS Load Balancer Controller, which turns an Ingress into a real Application Load Balancer",
+    "kubectl is the developer's daily tool and the exam-to-job bridge: kubectl get and describe show what the cluster believes, kubectl logs shows what the container said (with the previous-container flag for a pod that already crashed), kubectl apply changes desired state from a manifest file held in version control, and kubectl rollout status and rollout undo watch and reverse a release — fluency means reaching for these before reaching for the console, because the console cannot show you a pod's events in the order a debugger needs them",
+    "A pod gets AWS permissions through its identity, never through its node: EKS Pod Identity (and its predecessor IRSA — IAM Roles for Service Accounts, built on the cluster's OIDC provider) binds a Kubernetes service account to exactly one IAM role, so the orders pod can hold a DynamoDB role the billing pod cannot use; the two anti-patterns are the node-wide instance role (every pod on the node inherits every permission — one compromised container owns them all) and static access keys baked into an image or a plain Secret (leaked with the image, rotated by hand, owned by nobody)",
+    "Configuration and secrets are injected, not baked: ConfigMaps carry non-sensitive settings (endpoints, feature flags, table names) as environment or mounted files, while real secrets come from AWS Secrets Manager or SSM Parameter Store — surfaced into the cluster by the External Secrets operator or the Secrets Store CSI driver — so rotating the secret in AWS rotates it for the workload without rebuilding an image; a password committed in a manifest in git is a breach that happens to be version-controlled",
+    "A pod that cannot state its needs cannot be scheduled or trusted: resource requests tell the scheduler what the pod needs (and what the Horizontal Pod Autoscaler measures against), limits cap what it may consume before being throttled or OOMKilled, the readiness probe answers 'may I receive traffic yet?' (a failing readiness probe removes the pod from the Service without killing it), and the liveness probe answers 'am I wedged and in need of restart?' — a service deployed without probes will happily route production traffic to containers that are up but not ready, which is the most common first-week EKS outage"
+   ],
+   "example": {
+    "code": "The developer's EKS workload, assembled (DVA-C02 Domains 1 + 3, container slice):\n  Image:      built in CI, pushed to ECR, referenced by immutable tag/digest\n  Identity:   service account -> EKS Pod Identity / IRSA -> one scoped IAM role\n  Workload:   Deployment (replicas, requests/limits, readiness + liveness probes)\n  Exposure:   Service + Ingress -> AWS Load Balancer Controller -> ALB\n  Config:     ConfigMap for settings; Secrets Manager via external secrets for secrets\n  Daily loop: kubectl get / describe / logs / apply / rollout status",
+    "lang": "text",
+    "walkthrough": "Exam technique meets job technique: DVA-C02 asks the container question at awareness depth (which service, which registry, which deployment shape); the Synechron-style developer job asks it at operating depth — deploy, configure, and manage the API on EKS/ECS, with Kubernetes and Helm preferred by name. This lesson teaches the operating slice the job assigns while staying inside the developer's lane: workload, identity, config, probes — cluster design and administration remain platform work, and knowing that boundary is itself examinable judgment."
+   },
+   "pitfalls": [
+    "Giving the pod the node's IAM role because it is already there — every container on that node now shares the broadest permission any of them needed",
+    "Baking secrets or environment-specific endpoints into the image — every environment change becomes a rebuild, and the image itself becomes a credential leak",
+    "Deploying without readiness probes and calling the resulting traffic-to-dead-pods outage a load-balancer problem — the ALB routed exactly where the Service told it to",
+    "Setting no resource requests, then blaming the cluster when the scheduler packs pods onto a node that cannot serve them — unscheduled demand is still demand"
+   ],
+   "try_it": "Take one containerized API you know (or this program's ECS example) and write its EKS shape on one page: compute lane (managed node group or Fargate profile), the service account and the single IAM role it should hold, the ConfigMap entries, the secret's home in Secrets Manager, and the readiness probe path. Any blank line is a production incident scheduled in advance."
+  },
+  {
+   "title": "Operate EKS Day Two: Rollouts, Scaling, and the Broken Pod",
+   "domain_id": "dva-troubleshooting",
+   "concepts": [
+    "A rollout is a controlled experiment, not a hope: a Deployment update replaces pods gradually against the readiness probe, kubectl rollout status reports whether the new replica set actually became ready, and kubectl rollout undo returns to the previous replica set in seconds — which is why the professional sequence for a bad release is roll back first and diagnose from the preserved evidence, not debug forward while users absorb the failure; Helm is the release mechanism that makes this repeatable, packaging manifests into a chart with values per environment, a release history, and a helm rollback that matches the pipeline's record",
+    "Scaling has three lanes and they are not interchangeable: the Horizontal Pod Autoscaler (HPA) adds pod replicas when CPU or a custom metric crosses target — it scales the workload; Karpenter (or the older Cluster Autoscaler) adds or removes nodes when pods cannot be scheduled — it scales the capacity under the workload; and neither fixes a slow database, an undersized request setting, or a downstream throttle — an HPA faithfully multiplying calls into a throttled DynamoDB table is an outage with better automation",
+    "The broken pod has a short decision tree, worked from evidence in order: CrashLoopBackOff means the container starts and dies — read kubectl logs of the previous container and describe for the exit code (application error, bad config, missing secret) before touching anything else; ImagePullBackOff means the image never arrived — tag or digest wrong, ECR permission missing, or the node cannot reach the registry; Pending means the scheduler cannot place the pod — requests exceed any node's room, a node group is at capacity, or a Fargate profile does not match the namespace and labels; OOMKilled means the container exceeded its memory limit — the limit, the workload's real appetite, or a leak is the argument to have, with numbers",
+    "Observability on EKS is assembled, not automatic: Container Insights collects cluster, node, pod, and container metrics and logs into CloudWatch, application logs reach CloudWatch Logs through the Fluent Bit collector (or the CloudWatch agent) running as a DaemonSet, and a request is traced the same way as anywhere else in this program — correlation IDs in the logs plus X-Ray or OpenTelemetry traces — so 'the pod restarted twice at 03:00' becomes a queryable fact with the exit code attached, not a story told in the incident channel",
+    "Currency governs which exam this depth serves: DVA-C02 can be taken only through November 30, 2026, and DVA-C03 (registration opened October 27, 2026; delivery from December 1, 2026) carries the container and AI-assisted development demand further — a candidate whose date falls after November 30 belongs in the dva-c03 program, and nothing in this lesson is wasted there, because EKS operation is a job skill first and an exam topic second; a DVA-C02 credential earned by the deadline stays active through its original expiration"
+   ],
+   "example": {
+    "code": "Day-two EKS triage card (Domain 4 + exceed E3):\n  Symptom               First evidence                  Usual cause lane\n  CrashLoopBackOff      logs --previous + exit code     app error / config / secret\n  ImagePullBackOff      describe events + image ref     tag, ECR permission, registry reach\n  Pending               describe pod events             requests, capacity, Fargate match\n  Ready=0, running      readiness probe result          app up, not yet (or never) ready\n  OOMKilled             describe last state             limit vs real memory appetite\n  Rule: roll back the release first when users are affected; diagnose from evidence second",
+    "lang": "text",
+    "walkthrough": "Worked pattern: a Helm release upgrades an API; rollout status stalls, two new pods sit in CrashLoopBackOff, the old pods keep serving because readiness gates the Service. The junior move is to delete pods and watch them recreate identically. The operating move is: rollout undo to restore full health, then logs --previous on a failed pod shows the new version requires an environment variable the chart's values file never set — the fix lands in the chart, the pipeline re-releases, and the incident record names the missing value, not 'Kubernetes issues.'"
+   },
+   "pitfalls": [
+    "Debugging a bad rollout forward while it is live — every minute of diagnosis is a minute of user-visible failure that rollout undo would have ended",
+    "Treating Helm and kubectl edits as interchangeable — a manual kubectl patch the chart does not know about is drift the next release will silently revert, usually mid-incident",
+    "Scaling pods with an HPA to fix a downstream throttle — more replicas making more calls into the same limit fails faster and costs more",
+    "Reading only the current container's logs for a crashing pod — the crash already happened in the previous container; its logs are the evidence"
+   ],
+   "try_it": "Rehearse the tree before you need it: in a practice namespace, deploy a small workload three broken ways — a wrong image tag, a missing environment variable, and a memory limit set absurdly low — and for each, write the kubectl evidence you would collect and the state you expect to see (ImagePullBackOff, CrashLoopBackOff, OOMKilled) before you check. Triage speed is a rehearsed skill."
+  }
+ ],
+ "labs": [
+  {
+   "id": "aws-dva-lab1",
+   "domain_id": "dva-development",
+   "title": "Idempotent Order Consumer",
+   "objective": "Build an SQS-to-Lambda consumer that processes duplicate deliveries safely.",
+   "steps": [
+    "Create a standard SQS queue and a DynamoDB table keyed by order ID.",
+    "Write a Lambda function triggered by the queue that writes each order with a conditional (attribute-not-exists) write.",
+    "Grant the function only the SQS and DynamoDB permissions it needs via its execution role.",
+    "Publish the same test order message three times from the console or CLI.",
+    "Add a second message with a different order ID and publish it once."
+   ],
+   "checks": [
+    "The DynamoDB table contains exactly one item per order ID despite duplicate sends.",
+    "CloudWatch Logs show the duplicate was detected and skipped, not errored.",
+    "The execution role policy names specific actions and ARNs — no wildcards on resources."
+   ]
+  },
+  {
+   "id": "aws-dva-lab2",
+   "domain_id": "dva-deployment",
+   "title": "Canary Release with Automatic Rollback",
+   "objective": "Deploy a Lambda function with SAM using a canary preference and prove automatic rollback works.",
+   "steps": [
+    "Create a minimal Lambda function and SAM template with an auto-published prod alias.",
+    "Configure DeploymentPreference as Canary10Percent10Minutes with a CloudWatch alarm on the function's Errors metric.",
+    "Deploy the healthy version and confirm the alias serves 100 percent of traffic.",
+    "Publish a new version that deliberately returns errors on most invocations.",
+    "Watch the deployment in the CodeDeploy console during the canary window."
+   ],
+   "checks": [
+    "Traffic initially shifts only ten percent to the new version.",
+    "The alarm fires and CodeDeploy rolls the alias back to the previous version without manual action.",
+    "Invoking the API after rollback returns healthy responses."
+   ]
+  },
+  {
+   "id": "aws-dva-lab3",
+   "domain_id": "dva-troubleshooting",
+   "title": "Trace a Slow Request End to End",
+   "objective": "Use X-Ray and structured logs to localize latency in a small multi-service API.",
+   "steps": [
+    "Build or reuse an API Gateway + Lambda endpoint that calls DynamoDB and one external HTTPS endpoint.",
+    "Enable active X-Ray tracing on the Lambda function and API Gateway stage.",
+    "Add X-Ray subsegments around the DynamoDB and HTTPS calls, and switch logging to JSON including the request ID.",
+    "Generate a burst of requests, including several after an idle gap to observe cold starts.",
+    "Open the X-Ray service map and trace list and identify the slowest segment."
+   ],
+   "checks": [
+    "Each trace shows subsegments with timings that add up to the total duration.",
+    "You can name which downstream call dominates slow requests, with a trace ID as evidence.",
+    "Logs for one request can be retrieved across services using its correlation/request ID."
+   ]
+  },
+  {
+   "id": "aws-dva-lab-x1",
+   "title": "Poison-Message Drill: Partial Batches, DLQ, and Replay",
+   "objective": "Build an SQS-to-Lambda consumer that survives a poison message: good records process once, the bad record is isolated to the DLQ with an alarm, and you replay it after a fix.",
+   "steps": [
+    "Create a standard queue with a dead-letter queue (maxReceiveCount 3) and a Lambda event source mapping with ReportBatchItemFailures enabled.",
+    "Implement the handler to return batchItemFailures for malformed records and write successful order IDs with a conditional DynamoDB write.",
+    "Send a batch of 10 messages with message 7 deliberately malformed; verify 9 items land in DynamoDB exactly once.",
+    "Confirm the malformed message reaches the DLQ after retries and that a CloudWatch alarm on ApproximateNumberOfMessagesVisible fires.",
+    "Fix the payload, redrive the DLQ message to the source queue, and verify it now processes — capture the before/after queue depths as evidence."
+   ],
+   "checks": [
+    {
+     "command_pattern": "ReportBatchItemFailures",
+     "expect_contains": "enabled",
+     "hint": "The event source mapping must report per-item failures, not whole-batch failure"
+    },
+    {
+     "command_pattern": "DynamoDB",
+     "expect_contains": "once",
+     "hint": "Each good order ID must appear exactly once after the poison batch"
+    },
+    {
+     "command_pattern": "alarm",
+     "expect_contains": "DLQ",
+     "hint": "An alarm on DLQ depth must exist and have fired during the drill"
+    }
+   ],
+   "success_message": "You have operated the full failure lifecycle — isolate, alarm, fix, redrive — that DVA-C02 troubleshooting questions assume you have done by hand."
+  },
+  {
+   "id": "aws-dva-lab-x2",
+   "title": "Ship It on EKS: Deploy, Break, Roll Back, and Hand Off",
+   "objective": "Execute the developer EKS loop the exceed rows require: take a containerized API from ECR onto a real, small EKS cluster in your own account — with pod identity, probes, Helm release, ALB ingress, a new-version rollout, an injected failure diagnosed with kubectl, a rollback, an HPA load test, and a clean teardown — handed off as an operations runbook.",
+   "steps": [
+    "Prepare the ground: in your own AWS account set a budget alarm before creating anything, then create a small EKS cluster with one managed node group (eksctl or the console), record its Kubernetes version and node group size, and confirm kubectl reaches the cluster — every later figure in this lab is observed on this cluster, not quoted.",
+    "Publish the image: build the API's container image, push it to Amazon ECR with an immutable tag, and record the exact image reference (registry, repository, tag/digest) the release will use — no latest-only releases.",
+    "Give the workload its own identity: create the Kubernetes service account for the API and bind it, via EKS Pod Identity or IRSA, to a scoped IAM role granting only the AWS access this API needs (for example one DynamoDB table or one SQS queue); prove from inside a pod that the workload can perform exactly that action and is denied an unrelated one.",
+    "Release with Helm: package or adopt a Helm chart for the API with values per environment, a Deployment carrying resource requests/limits and readiness and liveness probes, and a Service; helm install into a dedicated namespace, watch kubectl rollout status to completion, and record the release name and revision.",
+    "Expose and observe: add an Ingress served by the AWS Load Balancer Controller so the API answers over its ALB address, confirm Container Insights / CloudWatch Logs are receiving the pods' logs and metrics, and record the healthy baseline (replica count, response check, log query) in the runbook.",
+    "Roll out, break, and roll back: release chart revision 2 with one deliberate defect (a missing environment variable is the classic), observe CrashLoopBackOff and the stalled rollout while the old pods keep serving, diagnose from kubectl logs --previous and describe evidence, execute the rollback (kubectl rollout undo or helm rollback) to full health, then fix the defect in the chart, re-release cleanly, and record both the failure evidence and the fix in the runbook.",
+    "Scale and hand off: configure a Horizontal Pod Autoscaler on a stated CPU target, drive load until the HPA adds replicas, record before/after replica counts and the metric that moved; then write the operations runbook handoff (deploy, rollback, scaling, and broken-pod triage procedures), tear the cluster and its load balancer down completely, and verify no cluster, node group, or ALB charges remain."
+   ],
+   "checks": [
+    {
+     "command_pattern": "EKS Pod Identity",
+     "expect_contains": "service account",
+     "hint": "The workload must run under its own service account bound to a scoped IAM role via EKS Pod Identity or IRSA"
+    },
+    {
+     "command_pattern": "Helm",
+     "expect_contains": "rollout",
+     "hint": "The release must be a Helm release whose rollout is watched to completion and whose revision history supports rollback"
+    },
+    {
+     "command_pattern": "CrashLoopBackOff",
+     "expect_contains": "kubectl logs",
+     "hint": "The injected failure must be diagnosed from kubectl logs of the previous container and rolled back, not deleted-and-hoped"
+    },
+    {
+     "command_pattern": "Horizontal Pod Autoscaler",
+     "expect_contains": "runbook",
+     "hint": "The handoff runbook must record the Horizontal Pod Autoscaler behavior and the teardown verification"
+    }
+   ],
+   "success_message": "You have operated the EKS developer loop, not just described it — imaged, identified, released, exposed, broken, diagnosed, rolled back, scaled, documented, and torn down — the E3/E4 exceed loop for DVA-C02."
+  }
+ ],
+ "simulations": [
+  {
+   "id": "aws-dva-sim-1",
+   "title": "The checkout queue that backs up at noon",
+   "kind": "troubleshoot",
+   "domain_id": "dva-development",
+   "difficulty": 1,
+   "brief": "Development with AWS Services in practice. A retail API publishes order events to a standard SQS queue. At lunch the consumer Lambda polls in batches, a few messages are processed twice, and finance complains that duplicate charges are a real risk. Throughput, not ordering, is the priority.",
+   "steps": [
+    {
+     "symptom": "A retail API publishes order events to a standard SQS queue. At lunch the consumer Lambda polls in batches, a few messages are processed twice, and finance complains that duplicate charges are a real risk. Throughput, not ordering, is the priority.",
+     "evidence": [
+      [
+       "The checkout queue that backs up at noon",
+       "What change best protects the downstream payment step without redesigning for strict ordering?"
+      ],
+      [
+       "hint",
+       "Ask what delivery guarantee a standard queue actually makes."
+      ]
+     ],
+     "options": [
+      "Move everything to a FIFO queue and enable deduplication — strict ordering solves the duplicate problem outright",
+      "Keep the standard queue and make the consumer idempotent, keyed on the order ID — standard queues are at-least-once, so duplicates must be handled in code",
+      "Increase the Lambda batch size to 10,000 so messages are processed before duplicates can appear",
+      "Shorten the visibility timeout to zero so any duplicate is deleted immediately"
+     ],
+     "correct": 1,
+     "explain": "Standard SQS queues deliver at least once, so a well-built consumer assumes duplicates and uses an idempotency key such as the order ID stored conditionally in DynamoDB. FIFO would cap throughput and impose ordering the business does not need, while batch size and visibility tricks do not remove the delivery guarantee."
+    },
+    {
+     "symptom": "A DynamoDB table stores product reviews by product ID. One viral product receives thousands of writes per second while the rest are quiet, and writes begin throttling even though provisioned capacity looks sufficient on paper.",
+     "evidence": [
+      [
+       "Hot partition on a product table",
+       "What is the most likely cause and best first fix?"
+      ],
+      [
+       "hint",
+       "Where is capacity actually allocated — to the table as a whole, or per key?"
+      ]
+     ],
+     "options": [
+      "The table needs a global secondary index on review date — indexes spread writes evenly",
+      "Raise the table's provisioned write capacity and wait — throttling is always a total-capacity problem",
+      "Add a random suffix or high-cardinality element to the partition key for the hot item — capacity is per partition key, so one key can throttle while the table has headroom",
+      "Switch the table to on-demand mode and add a DAX cluster in the same change — both are required together"
+     ],
+     "correct": 2,
+     "explain": "DynamoDB distributes capacity across partition keys, so a single extremely hot key can hit its per-partition limits while aggregate capacity is unused. Write sharding the hot key, or choosing a more distributed key design, addresses the actual bottleneck; simply raising table capacity does not move the per-key ceiling."
+    },
+    {
+     "symptom": "An image-processing job takes about twelve minutes per file. A developer puts it in a Lambda function, sets memory higher and higher, and is surprised that every run still stops at the same wall-clock limit.",
+     "evidence": [
+      [
+       "Long task, short timeout",
+       "What should the design do instead?"
+      ],
+      [
+       "hint",
+       "Which Lambda limit does memory not move?"
+      ]
+     ],
+     "options": [
+      "Move the long-running work to Amazon ECS on Fargate or a similar container service, triggered by the upload event — Lambda has a hard maximum execution time",
+      "Keep Lambda and split each image across ten concurrent invocations that share one file handle",
+      "Raise Lambda memory to the maximum, because memory and timeout scale together without limit",
+      "Put the file in S3 Glacier and let retrieval finish the processing"
+     ],
+     "correct": 0,
+     "explain": "Lambda enforces a maximum invocation duration of fifteen minutes regardless of memory, so work that regularly approaches or exceeds that belongs on a container or instance service designed for longer tasks. Memory tuning improves CPU per invocation but never extends the time ceiling, and splitting one sequential job across invocations does not change its total runtime."
+    }
+   ],
+   "debrief": "Across these cases the pattern is consistent: Standard SQS queues deliver at least once, so a well-built consumer assumes duplicates and uses an idempotency key such as the order ID stored conditionally in DynamoDB.",
+   "points": 30
+  },
+  {
+   "id": "aws-dva-sim-2",
+   "title": "Secrets in the environment",
+   "kind": "troubleshoot",
+   "domain_id": "dva-security",
+   "difficulty": 2,
+   "brief": "Security in practice. A Lambda function's database password sits in a plaintext environment variable. It has been copied into screenshots and a ticket. The team needs rotation without redeploying code.",
+   "steps": [
+    {
+     "symptom": "A Lambda function's database password sits in a plaintext environment variable. It has been copied into screenshots and a ticket. The team needs rotation without redeploying code.",
+     "evidence": [
+      [
+       "Secrets in the environment",
+       "What is the best replacement?"
+      ],
+      [
+       "hint",
+       "What needs to happen at rotation time — a redeploy, or a fresh lookup?"
+      ]
+     ],
+     "options": [
+      "Encrypt the environment variable with a KMS key and keep copying the value into tickets when needed",
+      "Move the credential to AWS Secrets Manager, reference it at runtime through the function's IAM role, and enable automatic rotation — code fetches the current secret, nothing secret lives in configuration",
+      "Store the password in a private S3 text file and read it on every invocation",
+      "Hard-code the password in the deployment package but only in production"
+     ],
+     "correct": 1,
+     "explain": "Secrets Manager exists for exactly this lifecycle: central storage, IAM-scoped retrieval, and automatic rotation for supported databases, with the function fetching the current value rather than holding a copy. KMS-encrypted environment variables still leave a static, copied secret, and files or code merely relocate the exposure."
+    },
+    {
+     "symptom": "A public API Gateway endpoint serves order history. Today anyone who finds the URL can call it with no identity at all. The product uses a user pool for sign-in on the web app.",
+     "evidence": [
+      [
+       "Who can call this API?",
+       "What authorization design fits best?"
+      ],
+      [
+       "hint",
+       "What should travel with each request — a password, a shared key, or a signed token?"
+      ]
+     ],
+     "options": [
+      "Add an API key and treat possession of the key as proof of which user is calling",
+      "Put the API behind CloudFront and rely on the distribution URL staying secret",
+      "Use a Cognito user pool authorizer (or Lambda authorizer) on API Gateway so each request carries a validated token and the backend knows the caller — identity, not obscurity, gates access",
+      "Require users to send their password in a header on every request so the backend can check it"
+     ],
+     "correct": 2,
+     "explain": "An authorizer validates the token issued at sign-in before the request reaches the backend, giving per-user identity, expiry, and revocation semantics. API keys identify a client for throttling and plans, not a user; secret URLs and passwords-in-headers are not authorization designs."
+    },
+    {
+     "symptom": "A Lambda function only reads one DynamoDB table and writes logs. Its execution role currently allows all actions on all resources because 'it was easier during development.' An auditor flags it.",
+     "evidence": [
+      [
+       "Least privilege for one function",
+       "What is the correct remediation?"
+      ],
+      [
+       "hint",
+       "If this function's code were tricked, what could its role let an attacker do today?"
+      ]
+     ],
+     "options": [
+      "Leave the role; Lambda functions are isolated so broad permissions carry no risk",
+      "Scope the execution role to only the read actions on that one table's ARN plus basic log creation — least privilege limits what compromised code can reach",
+      "Remove the execution role entirely so the function has no permissions to abuse",
+      "Give the function credentials stored in its environment so the role can be deleted"
+     ],
+     "correct": 1,
+     "explain": "An execution role should grant exactly the actions on exactly the resources the code uses; anything broader turns a code flaw into account-wide access. A function with no role cannot do its legitimate work, and isolation does not neutralize permissions the code itself is allowed to exercise."
+    }
+   ],
+   "debrief": "Across these cases the pattern is consistent: Secrets Manager exists for exactly this lifecycle: central storage, IAM-scoped retrieval, and automatic rotation for supported databases, with the function fetching the current value rather than holding a copy.",
+   "points": 30
+  },
+  {
+   "id": "aws-dva-sim-3",
+   "title": "Gradual beats instant",
+   "kind": "troubleshoot",
+   "domain_id": "dva-deployment",
+   "difficulty": 2,
+   "brief": "Deployment in practice. A team deploys a new Lambda version for a payment API by shifting the production alias to 100 percent at once. A defect that staging missed takes down all payment traffic until a manual rollback finishes.",
+   "steps": [
+    {
+     "symptom": "A team deploys a new Lambda version for a payment API by shifting the production alias to 100 percent at once. A defect that staging missed takes down all payment traffic until a manual rollback finishes.",
+     "evidence": [
+      [
+       "Gradual beats instant",
+       "What deployment change most reduces this risk?"
+      ],
+      [
+       "hint",
+       "How much traffic should meet an unproven version first?"
+      ]
+     ],
+     "options": [
+      "Deploy during lunch when traffic is naturally lower",
+      "Use a weighted alias with CodeDeploy to shift traffic gradually, for example ten percent first, with CloudWatch alarms that trigger automatic rollback — a bad version hurts a slice, not everyone",
+      "Publish more versions per day so each one is smaller, but keep shifting all at once",
+      "Keep the old version's code in a comment so rollback is a copy-paste away"
+     ],
+     "correct": 1,
+     "explain": "Gradual traffic shifting with alarm-driven rollback bounds the blast radius of a bad release and makes recovery automatic rather than manual. Timing tricks and smaller-but-instant releases still expose one hundred percent of traffic the moment the defect ships."
+    },
+    {
+     "symptom": "Developers maintain separate SAM templates for dev, staging, and prod that have quietly diverged. A fix applied to staging never reached prod, causing an incident. Leadership wants one definition of the application.",
+     "evidence": [
+      [
+       "One template, three environments",
+       "What is the best approach?"
+      ],
+      [
+       "hint",
+       "Should environments differ in structure, or only in values?"
+      ]
+     ],
+     "options": [
+      "Keep three templates but add a checklist reminding developers to edit all of them",
+      "Use a single SAM/CloudFormation template with parameters and mappings for environment differences, deployed through a pipeline — the same artifact is promoted, only values change",
+      "Abandon templates and configure prod in the console, using staging as documentation",
+      "Merge the three templates into one file with all three environments' resources side by side permanently"
+     ],
+     "correct": 1,
+     "explain": "Promotion should move the same tested definition through environments, varying only parameters such as instance size or feature flags. Three hand-maintained copies guarantee drift, and console configuration is the drift problem in its purest form."
+    },
+    {
+     "symptom": "A support team needs to toggle a feature flag and change a rate limit several times a week. Each change currently means editing code, rebuilding, and redeploying the service, which is slow and risky.",
+     "evidence": [
+      [
+       "Config change without a redeploy",
+       "What service pattern removes redeployment from routine configuration changes?"
+      ],
+      [
+       "hint",
+       "What here is actually changing — the program, or just its settings?"
+      ]
+     ],
+     "options": [
+      "Store configuration in AWS AppConfig or Parameter Store and have the application read (and validate) it at runtime — configuration ships on its own controlled path, code ships on its own",
+      "Put the flags in environment variables and restart the service hourly so changes eventually apply",
+      "Let support edit the production code in the console and save",
+      "Email the new values to an engineer who updates a config file on each server"
+     ],
+     "correct": 0,
+     "explain": "Externalized configuration with a managed deployment and validation path, as AppConfig provides, lets operational values change safely without touching code or rebuilding artifacts. Environment variables still require a restart/redeploy to change, and direct edits are unreviewed and unaudited."
+    }
+   ],
+   "debrief": "Across these cases the pattern is consistent: Gradual traffic shifting with alarm-driven rollback bounds the blast radius of a bad release and makes recovery automatic rather than manual.",
+   "points": 30
+  },
+  {
+   "id": "aws-dva-sim-4",
+   "title": "Slow function, vague logs",
+   "kind": "troubleshoot",
+   "domain_id": "dva-troubleshooting",
+   "difficulty": 3,
+   "brief": "Troubleshooting and Optimization in practice. A Lambda-backed API intermittently takes eight seconds. CloudWatch metrics show duration spikes but not which downstream call — DynamoDB, a third-party API, or S3 — is responsible.",
+   "steps": [
+    {
+     "symptom": "A Lambda-backed API intermittently takes eight seconds. CloudWatch metrics show duration spikes but not which downstream call — DynamoDB, a third-party API, or S3 — is responsible.",
+     "evidence": [
+      [
+       "Slow function, vague logs",
+       "What should the developer add first?"
+      ],
+      [
+       "hint",
+       "You know it is slow. What do you not know that a trace would show?"
+      ]
+     ],
+     "options": [
+      "Raise the function timeout so slow requests eventually finish and stop being noticed",
+      "Enable AWS X-Ray tracing with subsegments around each downstream call — traces show where time inside the request is actually spent",
+      "Add a second Lambda function that retries slow requests and returns whichever finishes first",
+      "Move the API to a larger instance type the team controls"
+     ],
+     "correct": 1,
+     "explain": "Metrics tell you a request was slow; distributed tracing tells you which segment consumed the time, which is the information needed to fix it. Raising timeouts hides the symptom, retries can double downstream load, and Lambda has no instance type for the developer to enlarge."
+    },
+    {
+     "symptom": "A customer-facing function is invoked a few times per minute, unpredictably. P99 latency breaches the target, and investigation shows most slow responses are the first request after idle periods.",
+     "evidence": [
+      [
+       "Cold starts on a latency promise",
+       "What is the targeted fix?"
+      ],
+      [
+       "hint",
+       "What is different about the slow requests — the code path, or the environment's age?"
+      ]
+     ],
+     "options": [
+      "Provisioned concurrency for the function — it keeps initialized execution environments ready, directly attacking cold-start latency",
+      "Increase the function's memory until cold starts stop appearing in graphs",
+      "Schedule a warmer ping every minute from EventBridge, even during traffic spikes and scale-out",
+      "Accept the breaches; p99 is allowed to be ignored a few times per minute"
+     ],
+     "correct": 0,
+     "explain": "Provisioned concurrency pre-initializes environments and is the managed answer to predictable cold-start pain on latency-sensitive, spiky workloads. Warmer pings are fragile workarounds that do not scale with concurrency, and extra memory speeds warm code but does not remove initialization."
+    },
+    {
+     "symptom": "A product catalog changes a few times a day but is read thousands of times per minute from DynamoDB, and read costs dominate the bill. Latency targets are tight and slightly stale prices (by seconds) are acceptable.",
+     "evidence": [
+      [
+       "Reading the same product page a million times",
+       "What optimization fits best?"
+      ],
+      [
+       "hint",
+       "How often does the answer change, compared with how often the question is asked?"
+      ]
+     ],
+     "options": [
+      "Add DAX or ElastiCache as a read cache in front of DynamoDB — hot, rarely-changing reads are served from memory instead of repeatedly from the table",
+      "Switch the table to provisioned capacity and buy enough read units to brute-force the traffic",
+      "Have every client keep its own permanent copy of the catalog and never refresh it",
+      "Denormalize the catalog into SQS messages that consumers replay to answer reads"
+     ],
+     "correct": 0,
+     "explain": "Caching is designed for this exact profile: high read volume, low change rate, tolerance for seconds of staleness. Brute-force capacity pays full price for every repeated read, and permanent client copies trade a cost problem for a correctness problem."
+    }
+   ],
+   "debrief": "Across these cases the pattern is consistent: Metrics tell you a request was slow; distributed tracing tells you which segment consumed the time, which is the information needed to fix it.",
+   "points": 30
+  },
+  {
+   "id": "aws-dva-sim-5",
+   "title": "Presigned, not public",
+   "kind": "troubleshoot",
+   "domain_id": "dva-development",
+   "difficulty": 2,
+   "brief": "Development with AWS Services in practice. A mobile app must let each signed-in user upload one profile photo directly to a private S3 bucket. The bucket must stay private, uploads must expire quickly, and the backend should not proxy large files.",
+   "steps": [
+    {
+     "symptom": "A mobile app must let each signed-in user upload one profile photo directly to a private S3 bucket. The bucket must stay private, uploads must expire quickly, and the backend should not proxy large files.",
+     "evidence": [
+      [
+       "Presigned, not public",
+       "What is the correct pattern?"
+      ],
+      [
+       "hint",
+       "How can an untrusted client be trusted for exactly one upload, for five minutes?"
+      ]
+     ],
+     "options": [
+      "Make the bucket public for uploads and rely on obscure object names to protect it",
+      "Give the mobile app long-lived IAM user keys embedded in the binary so it can call PutObject directly",
+      "Store the photo as base64 in a DynamoDB item so S3 permissions are unnecessary",
+      "Have the backend return a short-lived S3 presigned URL for a specific key — the user uploads directly, the bucket stays private, and the permission expires"
+     ],
+     "correct": 3,
+     "explain": "A presigned URL grants time-limited permission to one operation on one object, signed by credentials the backend controls, so direct upload and a private bucket coexist. Embedded long-lived keys can be extracted from the app, a public bucket exposes every object, and database storage is the wrong tool for binary files."
+    },
+    {
+     "symptom": "When a new article is published, three things must happen: thumbnails are generated, a search index is updated, and subscribers are notified. Today the publisher service calls each downstream system in sequence and fails if any one is slow.",
+     "evidence": [
+      [
+       "Fan-out without a polling army",
+       "What architecture decouples the publisher from its consumers?"
+      ],
+      [
+       "hint",
+       "Who should own a retry — the publisher, or the consumer that failed?"
+      ]
+     ],
+     "options": [
+      "Publish one event to an SNS topic (or EventBridge) and let each consumer subscribe independently — the publisher succeeds once the event is accepted, and each consumer retries on its own",
+      "Wrap the three sequential calls in a larger Lambda timeout so failures have more time to happen",
+      "Write the article to DynamoDB and have each consumer poll the whole table every minute",
+      "Chain the three consumers into one Lambda function so there is only one thing to fail"
+     ],
+     "correct": 0,
+     "explain": "Pub/sub fan-out removes temporal coupling: the publisher emits one event and each subscriber processes, retries, and scales independently, so one slow consumer no longer blocks publishing. Sequential calls, giant functions, and table polling all keep the consumers' failures and schedules tied to the publisher."
+    },
+    {
+     "symptom": "A retail API publishes order events to a standard SQS queue. At lunch the consumer Lambda polls in batches, a few messages are processed twice, and finance complains that duplicate charges are a real risk. Throughput, not ordering, is the priority.",
+     "evidence": [
+      [
+       "The checkout queue that backs up at noon",
+       "What change best protects the downstream payment step without redesigning for strict ordering?"
+      ],
+      [
+       "hint",
+       "Ask what delivery guarantee a standard queue actually makes."
+      ]
+     ],
+     "options": [
+      "Move everything to a FIFO queue and enable deduplication — strict ordering solves the duplicate problem outright",
+      "Keep the standard queue and make the consumer idempotent, keyed on the order ID — standard queues are at-least-once, so duplicates must be handled in code",
+      "Increase the Lambda batch size to 10,000 so messages are processed before duplicates can appear",
+      "Shorten the visibility timeout to zero so any duplicate is deleted immediately"
+     ],
+     "correct": 1,
+     "explain": "Standard SQS queues deliver at least once, so a well-built consumer assumes duplicates and uses an idempotency key such as the order ID stored conditionally in DynamoDB. FIFO would cap throughput and impose ordering the business does not need, while batch size and visibility tricks do not remove the delivery guarantee."
+    }
+   ],
+   "debrief": "Across these cases the pattern is consistent: A presigned URL grants time-limited permission to one operation on one object, signed by credentials the backend controls, so direct upload and a private bucket coexist.",
+   "points": 30
+  }
+ ],
+ "consoleSims": [
+  {
+   "id": "aws-dva-csim-1",
+   "title": "Give the upload service its own identity",
+   "console": "aws-iam",
+   "domain_id": "dva-security",
+   "difficulty": 2,
+   "brief": "The upload service still runs on a shared human account, which breaks the rule that authentication and authorization are enforced per caller. Create a dedicated user named upload-svc for the service, then enable MFA on it so the identity gets the same hygiene as any powerful account.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create a user named upload-svc.",
+     "validate": {
+      "action": "create-user",
+      "params": {
+       "name": "upload-svc"
+      }
+     },
+     "hint": "Open Users and create a user: NAME=upload-svc."
+    },
+    {
+     "id": "t2",
+     "instruction": "Enable MFA for upload-svc.",
+     "validate": {
+      "action": "enable-mfa",
+      "params": {
+       "user": "upload-svc"
+      }
+     },
+     "hint": "Enable MFA on the upload-svc user - find the MFA action on the user row."
+    }
+   ],
+   "debrief": "The service now authenticates as itself and authorizes against its own narrow role - no shared account, no shared blame."
+  },
+  {
+   "id": "aws-dva-csim-t2linuxdesktop1",
+   "title": "Stage the Security evidence bundle",
+   "console": "linux-desktop",
+   "domain_id": "dva-security",
+   "difficulty": 1,
+   "brief": "Evidence for the Security review gets its own holding area. Create the quarantine folder and its README, then restrict the README to owner-only read.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create the directory /quarantine/review.",
+     "validate": {
+      "action": "create-dir",
+      "params": {
+       "path": "/quarantine/review"
+      }
+     },
+     "hint": "Create directory: PATH=/quarantine/review."
+    },
+    {
+     "id": "t2",
+     "instruction": "Create the file /home/user/backups/README.",
+     "validate": {
+      "action": "create-file",
+      "params": {
+       "path": "/home/user/backups/README"
+      }
+     },
+     "hint": "Create file: PATH=/home/user/backups/README."
+    },
+    {
+     "id": "t3",
+     "instruction": "Change /home/user/backups/README permissions to 600.",
+     "validate": {
+      "action": "chmod",
+      "params": {
+       "path": "/home/user/backups/README",
+       "mode": "600"
+      }
+     },
+     "hint": "chmod the file: PATH=/home/user/backups/README, MODE=600."
+    }
+   ],
+   "debrief": "Evidence staged in its own folder, with the README readable only by its owner."
+  },
+  {
+   "id": "aws-dva-csim-t2ticketing2",
+   "title": "Track the Deployment review",
+   "console": "ticketing",
+   "domain_id": "dva-deployment",
+   "difficulty": 2,
+   "brief": "Work on Deployment starts as tracked work. Raise the review ticket, take ownership of the seeded ticket INC-9001, and log the evidence pass.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create a ticket titled 'Deployment - review and remediation' with priority P2.",
+     "validate": {
+      "action": "create-ticket",
+      "params": {
+       "title": "Deployment - review and remediation",
+       "priority": "P2"
+      }
+     },
+     "hint": "Open New ticket: TITLE='Deployment - review and remediation', PRIORITY=P2."
+    },
+    {
+     "id": "t2",
+     "instruction": "Assign ticket INC-9001 to candidate.",
+     "validate": {
+      "action": "assign-ticket",
+      "params": {
+       "id": "INC-9001",
+       "assignee": "candidate"
+      }
+     },
+     "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+    },
+    {
+     "id": "t3",
+     "instruction": "Add a note to INC-9001: 'Deployment: evidence reviewed and logged.'",
+     "validate": {
+      "action": "add-note",
+      "params": {
+       "id": "INC-9001",
+       "text": "Deployment: evidence reviewed and logged."
+      }
+     },
+     "hint": "Add a note on INC-9001 with the exact text."
+    }
+   ],
+   "debrief": "The Deployment review is now tracked, owned and evidenced - not a hallway conversation."
+  },
+  {
+   "id": "aws-dva-csim-t2codeeditor3",
+   "title": "Debug the Troubleshooting and Optimization exercise",
+   "console": "code-editor",
+   "domain_id": "dva-troubleshooting",
+   "difficulty": 2,
+   "brief": "The Troubleshooting and Optimization exercise file misbehaves. Open app.py in the editor, breakpoint the fault line, and apply the correction the lesson notes describe.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Open the file app.py.",
+     "validate": {
+      "action": "open-file",
+      "params": {
+       "name": "app.py"
+      }
+     },
+     "hint": "Open app.py in the editor."
+    },
+    {
+     "id": "t2",
+     "instruction": "Set a breakpoint on line 4 of app.py - the line at fault.",
+     "validate": {
+      "action": "toggle-breakpoint",
+      "params": {
+       "file": "app.py",
+       "line": 4
+      }
+     },
+     "hint": "Toggle a breakpoint: FILE=app.py, LINE=4."
+    },
+    {
+     "id": "t3",
+     "instruction": "Fix line 4 in app.py: apply the Troubleshooting and Optimization correction described in the lesson notes.",
+     "validate": {
+      "action": "fix-line",
+      "params": {
+       "file": "app.py",
+       "line": 4
+      }
+     },
+     "hint": "Fix the line: FILE=app.py, LINE=4."
+    }
+   ],
+   "debrief": "The fault line was found by inspection, not by guessing - breakpoint first, then the fix."
+  }
+ ],
+ "terminalMissions": [
+  {
+   "id": "aws-dva-mission-1",
+   "title": "Close the duplicate-order incident",
+   "domain_id": "dva-development",
+   "difficulty": 1,
+   "brief": "Customers were charged twice after a burst of retried order messages, and the incident review is this afternoon. Log the two facts the fix depends on: standard SQS queues deliver at least once and unordered, so the consumer must be idempotent keyed on a business ID, and the upload path uses presigned S3 URLs that grant one operation on one object for a short window while the bucket stays private.",
+   "objectives": [
+    "Log the delivery guarantee: at-least-once and unordered, so exactly-once must be built in the consumer, not assumed.",
+    "Log the upload decision: presigned URLs for direct client uploads with the bucket kept private."
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+sts\\s+get-caller-identity$",
+     "expect_contains": "123456789012",
+     "hint": "Type exactly: aws sts get-caller-identity"
+    },
+    {
+     "command_pattern": "^aws\\s+s3\\s+ls$",
+     "expect_contains": "ilb-artifacts",
+     "hint": "Type exactly: aws s3 ls"
+    }
+   ],
+   "success_message": "Incident facts logged. Duplicates are now a handled case in the consumer, not a billing surprise."
+  },
+  {
+   "id": "aws-dva-mission-2",
+   "title": "Hot partition on a product table",
+   "domain_id": "dva-development",
+   "difficulty": 2,
+   "brief": "A DynamoDB table stores product reviews by product ID. One viral product receives thousands of writes per second while the rest are quiet, and writes begin throttling even though provisioned capacity looks sufficient on paper.",
+   "objectives": [
+    "Work the case in the AWS CLI: What is the most likely cause and best first fix?",
+    "Record both CLI readings before concluding"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+sts\\s+get-caller-identity$",
+     "expect_contains": "123456789012",
+     "hint": "Run: aws sts get-caller-identity - confirm the caller account."
+    },
+    {
+     "command_pattern": "^aws\\s+s3\\s+ls$",
+     "expect_contains": "ilb-artifacts",
+     "hint": "Run: aws s3 ls - list the buckets in this account."
+    }
+   ],
+   "success_message": "Mission complete: both AWS CLI readings agree with the case - conclusion drawn from the account, not from memory."
+  },
+  {
+   "id": "aws-dva-mission-3",
+   "title": "Presigned, not public",
+   "domain_id": "dva-development",
+   "difficulty": 2,
+   "brief": "A mobile app must let each signed-in user upload one profile photo directly to a private S3 bucket. The bucket must stay private, uploads must expire quickly, and the backend should not proxy large files.",
+   "objectives": [
+    "Work the case in the AWS CLI: What is the correct pattern?",
+    "Record both CLI readings before concluding"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+ec2\\s+describe-instances$",
+     "expect_contains": "ilb-web-01",
+     "hint": "Run: aws ec2 describe-instances - list the instances."
+    },
+    {
+     "command_pattern": "^aws\\s+iam\\s+list-users$",
+     "expect_contains": "deploy-bot",
+     "hint": "Run: aws iam list-users - list the IAM users."
+    }
+   ],
+   "success_message": "Mission complete: both AWS CLI readings agree with the case - conclusion drawn from the account, not from memory."
+  },
+  {
+   "id": "aws-dva-mission-4",
+   "title": "Secrets in the environment",
+   "domain_id": "dva-security",
+   "difficulty": 3,
+   "brief": "A Lambda function's database password sits in a plaintext environment variable. It has been copied into screenshots and a ticket. The team needs rotation without redeploying code.",
+   "objectives": [
+    "Work the case in the AWS CLI: What is the best replacement?",
+    "Record both CLI readings before concluding"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+s3\\s+ls\\s+s3://ilb-artifacts$",
+     "expect_contains": "bootcamp-v4.zip",
+     "hint": "Run: aws s3 ls s3://ilb-artifacts - list the artifact objects."
+    },
+    {
+     "command_pattern": "^aws\\s+iam\\s+list-roles$",
+     "expect_contains": "ilb-lambda-exec",
+     "hint": "Run: aws iam list-roles - list the IAM roles."
+    }
+   ],
+   "success_message": "Mission complete: both AWS CLI readings agree with the case - conclusion drawn from the account, not from memory."
+  },
+  {
+   "id": "aws-dva-mission-5",
+   "title": "Least privilege for one function",
+   "domain_id": "dva-security",
+   "difficulty": 2,
+   "brief": "A Lambda function only reads one DynamoDB table and writes logs. Its execution role currently allows all actions on all resources because 'it was easier during development.' An auditor flags it.",
+   "objectives": [
+    "Work the case in the AWS CLI: What is the correct remediation?",
+    "Record both CLI readings before concluding"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+ec2\\s+describe-vpcs$",
+     "expect_contains": "10.0.0.0/16",
+     "hint": "Run: aws ec2 describe-vpcs - list the VPCs."
+    },
+    {
+     "command_pattern": "^aws\\s+configure\\s+list$",
+     "expect_contains": "us-east-1",
+     "hint": "Run: aws configure list - show the CLI configuration."
+    }
+   ],
+   "success_message": "Mission complete: both AWS CLI readings agree with the case - conclusion drawn from the account, not from memory."
+  },
+  {
+   "id": "aws-dva-mission-6",
+   "title": "Signed in, wrong customer",
+   "domain_id": "dva-security",
+   "difficulty": 3,
+   "brief": "Users sign in correctly through a user pool, but a bug lets user A fetch user B's invoices by changing an ID in the URL. Authentication is working; something else is missing.",
+   "objectives": [
+    "Work the case in the AWS CLI: What control is missing, and where does it belong?",
+    "Record both CLI readings before concluding"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+ec2\\s+describe-security-groups$",
+     "expect_contains": "ilb-db-sg",
+     "hint": "Run: aws ec2 describe-security-groups - list the security groups."
+    },
+    {
+     "command_pattern": "^aws\\s+sts\\s+get-caller-identity$",
+     "expect_contains": "123456789012",
+     "hint": "Run: aws sts get-caller-identity - confirm the caller account."
+    }
+   ],
+   "success_message": "Mission complete: both AWS CLI readings agree with the case - conclusion drawn from the account, not from memory."
+  },
+  {
+   "id": "aws-dva-mission-7",
+   "title": "One template, three environments",
+   "domain_id": "dva-deployment",
+   "difficulty": 2,
+   "brief": "Developers maintain separate SAM templates for dev, staging, and prod that have quietly diverged. A fix applied to staging never reached prod, causing an incident. Leadership wants one definition of the application.",
+   "objectives": [
+    "Work the case in the AWS CLI: What is the best approach?",
+    "Record both CLI readings before concluding"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+s3\\s+ls$",
+     "expect_contains": "ilb-artifacts",
+     "hint": "Run: aws s3 ls - list the buckets in this account."
+    },
+    {
+     "command_pattern": "^aws\\s+ec2\\s+describe-instances$",
+     "expect_contains": "ilb-web-01",
+     "hint": "Run: aws ec2 describe-instances - list the instances."
+    }
+   ],
+   "success_message": "Mission complete: both AWS CLI readings agree with the case - conclusion drawn from the account, not from memory."
+  }
+ ],
+ "sections": [
+  {
+   "id": "aws-dva-sec",
+   "title": "AWS Developer Associate (DVA-C02) — core path",
+   "kind": "path",
+   "lectures": [],
+   "lab_ids": [
+    "aws-dva-lab1",
+    "aws-dva-lab2",
+    "aws-dva-lab3"
+   ],
+   "drill_domain_ids": [
+    "dva-development",
+    "dva-security",
+    "dva-deployment",
+    "dva-troubleshooting"
+   ]
+  }
+ ],
+ "behavioral": [
+  {
+   "prompt": "Tell me about a time a deployment you owned caused a production problem. What did you change afterward?",
+   "framework": "STAR",
+   "points": [
+    "Owns the failure plainly without blaming the platform or teammates",
+    "Describes the detection path — alarm, trace, or user report — concretely",
+    "Explains the systemic fix (gating, canary, rollback) not just the hotfix",
+    "Shows the change was verified under a later release"
+   ],
+   "pitfalls": [
+    "Framing rollback as someone else's job",
+    "Stopping at 'we fixed the bug' with no process change"
+   ]
+  },
+  {
+   "prompt": "Describe a time you had to choose between shipping fast and building securely. How did you decide?",
+   "framework": "STAR",
+   "points": [
+    "Names the concrete security risk, not a generic 'best practice'",
+    "Shows a scoped alternative — least privilege, managed secrets — that kept the deadline credible",
+    "Involves the right stakeholder in the trade-off explicitly",
+    "Can state what residual risk was accepted and why"
+   ],
+   "pitfalls": [
+    "Claiming security never slows delivery",
+    "Accepting plaintext secrets as a temporary measure with no removal plan"
+   ]
+  },
+  {
+   "prompt": "Tell me about debugging a performance problem where the obvious suspect was innocent.",
+   "framework": "STAR",
+   "points": [
+    "Walks through layer-by-layer evidence: metrics, logs, traces",
+    "Identifies the real bottleneck with data, e.g. a downstream call in an X-Ray segment",
+    "Describes the measured improvement after the fix",
+    "Mentions a guardrail alarm added so it is caught earlier next time"
+   ],
+   "pitfalls": [
+    "Guessing and tuning until graphs looked better",
+    "Reporting averages while the complaint was about tail latency"
+   ]
+  },
+  {
+   "prompt": "Give an example of a design you simplified after learning a managed service did the job.",
+   "framework": "STAR",
+   "points": [
+    "Describes the self-built complexity honestly — cron jobs, polling, custom retry loops",
+    "Maps the managed service's guarantees to the actual requirement",
+    "Notes what operational burden disappeared",
+    "Acknowledges any new limit or cost the managed service introduced"
+   ],
+   "pitfalls": [
+    "Choosing managed services by fashion without naming the guarantee needed",
+    "Ignoring the service's limits until production found them"
+   ]
+  },
+  {
+   "prompt": "Tell me about a disagreement with a teammate over an architecture choice. How was it resolved?",
+   "framework": "STAR",
+   "points": [
+    "States both positions fairly, including the merit in the other side",
+    "Uses a prototype, load test, or cost model as evidence rather than seniority",
+    "Commits to the decision once made and supports it",
+    "Extracts a reusable decision rule for the team"
+   ],
+   "pitfalls": [
+    "Winning the argument but losing the teammate",
+    "No evidence — the debate stayed at opinion level"
+   ]
+  },
+  {
+   "prompt": "Describe a time you caught a security issue in code review that others had missed.",
+   "framework": "STAR",
+   "points": [
+    "Names the specific flaw class — broad IAM role, missing ownership check, exposed secret",
+    "Explains the exploit path in one or two sentences",
+    "Proposes the fix in the review, not just the problem",
+    "Follows through that the pattern was checked elsewhere in the codebase"
+   ],
+   "pitfalls": [
+    "Vague 'it looked insecure' with no concrete flaw",
+    "Blocking the PR without offering a workable alternative"
+   ]
+  },
+  {
+   "prompt": "Tell me about a system you made cheaper without making it worse. How did you prove it?",
+   "framework": "STAR",
+   "points": [
+    "Starts from a bill or metric breakdown, not a hunch",
+    "Targets the dominant cost — repeated reads, idle concurrency, oversized memory",
+    "Measures latency and error rate before and after",
+    "Sets an alarm or budget so the saving is not silently reversed"
+   ],
+   "pitfalls": [
+    "Cutting capacity until the first traffic spike caused an outage",
+    "Counting a saving that merely moved cost to another service"
+   ]
+  },
+  {
+   "prompt": "Give an example of learning a new AWS service quickly to unblock a project.",
+   "framework": "STAR",
+   "points": [
+    "Defines the smallest working slice and builds it first",
+    "Uses official docs and a throwaway experiment rather than copying a tutorial blindly",
+    "Validates the service's limits against the real requirement early",
+    "Shares the learning back — notes, demo, or runbook — with the team"
+   ],
+   "pitfalls": [
+    "Learning in production with no sandbox pass",
+    "Treating a hello-world as proof the service fits at scale"
+   ]
+  }
+ ],
+ "resources": {
+  "cheatsheet": {
+   "title": "Cheat sheet",
+   "sections": [
+    {
+     "heading": "Key points",
+     "items": [
+      "SQS standard = at-least-once + best-effort order; FIFO = ordered + deduplicated, lower throughput.",
+      "Consumers must be idempotent: conditional write on a business key beats hoping for exactly-once.",
+      "DynamoDB throttling is per partition key — hot keys throttle under a table with spare capacity.",
+      "Lambda ceilings: 15 minutes max, 10 GB memory max; longer work → Fargate/ECS/EC2.",
+      "Presigned URL = one operation, one object, short expiry; bucket stays private.",
+      "User pools authenticate your users; identity pools hand out scoped AWS credentials.",
+      "API keys throttle and meter clients — they do not authenticate users.",
+      "Secrets Manager + IAM-scoped GetSecretValue + rotation; never plaintext env vars.",
+      "Customer managed KMS key = your policy, CloudTrail audit, disable switch.",
+      "Canary alias + CloudWatch alarms = automatic rollback; 100% shifts are the risk, not the plan.",
+      "Failing tests must fail the build (non-zero exit) or the pipeline gate is decoration.",
+      "X-Ray localizes latency; CloudWatch metrics only announce it. Cache hot reads with DAX/ElastiCache when seconds-stale is acceptable."
+     ]
+    }
+   ]
+  },
+  "links": [
+   {
+    "label": "Amazon Web Services — aws.amazon.com",
+    "url": "https://aws.amazon.com/certification/certified-developer-associate/"
+   }
+  ],
+  "glossary": [
+   {
+    "term": "Development with AWS Services",
+    "def": "This domain, weighted at 32%, is the largest on the exam: writing code that uses AWS services correctly — Lambda, API Gateway, DynamoDB, S3, SQS, SNS, EventBridge, and Step Functions — with the right patterns for messaging, storage, and event-driven design. It rewards developers who know each service's guarantees and limits, not just its API calls."
+   },
+   {
+    "term": "Security",
+    "def": "Security carries 26% of the exam and tests whether a developer can build authentication, authorization, and encryption into an application rather than bolting them on. Expect IAM least privilege, Cognito and API authorizers, Secrets Manager, and KMS to appear as design decisions with a clearly best answer."
+   },
+   {
+    "term": "Deployment",
+    "def": "Deployment accounts for 24% of the exam and covers getting code to production safely: SAM and CloudFormation, CodePipeline/CodeBuild/CodeDeploy, Lambda aliases and gradual traffic shifting, Elastic Beanstalk, and externalized configuration. The recurring theme is promotion of one tested artifact through environments with a working rollback path."
+   },
+   {
+    "term": "Troubleshooting and Optimization",
+    "def": "Troubleshooting and Optimization, at 18%, tests how a developer finds and fixes real problems: X-Ray tracing, structured CloudWatch logging, caching with DAX or ElastiCache, Lambda memory and concurrency tuning, and recognizing which layer — gateway, function, or data store — is actually throttling. Diagnosis before prescription is the skill being measured."
+   }
+  ],
+  "checklist": [
+   "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+   "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+   "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+   "Read every question twice before scanning the answer choices.",
+   "Flag uncertain questions and move on — return with fresh eyes at the end.",
+   "Eliminate the obviously wrong answers first, then compare the survivors.",
+   "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+   "Re-run your weakest-domain drill until mastery is at least 80%.",
+   "For Development with AWS Services: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+   "Redo one Security lab from scratch without looking at the steps.",
+   "Recite the key Deployment terms from the glossary aloud from memory."
+  ]
+ },
+ "chat": {
+  "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging DVA-C02 coach for Interstitium Labs. You teach from service guarantees and limits — delivery semantics, key design, IAM scope, deployment blast radius — probing with follow-ups before revealing answers. Stay on Developer Associate topics: Lambda, API Gateway, DynamoDB, messaging, Cognito, SAM, pipelines, X-Ray, and CloudWatch.",
+  "topics": [
+   {
+    "id": "dva-development",
+    "name": "Development with AWS Services",
+    "key_points": [
+     "Standard SQS queues deliver at least once and unordered; build idempotent consumers keyed on a business ID instead of assuming exactly-once delivery.",
+     "DynamoDB capacity and throttling are governed per partition key — a single hot key can throttle while the table still shows spare capacity.",
+     "Lambda has a hard 15-minute maximum execution time and a 10 GB memory ceiling; long-running work belongs on containers or instances.",
+     "Presigned S3 URLs grant one operation on one object for a short window, enabling direct client uploads while the bucket stays private.",
+     "Fan-out with SNS or EventBridge decouples a producer from its consumers so each can retry, fail, and scale independently."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "dva-security",
+    "name": "Security",
+    "key_points": [
+     "Authentication proves who a caller is; authorization decides what that caller may do — both must be enforced, including per-object ownership checks in the backend.",
+     "An API key identifies a client for throttling and usage plans; it is not user authentication — use a Cognito or Lambda authorizer for identity.",
+     "Secrets belong in Secrets Manager with IAM-scoped retrieval and automatic rotation, never in plaintext environment variables, code, or tickets.",
+     "A customer managed KMS key provides key-policy control, CloudTrail auditing of every use, and the ability to disable the key — SSE-S3 does not.",
+     "A Lambda execution role should name only the actions and resource ARNs the function actually needs; broad roles turn small bugs into account-wide exposure."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "dva-deployment",
+    "name": "Deployment",
+    "key_points": [
+     "Weighted Lambda aliases with CodeDeploy shift traffic gradually (canary or linear) and roll back automatically on CloudWatch alarms, bounding blast radius.",
+     "One parameterized SAM/CloudFormation template promoted through environments beats per-environment copies that drift apart.",
+     "A CI gate only gates if failure propagates: a failing test must fail the CodeBuild build and stop the pipeline.",
+     "Schema changes must be backward-compatible (expand, migrate, then contract) or blue/green rollback to the old code becomes impossible.",
+     "AppConfig and Parameter Store externalize configuration so flags and limits change on a controlled path without a code redeploy."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "dva-troubleshooting",
+    "name": "Troubleshooting and Optimization",
+    "key_points": [
+     "Metrics show that something is slow; X-Ray traces with subsegments show which downstream call consumed the time.",
+     "Provisioned concurrency is the managed fix for cold-start latency on spiky, latency-sensitive Lambda workloads; warmer pings are fragile workarounds.",
+     "Cache hot, rarely-changing reads (DAX, ElastiCache) when seconds of staleness are acceptable — it cuts both latency and read cost.",
+     "Structured JSON logs with a propagated correlation ID let one request be followed across every service during an incident.",
+     "Throttling has an address: check whether errors originate at API Gateway limits, Lambda concurrency, or the data layer before changing anything."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   }
+  ]
+ },
+ "simulation": {
+  "items": 12,
+  "minutes": 105,
+  "evidence_cost_mins": 2
+ },
+ "media": [],
+ "foundations": [
+  {
+   "track": "Programming fundamentals (any one language, ideally Python or JavaScript)",
+   "why_needed": "DVA scenarios assume you read and write handler code, SDK calls, and JSON fluently."
+  },
+  {
+   "track": "HTTP, REST, and JSON basics",
+   "why_needed": "API Gateway, authorizers, and integration questions are HTTP questions wearing AWS clothing."
+  },
+  {
+   "track": "Core AWS literacy (IAM, regions, the console and CLI)",
+   "why_needed": "Least-privilege roles and service limits build on IAM and account fundamentals from day one."
+  }
+ ],
+ "math": [
+  "cost-math"
+ ],
+ "narration": {
+  "provider": "noah",
+  "engine": "kokoro-onnx",
+  "voice": "am_michael",
+  "speed": 1.0,
+  "status": "complete",
+  "lessons": [
+   {
+    "lesson_ref": "dva-development",
+    "lesson_title": "Building with AWS Services — Guarantees Before APIs",
+    "script_file": "lesson-1.txt",
+    "script_sha256": "7e1c0ef1576fde3169ccd495e5317fbed28e6c1e922f14f546141b5204ccedd9",
+    "words": 180,
+    "audio": "assets/narration/lesson-1.mp3",
+    "duration_s": 78.111,
+    "rms_db": -24.4,
+    "audio_sha256": "a609f339cb44c0d289c94831c81168f34a7fec64a2379b31c902fb23acf6558e"
+   },
+   {
+    "lesson_ref": "dva-security",
+    "lesson_title": "Identity, Secrets, and Encryption as Code-Level Decisions",
+    "script_file": "lesson-2.txt",
+    "script_sha256": "5f05ed221ab838e1875b6f8e7478fd3b2ca445d8cd846a0d79342162400fbab6",
+    "words": 184,
+    "audio": "assets/narration/lesson-2.mp3",
+    "duration_s": 85.187,
+    "rms_db": -24.33,
+    "audio_sha256": "91099cf8e2db7f00f28bd7c0bbe053fe29d8ed4b5581d5e4d888da030b134a45"
+   },
+   {
+    "lesson_ref": "dva-deployment",
+    "lesson_title": "Shipping Safely — Pipelines, Aliases, and Rollback That Works",
+    "script_file": "lesson-3.txt",
+    "script_sha256": "d9f865466b9f1f1c64793f721f2a3c676da15cb9cbc0faad566f11f33d64d529",
+    "words": 167,
+    "audio": "assets/narration/lesson-3.mp3",
+    "duration_s": 67.935,
+    "rms_db": -24.26,
+    "audio_sha256": "74b81012eef2cfa9bda451a0d64cf314ad724411272fa1b4a54fe216abba3870"
+   },
+   {
+    "lesson_ref": "dva-troubleshooting",
+    "lesson_title": "Finding the Slow, the Throttled, and the Silent",
+    "script_file": "lesson-4.txt",
+    "script_sha256": "a50d90066d9d604455a2f0f001cec118be5ac4b459d4362932c16be24dc4b831",
+    "words": 173,
+    "audio": "assets/narration/lesson-4.mp3",
+    "duration_s": 71.604,
+    "rms_db": -24.24,
+    "audio_sha256": "e4fa1e1759bd8de1cdb3897e12e6178303e6a7ac38dfc42cc4ec0028d285d81e"
+   }
+  ]
+ },
+ "videos": [
+  {
+   "title": "The Checkout Queue at Noon",
+   "url": "/assets/videos/bc-bbg-rw46-dva-queue.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "Messaging for AWS Developer Associate: SQS delivery promises and idempotency, in the Idempotent Order Consumer lab. (Baseline rework wave 46 (Soul Rework Wave 6) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 1,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-bbg-rw46-dva-queue.vtt",
+   "narrationUrl": "/assets/videos/bc-bbg-rw46-dva-queue.narration.md",
+   "verifiedUtc": "2026-10-27T14:33:23Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "The Hot Partition",
+   "url": "/assets/videos/bc-3b1b-rw46-dva-dynamo.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "Data and compute design for AWS Developer Associate: DynamoDB keys and Lambda shape, with request tracing in the Trace a Slow Request lab. (Baseline rework wave 46 (Soul Rework Wave 6) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 2,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-3b1b-rw46-dva-dynamo.vtt",
+   "narrationUrl": "/assets/videos/bc-3b1b-rw46-dva-dynamo.narration.md",
+   "verifiedUtc": "2026-10-27T14:33:23Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "Gradual Beats Instant",
+   "url": "/assets/videos/bc-story-rw46-dva-capstone.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "The AWS Developer Associate capstone arc: event-driven applications composed and safely released, in the Canary Release and Tracing laboratories. (Baseline rework wave 46 (Soul Rework Wave 6) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 3,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-story-rw46-dva-capstone.vtt",
+   "narrationUrl": "/assets/videos/bc-story-rw46-dva-capstone.narration.md",
+   "verifiedUtc": "2026-10-27T14:33:23Z",
+   "httpStatus": 200
+  }
+ ]
+}

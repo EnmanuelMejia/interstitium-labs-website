@@ -1,0 +1,3 @@
+# Windows Server Administration — narration script (Kokoro am_michael, staged)
+
+Windows Server is where your day starts and ends. Roles are the vocabulary: Active Directory, DNS, DHCP, file services. But the CSO is not listening for role names. He is listening for discipline. Say it plainly: servers are built to an approved baseline, patched in a window, and changed through a ticket. When a server is slow, you gather evidence first — Performance Monitor and Event Viewer — because rebooting a box on a classified network without a reason is not a fix, it is an incident. Learn the four-move triage: look, read the logs, check the service, escalate with evidence. That rhythm, repeated calmly, is what a security chief hires.

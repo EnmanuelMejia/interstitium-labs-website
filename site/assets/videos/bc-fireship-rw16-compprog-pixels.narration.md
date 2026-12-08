@@ -1,0 +1,34 @@
+# From First Pixels to Programs - Full Explainer Narration Script (Baseline Rework Wave 16)
+
+**Course:** COMPUTER PROGRAMMING - INTERSTITIUM LABS  
+**Video:** `bc-fireship-rw16-compprog-pixels.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The first simulation is a drawing that landed wrong: the circle you aimed at the centre sits in a corner, accusing you. Nothing in the code was misspelled - the coordinate system simply starts where you did not expect, and the program did exactly what you said rather than what you meant. This course opens with pixels because the lesson arrives instantly and visually: programming is the discipline of saying precisely what you mean to a machine that believes you completely.
+
+**[2 - Plain-English definition]** Requirements before design, in a browser canvas: what must be true before anything moves? In plain English, the canvas is a grid - x grows rightward, y grows downward from the top-left origin - and drawing is state: the current fill colour, stroke, and mode persist until changed, so every shape is the product of decisions made earlier in the code. The frame loop is the heartbeat: a draw function that runs again and again, redrawing the scene each frame from the current values, which is why animation in this course is not a special effect but the native condition - change a variable, and the next frame shows it. On that heartbeat the logic toolkit mounts: variables that hold the state, functions that name a step so it can be reused and reasoned about, decisions that branch on conditions, and loops that repeat with variation. The Animated Scene From Variables Only laboratory enforces the purity: build a living scene where everything on screen is computed from variables - no hard-coded positions - so the scene can be resized, retimed, and understood. Trace-the-code scenarios throughout grade the real skill: predicting what the machine will do before you run it, because the machine's obedience is total and its imagination is zero.
+
+**[3 - Where you already use it]** You already think in frame loops watching a flip book: each page nearly identical, the motion living entirely in the small change from page to page - the canvas just flips sixty pages a second and lets you rewrite each one live.
+
+**[4 - Honest trade-off]** The honest trade-off: starting with drawing feels like play next to 'serious' programming, and impatient learners want databases by week two. The course's wager is that the loop, state, and precision habits formed on pixels transfer intact to every serious thing later - and that a learner who has debugged a misplaced circle has truly learned coordinates, not memorised them.
+
+**[5 - Sticky analogy]** Think of the canvas as a stage where the actors only move when the script's variables change: the playwright who understands state directs; the one who does not just keeps repainting backdrops.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Our charter's Blue Ocean rule for first programming: precision taught as delight, from the first pixel. Next, Genesis collects the toolkit into games and simulations of nature itself.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` The circle landed in a corner
+- `[0:08-0:12]` State, loop, precision
+- `[0:12-0:16]` Flip books flip sixty a second
+- `[0:16-0:20]` Drawing feels like play
+- `[0:20-0:23]` Direct the state, not backdrops
+- `[0:23-0:26]` Next: games and nature
+
+## Full script (continuous)
+
+The first simulation is a drawing that landed wrong: the circle you aimed at the centre sits in a corner, accusing you. Nothing in the code was misspelled - the coordinate system simply starts where you did not expect, and the program did exactly what you said rather than what you meant. This course opens with pixels because the lesson arrives instantly and visually: programming is the discipline of saying precisely what you mean to a machine that believes you completely. Requirements before design, in a browser canvas: what must be true before anything moves? In plain English, the canvas is a grid - x grows rightward, y grows downward from the top-left origin - and drawing is state: the current fill colour, stroke, and mode persist until changed, so every shape is the product of decisions made earlier in the code. The frame loop is the heartbeat: a draw function that runs again and again, redrawing the scene each frame from the current values, which is why animation in this course is not a special effect but the native condition - change a variable, and the next frame shows it. On that heartbeat the logic toolkit mounts: variables that hold the state, functions that name a step so it can be reused and reasoned about, decisions that branch on conditions, and loops that repeat with variation. The Animated Scene From Variables Only laboratory enforces the purity: build a living scene where everything on screen is computed from variables - no hard-coded positions - so the scene can be resized, retimed, and understood. Trace-the-code scenarios throughout grade the real skill: predicting what the machine will do before you run it, because the machine's obedience is total and its imagination is zero. You already think in frame loops watching a flip book: each page nearly identical, the motion living entirely in the small change from page to page - the canvas just flips sixty pages a second and lets you rewrite each one live. The honest trade-off: starting with drawing feels like play next to 'serious' programming, and impatient learners want databases by week two. The course's wager is that the loop, state, and precision habits formed on pixels transfer intact to every serious thing later - and that a learner who has debugged a misplaced circle has truly learned coordinates, not memorised them. Think of the canvas as a stage where the actors only move when the script's variables change: the playwright who understands state directs; the one who does not just keeps repainting backdrops. I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Our charter's Blue Ocean rule for first programming: precision taught as delight, from the first pixel. Next, Genesis collects the toolkit into games and simulations of nature itself.

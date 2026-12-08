@@ -1,0 +1,2007 @@
+{
+  "slug": "embedded-engineering-course-ladder",
+  "title": "Embedded Engineering Course Ladder — Interstitium Labs CBT",
+  "tagline": "Hands-on embedded engineering in the order the FastBit Embedded Brain Academy ladder teaches it: Embedded C, ARM Cortex-M3/M4 internals, register-level MCU driver development (MCU1-MCU3), UML state machines, DMA and bootloaders, FreeRTOS on STM32, and finally embedded Linux, Linux device drivers and embedded Rust — taught independently, with original register-level scenarios throughout.",
+  "vendor": {
+    "name": "FastBit Embedded Brain Academy (Kiran Nayak)",
+    "certs": [],
+    "docs": [
+      "http://www.udemy.com/user/kiran-nayak-2/"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the publicly published structure/documentation of the FastBit Embedded Brain Academy embedded engineering course ladder. Not affiliated with, endorsed by, or sponsored by FastBit Embedded Brain Academy (Kiran Nayak) or Udemy. This companion teaches the same published topics with original exposition and never reproduces the academy's course videos, code downloads or exercises. Completion confers no certification, credit, or credential of the academy or of any vendor. All scenarios and lessons are original practice content.",
+  "accent": "#e8590c",
+  "domains": [
+    {
+      "id": "d1",
+      "name": "Embedded C Foundations",
+      "summary": "The first rung of the ladder is C as it behaves on bare metal: memory-mapped registers, volatile objects, bit manipulation, integer promotion and wraparound, structure layout over a register map, and translation-unit discipline. Most beginner firmware bugs are not logic errors at all — they are C semantics the programmer never learned, made visible by hardware that does exactly what the code says.",
+      "key_points": [
+        "A memory-mapped register is an object the hardware changes behind the compiler's back: every access must be volatile, or the compiler is entitled to cache, merge or delete it.",
+        "Read-modify-write on shared or multi-field registers is where bits get lost: clear the field with AND-NOT of its mask first, then OR in the new value — and prefer hardware set/reset registers where they exist.",
+        "Integer behaviour is specified, not intuitive: promotions, unsigned wraparound and conversion ranks decide results long before the peripheral sees them, and elapsed-time arithmetic should exploit wraparound, not fight it.",
+        "A struct overlaid on a register map is a layout contract: padding and alignment are real, offsets must be asserted, and packed structs trade one problem for unaligned-access faults.",
+        "Headers declare, one .c file defines: a variable defined in a header is compiled into every translation unit that includes it and the linker, not the compiler, reports the collision."
+      ],
+      "scenarios": [
+        {
+          "id": "embedded-engineering-course-ladder-sc1",
+          "title": "The flag that never changes",
+          "situation": "Firmware polls a UART status register in a tight loop, waiting for the transmit-empty bit before writing the next byte. Compiled at -O0 it works; at -O2 the loop hangs forever even though a logic analyser shows the hardware setting the bit.",
+          "prompt": "What is the defect and the correct fix?",
+          "evidence": [],
+          "choices": [
+            "The optimiser is buggy at -O2; ship the firmware built at -O0",
+            "Insert a dummy delay function in the loop so the compiler keeps the read",
+            "The UART clock is too slow at higher optimisation; raise the baud rate",
+            "The register pointer is not volatile-qualified, so at -O2 the compiler hoists the read out of the loop — it proved (from the C abstract machine) that nothing in the loop body can change the pointed-to value. Declaring the register access volatile forces a real load on every iteration, which is the semantics memory-mapped I/O requires"
+          ],
+          "answer": 3,
+          "why": "Peripheral registers change asynchronously — by hardware, not by program flow — and volatile is the language mechanism that models exactly that. Without it, the compiler's reasoning is sound within the abstract machine and the generated code is legitimately wrong for hardware. -O0 merely masks the bug by generating naive code, and a dummy delay does not restore the required load either; both leave the defect in place for the next refactor.",
+          "hint": "Who can change that memory location besides the code the compiler can see?",
+          "objectives": [
+            "Embedded C — volatile and memory-mapped I/O",
+            "Optimisation and observable behaviour"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc2",
+          "title": "Setting a mode field, erasing its neighbour",
+          "situation": "A GPIO pin must move from analogue mode (binary 11 in its two-bit MODER field) to general-purpose output (binary 01). The driver does GPIOA->MODER |= (1u << (2 * pin)); and afterwards the pin is still in analogue mode and the driver author blames the datasheet.",
+          "prompt": "Why did the OR-only write fail, and what is the correct idiom?",
+          "evidence": [],
+          "choices": [
+            "OR can only set bits, never clear them: starting from 11, OR-ing 01 leaves 11. A multi-bit field must be cleared first — MODER &= ~(3u << (2*pin)) — and only then OR in the new field value, ideally as one computed value so the field never passes through a transient state",
+            "The shift amount is wrong; mode fields are one bit per pin, so the OR was correct in spirit",
+            "MODER is write-only, so read-modify-write cannot work and the pin must be configured at reset",
+            "The datasheet's mode encodings are swapped; try writing 10 for output instead"
+          ],
+          "answer": 0,
+          "why": "Bit-field configuration is a two-step contract: mask out the old value, then insert the new one. OR-only code works during bring-up precisely because registers reset to 0, so the bug hides until the first reconfiguration — the most dangerous place for a driver bug to live. Writing a guessed alternative encoding treats a language idiom failure as a documentation failure. The fields are two bits per pin on this peripheral, and MODER is readable, so the read-modify-write idiom is both valid and required.",
+          "hint": "From binary 11, what values can an OR ever produce?",
+          "objectives": [
+            "Bit manipulation — clear-then-set field idiom",
+            "Register reconfiguration bugs"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc3",
+          "title": "Tick arithmetic that survives wraparound",
+          "situation": "A 32-bit millisecond tick wraps roughly every 49.7 days. One module tests deadlines as (deadline > now) and starts misfiring after long uptime; another computes (int32_t)(now - start) >= timeout and keeps working across the wrap.",
+          "prompt": "Why is the subtraction form correct where the direct comparison fails?",
+          "evidence": [],
+          "choices": [
+            "Both forms are equivalent; the first module must have a different, unrelated bug",
+            "Unsigned arithmetic is modulo 2^32 by definition, so now - start yields the true elapsed interval even when now has wrapped past zero, as long as the interval is under half the range; casting that difference to int32_t and comparing against the timeout gives correct ordering across the wrap. A raw deadline > now comparison assumes a linear, non-wrapping time axis that a 32-bit counter does not have",
+            "The fix is to switch the tick to 64 bits so wraparound never has to be reasoned about",
+            "The subtraction works only because of undefined behaviour the compiler happens to honour"
+          ],
+          "answer": 1,
+          "why": "Wraparound-safe elapsed-time comparison is a standard embedded idiom precisely because counters are finite. The subtraction form relies on defined unsigned modulo arithmetic, not undefined behaviour — the signed cast of a value whose true difference fits is implementation-consistent on the two's-complement targets used here. A 64-bit tick only postpones the same reasoning and costs atomicity on a 32-bit core, where a torn 64-bit read creates a worse bug. The comparison module's failure at 49.7 days is the textbook signature of ignoring wrap.",
+          "hint": "What does unsigned subtraction give you when the subtrahend is larger than the value — and why is that the answer you want here?",
+          "objectives": [
+            "Unsigned wraparound and elapsed-time idioms",
+            "Integer conversion rules"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc4",
+          "title": "The register map struct that drifted",
+          "situation": "A driver overlays a struct on a timer peripheral's base address, listing control, status and counter registers as uint32_t members in datasheet order — but one reserved gap in the real register map was omitted. Every member after the gap points four bytes early: status reads return the control register and counter writes land on the wrong register.",
+          "prompt": "What discipline prevents this class of failure?",
+          "evidence": [],
+          "choices": [
+            "Mark the struct __attribute__((packed)) so no space is wasted between members",
+            "Read the registers by name through a debugger once at bring-up; offsets rarely matter after that",
+            "Model the hardware exactly — include explicit reserved members for every gap so member offsets equal datasheet offsets — and pin the layout with compile-time assertions (_Static_assert on offsetof for the critical registers), so a future edit that drifts the map fails the build instead of the board",
+            "Replace the struct with #define offsets but keep them unverified, since the datasheet is authoritative"
+          ],
+          "answer": 2,
+          "why": "The struct is a claim about physical addresses, and claims about hardware must be checked mechanically. Reserved members keep the map honest and assertions make drift a compile error — the cheapest moment to catch it. Packed makes things worse here: the members are already naturally aligned, and packing invites unaligned access on members that do need it elsewhere. Debugger spot-checks and unverified #defines both leave the layout resting on human transcription, which is exactly what failed.",
+          "hint": "The struct is not just data — what physical fact is each member's position asserting?",
+          "objectives": [
+            "Structure layout, padding and register maps",
+            "Compile-time assertions with offsetof"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc5",
+          "title": "One variable, twelve definitions",
+          "situation": "A shared configuration variable is written as a definition (not a declaration) in a header included by twelve .c files. The build fails at link with multiple-definition errors, and a junior engineer proposes marking it static in the header to make the linker stop complaining.",
+          "prompt": "What is wrong with the static fix, and what is the correct structure?",
+          "evidence": [],
+          "choices": [
+            "The static fix is correct; shared state should be per-file anyway for encapsulation",
+            "Move the variable into a function and return its address from every file that needs it",
+            "The linker is being pedantic; add a force-multiple-definition linker flag",
+            "static in the header silences the linker by giving every translation unit its own private copy — twelve independent variables that merely share a name, so configuration written in one file is invisible in the others. The correct structure is an extern declaration in the header and exactly one definition in one .c file, which is the declaration/definition distinction the original code violated"
+          ],
+          "answer": 3,
+          "why": "This scenario tests whether the linker error is understood or merely suppressed. extern-plus-one-definition gives a single object with a single address, which is what shared configuration means. static creates silent data divergence — worse than a build failure because the firmware runs and disagrees with itself. Returning an address from a function still requires one definition somewhere and adds indirection without addressing the misunderstanding, and overriding the linker removes a check that exists to catch exactly this.",
+          "hint": "After the static 'fix', how many distinct configuration variables exist in the running program?",
+          "objectives": [
+            "Declaration vs definition, extern and linkage",
+            "Header design discipline"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d2",
+      "name": "ARM Cortex-M3/M4 Architecture",
+      "summary": "The ladder's second rung goes inside the core the drivers run on: the NVIC and its priority numbering, exception entry and stacking, the system control block, vector-table relocation, the MPU, and the Cortex-M4 FPU. Engineers who understand the exception model debug interrupts by reasoning; engineers who do not, debug them by superstition.",
+      "key_points": [
+        "On Cortex-M, a numerically lower interrupt priority value means a more urgent interrupt — and only the implemented priority bits count, so values must be reasoned about after the hardware's right-truncation, not before it.",
+        "Exception entry is hardware work: the core stacks eight registers (R0-R3, R12, LR, PC, xPSR), and everything about latency, nesting and tail-chaining follows from that mechanism.",
+        "A bootloader and an application are two vector-table owners: VTOR must point at the running image's table and the main stack pointer must be loaded from that image's first vector word before its reset handler runs.",
+        "Shared data between ISRs and thread code needs a deliberate atomicity strategy: short BASEPRI masking, LDREX/STREX exclusives, or lock-free single-writer design — a plain read-modify-write races silently.",
+        "The MPU enforces power-of-two, size-aligned regions: an arbitrarily placed buffer cannot be its own region, and region planning is part of system design, not a driver afterthought."
+      ],
+      "scenarios": [
+        {
+          "id": "embedded-engineering-course-ladder-sc6",
+          "title": "The urgent interrupt that waited",
+          "situation": "A motor-control current-loop interrupt must preempt a leisurely USB interrupt. The engineer assigns the current loop priority 15 and USB priority 1, reasoning that 15 is 'higher priority' the way 15 is a higher number — and then measures the current loop being delayed behind USB bursts.",
+          "prompt": "What does Cortex-M priority numbering actually say?",
+          "evidence": [],
+          "choices": [
+            "On Cortex-M the numerically smaller value is the more urgent priority: priority 1 preempts priority 15, so the assignments are exactly inverted from the intent. The current loop should receive the smaller number (subject to how many priority bits the device implements and how preemption priority is grouped)",
+            "Priorities only matter between interrupts of the same peripheral; ordering across peripherals is fixed by IRQ number",
+            "Priority 15 is correct because the NVIC stores priorities inverted internally",
+            "The delay is caused by USB's DMA, so priority values are irrelevant to the measurement"
+          ],
+          "answer": 0,
+          "why": "Cortex-M priority semantics are a classic inversion trap for engineers arriving from architectures where bigger means more urgent. The hardware compares priority values and the lower wins preemption; the engineer configured the opposite of the design and the measurements confirm the hardware obeyed. IRQ number only breaks ties for pending (not preempting) decisions at equal priority, and nothing in the NVIC inverts stored values. DMA traffic can add bus latency, but it cannot explain a preemption relationship that the configured values predict exactly.",
+          "hint": "If you could keep only one sentence about NVIC priorities taped to the monitor, which direction does the inequality run?",
+          "objectives": [
+            "NVIC priority semantics",
+            "Preemption and priority grouping"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc7",
+          "title": "Jumping to an application that faults instantly",
+          "situation": "A bootloader validates an application image, then simply loads the application's reset-handler address and branches to it. The application HardFaults within its first instructions, before any of its own code that could set anything up has visibly run — its interrupts also behave as if the bootloader's vector table were still active.",
+          "prompt": "What two pieces of core state did the handover skip?",
+          "evidence": [],
+          "choices": [
+            "The application's reset handler address must be called as a function so RETURN can come back to the bootloader for cleanup",
+            "The vector-table relocation and the stack switch: before branching, the bootloader must write the application's vector-table base to SCB->VTOR and load the main stack pointer from the first word of the application's vector table (and in practice mask interrupts / quiesce peripherals and SysTick first). Without them, the core keeps fetching vectors — including the initial stack — from the bootloader's table, so the application's exception model and stack belong to the wrong image",
+            "The fault is a clock problem: the application must re-run SystemInit before anything else, which it did",
+            "The image's entry point should be its main() symbol, not its reset handler"
+          ],
+          "answer": 1,
+          "why": "On Cortex-M the vector table is not metadata — its first two words are the initial MSP and the reset vector, and VTOR tells the core where vectors live at runtime. A branch alone changes only the program counter; stacking, interrupt dispatch and the stack itself still follow the old table. The disciplined sequence (validate SP and reset addresses, disable interrupts, stop SysTick, set VTOR, set MSP, then branch to the reset vector) is the ladder's bootloader material precisely because skipping any step produces faults that look inexplicable until the exception model is understood.",
+          "hint": "Where does the core itself — not your code — look for the stack pointer and for interrupt handlers?",
+          "objectives": [
+            "Vector table relocation (VTOR)",
+            "Bootloader-to-application handover"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc8",
+          "title": "The counter the ISR and the loop both own",
+          "situation": "A main loop increments a shared event counter with counter++ while a timer ISR also increments it. Under load, counts are lost: the total drifts below the true number of events. The increment compiles to a load, an add and a store on this core.",
+          "prompt": "What is the race, and which fixes are architecturally sound on Cortex-M?",
+          "evidence": [],
+          "choices": [
+            "Mark the counter volatile; that makes the increment atomic as a side effect",
+            "The bug is impossible because interrupts only occur between C statements, never inside one",
+            "The read-modify-write is not atomic: the ISR can fire between the loop's load and store, and the loop's store then overwrites the ISR's increment. Sound fixes make the update atomic — a brief BASEPRI (or PRIMASK) critical section around the few instructions, an LDREX/STREX exclusive loop, or restructuring so each counter has a single writer. What matters is that the chosen mechanism actually closes the load-to-store window on this core",
+            "Raise the loop's code to a higher compiler optimisation so the increment becomes one instruction permanently"
+          ],
+          "answer": 2,
+          "why": "volatile guarantees the accesses happen; it says nothing about their interleaving, which is the entire bug. C statements are not atomic units — the increment is three instructions with two interruptible seams, and interrupts are precisely the mechanism that finds them. Optimisation level changes instruction selection incidentally, not contractually. Cortex-M offers real tools for this (interrupt masking that preserves fault handling with BASEPRI, and exclusive load/store monitors), and driver craft is knowing the load-add-store window exists before choosing one.",
+          "hint": "Draw the three instructions of counter++ and mark every point where the ISR can slip in. What disappears if the ISR's increment lands in one of those gaps?",
+          "objectives": [
+            "Atomicity and read-modify-write races",
+            "BASEPRI and exclusive-access primitives"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc9",
+          "title": "A stack budget blown by the FPU",
+          "situation": "After floating-point code is enabled in a Cortex-M4 interrupt handler, worst-case stack consumption in that handler grows noticeably and a previously comfortable stack margin disappears — even though the handler's own local variables did not change. Lazy stacking is enabled.",
+          "prompt": "What did enabling the FPU change about exception entry?",
+          "evidence": [],
+          "choices": [
+            "Nothing: exception frames are fixed at eight words on all Cortex-M cores regardless of configuration",
+            "The growth is heap usage by the math library, unrelated to interrupts",
+            "Lazy stacking removes the extended frame from the budget entirely, so the margin loss must be a measurement error",
+            "With the FPU active, exception entry must preserve the floating-point register context as well: the hardware can stack an extended frame (the S0-S15 registers, FPSCR and a reserved word — 18 extra words) in addition to the basic eight-word frame. Lazy stacking defers actually writing the FP registers until the handler uses the FPU, but the frame space is still reserved, so worst-case stack budgeting must include the extended frame for every FPU-using interrupt level"
+          ],
+          "answer": 3,
+          "why": "The eight-word basic frame is only the integer story. On Cortex-M4F, once the FPU is enabled in a context, exception entry allocates the extended frame so the interrupted code's FP state can survive; lazy stacking optimises the common case (reserving space, writing registers only on actual FPU use) but reservation is exactly what a stack budget counts. Designs that ignore this discover it as intermittent corruption under nested FPU interrupts — the budget must count worst-case frames per nesting level.",
+          "hint": "Whose registers must survive an interrupt — and did that set get bigger when the handler started doing floating-point math?",
+          "objectives": [
+            "Cortex-M4F exception frames and lazy stacking",
+            "Stack budgeting under nesting"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc10",
+          "title": "The MPU region that cannot exist",
+          "situation": "A design asks for an MPU region covering exactly a 3 KB SRAM buffer placed at an arbitrary linker address, so a faulty task cannot scribble past it. The configuration is written, the MPU enabled — and the region does not protect what the map says it should.",
+          "prompt": "What architectural constraint was ignored?",
+          "evidence": [],
+          "choices": [
+            "Cortex-M MPU regions come in power-of-two sizes (minimum 32 bytes) and the region base must be aligned to its size: a 3 KB region at an arbitrary address is not expressible. The design must round up (a 4 KB region over a 4 KB-aligned buffer, with the linker script placing and aligning it deliberately) or use subregion disables within a larger aligned region — memory protection is a linker-and-architecture co-design, not a register write",
+            "The MPU was enabled too late; enabling it in the reset handler makes arbitrary sizes work",
+            "3 KB is fine because the MPU supports byte-granular regions on Cortex-M4",
+            "The failure is a privilege problem: regions only apply in Thread mode, so the test was invalid"
+          ],
+          "answer": 0,
+          "why": "Power-of-two sizing with size-aligned bases is how the MPU hardware encodes regions cheaply, and no enable ordering changes the encoding. The honest fixes work with the constraint: align and pad the buffer in the linker script to a 4 KB boundary and region, or cover an aligned 8 KB span and disable the subregions outside the buffer. Privilege does matter to MPU behaviour, but it does not rescue an inexpressible region geometry — the region as specified never existed.",
+          "hint": "What two numbers does an MPU region give the hardware — and what mathematical relationship must they have?",
+          "objectives": [
+            "MPU region sizing and alignment rules",
+            "Linker script co-design for protection"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "d3",
+      "name": "MCU Driver Development (MCU1–MCU3)",
+      "summary": "The MCU1 to MCU3 courses turn architecture knowledge into peripheral drivers written at register level: GPIO, USART, SPI, I2C and timers on STM32-class parts. The recurring judgment is the same in every peripheral — read the datasheet's timing and flag semantics, program the peripheral in the order it demands, and choose the hardware mechanism (atomic set/reset, hardware handshaking, error flags) over software hope.",
+      "key_points": [
+        "GPIO output state changes belong in the BSRR set/reset register when other code shares the port: a single write sets or resets bits atomically, where an ODR read-modify-write can undo an interrupt's change.",
+        "USART baud generation is arithmetic with an error budget: the divider comes from the peripheral clock and oversampling mode, and the resulting percentage error must be checked against what the link partner tolerates.",
+        "SPI has no standard beyond the four CPOL/CPHA modes: master and slave must agree on idle clock level and sampling edge from the slave's datasheet timing diagram, and a one-edge error corrupts every byte while looking almost functional.",
+        "A wedged I2C bus is usually a peripheral-state problem, not a wiring problem: a reset slave holding SDA, a stuck BUSY flag and a missing software reset sequence each have a distinct, datasheet-prescribed recovery.",
+        "Timer frequency is prescaler times period: the output is f_clk / ((PSC+1) x (ARR+1)), the +1s are hardware facts, and preload (shadow) registers exist so period changes take effect at update events instead of mid-cycle."
+      ],
+      "scenarios": [
+        {
+          "id": "embedded-engineering-course-ladder-sc11",
+          "title": "The LED that an interrupt keeps switching off",
+          "situation": "Thread code sets an LED by reading GPIOx->ODR, OR-ing the pin bit and writing it back. An ISR sets a different pin on the same port the same way. Occasionally a pin change made by one context vanishes — the other's write restores a stale snapshot of the whole port.",
+          "prompt": "What mechanism does this peripheral provide to eliminate the race by construction?",
+          "evidence": [],
+          "choices": [
+            "Read ODR twice and average the results so stale values are less likely",
+            "The bit set/reset register (BSRR): a write to BSRR sets bits from its low half and resets bits from its high half in a single atomic store, touching only the named pins and requiring no read of ODR at all. Both contexts can use it concurrently because neither ever writes back a stale whole-port value",
+            "Move both pins to different ports; same-port sharing is inherently unsafe",
+            "Protect ODR with a global variable lock that the ISR polls before writing"
+          ],
+          "answer": 1,
+          "why": "The bug is the read-modify-write window again, now at peripheral level — and this peripheral family was designed with the answer built in. BSRR converts set and reset into idempotent single writes against the hardware, so interleavings commute instead of corrupting. Polling a software lock from an ISR invites deadlock and priority problems; moving pins treats a solved problem as a layout constraint. Recognising when hardware already provides atomicity is a core driver-development judgment in the MCU courses.",
+          "hint": "Is there a register where writing a 1 means 'set only this bit' and writing a 0 means 'leave it alone'?",
+          "objectives": [
+            "GPIO BSRR atomic set/reset",
+            "Read-modify-write races at peripheral level"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc12",
+          "title": "Baud rate off by just enough",
+          "situation": "A USART must run at 921600 baud from a 16 MHz peripheral clock with oversampling by 16. The driver rounds the ideal divider casually and frames arrive with occasional framing errors that get worse with temperature; at 115200 the same code is flawless.",
+          "prompt": "How should the divider and its acceptability be determined?",
+          "evidence": [],
+          "choices": [
+            "Framing errors at high baud are always cable problems; shorten the cable and keep the divider",
+            "The divider error does not matter because the receiver resynchronises on every start bit perfectly",
+            "Compute the divider from the actual formula (USARTDIV = f_PCLK / (16 x baud) for oversampling 16, encoded as mantissa and fraction in BRR) and then compute the actual baud the rounded divider produces and its percentage error — at high baud from a slow clock the quantisation step is coarse, and if the error approaches the roughly 2-3% total budget the link shares with its partner, the fix is a different clock, oversampling by 8, or a lower baud, chosen from the numbers, not from hope",
+            "Set BRR to the baud value divided by 1000, a rule of thumb that works across clocks"
+          ],
+          "answer": 2,
+          "why": "Receiver resynchronisation tolerates small rate mismatches by sampling near bit centres, but the tolerance is a finite budget consumed by both ends' errors plus clock drift with temperature — which matches the symptom exactly. The professional habit taught in the MCU courses is to treat BRR programming as arithmetic with a checkable error term: compute actual versus target, and change the clocking plan when the number says so. Rules of thumb that ignore f_PCLK produce dividers that are wrong by construction.",
+          "hint": "After choosing the divider, what baud did you actually get — and who else is spending the same error budget at the other end of the wire?",
+          "objectives": [
+            "USART BRR divider computation",
+            "Baud error budgets and oversampling"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc13",
+          "title": "Every SPI byte shifted by one bit",
+          "situation": "An SPI master talks to a sensor whose data comes back consistently bit-shifted and whose commands are intermittently misunderstood, on a bus that worked with a different sensor. The master's CPOL and CPHA bits were copied from the earlier sensor's driver.",
+          "prompt": "What is the systematic way to set the clock mode for a new slave?",
+          "evidence": [],
+          "choices": [
+            "All SPI slaves use mode 0; set CPOL=0, CPHA=0 and suspect the sensor",
+            "Increase the SPI clock prescaler; bit shifts are a signal-integrity problem",
+            "Swap MISO and MOSI in software by reversing each byte before transfer",
+            "Derive it from the new slave's datasheet timing diagram: CPOL from the clock's idle level and CPHA from which edge the slave presents data and which edge it samples — the pair must match the slave's expectation (one of the four standard modes), because SPI defines no single universal mode. Copying another device's mode assumes a convention the protocol does not have"
+          ],
+          "answer": 3,
+          "why": "A one-bit shift across every transfer is the signature of a sampling-edge disagreement, not of marginal signal integrity (which corrupts randomly) and not of byte order (which reverses bits within a byte, a different pattern). Each slave's timing diagram is the authority: it shows idle polarity and the setup/sample edges. The MCU courses' discipline — configure from the target device's documentation, never from the last project's leftovers — exists because reused peripheral configurations fail exactly this quietly.",
+          "hint": "The bytes are wrong in a perfectly consistent way. What configuration disagreement produces consistency, not noise?",
+          "objectives": [
+            "SPI CPOL/CPHA mode selection",
+            "Datasheet timing diagrams as authority"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc14",
+          "title": "I2C bus wedged after a mid-transfer reset",
+          "situation": "The MCU resets (watchdog) in the middle of an I2C read. After reboot the bus never recovers: SDA reads low, the peripheral reports BUSY permanently, and every transaction times out — even though no slave is powered down and the pull-ups measure correctly.",
+          "prompt": "What is the layered recovery this situation calls for?",
+          "evidence": [],
+          "choices": [
+            "First free the bus electrically: a slave interrupted mid-byte still holds SDA low waiting for clocks, so bit-bang up to nine SCL pulses (with the pins as GPIO) until the slave releases SDA and a STOP can be issued; then clear the peripheral's own latched state with its software reset and re-initialisation so the stuck BUSY condition is cleared. Neither half alone suffices — one addresses the slave's state machine, the other the master's",
+            "Power-cycle the whole board in software by looping resets until BUSY clears",
+            "Raise the I2C clock speed so the stuck transaction completes faster",
+            "Declare the slave faulty and remove it from the bus scan list permanently"
+          ],
+          "answer": 0,
+          "why": "The scenario combines the two classic I2C wedges: a slave holding SDA because its byte transfer never finished, and a master peripheral whose BUSY flag latched across the reset. Nine clock pulses is the industry-standard bus-clear because a byte plus an acknowledge is the longest a slave can legitimately hold the line. Repeated resets without bus clearing reproduce the same state forever — the watchdog already demonstrated that — and clock speed is irrelevant to a line held low by a state machine waiting for edges.",
+          "hint": "Two different state machines are stuck — the slave's and the master's. Which recovery step speaks to each?",
+          "objectives": [
+            "I2C bus-clear procedure",
+            "Peripheral software reset and BUSY recovery"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc15",
+          "title": "PWM frequency wrong by a stubborn ratio",
+          "situation": "A timer clocked at 72 MHz must output a 20 kHz PWM. The driver sets PSC=71 and ARR=49 expecting 72 MHz / 72 / 50 — but an earlier edit left ARR's preload disabled, and separately a reviewer insists the true frequency is off because the formula needs no +1 terms. Measured output is 20 kHz only after the correct formula is applied and the period change is allowed to land cleanly.",
+          "prompt": "What are the hardware facts about PSC, ARR and preload?",
+          "evidence": [],
+          "choices": [
+            "The counters divide by PSC and ARR exactly; the +1s are a myth from a different timer family",
+            "Both registers count inclusively: the prescaler divides by PSC+1 and the counter period is ARR+1 counts, so f = f_clk / ((PSC+1)(ARR+1)) — here 72 MHz / (72 x 50) = 20 kHz exactly. And ARR preload (ARPE) makes a new ARR value wait in a shadow register until the next update event, so period changes apply at a cycle boundary rather than truncating or stretching the current pulse — disabling it invites a glitch cycle on every live change",
+            "Preload exists only for the compare registers; ARR always takes effect immediately by design",
+            "The correct fix for a live period change is to stop the timer, reprogram it and restart it each time"
+          ],
+          "answer": 1,
+          "why": "Off-by-one in timer arithmetic is the most common timer bug in embedded work because the registers store 'counts minus one', not counts. The datasheet's formula settles the review dispute: both +1s are real. Shadow/preload registers are the peripheral's mechanism for atomic-in-time updates — stopping and restarting the timer mid-stream destroys phase and drops cycles, which matters when the PWM drives a converter or a motor rather than an LED.",
+          "hint": "If ARR = 0, how many counts long is the period? Let that answer settle what ARR stores.",
+          "objectives": [
+            "Timer prescaler/period arithmetic",
+            "Preload (shadow) registers and update events"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "name": "UML State Machines, DMA & Bootloaders",
+      "summary": "The middle of the ladder changes how firmware is structured and how data moves: event-driven UML state machines replace flag-and-delay spaghetti, DMA moves data without the core, and a bootloader takes responsibility for validating and starting application images. All three reward the same habit — thinking in states, transfers and handover contracts rather than in straight-line code.",
+      "key_points": [
+        "A UML state machine processes events run-to-completion: a handler that blocks (delay, busy-wait, long loop) stalls every event behind it, so handlers do short work and let state, not the call stack, remember progress.",
+        "Entry and exit actions belong to states, transition actions to transitions: on a transition, exit actions run innermost-out, then the transition action, then entry actions outermost-in — and self-transitions differ from internal transitions precisely in whether exit/entry run.",
+        "DMA circular mode with half-transfer and transfer-complete interrupts turns a peripheral stream into a two-half ping-pong: process the half the DMA is not writing, and derive a stream position from the remaining-transfer counter when events are not enough.",
+        "A DMA channel only does what its configuration says: data widths at both ends, increment modes, direction and peripheral request mapping must all match the job — memory increment left off means every sample overwrites the same address, silently and efficiently.",
+        "A safe bootloader validates before it jumps (stack pointer in RAM range, reset vector in flash, optionally a signature/CRC), quiesces the machine it borrowed (interrupts off, SysTick stopped, peripherals de-initialised), then relocates VTOR, loads MSP and branches."
+      ],
+      "scenarios": [
+        {
+          "id": "embedded-engineering-course-ladder-sc16",
+          "title": "The state handler that froze the machine",
+          "situation": "An event-driven controller is restructured into a UML-style state machine, but one state's handler still calls a 300 ms blocking delay while 'waiting for the hardware to settle'. During that window, button presses, fault events and a communications timeout are all missed, even though the events were correctly posted to the queue.",
+          "prompt": "What state-machine rule did the handler break, and what is the correct pattern?",
+          "evidence": [],
+          "choices": [
+            "The queue was too small; enlarging it would have let the missed events wait safely",
+            "Events should be processed from interrupt context so a blocked handler cannot delay them",
+            "Run-to-completion: an event handler must finish promptly because the machine cannot dispatch the next event until it returns — a blocking delay inside a handler serialises the whole system behind a wait. The correct pattern is to model the wait as a state: on entry, arm a one-shot timer that posts a 'settled' event, exit the handler immediately, and let the event drive the next transition when it fires",
+            "The delay is fine if it is implemented with a hardware timer busy-wait instead of a software loop"
+          ],
+          "answer": 2,
+          "why": "Run-to-completion is the semantic core of UML state machines: one event is dispatched, its actions execute fully, then the next is taken. Any blocking inside an action — regardless of how the wait is implemented — freezes dispatch, so queue depth is irrelevant (the events were queued; they simply were never reached in time) and moving dispatch into interrupts destroys the model and invites reentrancy chaos. Time in a state machine is represented by timer events and states, the design move this scenario is testing.",
+          "hint": "Where does 'waiting' live in a state machine — in the code path, or in the model itself?",
+          "objectives": [
+            "Run-to-completion semantics",
+            "Timer events instead of blocking delays"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc17",
+          "title": "Entry actions firing that should not",
+          "situation": "A state machine's 'MotorRunning' state has an entry action that re-initialises the drive hardware. An internal event (a speed update) is implemented as a self-transition back to MotorRunning, and every speed update now glitches the drive as the hardware is torn down and rebuilt. The designer expected a self-transition to be a no-op loop.",
+          "prompt": "What does UML semantics say a self-transition does, and what should a purely internal reaction use instead?",
+          "evidence": [],
+          "choices": [
+            "Entry actions run only the first time a state is entered; the repeated initialisation indicates a framework bug",
+            "The fix is to guard the entry action with a flag variable recording whether hardware is already initialised",
+            "Self-transitions are forbidden in hierarchical machines, so the model itself is invalid",
+            "An external self-transition exits and re-enters the state: exit actions run, then the transition action, then entry actions — so the re-initialisation is the semantics working as specified, not a bug. A reaction that should not leave the state is an internal transition: it has a guard and actions but no target state, so no exit or entry actions fire"
+          ],
+          "answer": 3,
+          "why": "Entry/exit discipline is where state machines earn their keep, and it only works if the semantics are respected rather than patched around with flags. The flag workaround re-implements the state inside the state — the anti-pattern hierarchical state machines exist to eliminate. Knowing the exact execution order (exit innermost-out, transition action, entry outermost-in) and the internal-versus-external transition distinction is the UML material the academy's state-machine course is built around.",
+          "hint": "The designer wanted an action with no departure and no arrival. Does UML have a transition kind with exactly that shape?",
+          "objectives": [
+            "Entry/exit action semantics",
+            "Internal vs external (self) transitions"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc18",
+          "title": "Streaming UART receive without losing bytes",
+          "situation": "A 115200-baud link delivers continuous telemetry. Polling loses bytes whenever the main loop is busy, and interrupt-per-byte costs too much CPU at sustained rate. The design moves reception to DMA in circular mode over a 256-byte buffer.",
+          "prompt": "How should the firmware consume the circular buffer correctly?",
+          "evidence": [],
+          "choices": [
+            "Use the half-transfer and transfer-complete interrupts as watermarks: when HT fires, the DMA is writing the second half, so process the first half; when TC fires, it wraps to the first half, so process the second. Each half is processed exactly once while the DMA owns the other, giving a lock-free ping-pong — and for irregular consumers, the current write position can always be recovered from the DMA's remaining-transfer counter (buffer size minus NDTR)",
+            "Process the whole buffer on transfer-complete only; the half-transfer interrupt is a debugging aid",
+            "Have the main loop read the buffer whenever it is free, using a shared index with no synchronisation",
+            "Stop the DMA at each interrupt, copy the buffer out, then restart it — gaps during the copy are acceptable"
+          ],
+          "answer": 0,
+          "why": "Circular DMA is a producer that never waits, so the consumer's contract is to always stay one half ahead of the write pointer. Processing only at TC means the first half can be overwritten while the second fills — data loss at exactly the sustained rates that motivated DMA. Unsynchronised peeking races the write pointer, and stop-copy-restart reintroduces the gaps DMA exists to remove. The HT/TC ping-pong and the NDTR position calculation are the two standard tools, and driver design is choosing between event-driven halves and position polling per use case.",
+          "hint": "At any instant, which half of the buffer is safe to read — and which hardware events tell you the boundary just moved?",
+          "objectives": [
+            "DMA circular mode and HT/TC interrupts",
+            "Deriving stream position from NDTR"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc19",
+          "title": "A thousand ADC samples, one address written",
+          "situation": "A DMA transfer is set up to capture 1000 ADC conversions into a results array. After the transfer-complete interrupt, only the last conversion value exists, sitting in results[0]; the rest of the array holds its initial values. The transfer count and data width are verified correct.",
+          "prompt": "Which configuration field explains a transfer that ran fully but wrote one location?",
+          "evidence": [],
+          "choices": [
+            "The ADC is in single-conversion mode, so the DMA faithfully moved the same conversion 1000 times",
+            "The memory-increment mode: with MINC disabled, the DMA writes every transferred half-word to the same destination address — the array base — so each sample overwrites the previous one and only the final value survives. Peripheral increment must likewise stay off for a single ADC data register while memory increment is on; increment configuration is what turns a transfer into a buffer fill",
+            "The transfer-complete interrupt fired early, before the buffer filled",
+            "The array was placed in a memory region the DMA cannot reach, so writes were discarded except the first"
+          ],
+          "answer": 1,
+          "why": "The evidence rules the decoys out: transfer-complete after the full count and results[0] holding the last value are exactly the fingerprint of a non-incrementing destination — the DMA did 1000 correct writes to one address. If the ADC had not converted repeatedly, results[0] would hold a plausible repeated value but the count semantics would differ; if the region were unreachable, no writes would land at all. DMA configuration review is a checklist discipline (direction, widths, increments, count, request mapping) because each field fails silently in its own characteristic way.",
+          "hint": "Everything about the transfer 'worked'. What single field decides whether successive writes go to successive addresses?",
+          "objectives": [
+            "DMA increment configuration (MINC/PINC)",
+            "Systematic DMA setup checklist"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc20",
+          "title": "Accepting an image that cannot run",
+          "situation": "A bootloader receives a firmware update over UART, writes it to the application flash region, marks it valid unconditionally and jumps. After a truncated transfer, the device is bricked: the 'application' begins with a stack-pointer value pointing into flash and a reset vector outside the application region.",
+          "prompt": "What validation must gate the jump — before any optional cryptography?",
+          "evidence": [],
+          "choices": [
+            "None is needed if the transfer protocol has per-packet checksums; a completed transfer implies a valid image",
+            "The bootloader should execute the image briefly to test it and recover if it faults",
+            "Structural validation of the vector table the core itself will consume: the first word (initial MSP) must lie in the RAM range and be sensibly aligned, and the second word (reset handler) must lie inside the application flash region with its Thumb bit set — plus an integrity check such as a CRC over the image to catch truncation and corruption. Only an image passing those checks may be marked valid and jumped to, with a known-good fallback path when it fails",
+            "Validation is the update server's job; the bootloader only needs the write to report success"
+          ],
+          "answer": 2,
+          "why": "Per-packet checksums prove packets arrived, not that the assembled image is complete, correctly placed or even meant for this device — the truncated transfer passed its packets and still bricked the unit. The vector-table checks mirror exactly what the hardware will do with the image in the first moments after reset, so they are the minimum honest gate, with an image-level CRC catching the corruption cases packets cannot see. 'Test by executing' is not a strategy when execution with a bad stack pointer can fault before any recovery code runs.",
+          "hint": "Before the core runs a single instruction of the new image, what two values will it trust blindly — and can you check them first?",
+          "objectives": [
+            "Bootloader image validation (MSP/reset vector/CRC)",
+            "Safe update and fallback design"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d5",
+      "name": "FreeRTOS on STM32",
+      "summary": "FreeRTOS reframes the firmware as tasks that block on events instead of loops that poll: priorities and scheduling, queues and synchronisation primitives chosen by semantics, interrupt interaction rules, and stack and timing discipline. The ladder's FreeRTOS course is where the earlier lessons — NVIC priorities, DMA streams, state machines — become one running system, and where most failures are API-contract violations rather than logic errors.",
+      "key_points": [
+        "FreeRTOS task priorities and NVIC interrupt priorities are two different scales that meet at one rule: an interrupt that calls any FreeRTOS API must be configured at or below configMAX_SYSCALL_INTERRUPT_PRIORITY in urgency — numerically at or above that threshold value.",
+        "Interrupt context has its own API family: FromISR functions, a woken flag, and a yield request at the end of the ISR — the task-level functions are illegal in interrupts and the failure is corruption, not a compiler error.",
+        "Periodic work uses vTaskDelayUntil, which anchors to the scheduled wake time; relative vTaskDelay anchors to whenever the task happens to run, so execution time and interference accumulate as drift.",
+        "A mutex is not a binary semaphore with a different name: mutexes implement priority inheritance and are for mutual exclusion, binary semaphores are for signalling — using a semaphore to guard a resource invites unbounded priority inversion.",
+        "Task stacks are sized by measurement, not mood: enable stack-overflow checking during development and read uxTaskGetStackHighWaterMark on the running system to see the true worst-case margin."
+      ],
+      "scenarios": [
+        {
+          "id": "embedded-engineering-course-ladder-sc21",
+          "title": "The ISR that called the wrong API family",
+          "situation": "A UART receive interrupt posts each byte to a queue with the ordinary task-level xQueueSend and works in light testing. Under load the system intermittently corrupts kernel structures and crashes in ways that move with optimisation. The interrupt's NVIC priority was also set more urgent than the kernel's syscall threshold.",
+          "prompt": "What two contract violations does this interrupt commit?",
+          "evidence": [],
+          "choices": [
+            "Neither: xQueueSend detects interrupt context automatically and adjusts, and kernel thresholds are advisory",
+            "The only issue is queue length; a longer queue removes the corruption",
+            "The fix is to disable the UART interrupt during queue operations from tasks",
+            "It uses a task-level API from interrupt context — ISRs must use xQueueSendFromISR (and request a context switch via the woken flag / portYIELD_FROM_ISR when it unblocks a higher-priority task) — and its priority is too urgent for any API-calling interrupt: on Cortex-M it must be configured numerically at or above configMAX_SYSCALL_INTERRUPT_PRIORITY so the kernel can mask it in critical sections. Either violation alone can corrupt the system; together they explain load-dependent crashes"
+          ],
+          "answer": 3,
+          "why": "FreeRTOS's API split is a hard contract, not a style guide: task functions manipulate scheduler state assuming they can block and be preempted by design, assumptions that are false inside an ISR. The priority threshold is the other half of the same contract — the kernel masks interrupts at and below the threshold in its critical sections, so an interrupt more urgent than the threshold can enter kernel code the kernel believes is protected, producing exactly the intermittent, load-shaped corruption described.",
+          "hint": "Two rulebooks govern an API-calling interrupt: which functions it may call, and how urgent it is allowed to be. Which rulebook does each half of this bug break?",
+          "objectives": [
+            "FromISR API rules",
+            "configMAX_SYSCALL_INTERRUPT_PRIORITY"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc22",
+          "title": "A control loop that drifts",
+          "situation": "A sensor task must sample every 10 ms. It uses vTaskDelay(10) at the end of each iteration; its own processing takes about 3 ms and varies. Telemetry shows the true period averaging 13 ms and wandering — unacceptable for the downstream filter, which assumes a fixed sample rate.",
+          "prompt": "Why does the relative delay guarantee drift, and what replaces it?",
+          "evidence": [],
+          "choices": [
+            "vTaskDelay sleeps relative to the moment it is called, so the period becomes delay plus execution time plus interference — 13 ms and variable here by construction. vTaskDelayUntil takes a pointer to the last wake time and blocks until that anchor plus the period, so the schedule is anchored to absolute tick times: execution time is absorbed by a shorter sleep instead of added to the period, and the filter sees a stable 10 ms cadence",
+            "The tick is too coarse; only raising configTICK_RATE_HZ can stabilise the period",
+            "The task's priority is too low; raising it removes the variation entirely",
+            "Compensate by calling vTaskDelay(7) to subtract the average processing time"
+          ],
+          "answer": 0,
+          "why": "The drift is arithmetic, not scheduling unfairness: a relative delay can never subtract the time already spent working. Subtracting an average (7 ms) fails because execution time varies — the residual variation still lands directly in the period. DelayUntil exists precisely for periodic work: it makes the wake times a fixed arithmetic sequence and even reports when the task has fallen a full period behind. Priority and tick rate affect precision at the margins; the anchor is what fixes the cadence.",
+          "hint": "Write the timeline as an equation: with a relative delay, the period equals the delay plus what else?",
+          "objectives": [
+            "vTaskDelayUntil for periodic tasks",
+            "Relative vs absolute delay semantics"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc23",
+          "title": "Priority inversion on the shared bus",
+          "situation": "A low-priority logging task holds a binary semaphore guarding an SPI bus while formatting a long message. A high-priority control task blocks on the same semaphore. A medium-priority communications task — which needs neither — keeps preempting the logger, and the control task misses its deadline: classic priority inversion, extended indefinitely by the bystander.",
+          "prompt": "What primitive change bounds the inversion, and why?",
+          "evidence": [],
+          "choices": [
+            "Raise the logger's base priority permanently above the communications task",
+            "Guard the resource with a mutex instead of a binary semaphore: FreeRTOS mutexes implement priority inheritance, so while the control task waits, the logger temporarily inherits the control task's priority, the medium task can no longer preempt it, and the inversion is bounded by the critical section's length. Binary semaphores have no owner and no inheritance — they are signalling primitives, and using one as a lock is the defect",
+            "Make the control task poll the semaphore with a timeout and retry",
+            "Disable scheduling while the logger holds the semaphore"
+          ],
+          "answer": 1,
+          "why": "Priority inheritance addresses the exact mechanism: the holder cannot be starved by unrelated mid-priority work while a higher-priority task waits on it. Permanently raising the logger's priority distorts the whole rate-based assignment and still inverts against anything above it. Polling retries make the control task burn its budget and can livelock; disabling the scheduler to protect a long formatting operation stalls the entire system. Choosing mutex-for-resources, semaphore-for-signals is the semantic distinction the course drills.",
+          "hint": "The semaphore does not know who owns it. What does a mutex know — and temporarily change — that a semaphore cannot?",
+          "objectives": [
+            "Mutex vs binary semaphore semantics",
+            "Priority inheritance and bounded inversion"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc24",
+          "title": "Stack sizes by guesswork",
+          "situation": "Tasks were created with generous round-number stacks 'to be safe'. The product is short of RAM, two tasks occasionally corrupt adjacent memory under rare call paths, and nobody knows any task's real usage. Stack overflow checking was never enabled.",
+          "prompt": "What measurement-driven process replaces the guessing?",
+          "evidence": [],
+          "choices": [
+            "Enable the kernel's stack-overflow detection (configCHECK_FOR_STACK_OVERFLOW, method 2 for real assurance) during development so overflows trip near their cause, and instrument the running system with uxTaskGetStackHighWaterMark for each task — the smallest free space ever observed — then size each stack from its measured worst case plus a deliberate margin. The corruption under rare paths is precisely the overflow that only measurement or the checker can catch",
+            "Double every stack again; RAM shortage can be solved later by optimisation",
+            "Move the largest data structures to static storage and assume the stacks are then fine",
+            "Overflow checking is a production feature only; in development it slows the code too much"
+          ],
+          "answer": 0,
+          "why": "Stack usage is an empirical quantity driven by the deepest call chain, interrupt nesting and library paths — the rare-path corruption described is the classic signature of an overflow that only ever happens at maximum depth coincidence. High-water marks turn sizing into engineering: measured minimum headroom per task, margin added knowingly. Blanket doubling wastes the RAM the product does not have and still proves nothing about the two tasks already corrupting memory.",
+          "hint": "The kernel can tell you the closest each stack ever came to its end. What is that measurement called, and what changes once you have it per task?",
+          "objectives": [
+            "Stack high-water mark measurement",
+            "configCHECK_FOR_STACK_OVERFLOW"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc25",
+          "title": "Deferring work out of the receive interrupt",
+          "situation": "A DMA-complete interrupt for a packet radio currently parses the packet, updates statistics and writes to flash inside the ISR — taking hundreds of microseconds and delaying a higher-urgency control interrupt. The design must shrink the ISR without losing packets.",
+          "prompt": "What is the standard FreeRTOS deferral pattern here?",
+          "evidence": [],
+          "choices": [
+            "Keep the work in the ISR but raise the control interrupt above the syscall threshold so it can preempt freely",
+            "Split the work at the context boundary: the ISR does the minimum — capture the buffer identity and notify — using a direct-to-task notification (or a queue / semaphore FromISR call) with the woken flag driving an immediate yield; a high-priority handler task does the parsing, statistics and flash work in task context, where it can block, take mutexes and be preempted normally. Interrupt latency returns to microseconds and no packet is lost because the notification carries or queues the work item",
+            "Slow the radio down so the ISR rate falls within budget",
+            "Move the parsing into the idle task so it runs at the lowest priority and never disturbs anything"
+          ],
+          "answer": 1,
+          "why": "Long ISRs tax every interrupt at lower urgency and break the latency analysis of the whole system — the control interrupt's delay is the bill for the radio's convenience. Task notifications are the lightest purpose-built mechanism for exactly this ISR-to-task handoff (faster and leaner than a queue where a simple signal with a payload word suffices). Raising the control interrupt above the threshold forbids it from using kernel APIs and fixes the wrong side of the problem; the idle task is the wrong priority for packet work that has deadlines.",
+          "hint": "Which parts of the current ISR truly require interrupt context — and what is the cheapest kernel mechanism for telling a task 'wake up, this buffer is yours'?",
+          "objectives": [
+            "Deferred interrupt processing",
+            "Task notifications from ISRs"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "d6",
+      "name": "Embedded Linux, Device Drivers & Embedded Rust",
+      "summary": "The top of the ladder leaves the single-image microcontroller world: embedded Linux brings a kernel, a device model and a boot flow many layers deep, and embedded Rust brings ownership-based safety to the bare-metal skills from the lower rungs. The judgment common to both: describe hardware separately from code, respect the kernel's execution contexts, and let type systems and frameworks carry guarantees that C firmware enforces by discipline alone.",
+      "key_points": [
+        "In the Linux driver model, code and hardware description are separate: the device tree describes the board, a driver's of_match_table matches a node's compatible string, and probe() runs with the matched device's resources (registers, interrupts, clocks) ready to claim.",
+        "Hard IRQ context cannot sleep: no mutexes, no blocking allocations, no long work — the pattern is a minimal top half that acknowledges the device and defers to a threaded IRQ or workqueue bottom half where sleeping is legal.",
+        "User memory is never dereferenced directly from kernel code: copy_from_user and copy_to_user, with their return values checked, are the only lawful bridge, because user pointers can be invalid, paged out or hostile.",
+        "Device tree changes are data changes: enabling a peripheral means adding or enabling its node with correct reg, interrupts and clocks — a driver can be perfect and still never probe a device the tree never declared.",
+        "Embedded Rust's PAC gives peripherals as owned singletons: take() once, move ownership into drivers, and the borrow checker then proves at compile time that two drivers cannot share one UART — the guarantee C firmware buys with code review."
+      ],
+      "scenarios": [
+        {
+          "id": "embedded-engineering-course-ladder-sc26",
+          "title": "The driver that never probes",
+          "situation": "A platform driver for a board sensor compiles, loads, and registers cleanly on an embedded Linux target — but probe() is never called. The sensor is wired and powered. The driver has an of_match_table whose compatible string reads 'acme,press-sensor', while the device tree node for the sensor says compatible = 'acme,pressure-sensor' and status = 'okay'.",
+          "prompt": "Why does the driver model never reach probe()?",
+          "evidence": [],
+          "choices": [
+            "probe() runs at module load; if it did not run, the module did not actually load and dmesg would not show registration",
+            "The sensor must be probed manually from userspace by writing to sysfs before the kernel will bind it",
+            "Probing is match-driven: the bus creates a device from the device tree node and binds it to a driver only when a compatible string matches an entry in the driver's of_match_table. With the strings differing, there is no match and probe is never invoked — registration succeeding only proves the driver exists, not that any device claimed it. Fixing the string (or adding both spellings deliberately) is the entire bug",
+            "The node's status should be 'disabled' during driver development so probing is deferred until userspace enables it"
+          ],
+          "answer": 2,
+          "why": "The driver model's separation of description and code makes binding a declarative event: devices exist from the tree (or board files / ACPI), drivers announce what they can handle, and the bus matches them. Every part of the symptom fits a match failure — clean registration, live hardware, silent absence of probe. Checking the compatible strings character by character is the first diagnostic precisely because the failure is total and silent, whereas a resource or clock problem would fail inside probe, noisily.",
+          "hint": "Between 'driver registered' and 'probe called', what introduction must the bus be able to make — and what name is it matching on?",
+          "objectives": [
+            "Linux driver model and device-tree matching",
+            "probe() lifecycle"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc27",
+          "title": "Sleeping where sleeping is forbidden",
+          "situation": "A Linux driver's interrupt handler needs to read a status register over I2C before deciding what to do. The first version calls the I2C transfer directly in the hard IRQ handler and the kernel reports 'scheduling while atomic' under load, occasionally locking up.",
+          "prompt": "What restructuring does the kernel's interrupt model demand?",
+          "evidence": [],
+          "choices": [
+            "Replace the mutexes on the path with spinlocks and keep the I2C call in the handler; spinlocks make any code atomic-safe",
+            "The warning is benign under load; increase the watchdog timeout and ship",
+            "Call the I2C transfer with a 'nowait' flag variant so the handler stays within the rules",
+            "Hard IRQ handlers run in atomic context and may not sleep — and an I2C transfer sleeps, waiting for the bus controller. The handler must be split: the top half does only non-sleeping work (acknowledge/mask the device interrupt) and defers the real work to a context that can sleep — a threaded IRQ handler (request_threaded_irq), where the thread function may use mutexes and blocking bus transfers freely"
+          ],
+          "answer": 3,
+          "why": "'Scheduling while atomic' is the kernel enforcing a context contract: interrupt context has no process to put to sleep and preemption/interrupt state that sleeping would corrupt. Spinlocks do not make a sleeping bus transaction legal — they would be held across it, worsening the offence. The top-half/bottom-half split, with threaded IRQs as the modern default bottom half, is the architecture's designed answer: minimal work in the hard handler, everything that can block in kernel thread context.",
+          "hint": "What can a threaded IRQ handler do that a hard IRQ handler cannot — and which line of the driver's work needs exactly that ability?",
+          "objectives": [
+            "Atomic context rules",
+            "Threaded IRQs and deferred work"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc28",
+          "title": "The helpful memcpy from a user pointer",
+          "situation": "A character device's write() implementation copies the user's buffer into a kernel structure with a plain memcpy from the supplied pointer. It works in the developer's tests (where the pointer is a friendly malloc buffer) but the pattern is flagged in review as both a stability and a security defect.",
+          "prompt": "Why is direct access to user memory forbidden, and what is the lawful pattern?",
+          "evidence": [],
+          "choices": [
+            "A user pointer is untrusted and not necessarily resident or even mapped: dereferencing it in kernel context can fault where faults cannot be handled, and a malicious or racing process can change the data between validation and use. The lawful pattern is copy_from_user (and copy_to_user on the way out), which validates the range, handles page faults safely and returns the number of bytes not copied — which the driver must check and translate into -EFAULT on failure",
+            "Direct access is fine if the driver first checks the pointer is non-NULL",
+            "The issue is performance only; copy_from_user is merely the optimised path",
+            "Pinning the user pages permanently at open() time makes direct dereference acceptable"
+          ],
+          "answer": 0,
+          "why": "The user/kernel boundary is a trust and an addressing boundary at once. copy_from_user exists because the kernel must access user memory with fault recovery and access checks (access_ok), and must copy before validating contents so a concurrent process cannot swap in different bytes after the check — the classic double-fetch hole. A NULL check addresses none of that. This is the device-driver counterpart of the ladder's earlier lessons: every layer's contract (RTOS contexts, kernel contexts) looks like ceremony until the failure mode is understood.",
+          "hint": "List everything that can be wrong with a user pointer besides being NULL — then ask which of them memcpy defends against.",
+          "objectives": [
+            "copy_from_user / copy_to_user discipline",
+            "User/kernel trust boundary"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc29",
+          "title": "Adding a peripheral is a data change",
+          "situation": "On a new board revision, a second SPI bus and its sensor are wired up. The kernel already contains the SPI controller driver and the sensor driver, both proven on the first bus. The team schedules driver development time for the new instance — but an engineer who knows the device model says no new driver code should be needed at all.",
+          "prompt": "What actually has to change for the new hardware to appear?",
+          "evidence": [],
+          "choices": [
+            "Each bus instance needs its own copy of the driver with the base address compiled in",
+            "The device tree: add (or enable) the SPI controller node for the second bus with its reg, interrupts and clocks, and add the sensor as a child node with its chip-select, max clock and compatible string, with status = 'okay'. The existing drivers then match and probe the new instances exactly as they did the first — on this architecture, hardware description is data, and code changes are needed only when the hardware itself is new in kind, not in instance",
+            "The sensor must be registered from the board's init code in C, as on older kernels",
+            "Userspace must enumerate SPI devices by loading a spidev node manually for each chip-select"
+          ],
+          "answer": 1,
+          "why": "This is the payoff of the description/code separation tested throughout the domain: instances are data. The controller and sensor drivers are written once, parameterised by resources the tree supplies, so a board revision is a tree revision. Compiled-in addresses and board-init C files are the pre-device-tree world the industry deliberately left, because they made every board a kernel fork. The engineering skill shifts accordingly: correctness lives in the node's properties (correct reg/interrupts/clock names as the binding specifies), which must be reviewed like code.",
+          "hint": "If the drivers did not change and the hardware did, where does the system keep the knowledge of what is wired to what?",
+          "objectives": [
+            "Device tree as hardware description",
+            "Board bring-up workflow"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "embedded-engineering-course-ladder-sc30",
+          "title": "Two drivers, one UART, prevented by the compiler",
+          "situation": "A Rust firmware crate is structured so two modules both try to construct a driver around the same USART peripheral. In the equivalent C codebase this class of aliasing was found in review twice. Here, the second construction fails to compile: the peripheral was already moved into the first driver.",
+          "prompt": "What Rust mechanism turns a runtime aliasing bug into a compile error?",
+          "evidence": [],
+          "choices": [
+            "Rust prevents all concurrency bugs, so the aliasing could not have happened anyway",
+            "The compiler deduplicates peripheral constructors automatically when they are identical",
+            "Ownership of the peripheral singleton: the PAC exposes the peripherals struct once (take() returns it a single time), and constructing the first driver moves the USART value into it, so the value no longer exists to give a second driver — the borrow checker's move semantics enforce single ownership at compile time. Exclusive access becomes a property of the type system rather than a convention audits must police",
+            "The failure is a linker duplicate-symbol error, the same class as in C"
+          ],
+          "answer": 2,
+          "why": "Embedded Rust's safety story is specific, and the scenario tests the specific mechanism: peripherals are values, values have one owner, and moving a value is checked statically — so two owners of one UART cannot be expressed. Rust does not prevent all concurrency bugs (deadlocks and logic races survive, and shared state still needs Mutex or critical-section wrappers in interrupts), and no deduplication or linker behaviour is involved. The gain over C is real but precise: a whole class of aliasing and use-after-move errors moves from code review to the compiler.",
+          "hint": "In the C bugs, what rule were reviewers enforcing by hand? In Rust, what happens to a value when you give it to a constructor?",
+          "objectives": [
+            "PAC peripheral singletons and ownership",
+            "Compile-time exclusive access in embedded Rust"
+          ],
+          "mins": 4
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "d1",
+      "title": "C as the Hardware Sees It: Volatile, Bits, Integers and Layout",
+      "concepts": [
+        "Bare-metal C is a negotiation between two readers of your code: the compiler, which reasons about the C abstract machine, and the hardware, which changes memory asynchronously. volatile is the bridge — it tells the compiler that an object's value can change for reasons outside the program, forcing every read and write in the source to happen in the machine code. Use it for peripheral registers and for flags shared with interrupts; do not use it as a general 'thread safety' charm, because it guarantees visibility of accesses, never their atomicity.",
+        "Bit manipulation is a small algebra with three moves that cover nearly all register work: set with OR, clear with AND-NOT of the mask, and toggle with XOR — plus the field idiom that clears a multi-bit field with AND-NOT and then ORs in the shifted new value. Masks should be named for the field (from the datasheet or the vendor header), shifted values should be unsigned literals, and any code that sets a field without clearing it first carries a latent bug that only reconfiguration will reveal.",
+        "Integers obey promotion and conversion rules that surprise C programmers raised on 'it works on my PC'. Narrow operands promote to int, signed and unsigned mixtures convert to unsigned, and unsigned arithmetic wraps modulo 2^n by definition — a definition elapsed-time code exploits deliberately with the subtraction idiom. Signed overflow, by contrast, is undefined behaviour and no firmware may rely on it. Fixed-point arithmetic (a value stored scaled by 2^Q) replaces floating point where there is no FPU or no budget for one, at the price of tracking scale and overflow headroom by hand.",
+        "Finally, layout is a physical claim. A struct over registers must reproduce datasheet offsets exactly, including reserved gaps, and should be pinned with _Static_assert on offsetof. Headers declare (extern), exactly one translation unit defines, and header files never contain variable definitions — three rules whose violations the linker, not the compiler, reports, usually at the least convenient moment of a project."
+      ],
+      "example": {
+        "lang": "c",
+        "code": "/* Register access + field idiom + layout assertion, in one place */\n#include <stdint.h>\n#include <stddef.h>\n\n#define USART1_BASE  0x40011000u\ntypedef struct {\n    volatile uint32_t SR;    /* 0x00 status  */\n    volatile uint32_t DR;    /* 0x04 data    */\n    volatile uint32_t BRR;   /* 0x08 baud    */\n    volatile uint32_t CR1;   /* 0x0C control */\n} usart_regs_t;\n_Static_assert(offsetof(usart_regs_t, BRR) == 0x08, \"map drifted\");\n\n#define USART1  ((usart_regs_t *)USART1_BASE)\n\n/* Clear the 2-bit MODE field, then set it -- never OR alone. */\n#define MODE_MASK(pin)  (3u << (2u * (pin)))\n#define MODE_OUT(pin)   (1u << (2u * (pin)))\n/* GPIOx->MODER = (GPIOx->MODER & ~MODE_MASK(5)) | MODE_OUT(5); */\n\n/* Wraparound-safe deadline: true elapsed time across tick wrap. */\nstatic int deadline_hit(uint32_t start, uint32_t now, uint32_t ms)\n{\n    return (int32_t)(now - start) >= (int32_t)ms;\n}"
+      },
+      "pitfalls": [
+        "Omitting volatile on register definitions — works at -O0, hangs at -O2, and gets misdiagnosed as an optimiser bug.",
+        "OR-ing a multi-bit field without clearing it first; invisible until the first reconfiguration at runtime.",
+        "Treating volatile as atomicity: shared counters still race between load and store.",
+        "Defining variables in headers or packing register structs — layout errors that surface as impossible hardware behaviour."
+      ],
+      "try_it": [
+        "Compile a polling loop at -O0 and -O2 without volatile, disassemble both, and find the instruction that disappeared.",
+        "Write the clear-then-set idiom for three different field widths from a real STM32 reference manual and verify each mask by hand in binary.",
+        "Compute, on paper, the tick values around a 32-bit wrap and prove the subtraction idiom returns the right elapsed time on both sides of the wrap."
+      ]
+    },
+    {
+      "domain_id": "d2",
+      "title": "Inside the Core: Exceptions, Priorities, Vector Tables and the MPU",
+      "concepts": [
+        "The Cortex-M exception model is hardware state machinery. On exception entry the core pushes an eight-word frame (R0-R3, R12, LR, PC, xPSR) onto the current stack, fetches the handler address from the vector table, and on return the exception-return value in LR orchestrates the unstacking. Late-arriving exceptions, tail-chaining and nesting all follow from that mechanism; interrupt latency is a small, countable number of cycles rather than a mystery.",
+        "Priorities invert the newcomer's instinct: the lower the numeric value, the higher the urgency. Only the implemented bits (often four on STM32-class parts, giving sixteen levels) exist, and the priority-grouping split decides how many of those bits mean preemption priority versus subpriority for pending order. FreeRTOS later imposes its own rule on top of this hardware, which is why the ladder teaches the raw model first.",
+        "Two images, one core: the vector table is located by SCB->VTOR, the initial stack pointer is the table's first word and the reset handler its second. Every bootloader handover, every fault analysis and every 'the application faults before main' mystery reduces to those three facts. Reading the stacked PC and xPSR from a fault handler (and decoding CFSR/HFSR) is the fastest route from a HardFault to the offending instruction.",
+        "Protection and floating point complete the picture. The MPU demands power-of-two, size-aligned regions planned together with the linker script, and on the Cortex-M4F, exception frames grow by an extended floating-point frame (space reserved even under lazy stacking) that worst-case stack budgets must include for every nesting level that uses the FPU."
+      ],
+      "example": {
+        "lang": "c",
+        "code": "/* The bootloader handover sequence, distilled */\n#include <stdint.h>\n\n#define SCB_VTOR  (*(volatile uint32_t *)0xE000ED08u)\n#define SCB_ICSR  (*(volatile uint32_t *)0xE000ED04u)\n\ntypedef void (*entry_t)(void);\n\nvoid jump_to_app(uint32_t app_base)\n{\n    uint32_t app_msp   = *(volatile uint32_t *)(app_base + 0u);\n    uint32_t app_reset = *(volatile uint32_t *)(app_base + 4u);\n\n    /* 1. Validate what the core will trust blindly */\n    /*    (app_msp in RAM range, app_reset inside app flash,\n        Thumb bit set -- checks omitted here for brevity)\n           if invalid: stay in bootloader / fallback image */\n\n    /* 2. Quiesce: stop SysTick, clear pending state,\n          disable interrupts before changing worlds     */\n    __asm volatile (\"cpsid i\" ::: \"memory\");\n\n    /* 3. Relocate vectors, adopt the app's stack, branch */\n    SCB_VTOR = app_base;\n    __asm volatile (\"dsb\" ::: \"memory\");\n    __asm volatile (\"msr msp, %0\" :: \"r\" (app_msp) : \"memory\");\n    ((entry_t)app_reset)();   /* never returns */\n}"
+      },
+      "pitfalls": [
+        "Reading NVIC priority numbers as 'bigger is more urgent' — the single most common Cortex-M configuration error.",
+        "Branching to an application without setting VTOR and MSP, then blaming the application's code for instant faults.",
+        "Budgeting interrupt stacks with only the eight-word basic frame on an FPU part.",
+        "Requesting MPU regions of arbitrary size and placement that the hardware encoding cannot express."
+      ],
+      "try_it": [
+        "From a reference manual, list the exception frame contents in stack order and compute total stack cost for three nesting levels with and without the FPU frame.",
+        "Configure two interrupts, predict preemption from their priority values and grouping, then verify the prediction by toggling GPIOs in each handler and watching a logic analyser (or simulator trace).",
+        "Deliberately corrupt an application's initial MSP value, observe the fault, and decode the stacked registers by hand."
+      ]
+    },
+    {
+      "domain_id": "d3",
+      "title": "Register-Level Drivers: GPIO, USART, SPI, I2C and Timers",
+      "concepts": [
+        "The MCU courses teach one method five times: read the peripheral's chapter in the reference manual, extract its programming sequence (enable the clock, configure mode and timing, clear stale flags, enable last), and write the smallest driver that follows it. The sequence matters — most peripherals sample their configuration at enable time, and flags left over from reset or a previous session poison the first transaction in ways that look like wiring faults.",
+        "GPIO is the template: mode, output type, speed and pull configuration per pin, output changes through BSRR for atomicity, input reads through IDR, and alternate-function selection through the AFR registers when a pin belongs to a peripheral. USART adds arithmetic: the baud divider from the real peripheral clock with an error budget, frame format bits, and status-flag discipline (read SR then DR to clear error sequences) that the manual spells out and improvisation always regrets.",
+        "SPI and I2C are bus protocols with physical layers. For SPI, the four clock modes, the slave's timing diagram, frame format and the NSS strategy decide correctness; transfers are full-duplex whether the software wants both directions or not, so receive buffers fill even on 'write-only' operations. For I2C, correctness is a state conversation — START, address with direction bit, ACK checks, repeated START, STOP — plus the recovery procedures (bus clear with nine clocks, peripheral software reset) that separate a robust driver from a demo.",
+        "Timers close the set: prescaler and auto-reload arithmetic with its two +1s, update events, output-compare and PWM channels, input capture for measurement, and preload registers that move changes to update-event boundaries. A driver is finished when its datasheet claims are encoded as comments and assertions in the code, not when the demo blinks."
+      ],
+      "example": {
+        "lang": "c",
+        "code": "/* USART baud with an honest error term (oversampling by 16) */\n#include <stdint.h>\n\n/* f_ck in Hz, baud target in Hz. Returns actual baud achieved. */\nstatic uint32_t usart_set_baud(volatile uint32_t *brr,\n                               uint32_t f_ck, uint32_t baud)\n{\n    /* USARTDIV = f_ck / (16 * baud); BRR = mantissa<<4 | fraction */\n    uint32_t div_x100 = (uint32_t)(((uint64_t)f_ck * 100u)\n                                   / (16u * baud));\n    uint32_t mantissa = div_x100 / 100u;\n    uint32_t fraction = ((div_x100 % 100u) * 16u + 50u) / 100u;\n    if (fraction == 16u) { fraction = 0u; mantissa += 1u; }\n    *brr = (mantissa << 4) | fraction;\n\n    uint32_t real_div = mantissa * 100u + (fraction * 100u) / 16u;\n    return (uint32_t)(((uint64_t)f_ck * 100u) / (16u * real_div));\n    /* Caller compares returned vs target baud: >~2% error at\n       921600 from a slow clock means re-plan the clock tree. */\n}\n\n/* GPIO via BSRR: no read-modify-write, no race with the ISR. */\n/* GPIOA->BSRR = (1u << 5);          set PA5   */\n/* GPIOA->BSRR = (1u << (5 + 16));   reset PA5 */"
+      },
+      "pitfalls": [
+        "Programming configuration bits after enabling the peripheral, when the manual requires them set while it is disabled.",
+        "Copying SPI mode or I2C timing settings from a previous project instead of the target device's datasheet.",
+        "Ignoring status/error flags until they latch — the first mysterious failure is usually an old flag nobody cleared.",
+        "Timer arithmetic without the +1 terms, or ARR changes without preload glitching the output mid-cycle."
+      ],
+      "try_it": [
+        "Write a GPIO + USART driver with no HAL: blink an LED from a timer tick and echo characters, clearing every error flag path deliberately.",
+        "Compute BRR for three clock/baud combinations and tabulate the percentage error; find one combination you would refuse to ship.",
+        "Wedge an I2C bus on purpose (reset mid-transfer) and recover it with the nine-clock bus-clear, logging SDA at each step."
+      ]
+    },
+    {
+      "domain_id": "d4",
+      "title": "Structure and Movement: State Machines, DMA and Bootloaders",
+      "concepts": [
+        "Flag-and-delay firmware collapses under its own state: every boolean flag multiplies the implicit states and none of them are named, so nobody can enumerate what the system can be doing. A UML state machine makes states, events, guards and actions explicit. The execution model is run-to-completion — one event fully processed before the next is dispatched — which is why handlers never block: waiting is modelled as a state with a timer event, not as a pause in code. Hierarchy adds the leverage: a behaviour declared on a parent state (a fault reaction, an emergency stop) is inherited by all its substates instead of copy-pasted through them.",
+        "Action placement is exact semantics. Exit actions of the source configuration run innermost-first, then the transition's actions, then entry actions outermost-first; guards are evaluated before any of it. An internal transition fires actions without leaving the state; an external self-transition leaves and re-enters, running exit and entry — the difference is one checkbox in the model and one very confused motor if chosen wrong. Orthogonality and history states exist in the full notation, but the ladder's working subset — states, hierarchy, entry/exit, guards, timer events — already restructures most firmware for the better.",
+        "DMA is the second structural idea: data movement as a configured transfer, not a loop. The design checklist is unglamorous and total — source and destination widths, increment modes, direction, count, circular versus normal mode, the peripheral's request mapping, and the interrupt watermarks (half, complete, error). In circular mode the buffer becomes a conveyor: the consumer processes the half the DMA is not writing, or tracks the write position through NDTR. Cache-coherent parts add a final duty (maintenance operations around DMA buffers), which is exactly the kind of platform detail the checklist exists to catch.",
+        "The bootloader is the third: a small, trusted program whose jobs are validation, update and handover. Validation reads the vector table the core will trust (MSP within RAM, reset vector within the image, Thumb bit set), verifies image integrity (CRC or a signature where the threat model needs one), and jumps through the disciplined sequence — quiesce, relocate VTOR, load MSP, branch — while a failure anywhere leaves the device in the bootloader with a fallback story rather than in a fault loop with none."
+      ],
+      "example": {
+        "lang": "c",
+        "code": "/* Run-to-completion in miniature: states, events, NO blocking */\n#include <stdint.h>\n\ntypedef enum { EV_START, EV_SETTLED, EV_FAULT, EV_RESET } event_t;\ntypedef enum { ST_IDLE, ST_SETTLING, ST_RUNNING, ST_FAULT } state_t;\n\nstatic state_t state = ST_IDLE;\n\n/* Timer ISR posts EV_SETTLED when the one-shot expires;\n   the dispatcher below is the ONLY place events are handled. */\nstatic void dispatch(event_t e)\n{\n    switch (state) {\n    case ST_IDLE:\n        if (e == EV_START) {\n            drive_enable();\n            timer_arm_oneshot_ms(300);  /* the wait is a STATE */\n            state = ST_SETTLING;\n        }\n        break;\n    case ST_SETTLING:\n        if (e == EV_SETTLED)      state = ST_RUNNING;\n        else if (e == EV_FAULT)   state = ST_FAULT;\n        break;\n    case ST_RUNNING:\n        if (e == EV_FAULT) { drive_disable(); state = ST_FAULT; }\n        break;\n    case ST_FAULT:\n        if (e == EV_RESET) { drive_init(); state = ST_IDLE; }\n        break;\n    }\n}\n/* A 300 ms delay() inside a handler would break this design;\n   the timer event carries the time instead. */"
+      },
+      "pitfalls": [
+        "Blocking inside state handlers — the one violation that silently defeats the entire event model.",
+        "Flags sprinkled through code instead of states: unnameable, untestable, and unreviewable state spaces.",
+        "DMA configured by copying a previous channel's setup; width/increment mismatches fail silently and characteristically.",
+        "Bootloaders that write and jump without vector-table validation or a fallback image story."
+      ],
+      "try_it": [
+        "Refactor a delay-based sequencer (for example a traffic-light or motor-start sequence) into an explicit state machine with timer events, and count the states before and after.",
+        "Stream UART receive through circular DMA and log HT/TC processing so each buffer half is consumed exactly once for a minute of continuous traffic.",
+        "Write the validation half of a bootloader for a dummy image in RAM/flash: accept a good image, reject images with a bad MSP, a bad reset vector and a bad CRC — for three distinct reasons."
+      ]
+    },
+    {
+      "domain_id": "d5",
+      "title": "FreeRTOS: Tasks, Contracts and Time",
+      "concepts": [
+        "FreeRTOS replaces the super-loop with tasks that block. A task is always running, ready, blocked or suspended, and the scheduler runs the highest-priority ready task (with time-slicing among equals if configured). Blocking on a queue, semaphore, notification or delay is the normal state of a healthy task — a task that polls is a task wasting the machine and hiding its timing. Priorities are assigned from timing need (shortest deadline, most urgent response first), not from a developer's sense of a feature's importance.",
+        "The kernel's contracts are the course's real syllabus. FromISR functions only in interrupt context, with the woken-flag yield at the end of the ISR. Any interrupt that touches the API must sit at or below the syscall priority threshold so kernel critical sections can mask it. Queues copy data by value; semaphores signal; mutexes exclude and inherit priority; task notifications are the fastest signal of all and carry a value. Choosing the wrong primitive is rarely a compile error — it is a latent system property, like unbounded priority inversion, that only load reveals.",
+        "Time in FreeRTOS is ticks, and periodic work is anchored with vTaskDelayUntil so the cadence is an arithmetic sequence rather than an accumulation of execution times. Software timers run in the timer-service task (their callbacks are not ISRs and may not block for long), event groups synchronise on bit patterns, and stream/message buffers carry variable-size data between one writer and one reader. Each facility exists because a common pattern kept being rebuilt badly by hand.",
+        "Resource discipline closes the domain: stacks sized from measured high-water marks with overflow checking on during development, heap scheme chosen deliberately (heap_4's coalescing is the usual default), configASSERT left enabled far longer than feels necessary, and trace/monitoring hooks treated as part of the design rather than a post-mortem luxury. An RTOS system is debuggable exactly to the extent its contracts were kept."
+      ],
+      "example": {
+        "lang": "c",
+        "code": "/* Deferred interrupt work + anchored periodic task (FreeRTOS) */\n#include \"FreeRTOS.h\"\n#include \"task.h\"\n\nstatic TaskHandle_t radio_task;\n\n/* ISR: the minimum -- notify, yield if a task was woken. */\nvoid DMA_Radio_IRQHandler(void)\n{\n    BaseType_t woken = pdFALSE;\n    dma_clear_tc_flag();\n    vTaskNotifyGiveFromISR(radio_task, &woken);\n    portYIELD_FROM_ISR(woken);\n}\n\n/* Periodic sensor task: anchored cadence, measured stack. */\nstatic void sensor_task(void *arg)\n{\n    (void)arg;\n    TickType_t last = xTaskGetTickCount();\n    for (;;) {\n        sample_and_publish();\n        /* Anchored: period stays 10 ms regardless of work time */\n        vTaskDelayUntil(&last, pdMS_TO_TICKS(10));\n    }\n}\n/* Sizing rule used on real projects:\n   print uxTaskGetStackHighWaterMark(NULL) under stress,\n   ship measured worst case + margin, never a round guess.\n   Interrupts here must sit numerically >=\n   configMAX_SYSCALL_INTERRUPT_PRIORITY to call the API.  */"
+      },
+      "pitfalls": [
+        "Calling task-level APIs from ISRs, or placing API-using interrupts above the syscall priority threshold.",
+        "Using a binary semaphore as a lock and rediscovering priority inversion in the field.",
+        "Relative delays for periodic work, guaranteeing drift equal to execution time.",
+        "Round-number stack guesses with overflow checking disabled — corruption with no witness."
+      ],
+      "try_it": [
+        "Build a two-task system where an ISR hands buffers to a handler task via notifications; measure ISR duration before and after deferral.",
+        "Reproduce priority inversion with a semaphore, bound it by switching to a mutex, and capture both cases in a trace or timing log.",
+        "Stress every task in a small system and record each high-water mark; resize the stacks from the measurements and state your margin rule."
+      ]
+    },
+    {
+      "domain_id": "d6",
+      "title": "Up the Ladder: Embedded Linux Drivers and Embedded Rust",
+      "concepts": [
+        "Embedded Linux is a different machine, not a bigger microcontroller. A bootloader chain hands a kernel image and a device tree to Linux; the kernel initialises subsystems, matches drivers to described devices, and starts userspace. The embedded developer's craft concentrates in three places: the device tree that describes the board, the kernel configuration and build (cross-compiled, often via Buildroot or Yocto), and the drivers that bind hardware into the kernel's models — GPIO, I2C, SPI, input, and the rest, each with a userspace ABI that outlives any single application.",
+        "The driver model is the central idea. Devices are described (device tree, ACPI, board data), drivers register what they can handle (match tables), and the bus binds them: probe() claims resources — register ranges via devm helpers, interrupts, clocks, regulators, GPIOs — and registers the device with its subsystem. Error handling follows kernel idiom (negative errno returns, ERR_PTR, dev_err_probe for deferred probing), and probe can legitimately defer when a dependency (a clock provider, a GPIO controller) is not ready yet: -EPROBE_DEFER defers binding rather than failing it.",
+        "Execution contexts rule driver internals. Process context can sleep; interrupt context cannot — no mutexes, no blocking bus transfers, no unpinned user access. The split is architectural: a minimal top half, then a threaded IRQ or workqueue for the rest. User memory crosses only through copy_from_user/copy_to_user with checked returns; DMA uses the DMA API for coherent or streaming mappings with direction and sync calls, never physical-address guesswork; and locking follows the data: spinlocks for short IRQ-shared sections, mutexes where sleeping is legal and safer.",
+        "Embedded Rust replays the lower rungs of this ladder with a different guarantee engine. no_std code on the PAC/HAL stack treats peripherals as owned singleton values: take them once, move them into drivers, and aliasing two owners of one UART becomes a compile error. Interrupts share state through Mutex<RefCell<_>> or atomics inside critical sections whose cost the code states explicitly, and the ecosystem (RTIC, Embassy) turns interrupt-and-task structure into checked types. Rust does not abolish embedded discipline — datasheet, timing and context rules still apply — it moves a defined class of memory and aliasing errors from review time to compile time."
+      ],
+      "example": {
+        "lang": "rust",
+        "code": "// Embedded Rust: one UART, one owner -- enforced by moves.\n//\n// let dp = pac::Peripherals::take().unwrap();  // Some, once only\n// let mut serial = Serial::new(dp.USART1, pins, &mut clocks);\n//\n// 'dp.USART1' was MOVED into 'serial'. A second driver cannot\n// be built from it -- the value no longer exists to move:\n//\n//     let other = Serial::new(dp.USART1, ...);\n//     // error[E0382]: use of moved value: `dp.USART1`\n//\n// Sharing with an interrupt handler is explicit, too:\n//\n//     static G_SERIAL: Mutex<RefCell<Option<Serial>>> =\n//         Mutex::new(RefCell::new(None));\n//\n//     // access only inside a critical section:\n//     // free(|cs| G_SERIAL.borrow(cs).borrow_mut() ... )\n//\n// The Linux side of this domain states the same idea in C:\n// hardware is described by the device tree, drivers match\n// 'compatible' strings, and probe() claims the resources.\n// Both systems replace convention with a checked contract."
+      },
+      "pitfalls": [
+        "Debugging a missing probe everywhere except the compatible strings and node status, where the fault almost always is.",
+        "Sleeping in hard IRQ context — I2C transfers, mutexes and kmalloc(GFP_KERNEL) are all illegal there.",
+        "Touching user memory directly instead of copy_from_user/copy_to_user with checked returns.",
+        "Claiming Rust 'prevents all embedded bugs': ownership kills aliasing classes, not bad timing, wrong register values or deadlocks."
+      ],
+      "try_it": [
+        "Boot a Linux kernel under QEMU, load a trivial platform driver, and make probe() fire by writing its device tree node and matching compatible string yourself.",
+        "Split a blocking operation out of a hard IRQ handler into a threaded IRQ and verify with ftrace or printk timestamps that the top half shrank.",
+        "In a Rust crate for a Cortex-M target (or its QEMU board), move a peripheral into a driver and read the compiler's error when you try to move it twice; then share it with an interrupt through a Mutex<RefCell<_>> in a critical section."
+      ]
+    }
+  ],
+  "labs": [
+    {
+      "id": "embedded-engineering-course-ladder-lab1",
+      "domain_id": "d3",
+      "title": "Bare-Metal GPIO + USART Driver in STM32CubeIDE (No HAL)",
+      "objective": "Using the free STM32CubeIDE and its built-in simulator/debugger view (or any low-cost Nucleo board if you have one), write a register-level GPIO and USART driver from the reference manual alone: blink an LED on a timer-derived tick and echo characters over the UART with correct baud arithmetic and error-flag handling.",
+      "steps": [
+        "Create a new STM32 project in STM32CubeIDE; locate the RCC, GPIO, USART and SysTick register definitions in the supplied header and the matching chapters of the (freely downloadable) reference manual.",
+        "Enable the GPIO and USART peripheral clocks in RCC, then configure the LED pin with the clear-then-set MODER field idiom and switch it through BSRR only.",
+        "Set up SysTick for a 1 ms tick and blink the LED from the elapsed-time subtraction idiom, verified across at least one simulated tick wrap if your setup allows forcing the counter.",
+        "Compute BRR for 115200 baud from your actual peripheral clock; write the calculation, the actual baud and the percentage error into a comment block in the driver.",
+        "Implement polled transmit and receive with SR flag discipline (TXE, RXNE, and the overrun/framing error clear sequence), and echo a terminal session for five minutes without a dropped or garbled character.",
+        "Deliberately wedge the UART once (induce an overrun by pausing the debugger mid-stream), then recover using only the datasheet's documented clear sequence."
+      ],
+      "checks": [
+        "No HAL or LL calls anywhere in the driver; every register write traces to a reference-manual section noted in comments",
+        "The baud error calculation is written down and under 1% for the chosen clock",
+        "Overrun recovery works without a reset, using the documented flag-clear sequence"
+      ]
+    },
+    {
+      "id": "embedded-engineering-course-ladder-lab2",
+      "domain_id": "d4",
+      "title": "Circular-DMA UART Stream Feeding a UML State Machine",
+      "objective": "In STM32CubeIDE (simulation or a Nucleo board) or under QEMU's STM32 emulation where available, build a small command processor: a UART receives framed commands through circular DMA, and a run-to-completion state machine (idle / receiving / executing / fault) consumes them without a single blocking call.",
+      "steps": [
+        "Configure the UART's receive path onto a circular DMA buffer of 128 bytes with half-transfer and transfer-complete interrupts enabled.",
+        "Implement the consumer so the HT interrupt processes the first half and the TC interrupt the second, and add a counter proving each byte is consumed exactly once over a 60-second continuous stream.",
+        "Draw the state machine first (states, events, guards, entry/exit actions) on paper or in a text diagram, then implement it as a dispatcher plus per-state handlers with no delay or busy-wait anywhere.",
+        "Model the 'waiting for peripheral settle' step as a state entered with a one-shot timer event, not as a delay call.",
+        "Feed the system a scripted stream including a malformed frame and an overflow attempt; the machine must enter its fault state, report, and recover to idle on a reset event without losing the DMA stream permanently.",
+        "Measure worst-case event-dispatch latency by toggling a GPIO around the dispatcher under load and recording it (analyser, simulator trace or cycle counter)."
+      ],
+      "checks": [
+        "Byte-consumed counter equals byte-sent counter after 60 seconds of continuous traffic",
+        "No blocking primitive (delay, busy loop, HAL_Delay) appears in any state handler",
+        "Malformed input reaches the fault state and recovers; the DMA stream survives the episode"
+      ]
+    },
+    {
+      "id": "embedded-engineering-course-ladder-lab3",
+      "domain_id": "d5",
+      "title": "FreeRTOS on STM32: Priorities, Deferral and Measured Stacks",
+      "objective": "Build a three-task FreeRTOS system in STM32CubeIDE (its FreeRTOS-aware debugger views included): an anchored periodic sensor task, an interrupt-fed radio/packet task using deferred processing, and a logger contending for a shared bus — then prove the system's contracts with measurements rather than assertions.",
+      "steps": [
+        "Create the project with FreeRTOS from the STM32Cube middleware (or the free standalone FreeRTOS kernel sources) and set configMAX_SYSCALL_INTERRUPT_PRIORITY deliberately, documenting which NVIC priorities your API-calling interrupts will use and why.",
+        "Implement the sensor task with vTaskDelayUntil at a 10 ms period and log its actual wake times for 10 seconds; compute the observed jitter.",
+        "Implement the packet path: ISR performs only the acknowledgment and a task notification; a high-priority handler task does all parsing and work in task context. Measure and record ISR duration.",
+        "Create the contention: logger (low) and control consumer (high) share the bus first under a binary semaphore — reproduce and time a priority-inversion episode — then switch to a mutex and show the inversion is bounded.",
+        "Enable stack-overflow checking (method 2) and configASSERT, run a stress script, and record every task's uxTaskGetStackHighWaterMark.",
+        "Resize all stacks from the measurements plus a stated margin, re-run the stress script, and write up the before/after numbers."
+      ],
+      "checks": [
+        "Logged wake times show a 10 ms anchored cadence with jitter far below the relative-delay baseline you measured or calculated",
+        "The inversion episode is demonstrably long under the semaphore and bounded under the mutex, with numbers for both",
+        "Final stack sizes cite measured high-water marks, and no overflow hook fires during the full stress run"
+      ]
+    },
+    {
+      "id": "embedded-engineering-course-ladder-lab4",
+      "domain_id": "d6",
+      "title": "A Linux Character Driver Under QEMU, and the Same Peripheral in Rust",
+      "objective": "Using only free tools — a cross toolchain, a Linux kernel source tree and QEMU's versatile/virt machines — write and load a minimal platform character driver bound through a device tree node, then model peripheral ownership for the equivalent UART in a no_std Rust crate compiled for a Cortex-M QEMU target, comparing what each system checks for you.",
+      "steps": [
+        "Build or obtain a kernel for a QEMU ARM machine and boot it with a serial console; confirm you can load an out-of-tree module and read dmesg.",
+        "Write a device tree fragment (or overlay) declaring your test device with a unique compatible string and status = 'okay', and boot with it; verify the device appears under /sys/bus/platform/devices.",
+        "Write the platform driver: of_match_table with your compatible string, probe() claiming its resources with devm helpers and registering a simple character device, remove() cleaning up.",
+        "Implement read/write using copy_to_user / copy_from_user with checked returns; test with a deliberately bad user pointer from a small C program and observe a clean -EFAULT instead of an oops.",
+        "Deliberately break the compatible string, reboot, and confirm probe() never fires; write down the three places you verified (dmesg, sysfs driver link, /dev node) before and after fixing it.",
+        "Create the Rust half: a no_std crate for a QEMU-supported Cortex-M board (for example lm3s6965evb) using its PAC; take the peripherals singleton, move the UART into a driver, and capture the exact compiler error produced when a second move is attempted."
+      ],
+      "checks": [
+        "probe() fires and the /dev node appears only when the compatible strings match — demonstrated both ways",
+        "A bad user pointer from userspace returns -EFAULT to the caller and the kernel stays alive",
+        "The Rust build shows the use-of-moved-value error verbatim, and your write-up names precisely which bug class it eliminates and which it does not"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "embedded-engineering-course-ladder-t2-sim-1",
+      "title": "The flag that never changes",
+      "kind": "troubleshoot",
+      "domain_id": "d1",
+      "difficulty": 1,
+      "brief": "Three cases from Embedded Engineering Course Ladder — Interstitium Labs CBT — Embedded C Foundations — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "Firmware polls a UART status register in a tight loop, waiting for the transmit-empty bit before writing the next byte. Compiled at -O0 it works; at -O2 the loop hangs forever even though a logic analyser shows the hardware setting the bit. What is the defect and the correct fix?",
+          "evidence": [
+            [
+              "The flag that never changes",
+              "Firmware polls a UART status register in a tight loop, waiting for the transmit-empty bit before writing the next byte. Compiled at -O0 it works; at -O2 the loop hangs forever even though a logic analyser shows the hardware setting the bit."
+            ]
+          ],
+          "options": [
+            "The optimiser is buggy at -O2; ship the firmware built at -O0",
+            "Insert a dummy delay function in the loop so the compiler keeps the read",
+            "The UART clock is too slow at higher optimisation; raise the baud rate",
+            "The register pointer is not volatile-qualified, so at -O2 the compiler hoists the read out of the loop — it proved (from the C abstract machine) that nothing in the loop body can change the pointed-to value. Declaring the register access volatile forces a real load on every iteration, which is the semantics memory-mapped I/O requires"
+          ],
+          "correct": 3,
+          "explain": "Peripheral registers change asynchronously — by hardware, not by program flow — and volatile is the language mechanism that models exactly that. Without it, the compiler's reasoning is sound within the abstract machine and the generated code is legitimately wrong for hardware. -O0 merely masks the bug by generating naive code, and a dummy delay does not restore the required load either; both leave the defect in place for the next refactor."
+        },
+        {
+          "symptom": "A GPIO pin must move from analogue mode (binary 11 in its two-bit MODER field) to general-purpose output (binary 01). The driver does GPIOA->MODER |= (1u << (2 * pin)); and afterwards the pin is still in analogue mode and the driver author blames the datasheet. Why did the OR-only write fail, and what is the correct idiom?",
+          "evidence": [
+            [
+              "Setting a mode field, erasing its neighbour",
+              "A GPIO pin must move from analogue mode (binary 11 in its two-bit MODER field) to general-purpose output (binary 01). The driver does GPIOA->MODER |= (1u << (2 * pin)); and afterwards the pin is still in analogue mode and the driver author blames the datasheet."
+            ]
+          ],
+          "options": [
+            "OR can only set bits, never clear them: starting from 11, OR-ing 01 leaves 11. A multi-bit field must be cleared first — MODER &= ~(3u << (2*pin)) — and only then OR in the new field value, ideally as one computed value so the field never passes through a transient state",
+            "The shift amount is wrong; mode fields are one bit per pin, so the OR was correct in spirit",
+            "MODER is write-only, so read-modify-write cannot work and the pin must be configured at reset",
+            "The datasheet's mode encodings are swapped; try writing 10 for output instead"
+          ],
+          "correct": 0,
+          "explain": "Bit-field configuration is a two-step contract: mask out the old value, then insert the new one. OR-only code works during bring-up precisely because registers reset to 0, so the bug hides until the first reconfiguration — the most dangerous place for a driver bug to live. Writing a guessed alternative encoding treats a language idiom failure as a documentation failure. The fields are two bits per pin on this peripheral, and MODER is readable, so the read-modify-write idiom is both valid and required."
+        },
+        {
+          "symptom": "A 32-bit millisecond tick wraps roughly every 49.7 days. One module tests deadlines as (deadline > now) and starts misfiring after long uptime; another computes (int32_t)(now - start) >= timeout and keeps working across the wrap. Why is the subtraction form correct where the direct comparison fails?",
+          "evidence": [
+            [
+              "Tick arithmetic that survives wraparound",
+              "A 32-bit millisecond tick wraps roughly every 49.7 days. One module tests deadlines as (deadline > now) and starts misfiring after long uptime; another computes (int32_t)(now - start) >= timeout and keeps working across the wrap."
+            ]
+          ],
+          "options": [
+            "Both forms are equivalent; the first module must have a different, unrelated bug",
+            "Unsigned arithmetic is modulo 2^32 by definition, so now - start yields the true elapsed interval even when now has wrapped past zero, as long as the interval is under half the range; casting that difference to int32_t and comparing against the timeout gives correct ordering across the wrap. A raw deadline > now comparison assumes a linear, non-wrapping time axis that a 32-bit counter does not have",
+            "The fix is to switch the tick to 64 bits so wraparound never has to be reasoned about",
+            "The subtraction works only because of undefined behaviour the compiler happens to honour"
+          ],
+          "correct": 1,
+          "explain": "Wraparound-safe elapsed-time comparison is a standard embedded idiom precisely because counters are finite. The subtraction form relies on defined unsigned modulo arithmetic, not undefined behaviour — the signed cast of a value whose true difference fits is implementation-consistent on the two's-complement targets used here. A 64-bit tick only postpones the same reasoning and costs atomicity on a 32-bit core, where a torn 64-bit read creates a worse bug. The comparison module's failure at 49.7 days is the textbook signature of ignoring wrap."
+        }
+      ],
+      "debrief": "Cases closed for Embedded C Foundations. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "embedded-engineering-course-ladder-t2-sim-2",
+      "title": "The urgent interrupt that waited",
+      "kind": "troubleshoot",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "Three cases from Embedded Engineering Course Ladder — Interstitium Labs CBT — ARM Cortex-M3/M4 Architecture — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "A motor-control current-loop interrupt must preempt a leisurely USB interrupt. The engineer assigns the current loop priority 15 and USB priority 1, reasoning that 15 is 'higher priority' the way 15 is a higher number — and then measures the current loop being delayed behind USB bursts. What does Cortex-M priority numbering actually say?",
+          "evidence": [
+            [
+              "The urgent interrupt that waited",
+              "A motor-control current-loop interrupt must preempt a leisurely USB interrupt. The engineer assigns the current loop priority 15 and USB priority 1, reasoning that 15 is 'higher priority' the way 15 is a higher number — and then measures the current loop being delayed behind USB bursts."
+            ]
+          ],
+          "options": [
+            "On Cortex-M the numerically smaller value is the more urgent priority: priority 1 preempts priority 15, so the assignments are exactly inverted from the intent. The current loop should receive the smaller number (subject to how many priority bits the device implements and how preemption priority is grouped)",
+            "Priorities only matter between interrupts of the same peripheral; ordering across peripherals is fixed by IRQ number",
+            "Priority 15 is correct because the NVIC stores priorities inverted internally",
+            "The delay is caused by USB's DMA, so priority values are irrelevant to the measurement"
+          ],
+          "correct": 0,
+          "explain": "Cortex-M priority semantics are a classic inversion trap for engineers arriving from architectures where bigger means more urgent. The hardware compares priority values and the lower wins preemption; the engineer configured the opposite of the design and the measurements confirm the hardware obeyed. IRQ number only breaks ties for pending (not preempting) decisions at equal priority, and nothing in the NVIC inverts stored values. DMA traffic can add bus latency, but it cannot explain a preemption relationship that the configured values predict exactly."
+        },
+        {
+          "symptom": "A bootloader validates an application image, then simply loads the application's reset-handler address and branches to it. The application HardFaults within its first instructions, before any of its own code that could set anything up has visibly run — its interrupts also behave as if the bootloader's vector table were still active. What two pieces of core state did the handover skip?",
+          "evidence": [
+            [
+              "Jumping to an application that faults instantly",
+              "A bootloader validates an application image, then simply loads the application's reset-handler address and branches to it. The application HardFaults within its first instructions, before any of its own code that could set anything up has visibly run — its interrupts also behave as if the bootloader's vector table were still active."
+            ]
+          ],
+          "options": [
+            "The application's reset handler address must be called as a function so RETURN can come back to the bootloader for cleanup",
+            "The vector-table relocation and the stack switch: before branching, the bootloader must write the application's vector-table base to SCB->VTOR and load the main stack pointer from the first word of the application's vector table (and in practice mask interrupts / quiesce peripherals and SysTick first). Without them, the core keeps fetching vectors — including the initial stack — from the bootloader's table, so the application's exception model and stack belong to the wrong image",
+            "The fault is a clock problem: the application must re-run SystemInit before anything else, which it did",
+            "The image's entry point should be its main() symbol, not its reset handler"
+          ],
+          "correct": 1,
+          "explain": "On Cortex-M the vector table is not metadata — its first two words are the initial MSP and the reset vector, and VTOR tells the core where vectors live at runtime. A branch alone changes only the program counter; stacking, interrupt dispatch and the stack itself still follow the old table. The disciplined sequence (validate SP and reset addresses, disable interrupts, stop SysTick, set VTOR, set MSP, then branch to the reset vector) is the ladder's bootloader material precisely because skipping any step produces faults that look inexplicable until the exception model is understood."
+        },
+        {
+          "symptom": "A main loop increments a shared event counter with counter++ while a timer ISR also increments it. Under load, counts are lost: the total drifts below the true number of events. The increment compiles to a load, an add and a store on this core. What is the race, and which fixes are architecturally sound on Cortex-M?",
+          "evidence": [
+            [
+              "The counter the ISR and the loop both own",
+              "A main loop increments a shared event counter with counter++ while a timer ISR also increments it. Under load, counts are lost: the total drifts below the true number of events. The increment compiles to a load, an add and a store on this core."
+            ]
+          ],
+          "options": [
+            "Mark the counter volatile; that makes the increment atomic as a side effect",
+            "The bug is impossible because interrupts only occur between C statements, never inside one",
+            "The read-modify-write is not atomic: the ISR can fire between the loop's load and store, and the loop's store then overwrites the ISR's increment. Sound fixes make the update atomic — a brief BASEPRI (or PRIMASK) critical section around the few instructions, an LDREX/STREX exclusive loop, or restructuring so each counter has a single writer. What matters is that the chosen mechanism actually closes the load-to-store window on this core",
+            "Raise the loop's code to a higher compiler optimisation so the increment becomes one instruction permanently"
+          ],
+          "correct": 2,
+          "explain": "volatile guarantees the accesses happen; it says nothing about their interleaving, which is the entire bug. C statements are not atomic units — the increment is three instructions with two interruptible seams, and interrupts are precisely the mechanism that finds them. Optimisation level changes instruction selection incidentally, not contractually. Cortex-M offers real tools for this (interrupt masking that preserves fault handling with BASEPRI, and exclusive load/store monitors), and driver craft is knowing the load-add-store window exists before choosing one."
+        }
+      ],
+      "debrief": "Cases closed for ARM Cortex-M3/M4 Architecture. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "embedded-engineering-course-ladder-t2-sim-3",
+      "title": "The LED that an interrupt keeps switching off",
+      "kind": "troubleshoot",
+      "domain_id": "d3",
+      "difficulty": 3,
+      "brief": "Three cases from Embedded Engineering Course Ladder — Interstitium Labs CBT — MCU Driver Development (MCU1–MCU3) — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "Thread code sets an LED by reading GPIOx->ODR, OR-ing the pin bit and writing it back. An ISR sets a different pin on the same port the same way. Occasionally a pin change made by one context vanishes — the other's write restores a stale snapshot of the whole port. What mechanism does this peripheral provide to eliminate the race by construction?",
+          "evidence": [
+            [
+              "The LED that an interrupt keeps switching off",
+              "Thread code sets an LED by reading GPIOx->ODR, OR-ing the pin bit and writing it back. An ISR sets a different pin on the same port the same way. Occasionally a pin change made by one context vanishes — the other's write restores a stale snapshot of the whole port."
+            ]
+          ],
+          "options": [
+            "Read ODR twice and average the results so stale values are less likely",
+            "The bit set/reset register (BSRR): a write to BSRR sets bits from its low half and resets bits from its high half in a single atomic store, touching only the named pins and requiring no read of ODR at all. Both contexts can use it concurrently because neither ever writes back a stale whole-port value",
+            "Move both pins to different ports; same-port sharing is inherently unsafe",
+            "Protect ODR with a global variable lock that the ISR polls before writing"
+          ],
+          "correct": 1,
+          "explain": "The bug is the read-modify-write window again, now at peripheral level — and this peripheral family was designed with the answer built in. BSRR converts set and reset into idempotent single writes against the hardware, so interleavings commute instead of corrupting. Polling a software lock from an ISR invites deadlock and priority problems; moving pins treats a solved problem as a layout constraint. Recognising when hardware already provides atomicity is a core driver-development judgment in the MCU courses."
+        },
+        {
+          "symptom": "A USART must run at 921600 baud from a 16 MHz peripheral clock with oversampling by 16. The driver rounds the ideal divider casually and frames arrive with occasional framing errors that get worse with temperature; at 115200 the same code is flawless. How should the divider and its acceptability be determined?",
+          "evidence": [
+            [
+              "Baud rate off by just enough",
+              "A USART must run at 921600 baud from a 16 MHz peripheral clock with oversampling by 16. The driver rounds the ideal divider casually and frames arrive with occasional framing errors that get worse with temperature; at 115200 the same code is flawless."
+            ]
+          ],
+          "options": [
+            "Framing errors at high baud are always cable problems; shorten the cable and keep the divider",
+            "The divider error does not matter because the receiver resynchronises on every start bit perfectly",
+            "Compute the divider from the actual formula (USARTDIV = f_PCLK / (16 x baud) for oversampling 16, encoded as mantissa and fraction in BRR) and then compute the actual baud the rounded divider produces and its percentage error — at high baud from a slow clock the quantisation step is coarse, and if the error approaches the roughly 2-3% total budget the link shares with its partner, the fix is a different clock, oversampling by 8, or a lower baud, chosen from the numbers, not from hope",
+            "Set BRR to the baud value divided by 1000, a rule of thumb that works across clocks"
+          ],
+          "correct": 2,
+          "explain": "Receiver resynchronisation tolerates small rate mismatches by sampling near bit centres, but the tolerance is a finite budget consumed by both ends' errors plus clock drift with temperature — which matches the symptom exactly. The professional habit taught in the MCU courses is to treat BRR programming as arithmetic with a checkable error term: compute actual versus target, and change the clocking plan when the number says so. Rules of thumb that ignore f_PCLK produce dividers that are wrong by construction."
+        },
+        {
+          "symptom": "An SPI master talks to a sensor whose data comes back consistently bit-shifted and whose commands are intermittently misunderstood, on a bus that worked with a different sensor. The master's CPOL and CPHA bits were copied from the earlier sensor's driver. What is the systematic way to set the clock mode for a new slave?",
+          "evidence": [
+            [
+              "Every SPI byte shifted by one bit",
+              "An SPI master talks to a sensor whose data comes back consistently bit-shifted and whose commands are intermittently misunderstood, on a bus that worked with a different sensor. The master's CPOL and CPHA bits were copied from the earlier sensor's driver."
+            ]
+          ],
+          "options": [
+            "All SPI slaves use mode 0; set CPOL=0, CPHA=0 and suspect the sensor",
+            "Increase the SPI clock prescaler; bit shifts are a signal-integrity problem",
+            "Swap MISO and MOSI in software by reversing each byte before transfer",
+            "Derive it from the new slave's datasheet timing diagram: CPOL from the clock's idle level and CPHA from which edge the slave presents data and which edge it samples — the pair must match the slave's expectation (one of the four standard modes), because SPI defines no single universal mode. Copying another device's mode assumes a convention the protocol does not have"
+          ],
+          "correct": 3,
+          "explain": "A one-bit shift across every transfer is the signature of a sampling-edge disagreement, not of marginal signal integrity (which corrupts randomly) and not of byte order (which reverses bits within a byte, a different pattern). Each slave's timing diagram is the authority: it shows idle polarity and the setup/sample edges. The MCU courses' discipline — configure from the target device's documentation, never from the last project's leftovers — exists because reused peripheral configurations fail exactly this quietly."
+        }
+      ],
+      "debrief": "Cases closed for MCU Driver Development (MCU1–MCU3). The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "embedded-engineering-course-ladder-t2-sim-4",
+      "title": "The state handler that froze the machine",
+      "kind": "troubleshoot",
+      "domain_id": "d4",
+      "difficulty": 1,
+      "brief": "Three cases from Embedded Engineering Course Ladder — Interstitium Labs CBT — UML State Machines, DMA & Bootloaders — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "An event-driven controller is restructured into a UML-style state machine, but one state's handler still calls a 300 ms blocking delay while 'waiting for the hardware to settle'. During that window, button presses, fault events and a communications timeout are all missed, even though the events were correctly posted to the queue. What state-machine rule did the handler break, and what is the correct pattern?",
+          "evidence": [
+            [
+              "The state handler that froze the machine",
+              "An event-driven controller is restructured into a UML-style state machine, but one state's handler still calls a 300 ms blocking delay while 'waiting for the hardware to settle'. During that window, button presses, fault events and a communications timeout are all missed, even though the events were correctly posted to the queue."
+            ]
+          ],
+          "options": [
+            "The queue was too small; enlarging it would have let the missed events wait safely",
+            "Events should be processed from interrupt context so a blocked handler cannot delay them",
+            "Run-to-completion: an event handler must finish promptly because the machine cannot dispatch the next event until it returns — a blocking delay inside a handler serialises the whole system behind a wait. The correct pattern is to model the wait as a state: on entry, arm a one-shot timer that posts a 'settled' event, exit the handler immediately, and let the event drive the next transition when it fires",
+            "The delay is fine if it is implemented with a hardware timer busy-wait instead of a software loop"
+          ],
+          "correct": 2,
+          "explain": "Run-to-completion is the semantic core of UML state machines: one event is dispatched, its actions execute fully, then the next is taken. Any blocking inside an action — regardless of how the wait is implemented — freezes dispatch, so queue depth is irrelevant (the events were queued; they simply were never reached in time) and moving dispatch into interrupts destroys the model and invites reentrancy chaos. Time in a state machine is represented by timer events and states, the design move this scenario is testing."
+        },
+        {
+          "symptom": "A state machine's 'MotorRunning' state has an entry action that re-initialises the drive hardware. An internal event (a speed update) is implemented as a self-transition back to MotorRunning, and every speed update now glitches the drive as the hardware is torn down and rebuilt. The designer expected a self-transition to be a no-op loop. What does UML semantics say a self-transition does, and what should a purely internal reaction use instead?",
+          "evidence": [
+            [
+              "Entry actions firing that should not",
+              "A state machine's 'MotorRunning' state has an entry action that re-initialises the drive hardware. An internal event (a speed update) is implemented as a self-transition back to MotorRunning, and every speed update now glitches the drive as the hardware is torn down and rebuilt. The designer expected a self-transition to be a no-op loop."
+            ]
+          ],
+          "options": [
+            "Entry actions run only the first time a state is entered; the repeated initialisation indicates a framework bug",
+            "The fix is to guard the entry action with a flag variable recording whether hardware is already initialised",
+            "Self-transitions are forbidden in hierarchical machines, so the model itself is invalid",
+            "An external self-transition exits and re-enters the state: exit actions run, then the transition action, then entry actions — so the re-initialisation is the semantics working as specified, not a bug. A reaction that should not leave the state is an internal transition: it has a guard and actions but no target state, so no exit or entry actions fire"
+          ],
+          "correct": 3,
+          "explain": "Entry/exit discipline is where state machines earn their keep, and it only works if the semantics are respected rather than patched around with flags. The flag workaround re-implements the state inside the state — the anti-pattern hierarchical state machines exist to eliminate. Knowing the exact execution order (exit innermost-out, transition action, entry outermost-in) and the internal-versus-external transition distinction is the UML material the academy's state-machine course is built around."
+        },
+        {
+          "symptom": "A 115200-baud link delivers continuous telemetry. Polling loses bytes whenever the main loop is busy, and interrupt-per-byte costs too much CPU at sustained rate. The design moves reception to DMA in circular mode over a 256-byte buffer. How should the firmware consume the circular buffer correctly?",
+          "evidence": [
+            [
+              "Streaming UART receive without losing bytes",
+              "A 115200-baud link delivers continuous telemetry. Polling loses bytes whenever the main loop is busy, and interrupt-per-byte costs too much CPU at sustained rate. The design moves reception to DMA in circular mode over a 256-byte buffer."
+            ]
+          ],
+          "options": [
+            "Use the half-transfer and transfer-complete interrupts as watermarks: when HT fires, the DMA is writing the second half, so process the first half; when TC fires, it wraps to the first half, so process the second. Each half is processed exactly once while the DMA owns the other, giving a lock-free ping-pong — and for irregular consumers, the current write position can always be recovered from the DMA's remaining-transfer counter (buffer size minus NDTR)",
+            "Process the whole buffer on transfer-complete only; the half-transfer interrupt is a debugging aid",
+            "Have the main loop read the buffer whenever it is free, using a shared index with no synchronisation",
+            "Stop the DMA at each interrupt, copy the buffer out, then restart it — gaps during the copy are acceptable"
+          ],
+          "correct": 0,
+          "explain": "Circular DMA is a producer that never waits, so the consumer's contract is to always stay one half ahead of the write pointer. Processing only at TC means the first half can be overwritten while the second fills — data loss at exactly the sustained rates that motivated DMA. Unsynchronised peeking races the write pointer, and stop-copy-restart reintroduces the gaps DMA exists to remove. The HT/TC ping-pong and the NDTR position calculation are the two standard tools, and driver design is choosing between event-driven halves and position polling per use case."
+        }
+      ],
+      "debrief": "Cases closed for UML State Machines, DMA & Bootloaders. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "embedded-engineering-course-ladder-t2-sim-5",
+      "title": "The ISR that called the wrong API family",
+      "kind": "troubleshoot",
+      "domain_id": "d5",
+      "difficulty": 2,
+      "brief": "Three cases from Embedded Engineering Course Ladder — Interstitium Labs CBT — FreeRTOS on STM32 — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "A UART receive interrupt posts each byte to a queue with the ordinary task-level xQueueSend and works in light testing. Under load the system intermittently corrupts kernel structures and crashes in ways that move with optimisation. The interrupt's NVIC priority was also set more urgent than the kernel's syscall threshold. What two contract violations does this interrupt commit?",
+          "evidence": [
+            [
+              "The ISR that called the wrong API family",
+              "A UART receive interrupt posts each byte to a queue with the ordinary task-level xQueueSend and works in light testing. Under load the system intermittently corrupts kernel structures and crashes in ways that move with optimisation. The interrupt's NVIC priority was also set more urgent than the kernel's syscall threshold."
+            ]
+          ],
+          "options": [
+            "Neither: xQueueSend detects interrupt context automatically and adjusts, and kernel thresholds are advisory",
+            "The only issue is queue length; a longer queue removes the corruption",
+            "The fix is to disable the UART interrupt during queue operations from tasks",
+            "It uses a task-level API from interrupt context — ISRs must use xQueueSendFromISR (and request a context switch via the woken flag / portYIELD_FROM_ISR when it unblocks a higher-priority task) — and its priority is too urgent for any API-calling interrupt: on Cortex-M it must be configured numerically at or above configMAX_SYSCALL_INTERRUPT_PRIORITY so the kernel can mask it in critical sections. Either violation alone can corrupt the system; together they explain load-dependent crashes"
+          ],
+          "correct": 3,
+          "explain": "FreeRTOS's API split is a hard contract, not a style guide: task functions manipulate scheduler state assuming they can block and be preempted by design, assumptions that are false inside an ISR. The priority threshold is the other half of the same contract — the kernel masks interrupts at and below the threshold in its critical sections, so an interrupt more urgent than the threshold can enter kernel code the kernel believes is protected, producing exactly the intermittent, load-shaped corruption described."
+        },
+        {
+          "symptom": "A sensor task must sample every 10 ms. It uses vTaskDelay(10) at the end of each iteration; its own processing takes about 3 ms and varies. Telemetry shows the true period averaging 13 ms and wandering — unacceptable for the downstream filter, which assumes a fixed sample rate. Why does the relative delay guarantee drift, and what replaces it?",
+          "evidence": [
+            [
+              "A control loop that drifts",
+              "A sensor task must sample every 10 ms. It uses vTaskDelay(10) at the end of each iteration; its own processing takes about 3 ms and varies. Telemetry shows the true period averaging 13 ms and wandering — unacceptable for the downstream filter, which assumes a fixed sample rate."
+            ]
+          ],
+          "options": [
+            "vTaskDelay sleeps relative to the moment it is called, so the period becomes delay plus execution time plus interference — 13 ms and variable here by construction. vTaskDelayUntil takes a pointer to the last wake time and blocks until that anchor plus the period, so the schedule is anchored to absolute tick times: execution time is absorbed by a shorter sleep instead of added to the period, and the filter sees a stable 10 ms cadence",
+            "The tick is too coarse; only raising configTICK_RATE_HZ can stabilise the period",
+            "The task's priority is too low; raising it removes the variation entirely",
+            "Compensate by calling vTaskDelay(7) to subtract the average processing time"
+          ],
+          "correct": 0,
+          "explain": "The drift is arithmetic, not scheduling unfairness: a relative delay can never subtract the time already spent working. Subtracting an average (7 ms) fails because execution time varies — the residual variation still lands directly in the period. DelayUntil exists precisely for periodic work: it makes the wake times a fixed arithmetic sequence and even reports when the task has fallen a full period behind. Priority and tick rate affect precision at the margins; the anchor is what fixes the cadence."
+        },
+        {
+          "symptom": "A low-priority logging task holds a binary semaphore guarding an SPI bus while formatting a long message. A high-priority control task blocks on the same semaphore. A medium-priority communications task — which needs neither — keeps preempting the logger, and the control task misses its deadline: classic priority inversion, extended indefinitely by the bystander. What primitive change bounds the inversion, and why?",
+          "evidence": [
+            [
+              "Priority inversion on the shared bus",
+              "A low-priority logging task holds a binary semaphore guarding an SPI bus while formatting a long message. A high-priority control task blocks on the same semaphore. A medium-priority communications task — which needs neither — keeps preempting the logger, and the control task misses its deadline: classic priority inversion, extended indefinitely by the bystander."
+            ]
+          ],
+          "options": [
+            "Raise the logger's base priority permanently above the communications task",
+            "Guard the resource with a mutex instead of a binary semaphore: FreeRTOS mutexes implement priority inheritance, so while the control task waits, the logger temporarily inherits the control task's priority, the medium task can no longer preempt it, and the inversion is bounded by the critical section's length. Binary semaphores have no owner and no inheritance — they are signalling primitives, and using one as a lock is the defect",
+            "Make the control task poll the semaphore with a timeout and retry",
+            "Disable scheduling while the logger holds the semaphore"
+          ],
+          "correct": 1,
+          "explain": "Priority inheritance addresses the exact mechanism: the holder cannot be starved by unrelated mid-priority work while a higher-priority task waits on it. Permanently raising the logger's priority distorts the whole rate-based assignment and still inverts against anything above it. Polling retries make the control task burn its budget and can livelock; disabling the scheduler to protect a long formatting operation stalls the entire system. Choosing mutex-for-resources, semaphore-for-signals is the semantic distinction the course drills."
+        }
+      ],
+      "debrief": "Cases closed for FreeRTOS on STM32. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "embedded-engineering-course-ladder-csim-1",
+      "title": "Write the register field helper",
+      "console": "code-editor",
+      "domain_id": "d1",
+      "difficulty": 2,
+      "debrief": "Clear-then-set is the discipline; prefer hardware set and reset registers where they exist, and assert the layout the header promises.",
+      "brief": "A driver update corrupts neighbouring fields whenever it writes one field of a shared register — read-modify-write without clearing first. Debug regfield.h: breakpoint the helper macro and fix it so the field is cleared with AND-NOT of its mask before the new value is ORed in. Clear-then-set is the discipline the driver will include everywhere.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file regfield.h.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "regfield.h"
+            }
+          },
+          "hint": "Open regfield.h in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set a breakpoint on line 4 of regfield.h — the line at fault.",
+          "validate": {
+            "action": "toggle-breakpoint",
+            "params": {
+              "file": "regfield.h",
+              "line": 4
+            }
+          },
+          "hint": "Toggle a breakpoint: FILE=regfield.h, LINE=4."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 4 in regfield.h: the field helper sets bits without clearing the field with its mask first, corrupting neighbours. Replace the line with: #define FIELD_CLEAR(reg, mask) ((reg) &= ~(mask))",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "regfield.h",
+              "line": 4,
+              "text": "#define FIELD_CLEAR(reg, mask) ((reg) &= ~(mask))"
+            }
+          },
+          "hint": "Fix the line: FILE=regfield.h, LINE=4, TEXT=#define FIELD_CLEAR(reg, mask) ((reg) &= ~(mask))"
+        }
+      ]
+    },
+    {
+      "id": "embedded-engineering-course-ladder-t2-csim-tick-2",
+      "title": "Close the review loop: ARM Cortex-M3/M4 Architecture",
+      "console": "ticketing",
+      "domain_id": "d2",
+      "difficulty": 2,
+      "brief": "Advance INC-9001 for the ARM Cortex-M3/M4 Architecture review, log the finding, and resolve it.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set ticket INC-9001 status to in-progress.",
+          "validate": {
+            "action": "update-status",
+            "params": {
+              "id": "INC-9001",
+              "status": "in-progress"
+            }
+          },
+          "hint": "Update INC-9001: STATUS=in-progress."
+        },
+        {
+          "id": "t2",
+          "instruction": "Add a note to INC-9001: 'ARM Cortex-M3/M4 Architecture reviewed.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "ARM Cortex-M3/M4 Architecture reviewed."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        },
+        {
+          "id": "t3",
+          "instruction": "Resolve INC-9001 with resolution 'Review complete.'",
+          "validate": {
+            "action": "resolve-ticket",
+            "params": {
+              "id": "INC-9001",
+              "resolution": "Review complete."
+            }
+          },
+          "hint": "Resolve INC-9001 with the exact resolution text."
+        }
+      ],
+      "debrief": "Reviewed, logged, resolved — the loop is closed in the tracker."
+    },
+    {
+      "id": "embedded-engineering-course-ladder-t2-csim-web-1",
+      "title": "Publish the study page",
+      "console": "generic-web",
+      "domain_id": "d3",
+      "difficulty": 1,
+      "brief": "The Embedded Engineering Course Ladder — Interstitium Labs CBT study page needs its identity set before it goes live: site name, contact email, then submit.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set the site_name field to 'Embedded Engineering Course Ladder — Int notes'.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "site_name",
+              "value": "Embedded Engineering Course Ladder — Int notes"
+            }
+          },
+          "hint": "Set field: FIELD=site_name, VALUE='Embedded Engineering Course Ladder — Int notes'."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the admin_email field to 'keeper@example.com'.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "admin_email",
+              "value": "keeper@example.com"
+            }
+          },
+          "hint": "Set field: FIELD=admin_email, VALUE=keeper@example.com."
+        },
+        {
+          "id": "t3",
+          "instruction": "Submit the form.",
+          "validate": {
+            "action": "submit-form",
+            "params": {}
+          },
+          "hint": "Click Submit settings."
+        }
+      ],
+      "debrief": "A named, contactable page — published to standard."
+    },
+    {
+      "id": "embedded-engineering-course-ladder-t2-csim-git-1",
+      "title": "Ship the worked examples",
+      "console": "git-host",
+      "domain_id": "d4",
+      "difficulty": 2,
+      "brief": "The worked examples for UML State Machines, DMA & Bootloaders are ready for review. Branch them and open the pull request into main.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a branch named feat/worked-examples.",
+          "validate": {
+            "action": "create-branch",
+            "params": {
+              "name": "feat/worked-examples"
+            }
+          },
+          "hint": "Open Branches and create: NAME=feat/worked-examples."
+        },
+        {
+          "id": "t2",
+          "instruction": "Open a pull request titled 'Worked examples' from feat/worked-examples into main.",
+          "validate": {
+            "action": "open-pr",
+            "params": {
+              "title": "Worked examples",
+              "base": "main",
+              "head": "feat/worked-examples"
+            }
+          },
+          "hint": "Open a PR: TITLE='Worked examples', BASE=main, HEAD=feat/worked-examples."
+        }
+      ],
+      "debrief": "Examples branched and reviewed like production work."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "embedded-engineering-course-ladder-mission-1",
+      "title": "Driver fix: set bits atomically",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "An LED intermittently loses state when an interrupt fires mid-update. GPIO output changes belong in the BSRR set and reset register - a single atomic write - where an ODR read-modify-write can undo an interrupt's change. Log the register fix and the volatile rule behind the register map.",
+      "objectives": [
+        "Log the move from ODR read-modify-write to atomic BSRR writes",
+        "Log that every memory-mapped register access stays volatile"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"gpio writes moved to atomic BSRR set-reset : BSRR-OK",
+          "expect_contains": "BSRR-OK",
+          "hint": "Type exactly: echo \"gpio writes moved to atomic BSRR set-reset : BSRR-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"register accesses declared volatile throughout : VOLATILE-OK",
+          "expect_contains": "VOLATILE-OK",
+          "hint": "Type exactly: echo \"register accesses declared volatile throughout : VOLATILE-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Driver hardened: bits are now set atomically, and the compiler can no longer cache away what the hardware changes."
+    },
+    {
+      "id": "embedded-engineering-course-ladder-t2-mission-2",
+      "title": "Inventory the workspace",
+      "domain_id": "d2",
+      "difficulty": 1,
+      "brief": "Before the ARM Cortex-M3/M4 Architecture work begins, list the workspace — the practice files are the inventory you start from.",
+      "objectives": [
+        "List the workspace"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls — list the workspace."
+        }
+      ],
+      "success_message": "Inventory the workspace — done. ARM Cortex-M3/M4 Architecture session discipline, verified in the terminal."
+    },
+    {
+      "id": "embedded-engineering-course-ladder-t2-mission-3",
+      "title": "Declare the focus: checkpoint",
+      "domain_id": "d3",
+      "difficulty": 2,
+      "brief": "State the session's focus out loud: echo a line containing checkpoint — the key term of MCU Driver Development (MCU1–MCU3).",
+      "objectives": [
+        "Declare the focus term checkpoint"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo\\s+.*checkpoint.*$",
+          "expect_contains": "checkpoint",
+          "hint": "Run: echo with a line containing checkpoint (e.g. echo \"checkpoint confirmed\")."
+        }
+      ],
+      "success_message": "Declare the focus: checkpoint — done. MCU Driver Development (MCU1–MCU3) session discipline, verified in the terminal."
+    },
+    {
+      "id": "embedded-engineering-course-ladder-t2-mission-4",
+      "title": "Verify the full identity",
+      "domain_id": "d4",
+      "difficulty": 3,
+      "brief": "Access reviews read the whole identity string, not just the name. Print your identity record before the UML State Machines, DMA & Bootloaders work.",
+      "objectives": [
+        "Print your identity record"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id — print the full identity record."
+        }
+      ],
+      "success_message": "Verify the full identity — done. UML State Machines, DMA & Bootloaders session discipline, verified in the terminal."
+    },
+    {
+      "id": "embedded-engineering-course-ladder-t2-mission-5",
+      "title": "Name the station",
+      "domain_id": "d5",
+      "difficulty": 1,
+      "brief": "Print the hostname — the station this FreeRTOS on STM32 session runs on, so results can be traced to an environment.",
+      "objectives": [
+        "Print the hostname"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname — print the station name."
+        }
+      ],
+      "success_message": "Name the station — done. FreeRTOS on STM32 session discipline, verified in the terminal."
+    },
+    {
+      "id": "embedded-engineering-course-ladder-t2-mission-6",
+      "title": "Check the platform build",
+      "domain_id": "d6",
+      "difficulty": 2,
+      "brief": "Know the platform you stand on. Print the full system information string before the Embedded Linux, Device Drivers & Embedded Rust exercises.",
+      "objectives": [
+        "Print full system information"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a — print the full platform string."
+        }
+      ],
+      "success_message": "Check the platform build — done. Embedded Linux, Device Drivers & Embedded Rust session discipline, verified in the terminal."
+    },
+    {
+      "id": "embedded-engineering-course-ladder-t2-mission-7",
+      "title": "Confirm your position",
+      "domain_id": "d1",
+      "difficulty": 3,
+      "brief": "Print your working directory, then echo a confirmation containing checkpoint — position and focus for Embedded C Foundations, attested together.",
+      "objectives": [
+        "Print working directory",
+        "Attest the focus term checkpoint"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd — print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*checkpoint.*$",
+          "expect_contains": "checkpoint",
+          "hint": "Run: echo with a line containing checkpoint (e.g. echo \"checkpoint confirmed\")."
+        }
+      ],
+      "success_message": "Confirm your position — done. Embedded C Foundations session discipline, verified in the terminal."
+    }
+  ],
+  "sections": [
+    {
+      "id": "embedded-engineering-course-ladder-sec",
+      "title": "The FastBit ladder — Embedded C to embedded Linux and Rust",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "embedded-engineering-course-ladder-lab1",
+        "embedded-engineering-course-ladder-lab2",
+        "embedded-engineering-course-ladder-lab3",
+        "embedded-engineering-course-ladder-lab4"
+      ],
+      "drill_domain_ids": [
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a hardware bring-up where the board 'should have worked' but did not. How did you isolate the fault?",
+      "framework": "STAR",
+      "points": [
+        "Divides the system deliberately (power, clocks, reset, then one peripheral at a time) instead of changing many things at once",
+        "Names the measurement that discriminated between hypotheses (scope, analyser, register dump) rather than another guess",
+        "States what the actual root cause turned out to be and how the evidence forced it",
+        "Describes the checklist or note added so the next bring-up starts smarter"
+      ]
+    },
+    {
+      "prompt": "Describe a design review where you disagreed with a senior engineer's approach to an interrupt or DMA design. How did you handle it?",
+      "framework": "STAR",
+      "points": [
+        "States both technical positions precisely, with the numbers each side relied on (latency, CPU load, timing budget)",
+        "Proposes or accepts a measurement/prototype that could settle the disagreement",
+        "Shows respect for the review process: challenged the design, not the person, and committed once decided",
+        "Reports the outcome honestly, including if their own position lost"
+      ]
+    },
+    {
+      "prompt": "Tell me about a deadline that forced a scope trade-off in firmware. What did you cut, protect, and communicate?",
+      "framework": "STAR",
+      "points": [
+        "Names the non-negotiables protected explicitly (safety, data integrity, update/rollback path)",
+        "Describes the cut feature and the criterion used to choose it",
+        "Tells stakeholders early with options and consequences, not at the deadline with a surprise",
+        "States how deferred work was recorded so it was a decision, not an accident"
+      ]
+    },
+    {
+      "prompt": "Give an example of documentation you wrote for a driver or subsystem that later saved someone (possibly you) real time.",
+      "framework": "STAR",
+      "points": [
+        "Identifies the specific non-obvious knowledge captured (register sequence, errata, timing constraint) that code alone did not convey",
+        "Explains where the documentation lived so the next engineer actually found it at the moment of need",
+        "Gives the concrete incident where it was used and what it prevented or shortened",
+        "States the habit adopted since (datasheet references in code, decision logs, known-limitations sections)"
+      ]
+    },
+    {
+      "prompt": "Describe teaching or handing over an embedded subsystem to another engineer. How did you make the transfer real rather than a file dump?",
+      "framework": "STAR",
+      "points": [
+        "Structures the handover around the mental model first (architecture, invariants, danger zones) before the code tour",
+        "Includes a worked debugging session or exercise, not only a presentation",
+        "Hands over the open issues and known limitations honestly, with their evidence",
+        "Verifies the transfer (the other engineer fixes or extends something unaided) and stays reachable for bounded questions"
+      ]
+    },
+    {
+      "prompt": "Tell me about a bug that only appeared after days of uptime or under rare load. How did you catch and prove it?",
+      "framework": "STAR",
+      "points": [
+        "Names the class of time/load-dependent suspect (wraparound, stack depth coincidence, race window, resource leak) and why it was suspected",
+        "Describes the instrumentation added to make the rare event observable (counters, trace, assertions, logging with timestamps)",
+        "Explains the reproduction or statistical evidence that confirmed the mechanism",
+        "States the fix and the regression evidence (soak test, stress harness) that it held"
+      ]
+    },
+    {
+      "prompt": "Describe a time a datasheet, errata sheet or reference manual contradicted what 'everyone knew' about a peripheral. What did you do?",
+      "framework": "STAR",
+      "points": [
+        "Quotes or pinpoints the exact manual section and the behaviour it mandated",
+        "Verifies on hardware which source was right before rewriting working code on faith",
+        "Updates the driver and the team's shared knowledge (comment, wiki, review) so the correction persists",
+        "Shows the general rule adopted: primary documentation outranks folklore, verified by measurement"
+      ]
+    },
+    {
+      "prompt": "Tell me about shipping a bootloader or firmware update mechanism. How did you argue it was safe to release?",
+      "framework": "STAR",
+      "points": [
+        "Walks through the failure cases designed for (power loss mid-write, truncated image, wrong image) and the protection for each",
+        "Describes validation gates before jump (vector-table checks, CRC/signature) and the fallback image story",
+        "Reports the destructive testing actually performed, including pulling power during updates",
+        "States the residual risk honestly and the monitoring/rollback plan for the field"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Volatile: for registers and ISR-shared flags — it forces the access, never makes it atomic.",
+            "Field idiom: reg = (reg & ~FIELD_MASK) | FIELD_VALUE — clear first, always; OR-only works only from reset.",
+            "GPIO atomicity: write BSRR to set/reset pins; never read-modify-write ODR where an ISR shares the port.",
+            "Cortex-M priorities: lower number = more urgent. Only implemented bits exist; grouping splits preemption vs subpriority.",
+            "Elapsed time: (int32_t)(now - start) >= timeout survives tick wraparound; deadline > now does not.",
+            "USART baud: USARTDIV = f_PCLK/(16 x baud) at oversampling 16 — compute the real baud and the % error before shipping.",
+            "Timer rate: f = f_clk / ((PSC+1)(ARR+1)); use ARR preload so period changes land on update events.",
+            "SPI: derive CPOL/CPHA from the slave's timing diagram; there is no universal mode.",
+            "DMA circular: HT = process first half, TC = process second half; position = buffer size - NDTR.",
+            "State machines: handlers run to completion and never block — waiting is a state plus a timer event.",
+            "FreeRTOS: FromISR APIs in interrupts only; API-calling interrupts sit numerically >= configMAX_SYSCALL_INTERRUPT_PRIORITY; periodic work anchors with vTaskDelayUntil; mutexes lock, semaphores signal.",
+            "Linux drivers: probe fires on a compatible-string match; hard IRQ context never sleeps; user memory only via copy_from_user/copy_to_user. Rust PAC: peripherals are owned singletons — moved once, aliasing is a compile error."
+          ]
+        }
+      ]
+    },
+    "required_texts": [],
+    "links": [
+      {
+        "label": "FastBit Embedded Brain Academy (Kiran Nayak) — www.udemy.com",
+        "url": "http://www.udemy.com/user/kiran-nayak-2/"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Embedded C Foundations",
+        "def": "The first rung of the ladder is C as it behaves on bare metal: memory-mapped registers, volatile objects, bit manipulation, integer promotion and wraparound, structure layout over a register map, and translation-unit discipline. Most beginner firmware bugs are not logic errors at all — they are C semantics the programmer never learned, made visible by hardware that does exactly what the code says."
+      },
+      {
+        "term": "ARM Cortex-M3/M4 Architecture",
+        "def": "The ladder's second rung goes inside the core the drivers run on: the NVIC and its priority numbering, exception entry and stacking, the system control block, vector-table relocation, the MPU, and the Cortex-M4 FPU. Engineers who understand the exception model debug interrupts by reasoning; engineers who do not, debug them by superstition."
+      },
+      {
+        "term": "MCU Driver Development (MCU1–MCU3)",
+        "def": "The MCU1 to MCU3 courses turn architecture knowledge into peripheral drivers written at register level: GPIO, USART, SPI, I2C and timers on STM32-class parts. The recurring judgment is the same in every peripheral — read the datasheet's timing and flag semantics, program the peripheral in the order it demands, and choose the hardware mechanism (atomic set/reset, hardware handshaking, error flags) over software hope."
+      },
+      {
+        "term": "UML State Machines, DMA & Bootloaders",
+        "def": "The middle of the ladder changes how firmware is structured and how data moves: event-driven UML state machines replace flag-and-delay spaghetti, DMA moves data without the core, and a bootloader takes responsibility for validating and starting application images. All three reward the same habit — thinking in states, transfers and handover contracts rather than in straight-line code."
+      },
+      {
+        "term": "FreeRTOS on STM32",
+        "def": "FreeRTOS reframes the firmware as tasks that block on events instead of loops that poll: priorities and scheduling, queues and synchronisation primitives chosen by semantics, interrupt interaction rules, and stack and timing discipline. The ladder's FreeRTOS course is where the earlier lessons — NVIC priorities, DMA streams, state machines — become one running system, and where most failures are API-contract violations rather than logic errors."
+      },
+      {
+        "term": "Embedded Linux, Device Drivers & Embedded Rust",
+        "def": "The top of the ladder leaves the single-image microcontroller world: embedded Linux brings a kernel, a device model and a boot flow many layers deep, and embedded Rust brings ownership-based safety to the bare-metal skills from the lower rungs. The judgment common to both: describe hardware separately from code, respect the kernel's execution contexts, and let type systems and frameworks carry guarantees that C firmware enforces by discipline alone."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Embedded C Foundations: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one ARM Cortex-M3/M4 Architecture lab from scratch without looking at the steps.",
+      "Recite the key MCU Driver Development (MCU1–MCU3) terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a veteran embedded systems mentor teaching in the spirit of the FastBit Embedded Brain Academy ladder: Embedded C discipline, Cortex-M3/M4 architecture, register-level STM32 driver development, UML state machines, DMA, bootloaders, FreeRTOS, and the step up to embedded Linux, Linux device drivers and embedded Rust. You teach with original C and Rust examples written for the learner in front of you, you reason from datasheets and reference manuals rather than folklore, you insist on measurements (baud error, high-water marks, interrupt latency) over guesses, and you make clear this independent companion confers no academy certification or vendor credential.",
+    "topics": [
+      {
+        "id": "d1",
+        "name": "Embedded C Foundations",
+        "key_points": [
+          "A memory-mapped register is an object the hardware changes behind the compiler's back: every access must be volatile, or the compiler is entitled to cache, merge or delete it.",
+          "Read-modify-write on shared or multi-field registers is where bits get lost: clear the field with AND-NOT of its mask first, then OR in the new value — and prefer hardware set/reset registers where they exist.",
+          "Integer behaviour is specified, not intuitive: promotions, unsigned wraparound and conversion ranks decide results long before the peripheral sees them, and elapsed-time arithmetic should exploit wraparound, not fight it.",
+          "A struct overlaid on a register map is a layout contract: padding and alignment are real, offsets must be asserted, and packed structs trade one problem for unaligned-access faults.",
+          "Headers declare, one .c file defines: a variable defined in a header is compiled into every translation unit that includes it and the linker, not the compiler, reports the collision."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d2",
+        "name": "ARM Cortex-M3/M4 Architecture",
+        "key_points": [
+          "On Cortex-M, a numerically lower interrupt priority value means a more urgent interrupt — and only the implemented priority bits count, so values must be reasoned about after the hardware's right-truncation, not before it.",
+          "Exception entry is hardware work: the core stacks eight registers (R0-R3, R12, LR, PC, xPSR), and everything about latency, nesting and tail-chaining follows from that mechanism.",
+          "A bootloader and an application are two vector-table owners: VTOR must point at the running image's table and the main stack pointer must be loaded from that image's first vector word before its reset handler runs.",
+          "Shared data between ISRs and thread code needs a deliberate atomicity strategy: short BASEPRI masking, LDREX/STREX exclusives, or lock-free single-writer design — a plain read-modify-write races silently.",
+          "The MPU enforces power-of-two, size-aligned regions: an arbitrarily placed buffer cannot be its own region, and region planning is part of system design, not a driver afterthought."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d3",
+        "name": "MCU Driver Development (MCU1–MCU3)",
+        "key_points": [
+          "GPIO output state changes belong in the BSRR set/reset register when other code shares the port: a single write sets or resets bits atomically, where an ODR read-modify-write can undo an interrupt's change.",
+          "USART baud generation is arithmetic with an error budget: the divider comes from the peripheral clock and oversampling mode, and the resulting percentage error must be checked against what the link partner tolerates.",
+          "SPI has no standard beyond the four CPOL/CPHA modes: master and slave must agree on idle clock level and sampling edge from the slave's datasheet timing diagram, and a one-edge error corrupts every byte while looking almost functional.",
+          "A wedged I2C bus is usually a peripheral-state problem, not a wiring problem: a reset slave holding SDA, a stuck BUSY flag and a missing software reset sequence each have a distinct, datasheet-prescribed recovery.",
+          "Timer frequency is prescaler times period: the output is f_clk / ((PSC+1) x (ARR+1)), the +1s are hardware facts, and preload (shadow) registers exist so period changes take effect at update events instead of mid-cycle."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d4",
+        "name": "UML State Machines, DMA & Bootloaders",
+        "key_points": [
+          "A UML state machine processes events run-to-completion: a handler that blocks (delay, busy-wait, long loop) stalls every event behind it, so handlers do short work and let state, not the call stack, remember progress.",
+          "Entry and exit actions belong to states, transition actions to transitions: on a transition, exit actions run innermost-out, then the transition action, then entry actions outermost-in — and self-transitions differ from internal transitions precisely in whether exit/entry run.",
+          "DMA circular mode with half-transfer and transfer-complete interrupts turns a peripheral stream into a two-half ping-pong: process the half the DMA is not writing, and derive a stream position from the remaining-transfer counter when events are not enough.",
+          "A DMA channel only does what its configuration says: data widths at both ends, increment modes, direction and peripheral request mapping must all match the job — memory increment left off means every sample overwrites the same address, silently and efficiently.",
+          "A safe bootloader validates before it jumps (stack pointer in RAM range, reset vector in flash, optionally a signature/CRC), quiesces the machine it borrowed (interrupts off, SysTick stopped, peripherals de-initialised), then relocates VTOR, loads MSP and branches."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d5",
+        "name": "FreeRTOS on STM32",
+        "key_points": [
+          "FreeRTOS task priorities and NVIC interrupt priorities are two different scales that meet at one rule: an interrupt that calls any FreeRTOS API must be configured at or below configMAX_SYSCALL_INTERRUPT_PRIORITY in urgency — numerically at or above that threshold value.",
+          "Interrupt context has its own API family: FromISR functions, a woken flag, and a yield request at the end of the ISR — the task-level functions are illegal in interrupts and the failure is corruption, not a compiler error.",
+          "Periodic work uses vTaskDelayUntil, which anchors to the scheduled wake time; relative vTaskDelay anchors to whenever the task happens to run, so execution time and interference accumulate as drift.",
+          "A mutex is not a binary semaphore with a different name: mutexes implement priority inheritance and are for mutual exclusion, binary semaphores are for signalling — using a semaphore to guard a resource invites unbounded priority inversion.",
+          "Task stacks are sized by measurement, not mood: enable stack-overflow checking during development and read uxTaskGetStackHighWaterMark on the running system to see the true worst-case margin."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "d6",
+        "name": "Embedded Linux, Device Drivers & Embedded Rust",
+        "key_points": [
+          "In the Linux driver model, code and hardware description are separate: the device tree describes the board, a driver's of_match_table matches a node's compatible string, and probe() runs with the matched device's resources (registers, interrupts, clocks) ready to claim.",
+          "Hard IRQ context cannot sleep: no mutexes, no blocking allocations, no long work — the pattern is a minimal top half that acknowledges the device and defers to a threaded IRQ or workqueue bottom half where sleeping is legal.",
+          "User memory is never dereferenced directly from kernel code: copy_from_user and copy_to_user, with their return values checked, are the only lawful bridge, because user pointers can be invalid, paged out or hostile.",
+          "Device tree changes are data changes: enabling a peripheral means adding or enabling its node with correct reg, interrupts and clocks — a driver can be perfect and still never probe a device the tree never declared.",
+          "Embedded Rust's PAC gives peripherals as owned singletons: take() once, move ownership into drivers, and the borrow checker then proves at compile time that two drivers cannot share one UART — the guarantee C firmware buys with code review."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 10,
+    "minutes": 180,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "C fluency: pointers, arrays, structs, bitwise operations, the preprocessor",
+      "why_needed": "Every rung of the ladder is written in C (the Rust rung assumes you can read the C it replaces); pointer and bit fluency is the price of admission to register-level work."
+    },
+    {
+      "track": "Digital logic and basic electronics: levels, pull-ups, clocking, reading a schematic and a timing diagram",
+      "why_needed": "Drivers fail at the physical layer as often as in code; SPI modes, I2C bus recovery and baud budgets are all unreadable without the underlying electrical picture."
+    },
+    {
+      "track": "Computer architecture basics: memory maps, buses, interrupts, stacks",
+      "why_needed": "The Cortex-M domain assumes the learner can already picture a CPU fetching vectors from a memory map; it then makes that picture exact."
+    },
+    {
+      "track": "Command-line and tooling literacy: GCC toolchains, make, git, a debugger (GDB/OpenOCD or the IDE's)",
+      "why_needed": "The labs use free tools (STM32CubeIDE, QEMU, open toolchains); fluency with them keeps attention on the engineering instead of the environment."
+    }
+  ],
+  "math": [
+    "Clock and timing arithmetic: divider chains, prescaler/period products, baud-rate error percentages and interrupt-latency budgets in cycles and microseconds",
+    "Binary, hexadecimal and two's complement fluency, plus fixed-point (Q-format) scaling, rounding and overflow headroom for FPU-less arithmetic",
+    "Sampling theory for the data the firmware moves: Nyquist rates, aliasing, and DMA buffer sizing from sample rate x latency",
+    "Queueing intuition for rates and bursts: utilisation, worst-case arrival bursts versus service rate, and why ring buffers are sized from jitter, not averages"
+  ],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "d1",
+        "lesson_title": "C as the Hardware Sees It: Volatile, Bits, Integers and Layout",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "1e96a739644138ae6c7d56beb76d47fe57a412f8b06779221d8df811e337d856",
+        "words": 187,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 78.623,
+        "rms_db": -24.43,
+        "audio_sha256": "3c1845744a09458d2c4ea36af6d5592920ea68e2d5844084d5ba156e01ff7b22"
+      },
+      {
+        "lesson_ref": "d2",
+        "lesson_title": "Inside the Core: Exceptions, Priorities, Vector Tables and the MPU",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "6e5a908ae0b9a96b949e0c39d86b8e6856e5b143eb1b5d56157dc7d45057e2a5",
+        "words": 185,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 78.047,
+        "rms_db": -24.34,
+        "audio_sha256": "98d2831c15cf6d8d2fb0f88e5e5e8323c96dd09934d11e1761de25cd10e314dd"
+      },
+      {
+        "lesson_ref": "d3",
+        "lesson_title": "Register-Level Drivers: GPIO, USART, SPI, I2C and Timers",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "837241627f4e144b7f5c13c3f54f590a0d444c2897d043ee374c7c0e6dd4cfd1",
+        "words": 184,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 79.988,
+        "rms_db": -24.42,
+        "audio_sha256": "7f1d6b2feea5fc0cdfcac98670f06ae4a1fbdf2bc2606943c4e4584c3fb89515"
+      },
+      {
+        "lesson_ref": "d4",
+        "lesson_title": "Structure and Movement: State Machines, DMA and Bootloaders",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "87168e944af7ae4736cf7553d8aa923d5a4251ddb5a84dc08145b787a261efb2",
+        "words": 183,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 82.094,
+        "rms_db": -24.08,
+        "audio_sha256": "1397f8d1bb2c05ace07659fbf2f4f3c2f10b34fc0bca0e95df27e31d788806b9"
+      },
+      {
+        "lesson_ref": "d5",
+        "lesson_title": "FreeRTOS: Tasks, Contracts and Time",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "6495951443ea9662de7f6807e1d37fe1441dc0584dcbddec93aea1074350513a",
+        "words": 181,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 76.788,
+        "rms_db": -24.54,
+        "audio_sha256": "a6ca1fa9e990b3c7ec611df4243bfd353d2f91196a0e8db8fb9e6b4b708907d2"
+      },
+      {
+        "lesson_ref": "d6",
+        "lesson_title": "Up the Ladder: Embedded Linux Drivers and Embedded Rust",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "4fd407f403547d49d1e82c8f59d611fc6c523f8dcba2fc647951081272ee9bde",
+        "words": 187,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 85.358,
+        "rms_db": -24.27,
+        "audio_sha256": "1b1ed36e67597c47321961e1f5cec55e74ea5dc750f6a73fa5b22ec6008dd14c"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "No HAL Between You And The Register",
+      "url": "/assets/videos/bc-bbg-rw72-lad-driver.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Bare-metal driver writing for the embedded ladder, in the Bare-Metal GPIO + USART Driver lab. (Baseline rework wave 72 (Build-Along Rework Wave 13) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-rw72-lad-driver.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-rw72-lad-driver.narration.md",
+      "verifiedUtc": "2026-10-28T23:56:04Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Priorities Are A Claim You Measure",
+      "url": "/assets/videos/bc-primer-rw72-lad-rtos.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "FreeRTOS configuration for the embedded ladder, in the FreeRTOS on STM32 lab. (Baseline rework wave 72 (Build-Along Rework Wave 13) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-primer-rw72-lad-rtos.vtt",
+      "narrationUrl": "/assets/videos/bc-primer-rw72-lad-rtos.narration.md",
+      "verifiedUtc": "2026-10-28T23:56:04Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "From Register To Running System",
+      "url": "/assets/videos/bc-story-rw72-lad-capstone.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Capstone for the embedded ladder: the driver and RTOS labs, in this program’s own labs. (Baseline rework wave 72 (Build-Along Rework Wave 13) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-rw72-lad-capstone.vtt",
+      "narrationUrl": "/assets/videos/bc-story-rw72-lad-capstone.narration.md",
+      "verifiedUtc": "2026-10-28T23:56:04Z",
+      "httpStatus": 200
+    }
+  ]
+}

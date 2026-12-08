@@ -1,0 +1,3 @@
+# DNS & DHCP — The Services Everything Stands On — narration script (Kokoro am_michael, staged)
+
+When everything is broken, it is usually DNS, and when it is not DNS, it is DHCP quietly expiring leases. Learn the DORA handshake until you can say it in your sleep: Discover, Offer, Request, Acknowledge. Learn the record types that matter — A, CNAME, MX, and especially SRV, because Active Directory finds its domain controllers through SRV records. And learn the security sentence the CSO is waiting for: DNS is logged, rogue DHCP servers are hunted, and DNS changes are controlled changes. Plumbing, yes — but on a classified network, plumbing is security.

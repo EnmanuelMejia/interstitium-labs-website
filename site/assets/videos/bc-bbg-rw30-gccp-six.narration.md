@@ -1,0 +1,34 @@
+# Six Certificates, One Ladder - Full Explainer Narration Script (Baseline Rework Wave 30)
+
+**Course:** GRADUATE CERTIFICATE PROGRAM IN CYBERSECURITY - INTERSTITIUM LABS  
+**Video:** `bc-bbg-rw30-gccp-six.mp4` (narrated final, 187s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V21, 2026-10-30. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -25.1 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** A learner asked which certificate to take, and the catalogue answered with six - each sounding like the whole field, each actually a role. This Graduate Certificate Program in Cybersecurity - EC-Council University's six graduate certificates, taught independently here - opens by reading the ladder as a ladder, because each bundle is a nine-credit, three-course slice of the master's curriculum aimed at a distinct professional stance.
+
+**[2 - Plain-English definition]** In plain English, the entry bundle, Information Security Professional, pairs ECCU 500 Managing Secure Network Systems and ECCU 501 Ethical Hacking and Countermeasures with ECCU 505 Introduction to Research and Writing - network defense and authorized offensive analysis, carried by the graduate skill of evidence-based writing. Security Analyst follows with assessment, penetration testing and wireless security: ECCU 503, 506 and 509, a through-line of disciplined testing - assess, test under rules, secure the wireless edge. Enterprise Security Architect, a choose-three bundle, moves the stance from finding weaknesses to designing them out, in code, network and cloud. The remaining three - Digital Forensics, Incident Management and Business Continuity, and Executive Leadership in Information Assurance - complete the ladder from evidence to continuity to governance. Requirements before enrolment, always: name the role you are training for, then read which three courses carry it. The hands-on proof at this level is the Scoped Vulnerability Assessment and Retest - run the analyst's through-line end to end, inside scope, and verify what the fixes actually changed.
+
+**[3 - Where you already use it]** You already live this at home: a trade school's certificates work the same way - plumbing, electrical and HVAC are all 'building trades,' and nobody hires the diploma, they hire the stance it trained.
+
+**[4 - Honest trade-off]** The honest trade-off: a nine-credit bundle is depth in one role at the price of the other five, and the master's curriculum continues past every bundle's edge. The program's position: a certificate is a deliberate narrowing, honestly labelled - the ladder remains there when the next role calls.
+
+**[5 - Sticky analogy]** Think of the six certificates as six doors off one corridor: same building, same corridor - the master's - and your career, not the catalogue, decides which door is first.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Our Blue Ocean rule: choose the role, then the courses. Our Mission, Vision and Values charter is the compass, and generating hyperstition the honest way is the charge. Next, Genesis goes inside three bundles where evidence is the product - forensics, law, and the mobile device in the suspect's pocket.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Six names, six roles
+- `[0:08-0:12]` Nine credits, three courses each
+- `[0:12-0:16]` Hire the stance it trained
+- `[0:16-0:20]` Narrowing, honestly labelled
+- `[0:20-0:23]` Six doors, one corridor
+- `[0:23-0:26]` Next: evidence and law
+
+## Full script (continuous)
+
+A learner asked which certificate to take, and the catalogue answered with six - each sounding like the whole field, each actually a role. This Graduate Certificate Program in Cybersecurity - EC-Council University's six graduate certificates, taught independently here - opens by reading the ladder as a ladder, because each bundle is a nine-credit, three-course slice of the master's curriculum aimed at a distinct professional stance. In plain English, the entry bundle, Information Security Professional, pairs ECCU 500 Managing Secure Network Systems and ECCU 501 Ethical Hacking and Countermeasures with ECCU 505 Introduction to Research and Writing - network defense and authorized offensive analysis, carried by the graduate skill of evidence-based writing. Security Analyst follows with assessment, penetration testing and wireless security: ECCU 503, 506 and 509, a through-line of disciplined testing - assess, test under rules, secure the wireless edge. Enterprise Security Architect, a choose-three bundle, moves the stance from finding weaknesses to designing them out, in code, network and cloud. The remaining three - Digital Forensics, Incident Management and Business Continuity, and Executive Leadership in Information Assurance - complete the ladder from evidence to continuity to governance. Requirements before enrolment, always: name the role you are training for, then read which three courses carry it. The hands-on proof at this level is the Scoped Vulnerability Assessment and Retest - run the analyst's through-line end to end, inside scope, and verify what the fixes actually changed. You already live this at home: a trade school's certificates work the same way - plumbing, electrical and HVAC are all 'building trades,' and nobody hires the diploma, they hire the stance it trained. The honest trade-off: a nine-credit bundle is depth in one role at the price of the other five, and the master's curriculum continues past every bundle's edge. The program's position: a certificate is a deliberate narrowing, honestly labelled - the ladder remains there when the next role calls. Think of the six certificates as six doors off one corridor: same building, same corridor - the master's - and your career, not the catalogue, decides which door is first. I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Our Blue Ocean rule: choose the role, then the courses. Our Mission, Vision and Values charter is the compass, and generating hyperstition the honest way is the charge. Next, Genesis goes inside three bundles where evidence is the product - forensics, law, and the mobile device in the suspect's pocket.

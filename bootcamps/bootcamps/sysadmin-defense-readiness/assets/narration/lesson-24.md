@@ -1,0 +1,3 @@
+# Audit & Logging — Evidence as a Daily Habit — narration script (Kokoro am_michael, staged)
+
+Auditing is a decision you make before the question is asked. Policy decides what gets recorded. Forwarding moves it somewhere an attacker cannot reach it. NTP makes the timestamps agree, and retention keeps it alive until the investigator calls. The Wilmington security shop reviews AIS audits weekly — that cadence is the culture you are joining. Your habits: review privileged events on schedule, verify log health like any other control, and when a gap exists, say so plainly and fix it forward. An admin who confesses a logging gap is trustworthy. An admin who bluffs one is a finding waiting for a date.

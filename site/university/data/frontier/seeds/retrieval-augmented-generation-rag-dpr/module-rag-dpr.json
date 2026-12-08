@@ -1,0 +1,120 @@
+{
+ "id": "frontier-seed-rag-dpr",
+ "title": "Retrieval-Augmented Generation: Dense Retrieval and Non-Parametric Memory",
+ "as_of": "2026-11-10",
+ "seed": "retrieval-augmented-generation-rag-dpr",
+ "source_url": "https://arxiv.org/abs/2005.11401",
+ "license_note": "Two public research papers are linked and credited, not reproduced: Karpukhin et al., Dense Passage Retrieval for Open-Domain Question Answering (arXiv:2004.04906, 2020) and Lewis et al., Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (arXiv:2005.11401, 2020). Reported counts and scores are the papers' own data for their named models, Wikipedia dumps and datasets. The two papers' figures are never compared across papers except where RAG's own tables report the DPR pipeline as a baseline.",
+ "notes": "Frontier-core module for IL-23: retrieval-augmented generation. Karpukhin et al. (DPR) train two BERT-base encoders (768-dim [CLS] vectors, dot-product similarity, FAISS MIPS over 21,015,324 100-word Wikipedia passages) so dense retrieval beats Lucene-BM25 by 9-19% absolute top-20 (NQ 78.4 vs 59.1), using in-batch negatives (batch 128) plus one BM25 negative; 1,000 training pairs already beat BM25, while SQuAD is the stated exception. Lewis et al. (RAG) pair a DPR retriever (non-parametric memory: 21M-passage Dec 2018 Wikipedia index) with BART-large 400M (parametric memory), marginalising retrieved documents as latent variables (RAG-Sequence per-sequence, RAG-Token per-token), reaching NQ 44.5 EM and demonstrating index hot-swapping (82 leaders: 70%/68% matched vs 12%/4% mismatched). Organising lesson (this seed's synthesis): separate the memory you can edit from the memory you can only retrain, and evaluate the retriever separately from the generator. Supplemental anchors: IL-12 (retrieval stack decisions), IL-16 (metric learning), IL-31 (provenance limits, indirect).",
+ "objectives": [
+  "State DPR's dual-encoder design (two BERT-base encoders, 768-dim [CLS] vectors, dot-product similarity) and why the similarity must be decomposable (precomputed passage index, MIPS/FAISS)",
+  "Reproduce DPR's headline retrieval results (9-19% absolute top-20 over BM25; NQ top-20 78.4 vs 59.1; end-to-end NQ 41.5 EM vs ORQA 33.3) and its corpus facts (21,015,324 passages of 100 words, Dec 2018 Wikipedia)",
+  "Explain in-batch negatives and the one-BM25-negative recipe, and state the sample-efficiency result (1,000 pairs already beat BM25 on the NQ dev set)",
+  "Explain why DPR loses to BM25 on SQuAD, using the paper's own two-part diagnosis (annotator lexical overlap; 500+ article bias)",
+  "Distinguish parametric memory (BART-large, 400M) from non-parametric memory (the 21M-document DPR index) in RAG, and state which components are fine-tuned and which stay frozen, and why",
+  "Distinguish RAG-Sequence from RAG-Token marginalisation and their decoding consequences",
+  "State RAG's open-domain QA results (NQ 44.5, TriviaQA 56.8, WebQuestions 45.2, CuratedTrec 52.2 for RAG-Sequence) and the 11.8% no-retrieved-answer result",
+  "Describe the index hot-swap demonstration (82 leaders; 70%/68% with matched indices vs 12%/4% mismatched) and what it proves and does not prove",
+  "State DPR's cost asymmetry (995 q/s retrieval vs ~8.8h embedding + ~8.5h index build, vs Lucene ~30 min) as an engineering constraint"
+ ],
+ "cards": [
+  {
+   "term": "Dual encoder (DPR)",
+   "definition": "Two independent BERT-base encoders — one for questions, one for passages — each outputting the 768-dimensional [CLS] vector. Relevance is the dot product of the two vectors. Because the score decomposes, all passage vectors are precomputed once and indexed; a question is answered by maximum-inner-product search (FAISS) over 21,015,324 100-word Wikipedia passages."
+  },
+  {
+   "term": "Why dense beats sparse — and where it does not",
+   "definition": "Learned dense vectors match meaning across different wording (the paper's example: 'bad guy' matching 'villain'), where BM25 needs shared tokens. DPR beats Lucene-BM25 by 9-19% absolute in top-20 accuracy on the paper's datasets (NQ 78.4 vs 59.1). Exception: SQuAD, where DPR loses (63.2 vs 68.8 top-20) because annotators wrote questions from the passage (high lexical overlap) drawn from only 500+ articles."
+  },
+  {
+   "term": "In-batch negatives",
+   "definition": "DPR's decisive training trick: in a batch of B question/passage pairs, each question's gold passage doubles as a negative for the other B-1 questions, giving B-squared scored pairs per batch for free. The main model uses batch 128 plus one extra BM25 hard negative per question; the ablation reaches 65.8% top-5 / 78.0% top-20 on NQ dev, far above non-in-batch settings at 7 negatives (42.6-50.0% top-5)."
+  },
+  {
+   "term": "Sample efficiency of dense retrieval",
+   "definition": "A DPR trained on only 1,000 question-passage pairs already outperforms BM25 on the Natural Questions development set, and accuracy rises steadily to 59k pairs. No extra pretraining task is required — the paper contrasts this with ORQA/REALM-style pretraining, and its jointly trained retriever+reader ablation (39.8 EM) loses to the separately trained pipeline (41.5 EM)."
+  },
+  {
+   "term": "Parametric vs non-parametric memory (RAG)",
+   "definition": "RAG splits knowledge in two: parametric memory is the generator's weights (BART-large, 400M parameters) holding fluency and some facts; non-parametric memory is an external dense index (21M 100-word chunks of Dec 2018 Wikipedia) accessed by a DPR retriever. The first can only change by training; the second can be inspected, edited and replaced at run time."
+  },
+  {
+   "term": "Retrieved documents as latent variables",
+   "definition": "RAG trains end-to-end on input/output pairs by minimising the marginal log-likelihood of the target, summing over the top-k retrieved documents — with no supervision on which document should be retrieved. The document encoder and index stay frozen during training (re-indexing is too costly); only the query encoder and the generator are fine-tuned. Training uses k of 5 or 10."
+  },
+  {
+   "term": "RAG-Sequence vs RAG-Token",
+   "definition": "RAG-Sequence marginalises at sequence level: one latent document conditions the whole answer, requiring per-document beam search (thorough or fast decoding). RAG-Token marginalises per token: each token's distribution mixes over documents, so one answer can assemble content from several sources, and standard beam decoding applies. On Jeopardy generation RAG-Token's mixing shows up directly in per-token document posteriors."
+  },
+  {
+   "term": "RAG open-domain QA results",
+   "definition": "Test exact match (RAG-Sequence / RAG-Token): Natural Questions 44.5 / 44.1, TriviaQA 56.8 / 55.2 (68.0 / 66.1 on TQA-Wiki), WebQuestions 45.2 / 45.5, CuratedTrec 52.2 / 50.0 — state of the art on three tasks at publication, ahead of the DPR extractive pipeline (41.5 NQ) and closed-book T5-11B+SSM (36.6 NQ), with no salient-span-masking pretraining."
+  },
+  {
+   "term": "Generation beyond extraction",
+   "definition": "RAG generates rather than extracts, so hint-only documents can contribute and parametric memory can fill gaps: it answers 11.8% of Natural Questions correctly when the answer is in no retrieved document (an extractive reader scores 0 there). On open MS-MARCO it beats BART by 2.6 BLEU and 2.6 Rouge-L; human judges found RAG more factual than BART in 42.7% of Jeopardy pairs vs 7.1% the other way, with higher trigram diversity (83.5% vs 70.7% on MS-MARCO)."
+  },
+  {
+   "term": "FEVER without retrieval supervision",
+   "definition": "Trained on FEVER claim-label pairs alone, RAG scores within 4.3% of state-of-the-art pipeline systems on 3-way classification and within 2.7% of a gold-evidence model on 2-way. Its top retrieved document is from a gold-evidence article in 71% of cases and a gold article is in its top 10 in 90% — retrieval quality emerges from the generation objective."
+  },
+  {
+   "term": "Index hot-swapping",
+   "definition": "RAG's updatability proof: swap the Dec 2018 Wikipedia index for the Dec 2016 DrQA dump and the model's answers about world leaders change with it. On 82 leaders who changed between the dumps: 70% correct with the 2016 index asked about 2016, 68% with the 2018 index asked about 2018 — and 12% / 4% when index and date are mismatched. Knowledge updates become an index operation, not a training run. The corollary: whoever controls the index controls the model's apparent knowledge."
+  },
+  {
+   "term": "The cost asymmetry (DPR)",
+   "definition": "Dense retrieval is fast at query time and expensive at index time: 995.0 questions/sec returning top-100 via FAISS vs BM25/Lucene's 23.7/sec per thread — but embedding 21M passages took ~8.8 hours on 8 GPUs and building the FAISS index ~8.5 hours on one server, vs ~30 minutes for a Lucene inverted index. Freshness and corpus size are budget decisions, priced in the founding paper."
+  }
+ ],
+ "quiz": [
+  {
+   "question": "What are DPR's two encoders, what vector do they output, and why must the similarity function be decomposable?",
+   "answer": "A question encoder and a passage encoder, both BERT-base (uncased), each outputting the 768-dimensional [CLS] representation. Similarity is their dot product. It must decompose into separate question and passage vectors so every passage can be precomputed and indexed once, reducing retrieval over 21M passages to a maximum-inner-product search (FAISS) at run time."
+  },
+  {
+   "question": "By how much does DPR beat BM25 in top-20 retrieval accuracy, and what is the Natural Questions figure?",
+   "answer": "By 9-19% absolute across the paper's open-domain QA datasets (abstract). On Natural Questions, single-dataset DPR reaches 78.4% top-20 against BM25's 59.1%; end-to-end, the DPR pipeline scores 41.5 EM vs ORQA's 33.3 and a BM25 pipeline's 32.6."
+  },
+  {
+   "question": "Explain in-batch negatives and the main model's full negative recipe.",
+   "answer": "In a batch of B pairs, each question's gold passage serves as a negative for the other B-1 questions, yielding B-squared scored pairs with no extra encoding. The main model uses batch size 128 in-batch gold negatives plus one additional BM25 hard negative (a high-BM25 passage not containing the answer) per question."
+  },
+  {
+   "question": "How few training pairs does DPR need to beat BM25, and what does the joint-training ablation show?",
+   "answer": "1,000 question-passage pairs already beat BM25 on the Natural Questions development set; accuracy keeps rising to 59k pairs. Jointly training retriever and reader scores 39.8 EM, below the separately trained pipeline's 41.5 — a strong retriever trained in isolation is the paper's recipe."
+  },
+  {
+   "question": "Why does DPR lose to BM25 on SQuAD?",
+   "answer": "The paper's own diagnosis: SQuAD questions were written by annotators who had seen the passage, creating artificially high lexical overlap that favours term matching, and the questions come from only 500+ Wikipedia articles, biasing the distribution. Single-dataset top-20: DPR 63.2 vs BM25 68.8."
+  },
+  {
+   "question": "In RAG, which component is the parametric memory and which the non-parametric memory, and what sizes are they?",
+   "answer": "Parametric: BART-large, a 400M-parameter pre-trained seq2seq generator. Non-parametric: a dense vector index of the December 2018 Wikipedia dump split into 100-word chunks — 21M documents — accessed with a pre-trained DPR retriever via MIPS over FAISS, with input and passages concatenated for the generator."
+  },
+  {
+   "question": "How is RAG trained, and which parts are (not) updated?",
+   "answer": "By minimising the negative marginal log-likelihood of each target, treating the retrieved document as a latent variable — no supervision on which document should be retrieved. The document encoder and index are frozen (updating them would require periodic re-indexing); only the query encoder and the BART generator are fine-tuned. Training retrieves k in {5, 10}."
+  },
+  {
+   "question": "What is the difference between RAG-Sequence and RAG-Token?",
+   "answer": "RAG-Sequence uses the same latent document for the whole output and marginalises at sequence level, needing per-document beam search. RAG-Token marginalises per token, so different tokens can draw on different documents, and it decodes with a standard beam search over the mixed per-token distribution. For single-token classification targets the two coincide."
+  },
+  {
+   "question": "State RAG-Sequence's test exact-match scores on the four open-domain QA tasks and two baselines it beats on Natural Questions.",
+   "answer": "Natural Questions 44.5, TriviaQA 56.8 (68.0 on TQA-Wiki), WebQuestions 45.2, CuratedTrec 52.2. On NQ it beats the DPR extractive pipeline (41.5) and closed-book T5-11B+SSM (36.6), without salient-span-masking pretraining."
+  },
+  {
+   "question": "What happens on Natural Questions when the answer is in no retrieved document, and why can RAG do this when an extractive system cannot?",
+   "answer": "RAG still answers 11.8% correctly. Because it generates, parametric memory can supply an answer no retrieved passage contains, and hint-only documents can contribute partial evidence; an extractive reader is bounded by the retrieved spans and scores 0 in that situation."
+  },
+  {
+   "question": "Describe the index hot-swap experiment and its four numbers.",
+   "answer": "The Dec 2018 index is swapped for the Dec 2016 DrQA Wikipedia dump and an NQ-trained RAG model is asked about 82 world leaders who changed between the dates. Matched pairs: 70% correct (2016 index, 2016 leaders) and 68% (2018 index, 2018 leaders). Mismatched pairs collapse to 12% and 4% — the model's apparent world knowledge is whichever index it holds, updatable with no retraining."
+  },
+  {
+   "question": "What are DPR's query-time and index-time costs, and what engineering lesson follows?",
+   "answer": "Query time: 995.0 questions/sec returning top-100 with a FAISS HNSW index, vs BM25/Lucene's 23.7/sec per CPU thread. Index time: ~8.8 hours on 8 GPUs to embed 21M passages plus ~8.5 hours to build the FAISS index on one server, vs ~30 minutes for a Lucene inverted index. Lesson: retrieval quality and freshness are bought with index-time compute, so rebuild cadence and corpus size are first-class budget decisions."
+  }
+ ]
+}

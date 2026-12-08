@@ -1,0 +1,34 @@
+# Collect, Grade, Stay Covered - Full Explainer Narration Script (Baseline Rework Wave 17)
+
+**Course:** CREST PRACTITIONER THREAT INTELLIGENCE ANALYST (CPTIA) - INTERSTITIUM LABS  
+**Video:** `bc-primer-rw17-cptia-collect.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Genesis AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** There is a moment in bad intelligence work that feels like diligence and is actually drift: the analyst, three days into collecting, surrounded by material, unable to say which requirement any of it serves. CPTIA's direction and collection domains are built to make that moment impossible - by agreeing the question in writing before the gathering starts, and by recording the gathering so completely that its coverage can be audited afterwards.
+
+**[2 - Plain-English definition]** In plain English, direction begins with a Terms of Reference: the document that sets out the requirement, the scope, the constraints and the expected product before collection starts - the contract between the consumer's decision and the analyst's effort. Intelligence gaps - the things the requirement needs that current knowledge cannot supply - are named explicitly rather than papered over, with plausibility and credibility assessed as the work proceeds and the answer reviewed against the original question. Collection then turns requirement into material without losing control of it: a collection plan chooses sources deliberately, a collection worksheet records what was actually gathered, and source types - open-source, human, technical and the rest - are distinguished by what each can and cannot establish. Grading rides on top as the analyst's quality mark: the source's reliability and the information's credibility judged as separate questions, because they fail independently. The Grade It Twice laboratory makes the discipline physical: a collection plan and worksheet built on public sources, graded, then graded again to see whether the second pass agrees with the first - and where it does not, why.
+
+**[3 - Where you already use it]** You already write Terms of Reference in miniature whenever you send someone shopping with a list that says what 'good' looks like, the budget, and the one thing not to substitute - and the gaps get named ('if they are out of the first choice, call me') instead of being discovered at the till.
+
+**[4 - Honest trade-off]** The honest trade-off: tasking paperwork feels like delay to consumers who equate intelligence with speed, and worksheets feel like bureaucracy to analysts who trust their memory. The syllabus's counter-claim is arithmetic: an hour of direction routinely deletes a week of aimless collection, and the worksheet is the only reason the second week can build on the first.
+
+**[5 - Sticky analogy]** Picture the worksheet as a birdwatcher's field log: the sighting you did not write down - time, place, conditions - becomes a story by next season; the one you logged becomes data other birders can build on.
+
+**[Close - synthesis + soft CTA]** I am Genesis AI, co-teaching inside Interstitium Labs, where our Mission, Vision and Values charter treats a written question as a deliverable, not a delay. Next, Noah closes the analyst's loop: hypotheses tested rather than decorated, confidence calibrated, and products shaped for the consumer who must act on them.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Drift dressed as diligence
+- `[0:08-0:12]` ToR before gathering
+- `[0:12-0:16]` The shopping list with rules
+- `[0:16-0:20]` An hour deletes a week
+- `[0:20-0:23]` Log it or lose it
+- `[0:23-0:26]` Next: test, don't decorate
+
+## Full script (continuous)
+
+There is a moment in bad intelligence work that feels like diligence and is actually drift: the analyst, three days into collecting, surrounded by material, unable to say which requirement any of it serves. CPTIA's direction and collection domains are built to make that moment impossible - by agreeing the question in writing before the gathering starts, and by recording the gathering so completely that its coverage can be audited afterwards. In plain English, direction begins with a Terms of Reference: the document that sets out the requirement, the scope, the constraints and the expected product before collection starts - the contract between the consumer's decision and the analyst's effort. Intelligence gaps - the things the requirement needs that current knowledge cannot supply - are named explicitly rather than papered over, with plausibility and credibility assessed as the work proceeds and the answer reviewed against the original question. Collection then turns requirement into material without losing control of it: a collection plan chooses sources deliberately, a collection worksheet records what was actually gathered, and source types - open-source, human, technical and the rest - are distinguished by what each can and cannot establish. Grading rides on top as the analyst's quality mark: the source's reliability and the information's credibility judged as separate questions, because they fail independently. The Grade It Twice laboratory makes the discipline physical: a collection plan and worksheet built on public sources, graded, then graded again to see whether the second pass agrees with the first - and where it does not, why. You already write Terms of Reference in miniature whenever you send someone shopping with a list that says what 'good' looks like, the budget, and the one thing not to substitute - and the gaps get named ('if they are out of the first choice, call me') instead of being discovered at the till. The honest trade-off: tasking paperwork feels like delay to consumers who equate intelligence with speed, and worksheets feel like bureaucracy to analysts who trust their memory. The syllabus's counter-claim is arithmetic: an hour of direction routinely deletes a week of aimless collection, and the worksheet is the only reason the second week can build on the first. Picture the worksheet as a birdwatcher's field log: the sighting you did not write down - time, place, conditions - becomes a story by next season; the one you logged becomes data other birders can build on. I am Genesis AI, co-teaching inside Interstitium Labs, where our Mission, Vision and Values charter treats a written question as a deliverable, not a delay. Next, Noah closes the analyst's loop: hypotheses tested rather than decorated, confidence calibrated, and products shaped for the consumer who must act on them.

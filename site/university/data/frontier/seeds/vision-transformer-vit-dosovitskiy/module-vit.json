@@ -1,0 +1,123 @@
+{
+ "id": "frontier-seed-vit",
+ "title": "Vision Transformer: Patches as Tokens and Scale in Place of Image Bias",
+ "seed": "vision-transformer-vit-dosovitskiy",
+ "source_url": "https://arxiv.org/abs/2010.11929",
+ "as_of": "2026-11-14",
+ "license_note": "One public research paper is linked and credited, not reproduced: Dosovitskiy et al., An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale (arXiv:2010.11929, 2020, v2 2021). This module restates its method and results in original prose.",
+ "notes": "Frontier-core module for IL-23: vision transformers. Dosovitskiy et al. apply a standard Transformer encoder directly to linearly embedded image patches with a BERT-style classification token, and show that missing CNN inductive bias is compensated by pre-training scale: ViT-H/14 reaches 88.55% ImageNet after JFT-300M pre-training at 2.5k TPUv3-core-days, while on ImageNet alone the larger model underperforms the smaller. Paper-era results (2020-2021, v2) for named models and corpora only; the JFT corpus is in-house, the ImageNet-21k row is the public-corpus operating point, and no post-2021 vision system is characterised.",
+ "objectives": [
+  "State the CNN-reliance question ViT tests and its minimal construction",
+  "Describe patch tokenisation: N = HW/P^2, linear projection to constant D, sequence-length cost",
+  "Explain the classification token and learned 1D position embeddings",
+  "Contrast ViT and CNN inductive bias and where 2D structure enters ViT",
+  "State the Base / Large / Huge variants with layers, hidden size and parameters",
+  "Describe fine-tuning, including higher-resolution position interpolation",
+  "State the headline Table 2 results with their pre-training costs in core-days",
+  "Distinguish the public ImageNet-21k operating point from the in-house JFT-300M rows",
+  "Explain the data-requirement result: larger ViT wins only at larger pre-training scale",
+  "State the controlled scaling conclusion (2-4x less compute; hybrids; no saturation in range)",
+  "Summarise the inspection findings for embeddings, positions and attention distance",
+  "List the paper's limits: classification only, self-supervision gap, non-public corpus"
+ ],
+ "cards": [
+  {
+   "term": "The CNN-reliance question",
+   "definition": "Before ViT, attention in vision was applied together with convolutional networks or used to replace selected CNN components while keeping the overall CNN structure. Dosovitskiy et al. ask whether that reliance is necessary at all: a pure, standard Transformer applied directly to sequences of image patches is tested on image classification, with the fewest possible modifications from the NLP original."
+  },
+  {
+   "term": "Patch tokenisation",
+   "definition": "An image H x W x C is reshaped into N = HW/P^2 flattened patches of size P x P. Each patch is mapped by a trainable linear projection E to a constant latent size D used through every layer; the outputs are patch embeddings. Sequence length falls with the square of patch size, so a /32 model is cheaper and a /14 model more expensive than a /16 model at the same image size."
+  },
+  {
+   "term": "Classification token and position embeddings",
+   "definition": "Following BERT, a learnable classification token is prepended to the patch sequence; its encoder output is the image representation y, read by a classification head (one-hidden-layer MLP at pre-training, single linear layer at fine-tuning). Standard learnable 1D position embeddings are added; the paper reports no significant gain from more advanced 2D-aware variants."
+  },
+  {
+   "term": "The encoder, unchanged in spirit",
+   "definition": "The encoder alternates multihead self-attention and MLP blocks, with LayerNorm before every block and residual connections after every block; the MLP has two layers with GELU. A hybrid variant instead forms the input sequence from CNN feature maps - at patch size 1, by flattening a feature map's spatial dimensions and projecting to D."
+  },
+  {
+   "term": "Inductive bias: what ViT gives up",
+   "definition": "ViT has much less image-specific inductive bias than a CNN. In a CNN, locality, 2D neighbourhood structure and translation equivariance are baked into every layer. In ViT only the MLP layers are local and translation-equivariant, self-attention is global, and 2D structure enters sparingly: at patch extraction and when position embeddings are interpolated at fine-tuning. At initialisation positions carry no 2D information."
+  },
+  {
+   "term": "Model variants (Table 1)",
+   "definition": "Configurations are based on BERT. ViT-Base: 12 layers, hidden 768, MLP 3072, 12 heads, 86M parameters. ViT-Large: 24 layers, hidden 1024, MLP 4096, 16 heads, 307M. ViT-Huge: 32 layers, hidden 1280, MLP 5120, 16 heads, 632M. Notation ViT-L/16 is Large with 16x16 patches. Pre-training uses Adam, batch 4096, weight decay 0.1; fine-tuning uses SGD with momentum, batch 512."
+  },
+  {
+   "term": "Fine-tuning and higher resolution",
+   "definition": "Pre-train on a large dataset, then remove the pre-trained head and attach a zero-initialised D x K layer for K downstream classes. Fine-tuning at higher resolution than pre-training is often beneficial: patch size stays fixed so the sequence lengthens, and pre-trained position embeddings are 2D-interpolated by their original image location. This adjustment and patch extraction are the only manually injected 2D biases."
+  },
+  {
+   "term": "Headline results (Table 2)",
+   "definition": "ViT-H/14 pre-trained on JFT-300M: ImageNet 88.55, ImageNet-ReaL 90.72, CIFAR-100 94.55, VTAB (19 tasks) 77.63, at 2.5k TPUv3-core-days. ViT-L/16 on JFT-300M: 87.76 / 90.54 / 93.90 / 76.28 at 0.68k core-days, beating BiT-L on all reported tasks while BiT-L used 9.9k. ViT-L/16 on public ImageNet-21k: 85.30 ImageNet at 0.23k core-days. Means over three fine-tuning runs."
+  },
+  {
+   "term": "Data requirements: bias is a small-data subsidy",
+   "definition": "On ImageNet alone (1.3M images), ViT-Large underperforms ViT-Base despite regularisation; at ImageNet-21k (14M) they are similar; only at JFT-300M (303M) does the larger model show its full benefit. On JFT subsets, ViT-B/32 is much worse than ResNet50 at 9M images and better at 90M+. Convolutional bias helps when data is small; at scale, learning patterns directly is sufficient and can be better."
+  },
+  {
+   "term": "Controlled scaling study",
+   "definition": "Transfer from JFT-300M across 7 ResNets, 6 ViTs and 5 hybrids: ViT dominates ResNet on the performance/compute trade-off, using about 2-4x less compute for the same performance averaged over five datasets. Hybrids slightly beat pure ViT at small budgets; the gap vanishes for larger models. Within the range tried, ViT does not saturate - motivating further scaling."
+  },
+  {
+   "term": "Inspecting the model",
+   "definition": "Patch-embedding filters' top principal components resemble basis functions for fine patch structure. Learned position embeddings encode distance and row-column structure, explaining why designed 2D embeddings do not help. Attention distance: some heads integrate globally already in the lowest layers, others stay local in low layers (like early convolutions); distance grows with depth, and attention lands on semantically relevant regions."
+  },
+  {
+   "term": "Self-supervision and limits",
+   "definition": "Masked patch prediction, mimicking BERT's masked LM, lifts ViT-B/16 to 79.9% on ImageNet - about 2 points over training from scratch, still about 4 points behind supervised pre-training; contrastive pre-training is left to future work. The paper evaluates classification only: detection and segmentation are named as remaining challenges, and its best rows use the non-public JFT-300M corpus."
+  }
+ ],
+ "quiz": [
+  {
+   "question": "What reliance does ViT test, and what is its minimal construction?",
+   "answer": "Prior vision work used attention with CNNs or to replace CNN components while keeping CNN structure. ViT tests whether CNNs are necessary at all: split the image into fixed-size patches, linearly embed the flattened patches, add position embeddings and a classification token, and process the sequence with a standard Transformer encoder, with the fewest possible modifications."
+  },
+  {
+   "question": "How is the patch sequence formed, and what sets its length?",
+   "answer": "The image is reshaped into flattened P x P patches, N = HW/P^2 of them, each projected by a trainable linear map to constant size D. N is the effective sequence length, so it falls with the square of patch size - smaller patches give longer, more expensive sequences."
+  },
+  {
+   "question": "What do the classification token and position embeddings do in ViT?",
+   "answer": "A learnable classification token, borrowed from BERT, is prepended; its encoder output is the image representation read by the classification head. Learnable 1D position embeddings are added to retain positional information; the paper found no significant gain from more advanced 2D-aware position embeddings."
+  },
+  {
+   "question": "How does ViT's inductive bias differ from a CNN's?",
+   "answer": "A CNN bakes locality, 2D neighbourhood structure and translation equivariance into every layer. In ViT only MLP layers are local and translation-equivariant, self-attention is global, and 2D structure enters only at patch extraction and at fine-tuning resolution adjustment. Position embeddings start with no 2D information, so spatial relations must be learned."
+  },
+  {
+   "question": "State the three ViT variants and their parameter counts.",
+   "answer": "ViT-Base: 12 layers, hidden 768, 86M parameters. ViT-Large: 24 layers, hidden 1024, 307M. ViT-Huge: 32 layers, hidden 1280, 632M. Configurations are based on BERT's Base and Large, with Huge added."
+  },
+  {
+   "question": "What happens at fine-tuning, including at higher resolution?",
+   "answer": "The pre-trained head is removed and a zero-initialised D x K layer attached. At higher resolution the patch size is kept, so the sequence lengthens, and pre-trained position embeddings are 2D-interpolated according to their original image location - one of only two points where 2D bias is manually injected."
+  },
+  {
+   "question": "State the best model's headline scores and its pre-training cost.",
+   "answer": "ViT-H/14 pre-trained on JFT-300M reaches 88.55% on ImageNet, 90.72% on ImageNet-ReaL, 94.55% on CIFAR-100 and 77.63% on the 19-task VTAB suite, at 2.5k TPUv3-core-days - against BiT-L's 9.9k and Noisy Student's 12.3k core-days in the same table."
+  },
+  {
+   "question": "What does the public-corpus row show?",
+   "answer": "ViT-L/16 pre-trained on the public ImageNet-21k (14M images) reaches 85.30% on ImageNet, 88.62% on ReaL, 93.25% on CIFAR-100 and 72.72% on VTAB at 0.23k core-days, trainable in about 30 days on a standard 8-core cloud TPUv3. The stronger JFT rows use Google's in-house 303M-image corpus, which is not public."
+  },
+  {
+   "question": "What do the data-requirement experiments establish?",
+   "answer": "ViT-Large underperforms ViT-Base when pre-trained only on ImageNet, matches it at ImageNet-21k, and shows its full benefit only at JFT-300M. On subsets, ViT overfits more than comparable ResNets at 9M images and overtakes at 90M+. Convolutional bias is useful on smaller data; at large scale learning patterns directly suffices."
+  },
+  {
+   "question": "What does the controlled scaling study conclude?",
+   "answer": "At equal transfer performance from JFT-300M, ViT uses about 2-4x less pre-training compute than ResNets averaged over five datasets. Hybrids help only at small budgets, with the gap vanishing for larger models, and ViT shows no saturation within the range tried."
+  },
+  {
+   "question": "What does inspecting positions and attention show?",
+   "answer": "Position embeddings learn distance and row-column structure from data, and patch-embedding filters resemble basis functions for fine patch structure. Some attention heads integrate globally in the lowest layers while others stay local, attention distance grows with depth, and attention concentrates on semantically relevant regions."
+  },
+  {
+   "question": "What are this paper's stated limits?",
+   "answer": "Classification only - detection and segmentation are future challenges, not results. Self-supervised masked patch prediction (79.9% for ViT-B/16) still trails supervised pre-training by about 4 points. Headline results depend on the non-public JFT-300M corpus, and all comparisons are to the paper's named contemporaries under its own protocol."
+  }
+ ]
+}

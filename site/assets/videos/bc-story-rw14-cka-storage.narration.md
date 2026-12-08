@@ -1,0 +1,34 @@
+# State and Stable Addresses - Full Explainer Narration Script (Baseline Rework Wave 14)
+
+**Course:** CKA - CERTIFIED KUBERNETES ADMINISTRATOR - INTERSTITIUM LABS  
+**Video:** `bc-story-rw14-cka-storage.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Pods are born to die - the program has said so since its first lesson - and the closing arc confronts the two things that must not die with them: the data they tended, and the address their callers trusted. Each component in this lesson is earned by a disappearance, introduced at the moment the disappearance becomes unacceptable.
+
+**[2 - Plain-English definition]** In plain English, storage first. A persistent volume, PV, is the cluster's offered storage - a real disk or network share, registered as a resource. A persistent volume claim, PVC, is a workload's request, stated as requirements: this much, this fast, readable by one node or many. The binding of claim to volume is the administrator's matchmaking, and its consequence is the point: the pod becomes replaceable because its data is not inside it - kill the pod, the claim reattaches its volume to the successor, and the database wakes with its memory intact. Services solve the mirror problem. Pods receive fresh addresses at every birth, so callers are given a service instead: one stable name and address, load-balancing across whichever pods currently match its selector - and cluster DNS makes that name resolvable in the ordinary way, service dot namespace, which the DNS drill makes you prove rather than assume. Underneath both sits placement discipline - the taints drill: nodes may repel work they are unfit for, and workloads tolerate only what they declare, so promises about where things run are as explicit as promises about what they run on. The administrator's arc is complete: declare state, guard its record, debug by ladder, and make data and addresses outlive the containers that serve them.
+
+**[3 - Where you already use it]** You already separate identity from instance at home: the family phone number survives every handset upgrade, and the photo archive lives on the drive, not in the camera that took it - the number and the archive are the service and the volume.
+
+**[4 - Honest trade-off]** The honest trade-off: indirection costs complexity - claims, bindings, selectors and DNS are four more places a tired administrator can err at midnight. The program pays it because the alternative is the 4 a.m. discovery that the data's lifespan was a container's.
+
+**[5 - Sticky analogy]** Think of pods as actors in a repertory company and services as the characters they play: actors rotate nightly, but the audience finds Hamlet by the playbill, and the script - the data - belongs to the company, not the cast.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: a cluster that keeps its declared promises, debugged by ladder when it cannot, with data and addresses built to outlive their containers. That is CKA the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by teaching administration as a discipline of promises kept. Take the next program on your map; we will be there.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Two things must not die
+- `[0:08-0:12]` Claim binds volume; name binds pods
+- `[0:12-0:16]` Number survives the handset
+- `[0:16-0:20]` Indirection costs, worth it
+- `[0:20-0:23]` Actors rotate, Hamlet remains
+- `[0:23-0:26]` Synthesis: declare, debug, endure
+
+## Full script (continuous)
+
+Pods are born to die - the program has said so since its first lesson - and the closing arc confronts the two things that must not die with them: the data they tended, and the address their callers trusted. Each component in this lesson is earned by a disappearance, introduced at the moment the disappearance becomes unacceptable. In plain English, storage first. A persistent volume, PV, is the cluster's offered storage - a real disk or network share, registered as a resource. A persistent volume claim, PVC, is a workload's request, stated as requirements: this much, this fast, readable by one node or many. The binding of claim to volume is the administrator's matchmaking, and its consequence is the point: the pod becomes replaceable because its data is not inside it - kill the pod, the claim reattaches its volume to the successor, and the database wakes with its memory intact. Services solve the mirror problem. Pods receive fresh addresses at every birth, so callers are given a service instead: one stable name and address, load-balancing across whichever pods currently match its selector - and cluster DNS makes that name resolvable in the ordinary way, service dot namespace, which the DNS drill makes you prove rather than assume. Underneath both sits placement discipline - the taints drill: nodes may repel work they are unfit for, and workloads tolerate only what they declare, so promises about where things run are as explicit as promises about what they run on. The administrator's arc is complete: declare state, guard its record, debug by ladder, and make data and addresses outlive the containers that serve them. You already separate identity from instance at home: the family phone number survives every handset upgrade, and the photo archive lives on the drive, not in the camera that took it - the number and the archive are the service and the volume. The honest trade-off: indirection costs complexity - claims, bindings, selectors and DNS are four more places a tired administrator can err at midnight. The program pays it because the alternative is the 4 a.m. discovery that the data's lifespan was a container's. Think of pods as actors in a repertory company and services as the characters they play: actors rotate nightly, but the audience finds Hamlet by the playbill, and the script - the data - belongs to the company, not the cast. So the synthesis, from both of us - Noah and Genesis: a cluster that keeps its declared promises, debugged by ladder when it cannot, with data and addresses built to outlive their containers. That is CKA the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by teaching administration as a discipline of promises kept. Take the next program on your map; we will be there.

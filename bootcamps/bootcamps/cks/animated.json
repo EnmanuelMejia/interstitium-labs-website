@@ -1,0 +1,1634 @@
+{
+ "resources": [
+  {
+   "id": "cbt-cks-cks-cluster-setup",
+   "treatment": "tracer",
+   "title": "Cluster Setup",
+   "subtitle": "Security is the whole job here: harden the cluster you build, starve attackers of privileges and supply-chain footholds, and learn to see intrusions in audit logs and runtime signals before they become breaches.",
+   "kicker": "CKS: CERTIFIED KUBERNETES SECURITY SPECIALIST — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from CKS: Certified Kubernetes Security Specialist — domain “Cluster Setup”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Cluster Setup",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Worth 15% of the exam. Secure the cluster from the day it is built: network policies that restrict traffic by default, CIS benchmark review of component configuration, TLS-protected ingress, protection of node metadata and endpoints, and verification of platform binaries before anything is deployed."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Build the Cluster Like an Attacker Is Already Scheduling the Tour"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Setup decisions become permanent assumptions. The CNI you choose decides whether network policies exist at all; the flags the API server starts with decide what authentication is possible; where etcd lives decides who can read the cluster's memory.",
+        "Network policy is default-deny thinking applied to pods. Start every namespace with a policy that selects all pods and allows nothing, then write allows for the flows you can name: this frontend may reach that backend on that port.",
+        "The CIS Kubernetes Benchmark is the community's agreed answer to 'is this component configured safely?' Running kube-bench against master and node targets converts hardening from a debate into a list: each failed control names a flag, a recommended value, and the risk it carries.",
+        "Cloud metadata is the cluster's forgotten credential dispenser. The link-local metadata address answers any local process, and pods are local processes — so without an explicit block, every container inherits a path to the node's cloud identity.",
+        "Ingress is the cluster's public face, so its TLS posture is the public's experience of your security. Terminating TLS at the ingress with real certificates, redirecting cleartext, and treating the certificate lifecycle (issuance, renewal, the secret that holds the key) as production infrastructure…"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "A cluster without network policies is a flat network: any pod can reach any pod, so a default-deny policy per namespace is the baseline, with explicit allows layered on top.",
+        "The CIS Kubernetes Benchmark turns component hardening (API server, etcd, kubelet) into a checklist; kube-bench automates running it and reading the failures.",
+        "Cloud metadata endpoints (169.254.169.254) hand node credentials to any pod that can reach them — blocking that route from workloads is a setup-time duty."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Assuming the CNI enforces network policies without verifying — some configurations silently ignore them.",
+        "Running kube-bench once at build time and never again, while configuration drifts for a year.",
+        "Treating the metadata endpoint as 'internal and therefore safe' while every pod can reach it."
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Ingress without TLS exposes credentials and session data in transit; certificates belong on the ingress, terminated deliberately.",
+        "Binaries and images are trusted only after verification: checksums and signatures prove the artifact you run is the artifact that was published."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Build the Cluster Like an Attacker Is Already Scheduling the Tour",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — Default-deny network policy for a namespace -------------------------------------------- apiVersion: networking.k8s.io/v1 kind: NetworkPolicy metadata: name: default-deny-all namespace: payments spec: podSelector: {} # selects every pod policyTypes: [Ingress, Egress] # no ingress/egress rules = nothing is allowed Then add named allows, one real flow at a time: payments-web -> payments-api : 8080 payments-api -> payments-db : 5432 any pod -> DNS : 53 (so resolution still works) Rule of thumb: if you cannot name the flow, it does not get a rule."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** In a practice cluster, apply a default-deny policy to a test namespace and prove a working application breaks; then restore exactly one flow with an allow rule and prove only that flow works. Finish by running kube-bench and reading three failed controls end to end."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The flat namespace** — A new production namespace was created in a hurry. It has no network policies, and a security review demonstrates that a compromised frontend pod can open connections directly to the database pod and to the cloud metadata service. The cluster CNI supports Kubernetes NetworkPolicy."
+      },
+      {
+       "t": "check",
+       "q": "What is the correct first hardening step for this namespace?",
+       "options": [
+        "Move the database to a different namespace and consider the problem solved",
+        "Rename the database service so attackers cannot guess it",
+        "Add a NetworkPolicy that denies all ingress and egress by default in the namespace, then add explicit allow rules for the flows the application actually needs — default-deny first, exceptions second",
+        "Restart all pods so any attacker's sessions are dropped"
+       ],
+       "answer": 2,
+       "why": "NetworkPolicy is the in-cluster control for pod traffic, and the only safe starting posture is default-deny with deliberate exceptions — that converts an open network into an allowlist. Renaming and relocating change nothing about reachability, and restarts do not alter policy at all."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The flat namespace",
+         "Domain 1 — Use network security policies to restrict cluster level access"
+        ],
+        [
+         "Benchmark before go-live",
+         "Domain 1 — Use the CIS benchmark to review the security configuration of Kubernetes components"
+        ],
+        [
+         "Credentials one hop away",
+         "Domain 1 — Protect node metadata and endpoints"
+        ],
+        [
+         "Ingress in cleartext",
+         "Domain 1 — Properly set up Ingress with TLS"
+        ],
+        [
+         "The helpful tarball",
+         "Domain 1 — Verify platform binaries before deploying"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Default-deny first: every namespace starts with a NetworkPolicy that allows nothing; flows are added by name.",
+        "kube-bench runs the CIS Kubernetes Benchmark — component hardening as a checklist, not an opinion.",
+        "Audit bindings, not just roles: effective access is the sum of everything bound to an identity.",
+        "automountServiceAccountToken: false unless the workload genuinely calls the API."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-cks-cks-cluster-hardening",
+   "treatment": "tracer",
+   "title": "Cluster Hardening",
+   "subtitle": "Security is the whole job here: harden the cluster you build, starve attackers of privileges and supply-chain footholds, and learn to see intrusions in audit logs and runtime signals before they become breaches.",
+   "kicker": "CKS: CERTIFIED KUBERNETES SECURITY SPECIALIST — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from CKS: Certified Kubernetes Security Specialist — domain “Cluster Hardening”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Cluster Hardening",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Worth 15% of the exam. Shrink what any identity can do inside the cluster: RBAC designed on least privilege, disciplined service accounts, restricted API server access, and a cluster kept current enough that known holes stay closed."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Least Privilege Is an Inventory Problem"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "RBAC looks simple — roles, verbs, resources, bindings — and fails in the joins. Auditing permissions means evaluating effective access per identity: every binding that touches a subject, summed.",
+        "Verbs matter as much as resources. get on one named secret is a shrug; list and watch on all secrets is a bulk-download capability. create on pods in a namespace with a privileged service account is effectively that account's permissions.",
+        "Service accounts are identities with the same rights as any user, plus one hazard: their tokens are files inside containers. Discipline starts at creation — dedicated accounts per workload, no token automounting unless the workload calls the API, and no binding 'because the default one might need…",
+        "The API server concentrates all of it. Hardening it means deciding who can reach it (network), how they prove identity (authentication, with anonymous access off and static token files retired), and what the server records (audit). Each layer assumes the previous one can fail.",
+        "Version currency is the unglamorous control that decides whether last month's disclosed vulnerability is your incident. Supported versions receive patches; the upgrade path (one minor at a time, control plane then nodes) is a rehearsed procedure, not an adventure"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "RBAC grants should name specific resources and verbs for a specific identity; wildcards in production roles are findings, not conveniences.",
+        "Every namespace's default service account is a standing credential — automounting tokens should be disabled unless a workload genuinely needs API access.",
+        "Audit bindings, not just roles: a modest role bound to the wrong subject is a large permission."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Reviewing roles but not bindings — the role can be modest while the binding hands it to the world.",
+        "Leaving automounted tokens in every pod because removing them 'might break something,' without testing.",
+        "Treating an out-of-support cluster version as a scheduling problem rather than an unpatched-vulnerability problem."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Least Privilege Is an Inventory Problem",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — Auditing one identity's effective access ------------------------------------------ Question: what can the CI service account really do? kubectl get rolebindings,clusterrolebindings -A \\ | grep ci-deployer kubectl auth can-i --list \\ --as=system:serviceaccount:ci:ci-deployer -n payments Danger patterns to hunt: verbs: * resources: * -> cluster-admin by alias get/list/watch on secrets -> bulk credential read create on pods + a privileged SA nearby -> permission laundering binding to system:authenticated -> everyone, forever Fix = scope to named namespaces, resources, and verbs the job uses."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Pick any service account in a practice cluster and enumerate its effective permissions with kubectl auth can-i --list. Write the role it actually needs for its stated job, apply it in place of the current binding, and verify the workload still functions."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**cluster-admin for the CI pipeline** — A CI service account was bound to cluster-admin two years ago 'temporarily' because a deploy failed on permissions the night before a launch. The pipeline only ever creates and updates deployments and services in two namespaces."
+      },
+      {
+       "t": "check",
+       "q": "What is the correct fix?",
+       "options": [
+        "Leave it — the pipeline is internal and trusted",
+        "Restrict the pipeline to business hours",
+        "Rotate the service account token monthly and keep cluster-admin",
+        "Replace the binding with a role scoped to the two namespaces granting only the verbs and resources the pipeline uses — least privilege sized to the observed job, with the standing total-compromise credential removed"
+       ],
+       "answer": 3,
+       "why": "A cluster-admin credential on an automated system is a single point of total compromise: whoever reaches the pipeline owns the cluster. Scoping the role to the actual work keeps deploys functioning while collapsing the blast radius to two namespaces."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "cluster-admin for the CI pipeline",
+         "Domain 2 — Use role-based access controls to minimize exposure"
+        ],
+        [
+         "Every pod is an API client",
+         "Domain 2 — Exercise caution with service accounts: disable defaults, minimize permissions"
+        ],
+        [
+         "The API server that answers everyone",
+         "Domain 2 — Restrict access to the Kubernetes API"
+        ],
+        [
+         "Three versions behind, one CVE away",
+         "Domain 2 — Upgrade Kubernetes to avoid vulnerabilities"
+        ],
+        [
+         "Who can read the secrets?",
+         "Domain 2 — Use role-based access controls to minimize exposure"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Default-deny first: every namespace starts with a NetworkPolicy that allows nothing; flows are added by name.",
+        "kube-bench runs the CIS Kubernetes Benchmark — component hardening as a checklist, not an opinion.",
+        "Audit bindings, not just roles: effective access is the sum of everything bound to an identity.",
+        "automountServiceAccountToken: false unless the workload genuinely calls the API."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-cks-cks-system-hardening",
+   "treatment": "tracer",
+   "title": "System Hardening",
+   "subtitle": "Security is the whole job here: harden the cluster you build, starve attackers of privileges and supply-chain footholds, and learn to see intrusions in audit logs and runtime signals before they become breaches.",
+   "kicker": "CKS: CERTIFIED KUBERNETES SECURITY SPECIALIST — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from CKS: Certified Kubernetes Security Specialist — domain “System Hardening”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "System Hardening",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "The smallest domain at 10% of the exam, covering the hosts beneath the cluster: minimizing the node's OS footprint, least-privilege identity and access management on the machines themselves, reducing external network exposure, and kernel-level confinement with tools such as AppArmor and seccomp."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "The Node Is Part of the Cluster's Attack Surface"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Every container escape lands on a host, so host hardening prices the escape. A minimal node image — no compilers, no extra shells, no forgotten services — means the intruder who breaks out finds an empty room.",
+        "Host identity follows the same rules as cluster identity: named administrators, key-based SSH, sudo for elevation with logging, no shared root. The cluster cannot be more accountable than the machines beneath it, and node logs are where container incidents go to be explained.",
+        "External exposure on nodes should be enumerable from memory: the kubelet port, SSH, the CNI's needs — and nothing else. Regular scanning from outside verifies that the remembered list matches the listening reality, because services have a way of being enabled during debugging and forgotten.",
+        "Kernel confinement tools divide escapes into survivable and catastrophic. Seccomp filters the syscall menu a process may order from; AppArmor profiles fence a program's files, capabilities, and network reach.",
+        "Profiles have lifecycles: audit mode first to observe violations without breaking the workload, then enforce, then tighten as the application's real behavior becomes clear."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Every installed package and running service on a node is attack surface; a minimal node image removes tools attackers would borrow.",
+        "Host access follows the same least-privilege rules as the cluster: named accounts, sudo discipline, no shared root.",
+        "Seccomp profiles restrict which system calls a container may make; AppArmor confines what a program may touch — both shrink what a container escape can reach."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Hardening the cluster meticulously while nodes run a general-purpose image with shared root logins.",
+        "Enforcing a seccomp or AppArmor profile without an audit-mode observation period, then removing it at the first breakage.",
+        "Counting node ports from memory instead of scanning and reconciling."
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Node network exposure should be the short list of ports the platform truly needs, verified by scanning, not by memory.",
+        "Kernel and OS patching on nodes is part of cluster security, not a separate team's problem."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — The Node Is Part of the Cluster's Attack Surface",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — Two kernel tools, two different fences ---------------------------------------- seccomp - filters SYSTEM CALLS (the process-to-kernel menu) RuntimeDefault profile: blocks the dangerous minority Custom profile: allowlist built from what the app calls Pod: securityContext.seccompProfile.type AppArmor - confines PROGRAM BEHAVIOR (files, caps, network) Profile attached per program on the host Pod: annotation apparmor.security.beta.kubernetes.io/ Both assume the process may be hostile and pre-decide what it is allowed to ask for. Enforce after audit mode shows the workload's real behavior."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** On a practice node, list every listening port and identify its owning process; remove or disable one service the platform does not need and rescan. Then run a container under the RuntimeDefault seccomp profile and under no profile, and compare what a blocked syscall looks like in each case."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The node with everything installed** — Cluster nodes were built from a general-purpose server image: compilers, network scanners, a mail server, and three unused shells are all present. A security review flags the nodes as a toolbox waiting for whoever compromises a container."
+      },
+      {
+       "t": "check",
+       "q": "What is the hardening principle and its first application here?",
+       "options": [
+        "Minimize the host OS footprint — rebuild or strip nodes to only the packages and services the platform needs, so a container escape lands on bare ground instead of a stocked workshop",
+        "Install a host antivirus and keep the image as it is",
+        "Rename the dangerous binaries so they are harder to find",
+        "Restrict SSH and consider the node hardened"
+       ],
+       "answer": 0,
+       "why": "Attack surface is counted in what exists, not in what you use: unused tools on a node are capabilities donated to an intruder. A minimal node image is the foundational host-hardening move on which the domain's other controls build."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The node with everything installed",
+         "Domain 3 — Minimize host OS footprint (reduce attack surface)"
+        ],
+        [
+         "A container that can call anything",
+         "Domain 3 — Appropriately use kernel hardening tools such as AppArmor and seccomp"
+        ],
+        [
+         "Shared root on every node",
+         "Domain 3 — Use least-privilege identity and access management"
+        ],
+        [
+         "Ports nobody can explain",
+         "Domain 3 — Minimize external access to the network"
+        ],
+        [
+         "The profile that confines the parser",
+         "Domain 3 — Appropriately use kernel hardening tools such as AppArmor and seccomp"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Default-deny first: every namespace starts with a NetworkPolicy that allows nothing; flows are added by name.",
+        "kube-bench runs the CIS Kubernetes Benchmark — component hardening as a checklist, not an opinion.",
+        "Audit bindings, not just roles: effective access is the sum of everything bound to an identity.",
+        "automountServiceAccountToken: false unless the workload genuinely calls the API."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-cks-cks-microservice-vulnerabilities",
+   "treatment": "tracer",
+   "title": "Minimize Microservice Vulnerabilities",
+   "subtitle": "Security is the whole job here: harden the cluster you build, starve attackers of privileges and supply-chain footholds, and learn to see intrusions in audit logs and runtime signals before they become breaches.",
+   "kicker": "CKS: CERTIFIED KUBERNETES SECURITY SPECIALIST — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from CKS: Certified Kubernetes Security Specialist — domain “Minimize Microservice Vulnerabilities”, as published on this site.",
+   "stats": [
+    {
+     "value": "6",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Minimize Microservice Vulnerabilities",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Joint-heaviest at 20% of the exam. Harden the workloads themselves: Pod Security Standards at the right level, secrets handled as secrets, isolation techniques for multi-tenancy from namespaces to sandboxed runtimes, and encryption of pod-to-pod traffic."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "6"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Shrink Every Workload's Blast Radius"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Pod security is the art of removing things a workload never needed: the privileged flag, host namespaces, root execution, added capabilities, writable root filesystems.",
+        "Enforcement placement matters: Pod Security admission labels on namespaces apply the standards at the gate, with audit and warn modes making migration survivable. A standard that exists only in a wiki is a wish; a label on the namespace is a control.",
+        "Secrets fail in predictable places: committed to repositories, printed in logs, mounted where every process can read them, stored unencrypted in etcd, and readable by far more identities than use them.",
+        "Isolation is chosen per threat model. Namespaces plus network policies suffice for teams that merely must not trip over each other; hostile multi-tenancy needs the stronger medicine of sandboxed runtimes or separate nodes, because those tenants are assumed to be attacking the shared kernel itself.",
+        "Encryption inside the cluster retires the assumption that the internal network is a safe place. Whether through CNI-level transparent encryption or a service mesh's mTLS, pod-to-pod encryption ensures that a foothold in one workload buys ciphertext, not a listening post on everyone else's traffic."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Pod Security Standards come in three profiles — privileged, baseline, restricted — enforced per namespace through admission; restricted is the production goal for ordinary workloads.",
+        "Privileged containers, host namespaces, and root users are the classic escalation ingredients; security contexts exist to remove them one by one.",
+        "A Kubernetes secret is only base64-encoded by default — encryption at rest in etcd and tight RBAC around secrets are what make it a secret."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Believing base64 encoding makes a secret safe — in manifests, in etcd, or anywhere else.",
+        "Setting namespace enforcement to restricted on day one for legacy workloads and teaching the organization to fear the program.",
+        "Treating namespaces as a security boundary against genuinely hostile tenants."
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Isolation is a spectrum: namespaces for soft boundaries, network policies for traffic, sandboxed runtimes (gVisor, Kata) when tenants are genuinely hostile to each other.",
+        "Pod-to-pod encryption (for example via a CNI such as Cilium or a mesh) closes the 'inside the cluster is trusted' assumption that lateral movement feeds on."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Shrink Every Workload's Blast Radius",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — A workload stripped to what it needs -------------------------------------- securityContext (pod): runAsNonRoot: true seccompProfile: { type: RuntimeDefault } securityContext (container): allowPrivilegeEscalation: false readOnlyRootFilesystem: true capabilities: { drop: [\"ALL\"] } Namespace enforcement (labels on the namespace): pod-security.kubernetes.io/enforce: restricted pod-security.kubernetes.io/audit: restricted pod-security.kubernetes.io/warn: restricted Reading it as an attacker: no root, no escalation, no writable root, no extra capabilities, syscalls filtered. Every line above is a door that used to be open."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Take a permissive deployment manifest and harden it field by field — non-root, no privilege escalation, dropped capabilities, read-only root — applying it after each change to learn which fields the application actually feels. Then label its namespace for restricted enforcement."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**Privileged by default** — A new team's deployment requests privileged containers, host network access, and root execution 'because the vendor's example did it that way.' The application is a conventional web service that binds a high port and writes to a volume."
+      },
+      {
+       "t": "check",
+       "q": "What is the security-correct response?",
+       "options": [
+        "Approve it — vendor examples reflect what the software needs",
+        "Approve it but rename the service account",
+        "Approve it in staging only, with a note to revisit",
+        "Strip the requests down to what the workload demonstrably needs and enforce the namespace's Pod Security level so the excess cannot return — privileged plus host network plus root is container-escape starter kit, and a normal web service needs none of it"
+       ],
+       "answer": 3,
+       "why": "Each requested privilege removes a boundary: privileged containers can reach host devices, host networking erases network isolation, and root makes every file permission moot. Right-sizing the security context and enforcing it at admission turns a one-time review into a standing guarantee."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "Privileged by default",
+         "Domain 4 — Use appropriate pod security standards"
+        ],
+        [
+         "The secret in the repo",
+         "Domain 4 — Manage Kubernetes secrets"
+        ],
+        [
+         "Two tenants, one kernel",
+         "Domain 4 — Understand and implement isolation techniques (multi-tenancy, sandboxed containers)"
+        ],
+        [
+         "Sniffing the east-west traffic",
+         "Domain 4 — Implement pod-to-pod encryption"
+        ],
+        [
+         "Enforcing restricted, gently at first",
+         "Domain 4 — Use appropriate pod security standards"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Default-deny first: every namespace starts with a NetworkPolicy that allows nothing; flows are added by name.",
+        "kube-bench runs the CIS Kubernetes Benchmark — component hardening as a checklist, not an opinion.",
+        "Audit bindings, not just roles: effective access is the sum of everything bound to an identity.",
+        "automountServiceAccountToken: false unless the workload genuinely calls the API."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-cks-cks-supply-chain-security",
+   "treatment": "tracer",
+   "title": "Supply Chain Security",
+   "subtitle": "Security is the whole job here: harden the cluster you build, starve attackers of privileges and supply-chain footholds, and learn to see intrusions in audit logs and runtime signals before they become breaches.",
+   "kicker": "CKS: CERTIFIED KUBERNETES SECURITY SPECIALIST — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from CKS: Certified Kubernetes Security Specialist — domain “Supply Chain Security”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Supply Chain Security",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Joint-heaviest at 20% of the exam. Defend how software arrives: minimal base images, a understood supply chain (SBOMs, CI/CD, artifact repositories), permitted registries with signed and validated artifacts, and static analysis of images and workload manifests before they run."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Trust Nothing You Cannot Verify: The Path From Source to Pod"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "The supply chain is every hand an artifact passes through: developer machine, source repository, CI builder, base image registry, your registry, admission, runtime. Each hand is a substitution opportunity, so the discipline is continuous verification",
+        "Minimal images are the cheapest control in the chain. Multi-stage builds compile in a fat builder stage and copy only the runtime artifact into a slim or distroless final image;",
+        "Knowing your chain means inventory: an SBOM per build naming every component and version, stored where incident response can query it. When the next ubiquitous-library vulnerability lands, organizations with SBOMs run a search; organizations without them run an excavation.",
+        "Provenance becomes real at two gates: signing at the end of CI binds the artifact to the pipeline that produced it, and admission verification refuses anything unsigned, altered, or from an unpermitted registry.",
+        "Static analysis works the seam between writing and running: image scanners match contents against vulnerability databases, manifest analyzers flag dangerous pod patterns, and both belong in CI where a failure is a build result, not a production surprise."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Base image size is vulnerability count: minimal and distroless images carry fewer CVEs and give an intruder fewer tools.",
+        "An SBOM is an ingredient list — you cannot answer 'are we affected?' for the next library CVE without one.",
+        "Admission should enforce provenance: only permitted registries, only signed images, verified automatically (for example with a policy engine) — not by reviewer vigilance."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Scanning images but never gating on the results — a report nobody can fail is decoration.",
+        "Allowing direct pulls from public registries 'for emergencies,' which becomes the normal path.",
+        "Signing images but verifying nothing at admission, leaving the signature as a claim nobody checks."
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Static analysis catches known-bad before runtime: image vulnerability scanning (Trivy) and manifest analysis (Kubesec, KubeLinter) are pre-deployment gates.",
+        "Pin images by digest, not by mutable tag — 'latest' is a supply chain decision made by whoever pushes next."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Trust Nothing You Cannot Verify: The Path From Source to Pod",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — A defensible promotion path ------------------------------ source -> CI build -> scan image (vulns) -> analyze manifests -> generate SBOM -> sign image -> push to org registry -> admission verifies: signature valid? registry permitted? digest pinned? -> pod runs Breaks the chain defeats: typosquatted public image (registry allowlist) artifact swapped in registry (signature check) 'latest' tag silently moved (digest pinning) vulnerable library inside (scan + SBOM query)"
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** Build one small image two ways — full base versus multi-stage minimal — and compare vulnerability scan counts. Then generate an SBOM for the minimal image and answer, from the SBOM alone, whether it contains three named libraries."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**The 1.2 GB 'hello world'** — A service's image is built on a full general-purpose OS image and weighs 1.2 GB. Vulnerability scans report hundreds of findings, almost all in packages the application never uses — shells, compilers, and utilities shipped 'just in case.'"
+      },
+      {
+       "t": "check",
+       "q": "What is the structural fix?",
+       "options": [
+        "Accept the findings; the scanner always complains",
+        "Rebuild on a minimal base (a slim or distroless image, multi-stage build copying only the runtime artifacts) — every package removed is vulnerabilities and attacker tooling removed with it",
+        "Ask the scanner vendor to lower the severity threshold",
+        "Patch the unused packages daily to keep the findings quiet"
+       ],
+       "answer": 1,
+       "why": "Scan findings scale with image content, and content the application does not need is pure liability — exploitable code today, a shell for an intruder tomorrow. Minimizing the base image is the one fix that reduces findings, attack surface, and image size simultaneously."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "The 1.2 GB 'hello world'",
+         "Domain 5 — Minimize base image footprint"
+        ],
+        [
+         "Pull from anywhere",
+         "Domain 5 — Secure your supply chain: permitted registries, sign and validate artifacts"
+        ],
+        [
+         "'Are we affected?' with no way to answer",
+         "Domain 5 — Understand your supply chain (SBOM, CI/CD, artifact repositories)"
+        ],
+        [
+         "Signed by nobody",
+         "Domain 5 — Secure your supply chain: sign and validate artifacts"
+        ],
+        [
+         "The manifest nobody reviewed",
+         "Domain 5 — Perform static analysis of user workloads and container images"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Default-deny first: every namespace starts with a NetworkPolicy that allows nothing; flows are added by name.",
+        "kube-bench runs the CIS Kubernetes Benchmark — component hardening as a checklist, not an opinion.",
+        "Audit bindings, not just roles: effective access is the sum of everything bound to an identity.",
+        "automountServiceAccountToken: false unless the workload genuinely calls the API."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  },
+  {
+   "id": "cbt-cks-cks-monitoring-runtime-security",
+   "treatment": "tracer",
+   "title": "Monitoring, Logging and Runtime Security",
+   "subtitle": "Security is the whole job here: harden the cluster you build, starve attackers of privileges and supply-chain footholds, and learn to see intrusions in audit logs and runtime signals before they become breaches.",
+   "kicker": "CKS: CERTIFIED KUBERNETES SECURITY SPECIALIST — ANIMATED EXPLAINER",
+   "sourceNote": "Distilled from CKS: Certified Kubernetes Security Specialist — domain “Monitoring, Logging and Runtime Security”, as published on this site.",
+   "stats": [
+    {
+     "value": "5",
+     "label": "Scenarios in domain"
+    },
+    {
+     "value": "5",
+     "label": "Key points"
+    },
+    {
+     "value": "6",
+     "label": "Domains in bootcamp"
+    }
+   ],
+   "sections": [
+    {
+     "id": "s1",
+     "numeral": "I",
+     "kind": "define",
+     "label": "Define",
+     "heading": "Monitoring, Logging and Runtime Security",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "Joint-heaviest at 20% of the exam. See attacks while they happen: behavioral analytics of runtime activity, threat detection across infrastructure and workloads, recognizing the phases of an attack, container immutability at runtime, and the Kubernetes audit log as the record of who did what through the API."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Domain at a glance",
+        ""
+       ],
+       "rows": [
+        [
+         "Scenarios in this domain",
+         "5"
+        ],
+        [
+         "Key points",
+         "5"
+        ],
+        [
+         "Mapped lesson",
+         "Detection Is a Sense, Not a Report"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Preventive controls decide what should happen; detection exists for everything they miss. Runtime security watches live behavior — processes executed, files opened, connections made — and compares it against what the workload's life should look like.",
+        "Behavioral tooling such as Falco works from rules over system-call events: unexpected binaries, sensitive file reads, outbound connections to strange destinations, writes outside expected paths.",
+        "The Kubernetes audit log is the control plane's testimony. Its policy decides which requests are recorded and at what detail, and those decisions must be made before the incident — you cannot subpoena events nobody logged.",
+        "Attackers move in phases — get in, look around, escalate, spread, get data out — and each phase has characteristic evidence scattered across different systems. Detection matures when analysts correlate across those systems: the API audit event, the runtime alert, and the network flow that together…",
+        "Immutability helps detection as much as prevention: when containers cannot change at runtime, any change is signal. Read-only filesystems and short-lived, replace-rather-than-patch workloads turn the environment quiet enough that malicious behavior becomes audible."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "numeral": "II",
+     "kind": "mechanism",
+     "label": "Mechanism",
+     "heading": "The load-bearing points",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Runtime detection watches behavior, not signatures: tools like Falco alert on the suspicious act itself — a shell spawned in a container, a sensitive file read, an unexpected outbound connection.",
+        "The Kubernetes audit log is the API server's memory: policy decides what is recorded, and incident timelines are reconstructed from it.",
+        "Immutable containers (read-only root filesystems, no package installs at runtime) deny attackers the persistence and tooling they expect."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "numeral": "III",
+     "kind": "mechanism",
+     "label": "Mechanism — failure modes",
+     "heading": "Where candidates slip",
+     "blocks": [
+      {
+       "t": "points",
+       "items": [
+        "Leaving audit logging at defaults and discovering during an investigation that the decisive week was recorded at metadata level or not at all.",
+        "Alert rules so noisy that on-call acknowledges without reading — detection that trains its humans to ignore it.",
+        "Keeping logs only on the systems they describe, where the intruder can edit the story."
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "numeral": "IV",
+     "kind": "example",
+     "label": "Worked example",
+     "heading": "Worked example — Detection Is a Sense, Not a Report",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "text — Reading one incident across three evidence sources ---------------------------------------------------- 02:14 audit log: serviceaccount 'web' lists secrets in namespace 'billing' (never did before) 02:17 runtime: shell spawned in web container; reads /var/run/secrets/... token file 02:19 network: new egress flow from web pod to an unfamiliar external address, 40 MB out Individually: odd. Together: discovery -> credential theft -> exfiltration. One incident, one timeline, containment aimed at the identity and the workload - not three tickets closed as noise."
+      },
+      {
+       "t": "para",
+       "text": "**Try it:** In a practice cluster, enable a runtime detection tool with its default rules, then do three suspicious things on purpose: exec a shell into a container, read a mounted token, and make an outbound connection to an unusual address. Verify each produced an alert you could act on."
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "numeral": "V",
+     "kind": "check",
+     "label": "Check",
+     "heading": "Check yourself — a scored scenario",
+     "blocks": [
+      {
+       "t": "para",
+       "text": "**A shell where no shell belongs** — At 03:00 a monitoring alert fires: an interactive shell process has spawned inside a production application container whose image ships no shell and whose workload never executes one. The application itself appears to be serving traffic normally."
+      },
+      {
+       "t": "check",
+       "q": "What does this signal mean and what tooling class produced it?",
+       "options": [
+        "A developer is debugging; close the alert",
+        "Behavioral runtime detection (the Falco class of tooling) has flagged an anomalous process event — a shell in a shell-less container is a hallmark of exploitation, so treat it as an incident: capture evidence, identify the entry point, and contain the workload",
+        "The container runtime is malfunctioning; restart the node",
+        "It means the image needs a shell added so the event stops looking unusual"
+       ],
+       "answer": 1,
+       "why": "Runtime security detection is behavioral: it compares what processes do against what the workload should ever do, and a shell appearing in a container built without one is among the highest-signal events in container security. Dismissing or normalizing it converts an early warning into a completed intrusion."
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "numeral": "VI",
+     "kind": "recap",
+     "label": "Recap",
+     "heading": "What to carry forward",
+     "blocks": [
+      {
+       "t": "table",
+       "head": [
+        "Scenario",
+        "What it tests"
+       ],
+       "rows": [
+        [
+         "A shell where no shell belongs",
+         "Domain 6 — Perform behavioral analytics to detect malicious activities"
+        ],
+        [
+         "Who created that role binding?",
+         "Domain 6 — Use Kubernetes audit logs to monitor access"
+        ],
+        [
+         "The container that installed its tools",
+         "Domain 6 — Ensure immutability of containers at runtime"
+        ],
+        [
+         "Small anomalies, one campaign",
+         "Domain 6 — Investigate and identify phases of attack and bad actors within the environment"
+        ],
+        [
+         "Threats at every layer at once",
+         "Domain 6 — Detect threats within physical infrastructure, apps, networks, data, users and workloads"
+        ]
+       ]
+      },
+      {
+       "t": "points",
+       "items": [
+        "Default-deny first: every namespace starts with a NetworkPolicy that allows nothing; flows are added by name.",
+        "kube-bench runs the CIS Kubernetes Benchmark — component hardening as a checklist, not an opinion.",
+        "Audit bindings, not just roles: effective access is the sum of everything bound to an identity.",
+        "automountServiceAccountToken: false unless the workload genuinely calls the API."
+       ]
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "stroke": "underline",
+     "region": "masthead",
+     "dwell": 900
+    },
+    {
+     "stroke": "box",
+     "region": "s1",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s1",
+     "to": "s2",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s2",
+     "anchor": "heading",
+     "dwell": 600
+    },
+    {
+     "stroke": "path",
+     "from": "s2",
+     "to": "s3",
+     "dwell": 300
+    },
+    {
+     "stroke": "circle",
+     "region": "s3",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s3",
+     "to": "s4",
+     "dwell": 300
+    },
+    {
+     "stroke": "wash",
+     "region": "s4",
+     "dwell": 800
+    },
+    {
+     "stroke": "circle",
+     "region": "s4",
+     "anchor": "first-block",
+     "dwell": 900
+    },
+    {
+     "stroke": "path",
+     "from": "s4",
+     "to": "s5",
+     "dwell": 300
+    },
+    {
+     "stroke": "box",
+     "region": "s5",
+     "dwell": 700
+    },
+    {
+     "stroke": "path",
+     "from": "s5",
+     "to": "s6",
+     "dwell": 300
+    },
+    {
+     "stroke": "underline",
+     "region": "s6",
+     "anchor": "heading",
+     "dwell": 600
+    }
+   ]
+  }
+ ]
+}

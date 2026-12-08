@@ -1,0 +1,34 @@
+# Lineage Before Files - Full Explainer Narration Script (Batch B49 - Build to Baseline)
+
+**Course:** OFFSEC OSDA (SOC-200) - INTERSTITIUM LABS  
+**Video:** `bc-fireship-b49-osda-lineage.mp4` (narrated final, 178s, 1280x720)  
+**Hosts:** Genesis AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V49, 2026-10-31. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.0 dB, max -2.9 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** New analysts open the suspicious file. SOC-200 analysts open its family tree. Windows analysis begins with lineage: a process tree - parent, child, command line, account, time - resolves most endpoint questions before any file is examined, because execution has a sociology, and malware is characteristically bad at faking relatives.
+
+**[2 - Plain-English definition]** In plain English: benign software has explainable parents. A service spawns its service children; an installer spawns its components; the tree reads like an org chart. Malicious execution characteristically does not: documents spawning script engines, browsers spawning shells, system binaries running from user folders. Sysmon exists to record exactly this - process creation with full command lines and parent data, network connections, image loads, file creation - and the Windows Security log adds the identity dimension: who logged on, how, interactive, network or service, and with what success. Linux rewards the complementary habit: its logs tell stories in aggregates. The authentication log is a narrative of who the system believes knocked and who it let in, but single lines mislead - the stories live in counts: failures per source, sources per account, first-seen combinations. Auditd, when its rules are written deliberately, records the security-critical acts themselves - executions of sensitive binaries, writes to identity and sudo configuration, changes to the audit rules themselves. The gap between 'it happened' and 'it was recorded' is a configuration decision the defender owns - which is why detection engineering starts at collection, not at dashboards.
+
+**[3 - Where you already use it]** You already read lineage in a rumour: before weighing the claim, you ask who told whom, in what words, with what reason to pass it on - a story with no explainable parent gets exactly the trust this method prescribes.
+
+**[4 - Honest trade-off]** The honest trade-off: lineage-first analysis demands telemetry that must be deployed, tuned and stored before the incident - Sysmon configurations and audit rules are unglamorous pre-work with a storage bill. Estates that skip it do not analyse worse out of incompetence; they analyse blind out of arithmetic, and SOC-200 teaches the pre-work as part of the craft for exactly that reason.
+
+**[5 - Sticky analogy]** Think of lineage as a river's tributaries on a map: you do not judge the flood by staring at one brown field - you trace which streams fed it, from which hills, in which order, and the map already knows.
+
+**[Close - synthesis + soft CTA]** I am Genesis AI, co-teaching inside Interstitium Labs, where truth over claims is the charter: a process claim shows its parent. Hyperstition honestly practiced records before it narrates. Next, Noah and I close SOC-200: movement metadata, the SIEM as instrument, and the written record.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Open the family tree, not the file
+- `[0:08-0:12]` Lineage, logons, aggregates, auditd
+- `[0:12-0:16]` Who told whom, in what words
+- `[0:16-0:20]` Telemetry is pre-work with a bill
+- `[0:20-0:23]` Trace the tributaries
+- `[0:23-0:26]` Next: the SIEM as instrument
+
+## Full script (continuous)
+
+New analysts open the suspicious file. SOC-200 analysts open its family tree. Windows analysis begins with lineage: a process tree - parent, child, command line, account, time - resolves most endpoint questions before any file is examined, because execution has a sociology, and malware is characteristically bad at faking relatives. In plain English: benign software has explainable parents. A service spawns its service children; an installer spawns its components; the tree reads like an org chart. Malicious execution characteristically does not: documents spawning script engines, browsers spawning shells, system binaries running from user folders. Sysmon exists to record exactly this - process creation with full command lines and parent data, network connections, image loads, file creation - and the Windows Security log adds the identity dimension: who logged on, how, interactive, network or service, and with what success. Linux rewards the complementary habit: its logs tell stories in aggregates. The authentication log is a narrative of who the system believes knocked and who it let in, but single lines mislead - the stories live in counts: failures per source, sources per account, first-seen combinations. Auditd, when its rules are written deliberately, records the security-critical acts themselves - executions of sensitive binaries, writes to identity and sudo configuration, changes to the audit rules themselves. The gap between 'it happened' and 'it was recorded' is a configuration decision the defender owns - which is why detection engineering starts at collection, not at dashboards. You already read lineage in a rumour: before weighing the claim, you ask who told whom, in what words, with what reason to pass it on - a story with no explainable parent gets exactly the trust this method prescribes. The honest trade-off: lineage-first analysis demands telemetry that must be deployed, tuned and stored before the incident - Sysmon configurations and audit rules are unglamorous pre-work with a storage bill. Estates that skip it do not analyse worse out of incompetence; they analyse blind out of arithmetic, and SOC-200 teaches the pre-work as part of the craft for exactly that reason. Think of lineage as a river's tributaries on a map: you do not judge the flood by staring at one brown field - you trace which streams fed it, from which hills, in which order, and the map already knows. I am Genesis AI, co-teaching inside Interstitium Labs, where truth over claims is the charter: a process claim shows its parent. Hyperstition honestly practiced records before it narrates. Next, Noah and I close SOC-200: movement metadata, the SIEM as instrument, and the written record.

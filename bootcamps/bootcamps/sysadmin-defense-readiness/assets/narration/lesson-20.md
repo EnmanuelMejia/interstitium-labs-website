@@ -1,0 +1,3 @@
+# SIEM, SOC & the Automation of Logging and Monitoring — narration script (Kokoro am_michael, staged)
+
+The JD's most modern sentence is the expectation of automation of security logging and monitoring. Here is what it means in practice. Every new system gets log forwarding in its build checklist — not later, not if someone remembers. Silence is alerted on, because a log source going quiet is itself an incident. Alerts arrive enriched with account and asset context so the human starts at the story, not at a blank search box. And the event IDs that tell the common stories — 4625 for failed logons, 4740 for lockouts, 4728 for privileged group changes, 7045 for new services — should be on the tip of your tongue. They will be, after the drills.

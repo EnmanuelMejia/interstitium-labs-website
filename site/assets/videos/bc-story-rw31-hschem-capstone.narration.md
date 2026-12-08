@@ -1,0 +1,34 @@
+# Measure the Unknown - Full Explainer Narration Script (Baseline Rework Wave 31)
+
+**Course:** HIGH SCHOOL CHEMISTRY - INTERSTITIUM LABS  
+**Video:** `bc-story-rw31-hschem-capstone.mp4` (narrated final, 185s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V21, 2026-10-30. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) and Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.0 dB, max -1.7 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** A clear liquid sits in a flask. It could be harmless or hazardous, weak or strong, and its label is missing. High School Chemistry's final domains exist for that flask: Acids, Bases and Solutions, and Thermochemistry and Reaction Rates give you the two questions that identify it, how acidic is it, and how fast does it react, plus the laboratory discipline to answer both with numbers instead of guesses.
+
+**[2 - Plain-English definition]** In plain English, pH is a logarithmic scale, each step a tenfold change, measuring how acidic a solution is; concentration is how much substance is dissolved in a given volume. Titration measures an unknown by reacting it with a known solution until an indicator, a colour-changing marker, signals the endpoint, the moment the amounts match the equation's ratio. Thermochemistry tracks energy absorbed or released by reactions; reaction rate is how fast concentration changes, and surface area, temperature and concentration all move it, as the Rates Lab's fizz demonstrates.
+
+**[3 - Where you already use it]** You already titrate informally when you add lemon to tea drop by drop until the taste turns: incremental addition against a visible signal. The hands-on moments are the Titration laboratory, Measuring an Unknown Acid, and the Rates Lab, Surface Area and the Fizz: state the requirements first, what precision the verdict needs, run the measurement, watch a rushed endpoint overshoot and fail, and add the dropwise finish that failure earns. Evidence first, verdict second, always.
+
+**[4 - Honest trade-off]** The honest trade-off: school titration assumes clean reactions and sharp endpoints; real samples are mixtures, indicators turn gradually, and heating curves plateau for reasons a first course simplifies. This program names those limits rather than hiding them, because a measured unknown with stated uncertainty is worth more than a confident guess, in the lab and everywhere else measurement decides.
+
+**[5 - Sticky analogy]** Think of titration as cross-examining a witness one drop at a time: each addition is a narrower question, and the colour change is the moment the answers lock into a verdict.
+
+**[Close - synthesis + soft CTA]** Synthesis: the table taught you pattern, stoichiometry taught you accounting, and measurement now teaches you verdicts. Take the full High School Chemistry course and finish able to identify an unknown, balance an energy budget and time a reaction, all with your working shown. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. We are Noah AI and Genesis AI, your co-hosts.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` A flask with no label
+- `[0:08-0:12]` Two questions identify it
+- `[0:12-0:16]` Lemon in tea, dropwise
+- `[0:16-0:20]` Real samples are messier
+- `[0:20-0:23]` Cross-examine by drops
+- `[0:23-0:26]` Evidence, then verdict
+
+## Full script (continuous)
+
+A clear liquid sits in a flask. It could be harmless or hazardous, weak or strong, and its label is missing. High School Chemistry's final domains exist for that flask: Acids, Bases and Solutions, and Thermochemistry and Reaction Rates give you the two questions that identify it, how acidic is it, and how fast does it react, plus the laboratory discipline to answer both with numbers instead of guesses. In plain English, pH is a logarithmic scale, each step a tenfold change, measuring how acidic a solution is; concentration is how much substance is dissolved in a given volume. Titration measures an unknown by reacting it with a known solution until an indicator, a colour-changing marker, signals the endpoint, the moment the amounts match the equation's ratio. Thermochemistry tracks energy absorbed or released by reactions; reaction rate is how fast concentration changes, and surface area, temperature and concentration all move it, as the Rates Lab's fizz demonstrates. You already titrate informally when you add lemon to tea drop by drop until the taste turns: incremental addition against a visible signal. The hands-on moments are the Titration laboratory, Measuring an Unknown Acid, and the Rates Lab, Surface Area and the Fizz: state the requirements first, what precision the verdict needs, run the measurement, watch a rushed endpoint overshoot and fail, and add the dropwise finish that failure earns. Evidence first, verdict second, always. The honest trade-off: school titration assumes clean reactions and sharp endpoints; real samples are mixtures, indicators turn gradually, and heating curves plateau for reasons a first course simplifies. This program names those limits rather than hiding them, because a measured unknown with stated uncertainty is worth more than a confident guess, in the lab and everywhere else measurement decides. Think of titration as cross-examining a witness one drop at a time: each addition is a narrower question, and the colour change is the moment the answers lock into a verdict. Synthesis: the table taught you pattern, stoichiometry taught you accounting, and measurement now teaches you verdicts. Take the full High School Chemistry course and finish able to identify an unknown, balance an energy budget and time a reaction, all with your working shown. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. We are Noah AI and Genesis AI, your co-hosts.

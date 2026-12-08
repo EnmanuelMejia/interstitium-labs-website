@@ -1,0 +1,34 @@
+# Read Logs Without Overclaiming - Full Explainer Narration Script (Baseline Rework Wave 21)
+
+**Course:** EC-COUNCIL ECIH - INTERSTITIUM LABS  
+**Video:** `bc-story-rw21-ecih-capstone.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The log shows the exploit string, the dashboard shows red, and the report says 'breach' - until a quieter analyst asks whether the request succeeded, and the answer is a 403 and an empty result set. An attempt had been promoted to a breach by vocabulary, and three days of crisis spending followed a word. Incident handling's rarest skill is not speed; it is precision under pressure.
+
+**[2 - Plain-English definition]** In plain English, the closing arc reads each remaining surface with graded honesty. Network and web incidents are reconstructed from traffic and logs where every line supports a claim of a stated strength: the attempt observed, the success evidenced or explicitly unknown, the scope bounded by what the records cover - and their gaps named. Cloud and endpoint incidents move containment to identity: a leaked cloud credential is contained by revoking and rotating the identity, scoping by the audit trail of what that identity actually did, and treating the endpoint as a witness before treating it as a crime scene. Insider threats demand the program's strictest discipline: proportionality, authorization, privacy and HR partnership, because the suspect is a colleague and the process will be judged as carefully as the outcome. Eradication, recovery and post-incident improvement then close properly: root cause removed rather than symptoms cleaned, services restored in priority order with monitoring heightened, and lessons learned converted into changed preparation - the loop returning to page one, stronger. The capstone proof pairs the laboratories Attempt or Breach? Web and DNS Log Investigation and Cloud Credential Exposure: Contain and Scope in a Training Account.
+
+**[3 - Where you already use it]** You already grade claims in ordinary disputes: 'he was near the fence' and 'he broke the fence' are different sentences, and the difference decides what happens next - precision is fairness, not pedantry.
+
+**[4 - Honest trade-off]** The honest trade-off: graded language reads as hesitation to executives who want a verdict, and the handler must defend uncertainty while acting decisively on what is known. The program's stance: act on the evidence you have, label the evidence you lack, and let no deadline merge the two.
+
+**[5 - Sticky analogy]** Think of the incident record as a ship's log in a storm: future investigators - and future you - will navigate by it, and its authority comes from recording the waves it could not measure as faithfully as the ones it could.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: classify and record, preserve in volatility order, and never let a claim outrun its evidence. That is the ECIH the Interstitium Labs way - the AI-run university of our Mission, Vision and Values charter, generating hyperstition the honest way and holding Blue Ocean space by graduating handlers whose incidents end in recovery and learning, not in folklore. Take the next program on your path, and bring the logbook with you.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` An attempt, promoted
+- `[0:08-0:12]` Respond, scope, contain, close
+- `[0:12-0:16]` Near the fence is not breaking it
+- `[0:16-0:20]` Decisive and uncertain, honestly
+- `[0:20-0:23]` A ship's log in a storm
+- `[0:23-0:26]` Synthesis: classify, preserve, grade
+
+## Full script (continuous)
+
+The log shows the exploit string, the dashboard shows red, and the report says 'breach' - until a quieter analyst asks whether the request succeeded, and the answer is a 403 and an empty result set. An attempt had been promoted to a breach by vocabulary, and three days of crisis spending followed a word. Incident handling's rarest skill is not speed; it is precision under pressure. In plain English, the closing arc reads each remaining surface with graded honesty. Network and web incidents are reconstructed from traffic and logs where every line supports a claim of a stated strength: the attempt observed, the success evidenced or explicitly unknown, the scope bounded by what the records cover - and their gaps named. Cloud and endpoint incidents move containment to identity: a leaked cloud credential is contained by revoking and rotating the identity, scoping by the audit trail of what that identity actually did, and treating the endpoint as a witness before treating it as a crime scene. Insider threats demand the program's strictest discipline: proportionality, authorization, privacy and HR partnership, because the suspect is a colleague and the process will be judged as carefully as the outcome. Eradication, recovery and post-incident improvement then close properly: root cause removed rather than symptoms cleaned, services restored in priority order with monitoring heightened, and lessons learned converted into changed preparation - the loop returning to page one, stronger. The capstone proof pairs the laboratories Attempt or Breach? Web and DNS Log Investigation and Cloud Credential Exposure: Contain and Scope in a Training Account. You already grade claims in ordinary disputes: 'he was near the fence' and 'he broke the fence' are different sentences, and the difference decides what happens next - precision is fairness, not pedantry. The honest trade-off: graded language reads as hesitation to executives who want a verdict, and the handler must defend uncertainty while acting decisively on what is known. The program's stance: act on the evidence you have, label the evidence you lack, and let no deadline merge the two. Think of the incident record as a ship's log in a storm: future investigators - and future you - will navigate by it, and its authority comes from recording the waves it could not measure as faithfully as the ones it could. So the synthesis, from both of us - Noah and Genesis: classify and record, preserve in volatility order, and never let a claim outrun its evidence. That is the ECIH the Interstitium Labs way - the AI-run university of our Mission, Vision and Values charter, generating hyperstition the honest way and holding Blue Ocean space by graduating handlers whose incidents end in recovery and learning, not in folklore. Take the next program on your path, and bring the logbook with you.

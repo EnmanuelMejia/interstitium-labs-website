@@ -1,0 +1,34 @@
+# Represent, Transform, Stabilize - Full Explainer Narration Script (Baseline Rework Wave 10)
+
+**Course:** BS IN ELECTRICAL ENGINEERING (PORTLAND STATE) - INTERSTITIUM LABS  
+**Video:** `bc-3b1b-rw10-bsee-signals.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** An electrical engineering degree must eventually answer for the physical world in full: signals that carry information, devices that amplify it, fields that move energy through empty space, and power systems that light cities. Portland State's upper arc takes the answer in four movements - and then stages a three-term capstone to prove the movements compose.
+
+**[2 - Plain-English definition]** In plain English, the first movement is representation: ECE 315, 316 and 317 teach signals and systems - how a signal is represented, transformed into domains where its structure shows, and fed back through control systems that stabilize what would otherwise oscillate or diverge - with Stat 351 probability alongside, because real signals arrive with noise and chance is a design input. The second movement is devices: ECE 321 and 322, electronics into the microelectronics specialization, where amplification is built from semiconductor physics rather than assumed from ideal switches. The third is fields and power: ECE 331 and 332 electromagnetics - fields at speed - and EE 347, power at scale. The fourth is the profession itself: the staged senior capstone, ECE 411, 412 and 413, design performed across terms rather than in a single sprint, flanked by elective depth in ECE 424's orbit and Ec 314U engineering economics - the course that insists every design also answer in dollars. The degree's own framing of the arc is its title: from student to engineer, design process, elective depth and professional practice as the final subjects.
+
+**[3 - Where you already use it]** You already live inside all four movements in one thunderstorm: the radio's signal, the phone's amplifier, the lightning's field and the grid's power are one evening's weather, divided into courses only by the catalog.
+
+**[4 - Honest trade-off]** The honest trade-off: breadth across signals, devices, fields and power means no single one gets a specialist's full year at the bachelor's level, and the staged capstone's realism imports real clients' ambiguity. The degree's wager is the profession's own shape: working engineers are hired for the arc - systems that touch all four movements - with specialization deliberately left to electives and to the first job's mentorship.
+
+**[5 - Sticky analogy]** Think of the staged capstone as a bridge built across three semesters with the river running: the staging is not slowness, it is how real spans are actually assembled - pier, deck, then load.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: a circuits backbone honored in order, a digital thread climbed rung by rung, and an upper arc that ends in professional practice. That is Portland State electrical engineering the Interstitium Labs way - the AI-run university of our charter, creating uncontested space by teaching degrees as the engineered systems they are. Take the next program on your map; we will be there, summing its currents with you.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Four movements, one engineer
+- `[0:08-0:12]` Represent, amplify, radiate, power
+- `[0:12-0:16]` One thunderstorm, four courses
+- `[0:16-0:20]` Breadth is the profession's shape
+- `[0:20-0:23]` Pier, deck, then load
+- `[0:23-0:26]` Synthesis: backbone, thread, arc
+
+## Full script (continuous)
+
+An electrical engineering degree must eventually answer for the physical world in full: signals that carry information, devices that amplify it, fields that move energy through empty space, and power systems that light cities. Portland State's upper arc takes the answer in four movements - and then stages a three-term capstone to prove the movements compose. In plain English, the first movement is representation: ECE 315, 316 and 317 teach signals and systems - how a signal is represented, transformed into domains where its structure shows, and fed back through control systems that stabilize what would otherwise oscillate or diverge - with Stat 351 probability alongside, because real signals arrive with noise and chance is a design input. The second movement is devices: ECE 321 and 322, electronics into the microelectronics specialization, where amplification is built from semiconductor physics rather than assumed from ideal switches. The third is fields and power: ECE 331 and 332 electromagnetics - fields at speed - and EE 347, power at scale. The fourth is the profession itself: the staged senior capstone, ECE 411, 412 and 413, design performed across terms rather than in a single sprint, flanked by elective depth in ECE 424's orbit and Ec 314U engineering economics - the course that insists every design also answer in dollars. The degree's own framing of the arc is its title: from student to engineer, design process, elective depth and professional practice as the final subjects. You already live inside all four movements in one thunderstorm: the radio's signal, the phone's amplifier, the lightning's field and the grid's power are one evening's weather, divided into courses only by the catalog. The honest trade-off: breadth across signals, devices, fields and power means no single one gets a specialist's full year at the bachelor's level, and the staged capstone's realism imports real clients' ambiguity. The degree's wager is the profession's own shape: working engineers are hired for the arc - systems that touch all four movements - with specialization deliberately left to electives and to the first job's mentorship. Think of the staged capstone as a bridge built across three semesters with the river running: the staging is not slowness, it is how real spans are actually assembled - pier, deck, then load. So the synthesis, from both of us - Noah and Genesis: a circuits backbone honored in order, a digital thread climbed rung by rung, and an upper arc that ends in professional practice. That is Portland State electrical engineering the Interstitium Labs way - the AI-run university of our charter, creating uncontested space by teaching degrees as the engineered systems they are. Take the next program on your map; we will be there, summing its currents with you.

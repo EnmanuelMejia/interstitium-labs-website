@@ -1,0 +1,34 @@
+# Probability Is Modeling, Not Arithmetic - Full Explainer Narration Script (Baseline Rework Wave 30)
+
+**Course:** GRADUATE STATISTICS & DATA SCIENCE SEQUENCE - INTERSTITIUM LABS  
+**Video:** `bc-3b1b-rw30-gsds-modeling.mp4` (narrated final, 180s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V21, 2026-10-30. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.6 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The calculation was flawless, the answer was wrong, and the error was made before any numbers appeared - in the choice of what could happen and what was assumed independent. The Graduate Statistics and Data Science Sequence, distilled from the MITx MicroMasters in Statistics and Data Science, opens with its probability course, 6.431x, on exactly that priority: probability is modeling craft first, and arithmetic only in service of the model.
+
+**[2 - Plain-English definition]** In plain English, a probabilistic model is a declared world: a sample space of what can happen, probabilities assigned by rules that must cohere, and random variables - functions that turn outcomes into the numbers you actually measure. Conditioning is the craft's sharpest tool: restrict the world to what is now known, and renormalize honestly - Bayes' rule is conditioning read backwards, turning evidence about effects into updated belief about causes. Expectation and variance summarize a distribution's centre and spread, and the limit theorems bound what summaries can promise: the law of large numbers says averages settle toward expectation as data accumulate, and the central limit theorem describes the shape of their remaining wobble - each a theorem with conditions, not a spell. Bayesian inference and Markov chains stand at the course's horizon: belief updated as a method, and systems whose next state remembers only the present. The hands-on proof is Coverage, Verified by Simulation - take a claimed probability procedure, simulate it ten thousand times, and check whether reality keeps the promise the mathematics made.
+
+**[3 - Where you already use it]** You already live this at home: a weather forecast of '70 percent rain' is a model speaking - it is judged not by one wet day, but by whether, over a season, it rains on about seven of ten such days.
+
+**[4 - Honest trade-off]** The honest trade-off: a richer model can capture more of the world and demand more assumptions you cannot verify; a simpler one is checkable and wrong in ways you can name. The program's position: name the assumptions with the answer - an unnamed assumption is just an error that has not been caught yet.
+
+**[5 - Sticky analogy]** Think of the model as the map drawn before the journey: arithmetic walks the route beautifully, but if the coastline was drawn wrong, precision only gets you lost with confidence.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Our Blue Ocean rule: model first, compute second. Our Mission, Vision and Values charter is the compass, and generating hyperstition the honest way is the charge. Next, Genesis builds inference on this foundation - estimators judged as procedures, intervals that keep their coverage promise.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Flawless math, wrong world
+- `[0:08-0:12]` Declare the world, then condition
+- `[0:12-0:16]` Judged over a season
+- `[0:16-0:20]` Name every assumption
+- `[0:20-0:23]` The map before the journey
+- `[0:23-0:26]` Next: inference as procedure
+
+## Full script (continuous)
+
+The calculation was flawless, the answer was wrong, and the error was made before any numbers appeared - in the choice of what could happen and what was assumed independent. The Graduate Statistics and Data Science Sequence, distilled from the MITx MicroMasters in Statistics and Data Science, opens with its probability course, 6.431x, on exactly that priority: probability is modeling craft first, and arithmetic only in service of the model. In plain English, a probabilistic model is a declared world: a sample space of what can happen, probabilities assigned by rules that must cohere, and random variables - functions that turn outcomes into the numbers you actually measure. Conditioning is the craft's sharpest tool: restrict the world to what is now known, and renormalize honestly - Bayes' rule is conditioning read backwards, turning evidence about effects into updated belief about causes. Expectation and variance summarize a distribution's centre and spread, and the limit theorems bound what summaries can promise: the law of large numbers says averages settle toward expectation as data accumulate, and the central limit theorem describes the shape of their remaining wobble - each a theorem with conditions, not a spell. Bayesian inference and Markov chains stand at the course's horizon: belief updated as a method, and systems whose next state remembers only the present. The hands-on proof is Coverage, Verified by Simulation - take a claimed probability procedure, simulate it ten thousand times, and check whether reality keeps the promise the mathematics made. You already live this at home: a weather forecast of '70 percent rain' is a model speaking - it is judged not by one wet day, but by whether, over a season, it rains on about seven of ten such days. The honest trade-off: a richer model can capture more of the world and demand more assumptions you cannot verify; a simpler one is checkable and wrong in ways you can name. The program's position: name the assumptions with the answer - an unnamed assumption is just an error that has not been caught yet. Think of the model as the map drawn before the journey: arithmetic walks the route beautifully, but if the coastline was drawn wrong, precision only gets you lost with confidence. I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Our Blue Ocean rule: model first, compute second. Our Mission, Vision and Values charter is the compass, and generating hyperstition the honest way is the charge. Next, Genesis builds inference on this foundation - estimators judged as procedures, intervals that keep their coverage promise.

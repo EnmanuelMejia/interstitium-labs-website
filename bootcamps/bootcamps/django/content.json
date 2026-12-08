@@ -1,0 +1,1954 @@
+{
+  "slug": "django",
+  "title": "Django",
+  "tagline": "Build production Django the current way — verified against djangoproject.com: Django 6.1 is the latest official release (6.1.2), with Django 5.2 LTS supported to April 2028. Models and migrations, views and templates, forms, admin and auth, DRF APIs, and the testing-to-deployment path.",
+  "vendor": {
+    "name": "Django Software Foundation",
+    "certs": [],
+    "docs": [
+      "https://docs.djangoproject.com/"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public documentation of Django. Not affiliated with, endorsed by, or sponsored by Django Software Foundation. Confers no certificate. All scenarios and lessons are original practice content.",
+  "accent": "#44b78b",
+  "domains": [
+    {
+      "id": "django-models",
+      "name": "Models, the ORM & Migrations",
+      "summary": "How Django models become database schema, how QuerySets stay lazy until evaluated, how relationships and constraints are declared, and how migrations record schema change as reviewable, reversible history. This is the data foundation every other Django skill builds on.",
+      "key_points": [
+        "QuerySets are lazy — no SQL runs until iteration, len(), bool() or another evaluation trigger",
+        "on_delete is mandatory on every ForeignKey: CASCADE, PROTECT, SET_NULL (needs null=True), SET_DEFAULT or DO_NOTHING is always a conscious choice",
+        "select_related follows forward FK/one-to-one with a JOIN; prefetch_related batches reverse FK and many-to-many in separate queries",
+        "makemigrations writes migration files from model state; migrate applies them — applied migrations are shared history and are never edited",
+        "Database constraints (unique, UniqueConstraint, CheckConstraint) are the final arbiter — form checks alone lose races"
+      ],
+      "scenarios": [
+        {
+          "id": "django-sc1",
+          "title": "Five hundred books, five hundred queries",
+          "situation": "A catalogue page lists 500 books with each author's name and the debug toolbar reports 501 queries. The view uses Book.objects.all() and the template touches book.author.name in the loop.",
+          "prompt": "What causes the extra queries and what fixes it?",
+          "evidence": [],
+          "choices": [
+            "Use select_related('author') on the queryset — it JOINs the author in the initial query, collapsing the N+1 pattern to one query",
+            "Add db_index=True to the title field — indexes eliminate per-row relation queries",
+            "Call list() on the queryset before the loop — materialising it batches the author lookups",
+            "Cache the template fragment — the queries stay but users stop noticing"
+          ],
+          "answer": 0,
+          "why": "N+1 happens because each book.author access lazily fires its own query. select_related follows forward foreign keys with a JOIN; prefetch_related is the counterpart for reverse and many-to-many relations, which cannot JOIN cleanly.",
+          "hint": "Think JOIN for a forward foreign key.",
+          "objectives": [
+            "Domain — Models & ORM: efficient relationship loading"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc2",
+          "title": "The author who must not vanish",
+          "situation": "Orders reference a Customer, and compliance requires an order to survive even if the customer record is removed for a privacy request. The team is choosing the ForeignKey deletion behaviour.",
+          "prompt": "Which on_delete behaviour fits?",
+          "evidence": [],
+          "choices": [
+            "Use on_delete=models.CASCADE — dependents should always follow the parent",
+            "Use on_delete=models.SET_NULL with null=True on the ForeignKey — the order keeps its data and the customer reference becomes null",
+            "Use on_delete=models.PROTECT — privacy deletion should simply be blocked forever",
+            "Use on_delete=models.DO_NOTHING and clean up orphans in a nightly script"
+          ],
+          "answer": 1,
+          "why": "CASCADE would destroy the orders compliance needs to keep, and PROTECT makes the privacy request impossible. SET_NULL preserves the row while severing the link, and it requires null=True or the database cannot store the null.",
+          "hint": "Deletion semantics are a data-retention decision, not a default.",
+          "objectives": [
+            "Domain — Models & ORM: ForeignKey on_delete behaviour"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc3",
+          "title": "The duplicate that slipped through",
+          "situation": "Registration checks User.objects.filter(email=email).exists() before saving, yet duplicate accounts appear under load. The email field already has unique=True.",
+          "prompt": "What is the correct duplicate-handling strategy?",
+          "evidence": [],
+          "choices": [
+            "Make the exists() check faster with an index — speed closes the race window",
+            "Wrap registration in a single global lock file so only one signup runs at a time",
+            "Catch the IntegrityError raised by the database unique constraint at save time — validate early for a friendly message, but treat the constraint as the final arbiter",
+            "Drop unique=True and deduplicate with a weekly management command"
+          ],
+          "answer": 2,
+          "why": "Exists-then-insert is a check-then-act race: two concurrent requests can both pass the check. Only the database constraint serialises the decision, surfacing the loser as an IntegrityError to convert into a form error.",
+          "hint": "Who decides last — your Python check, or the database?",
+          "objectives": [
+            "Domain — Models & ORM: uniqueness and race conditions"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "django-sc4",
+          "title": "Twenty thousand updates",
+          "situation": "A nightly job must mark 20,000 pending orders shipped. Looping over the queryset calling save() on each takes minutes and fires thousands of signal handlers the job does not need.",
+          "prompt": "What is the efficient approach?",
+          "evidence": [],
+          "choices": [
+            "Keep the loop but wrap it in transaction.atomic() — the signal cost is the real problem and atomic removes it",
+            "Use bulk_create with the new status — bulk helpers cover updates as well as inserts",
+            "Paginate the loop into chunks of 500 — chunking turns 20,000 UPDATEs into 40",
+            "Use Order.objects.filter(status='pending').update(status='shipped') — one SQL UPDATE for the whole set, with no object instantiation or per-row save()"
+          ],
+          "answer": 3,
+          "why": "QuerySet.update() maps directly to a single UPDATE statement. Know its trade-off: it bypasses model save() methods and signals, so use it for pure data changes, not for logic that lives in save().",
+          "hint": "You need a set operation, not 20,000 object operations.",
+          "objectives": [
+            "Domain — Models & ORM: bulk updates with QuerySet.update()"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc5",
+          "title": "The migration that didn't migrate",
+          "situation": "A developer adds a status field, runs makemigrations, commits, and is surprised the staging database still has no status column. A teammate suggests editing last month's already-applied migration to include the field.",
+          "prompt": "What are the correct next steps?",
+          "evidence": [],
+          "choices": [
+            "Run migrate to apply the new migration, and leave the applied migration untouched — new schema changes always get new migration files",
+            "Edit the applied migration as suggested — one file per change keeps history tidy",
+            "Run migrate --fake so Django records the column as present and add it manually in SQL later",
+            "Delete the migrations folder and regenerate everything from the current models"
+          ],
+          "answer": 0,
+          "why": "makemigrations only writes files; migrate applies them. Editing an applied migration corrupts the shared history every other environment has already run against, and --fake would claim a column exists when it does not.",
+          "hint": "Two commands, two different jobs — which one was skipped?",
+          "objectives": [
+            "Domain — Migrations: makemigrations vs migrate"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "django-views-urls",
+      "name": "Views, URL Routing & Templates",
+      "summary": "How requests travel from URLconf through path converters into function- and class-based views, how responses and redirects are built, and how the template language renders context with inheritance, filters and automatic escaping. Routing discipline here decides whether bad URLs 404 early or crash deep in a view.",
+      "key_points": [
+        "Path converters (<int:pk>, <slug:slug>, <uuid:id>, <path:rest>) validate and convert segments before the view runs; non-matches fall through to 404",
+        "Reverse URLs by name with reverse()/url template tag — never hardcode paths that can drift",
+        "POST/Redirect/GET: answer a successful POST with a redirect so refresh repeats only the harmless GET",
+        "Templates autoescape {{ }} output by default; |safe/mark_safe on user content re-opens stored XSS",
+        "Template inheritance ({% extends %}/{% block %}) keeps one canonical layout; {% include %} composes partials but cannot be overridden"
+      ],
+      "scenarios": [
+        {
+          "id": "django-sc6",
+          "title": "The year that wasn't a number",
+          "situation": "An archive route path('archive/<year>/', ...) accepts /archive/abcd/ and the view crashes converting year to int. The team wants non-numeric years to 404.",
+          "prompt": "How should the URL pattern enforce this?",
+          "evidence": [],
+          "choices": [
+            "Wrap the view body in try/except ValueError and return HttpResponseNotFound manually on every route",
+            "Use path('archive/<int:year>/', ...) — the int converter validates the segment and passes a real int, and non-matching URLs fall through to a 404",
+            "Switch every route to re_path with hand-written regexes — path() cannot validate segments",
+            "Add a middleware that rejects any URL containing letters"
+          ],
+          "answer": 1,
+          "why": "Converters are Django's typed URL segments: they validate, convert, and cause a fall-through 404 on mismatch. Hand-rolled try/except in every view duplicates what the router already guarantees.",
+          "hint": "Let the router reject it before the view ever runs.",
+          "objectives": [
+            "Domain — URL routing: path converters"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc7",
+          "title": "The double-charged refresh",
+          "situation": "After checkout the view renders a confirmation template directly in response to the POST. Customers who refresh the page submit the order again and get charged twice.",
+          "prompt": "What pattern prevents this?",
+          "evidence": [],
+          "choices": [
+            "Disable the refresh key with JavaScript on the confirmation page",
+            "Render the confirmation with status 200 but a no-store cache header",
+            "Return a redirect after the successful POST (POST/Redirect/GET) — the browser then GETs the confirmation, so a refresh repeats only that safe GET",
+            "Store a flag in the session and ignore all POSTs for five minutes after checkout"
+          ],
+          "answer": 2,
+          "why": "Answering a POST with a rendered page leaves the POST as the current request, so refresh replays it. A 302 redirect converts the flow to a GET — the standard POST/Redirect/GET pattern Django's redirect() shortcut exists for.",
+          "hint": "What does refresh replay — the POST, or whatever the browser last requested?",
+          "objectives": [
+            "Domain — Views: POST/Redirect/GET"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc8",
+          "title": "The review with a script tag",
+          "situation": "A customer submits a review containing a <script> tag. The template renders {{ review.text }} and a reviewer asks whether the page is now vulnerable to stored XSS.",
+          "prompt": "Is the page vulnerable, and what must be checked?",
+          "evidence": [],
+          "choices": [
+            "Yes — any user HTML reaching a template executes; sanitise reviews by stripping angle brackets at save time",
+            "Only if the review is also rendered in the admin; public templates escape automatically in the admin only",
+            "No, because the ORM parameterises the review text on the way into the database",
+            "Django autoescapes {{ }} output by default, so the tag renders as inert text — the page is safe unless |safe or mark_safe is applied to that user content somewhere"
+          ],
+          "answer": 3,
+          "why": "Autoescaping converts < and > to entities at render time, neutralising the payload. The single gate to audit is |safe/mark_safe on user-controlled values — that filter is what turns data back into markup.",
+          "hint": "Escaping happens at render, not at storage. Which filter would undo it?",
+          "objectives": [
+            "Domain — Templates: autoescaping and XSS"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc9",
+          "title": "Forty lines, three times",
+          "situation": "Every page template repeats the same 40-line navigation and footer. A change to the nav must currently be made in a dozen files.",
+          "prompt": "How should the duplication be eliminated?",
+          "evidence": [],
+          "choices": [
+            "Create a base template with {% block %} placeholders and have each page {% extends %} it, overriding only its own blocks — the shared layout lives in one file",
+            "Copy the nav into a context processor so it is injected into every template as a variable",
+            "Use {% include %} of a full page skeleton per page — includes support per-page block overriding",
+            "Move the nav into static files and link it like a stylesheet"
+          ],
+          "answer": 0,
+          "why": "{% extends %}/{% block %} is the inheritance mechanism built for layouts: one skeleton, named holes, per-page overrides. {% include %} composes fixed partials but cannot be overridden, and context processors supply data, not markup.",
+          "hint": "You need a skeleton with named holes other templates fill.",
+          "objectives": [
+            "Domain — Templates: inheritance with extends/block"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "django-sc10",
+          "title": "The link that broke on rename",
+          "situation": "A URL path was renamed from /articles/ to /stories/, and hardcoded hrefs across templates now 404. Views also build redirect targets as string literals.",
+          "prompt": "What practice prevents this class of breakage?",
+          "evidence": [],
+          "choices": [
+            "Add redirects for every old path forever and keep the hardcoded hrefs",
+            "Name every route and reverse it — {% url 'article-detail' pk %} in templates and reverse()/redirect('name') in views — so paths can change in the URLconf alone",
+            "Store all site URLs in a database table editable from the admin",
+            "Write a nightly crawler that reports 404s and fix links as they break"
+          ],
+          "answer": 1,
+          "why": "Named routes make the URLconf the single source of truth for paths. Reversing by name means a path change propagates automatically; hardcoded strings and permanent redirect chains are workarounds for the missing name.",
+          "hint": "Change the path in one place — which place should that be?",
+          "objectives": [
+            "Domain — URL routing: named routes and reversing"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "django-forms",
+      "name": "Forms & Class-Based Views",
+      "summary": "How Django forms own the input pipeline — field conversion, validation, cleaned_data and error rendering — how ModelForm binds forms to models, and how class-based generic views factor list/detail/edit flows without hiding the hooks you override. The rule throughout: never hand-parse request.POST.",
+      "key_points": [
+        "A form's job is conversion plus validation: is_valid() gates processing and cleaned_data holds converted Python values, not raw strings",
+        "ModelForm derives fields from a model and gives create/update for free, but exclude sensitive fields explicitly rather than using fields='__all__' blindly",
+        "Class-based generic views (ListView, DetailView, CreateView, UpdateView, DeleteView) expose hooks like get_queryset, form_valid and get_success_url — override the hook, not dispatch",
+        "LoginRequiredMixin must precede the view class in the MRO, and permission mixins/tests beat hand-rolled checks in get()",
+        "Form errors belong back on the rendered form with the user's input preserved — never a bare 400 or a crash"
+      ],
+      "scenarios": [
+        {
+          "id": "django-sc11",
+          "title": "Parsing POST by hand",
+          "situation": "An RSVP view reads request.POST directly; entering 'abc' for guests crashes int() conversion and invalid input shows a 500 instead of an error. The team asks for the idiomatic replacement.",
+          "prompt": "What should replace the hand-parsing?",
+          "evidence": [],
+          "choices": [
+            "Keep hand-parsing but wrap every conversion in try/except and flash a generic error",
+            "Validate in JavaScript only — the server can trust a browser that passed client checks",
+            "Define a Form (or ModelForm), instantiate it with request.POST, call is_valid(), and work from cleaned_data — conversion, validation and per-field errors come from the form",
+            "Read request.POST but store everything as strings and convert at query time"
+          ],
+          "answer": 2,
+          "why": "Django forms exist precisely for this pipeline: typed fields convert strings, validators enforce rules, and the form re-renders with errors and input intact. Hand-parsing reimplements it badly, and client-side validation is a convenience, never a control.",
+          "hint": "What object turns raw strings into validated Python values?",
+          "objectives": [
+            "Domain — Forms: validation and cleaned_data"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc12",
+          "title": "The mass-assignment surprise",
+          "situation": "A ModelForm for a Profile model uses fields = '__all__'. A crafted POST adds an is_staff field name to the submission, and the team worries extra model fields can be set through the form.",
+          "prompt": "What is the correct hardening?",
+          "evidence": [],
+          "choices": [
+            "Rename the sensitive model fields so attackers cannot guess them",
+            "Check request.POST keys in the view and reject the request if any unexpected key appears",
+            "Remove is_staff from the model and store it in a separate settings file",
+            "List the editable fields explicitly in the ModelForm — only named fields are ever bound from submitted data, so unlisted model fields cannot be mass-assigned"
+          ],
+          "answer": 3,
+          "why": "ModelForm binds only the fields it declares. '__all__' opts every current and future field into the form — including ones added later by another developer — while an explicit allowlist makes the editable surface a deliberate decision.",
+          "hint": "An allowlist beats a blocklist. Which fields did the form actually declare?",
+          "objectives": [
+            "Domain — Forms: ModelForm field selection"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc13",
+          "title": "The view that grew to 200 lines",
+          "situation": "A function view handles list, search filtering, pagination and CSV export in one 200-line function. The team wants the search filter reused on a second page.",
+          "prompt": "What is the maintainable refactor?",
+          "evidence": [],
+          "choices": [
+            "Move the shared filtering into a reusable get_queryset-style method or mixin used by a ListView subclass — generic views factor exactly these list mechanics, with hooks for the parts that differ",
+            "Copy the function and rename it for the second page — duplication is safer than abstraction",
+            "Convert everything to a single dispatch() override that reimplements the generic view from scratch",
+            "Put the filtering in middleware so every page inherits it whether it needs it or not"
+          ],
+          "answer": 0,
+          "why": "Class-based generic views earn their keep through hooks: ListView supplies pagination and context, and overriding get_queryset() shares query logic cleanly. Reimplementing dispatch throws away the tested mechanics; copying the function guarantees drift.",
+          "hint": "Which hook exists precisely so you do not rewrite the whole view?",
+          "objectives": [
+            "Domain — Class-based views: generic views and hooks"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc14",
+          "title": "The login check that never ran",
+          "situation": "A DeleteView subclass adds LoginRequiredMixin after the view class in its bases, and anonymous users can still reach the delete confirmation page. No error is raised.",
+          "prompt": "What is wrong?",
+          "evidence": [],
+          "choices": [
+            "DeleteView does not support mixins; protect it with a decorator on the URL instead",
+            "Mixin order: LoginRequiredMixin must come before the view class so its dispatch() runs first in the MRO — placed after, the view's dispatch wins and the check never executes",
+            "The mixin needs LOGIN_URL set in settings before it can block anyone",
+            "Anonymous access is expected — DeleteView only protects the POST, not the GET"
+          ],
+          "answer": 1,
+          "why": "Python resolves methods left-to-right through the MRO. With the view first, View.dispatch handles the request before the mixin is consulted; class DeletePostView(LoginRequiredMixin, DeleteView) is the documented ordering for exactly this reason.",
+          "hint": "Left to right — which dispatch does Python find first?",
+          "objectives": [
+            "Domain — Class-based views: mixin ordering and access control"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "django-sc15",
+          "title": "The silent success",
+          "situation": "A CreateView saves valid submissions but after saving it tries to redirect and raises ImproperlyConfigured: no URL to redirect to. The model has no get_absolute_url.",
+          "prompt": "What fixes the redirect?",
+          "evidence": [],
+          "choices": [
+            "Set a success_message — messages framework supplies the redirect automatically",
+            "Return the rendered form again with status 201 instead of redirecting",
+            "Define get_success_url() on the view (or success_url, or get_absolute_url on the model) — a create/update view needs an explicit post-save destination",
+            "Add the new object's URL to ALLOWED_HOSTS so Django can infer it"
+          ],
+          "answer": 2,
+          "why": "CreateView/UpdateView deliberately refuse to guess where to send the user after a save. One of the three documented mechanisms must supply it; a success message is display text, not a destination.",
+          "hint": "After save, the view asks one question — where next? Who answers it?",
+          "objectives": [
+            "Domain — Class-based views: success URLs"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "django-admin-auth",
+      "name": "The Admin, Authentication & Security",
+      "summary": "How the admin site is configured and locked down, how Django's authentication system hashes passwords, manages sessions and permissions, and the security defaults — CSRF, clickjacking, host validation and secure settings — that production deployments must keep switched on.",
+      "key_points": [
+        "Password storage is salted, slow hashing (PBKDF2 by default, Argon2/bcrypt configurable) — never plaintext, reversible encryption, or fast hashes like MD5/SHA-256",
+        "authenticate() verifies credentials; login() persists identity in the session; @login_required / permission checks guard views",
+        "The admin is a trusted-operator tool: restrict it with strong auth, permissions and readonly fields — never expose model admin to untrusted users as your app UI",
+        "CsrfViewMiddleware, ALLOWED_HOSTS, secure cookie flags and DEBUG=False are production requirements, not tuning options",
+        "Permissions (add/change/delete/view per model, plus groups) are checked with has_perm / PermissionRequiredMixin — build on them instead of inventing role flags"
+      ],
+      "scenarios": [
+        {
+          "id": "django-sc16",
+          "title": "Storing passwords for a custom flow",
+          "situation": "A custom registration endpoint stores the submitted password in a CharField and compares strings at sign-in, 'because the database is private'. A security review flags it.",
+          "prompt": "What is the correct storage?",
+          "evidence": [],
+          "choices": [
+            "Encrypt with AES and keep the key in settings — support can then recover forgotten passwords",
+            "Hash with a single round of SHA-256 — it is a standard, fast hash",
+            "Base64-encode the password so it is not stored in plain sight",
+            "Hash with Django's password hashers (make_password / set_password, PBKDF2 by default) and verify with check_password — salted, deliberately slow, and never reversible"
+          ],
+          "answer": 3,
+          "why": "A database leak must not hand over usable passwords. Slow salted hashes make bulk cracking expensive; reversible encryption falls with its key, and fast hashes fall to brute force in hours. Django's hashers also upgrade algorithms transparently.",
+          "hint": "If the database leaked tonight, could anyone sign in as your users?",
+          "objectives": [
+            "Domain — Authentication: password hashing"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc17",
+          "title": "The form Django wouldn't trust",
+          "situation": "A hand-written HTML form POSTs to a Django view and gets 403 'CSRF verification failed'. A teammate proposes @csrf_exempt on the view to unblock the demo.",
+          "prompt": "What is the right fix?",
+          "evidence": [],
+          "choices": [
+            "Add {% csrf_token %} inside the form so the POST carries the token the middleware requires — exempting the view removes protection from a real state-changing endpoint",
+            "Apply @csrf_exempt as proposed — CSRF only matters for banking sites",
+            "Set CSRF_COOKIE_SECURE=False so the token cookie can be read over HTTP",
+            "Move the form to GET — CSRF checks only apply to POST, and GET is equivalent"
+          ],
+          "answer": 0,
+          "why": "CsrfViewMiddleware demands proof the submission came from your own pages. The token is that proof; the exemption is for genuinely token-less external callers, not for fixing your own template. GET for state changes would add new problems of its own.",
+          "hint": "The 403 names the missing proof. Supply it — don't disable the check.",
+          "objectives": [
+            "Domain — Security: CSRF protection"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc18",
+          "title": "Admin for everyone",
+          "situation": "To save time, a startup gives every employee superuser accounts and uses the Django admin as the internal operations console, including for temporary contractors.",
+          "prompt": "What is the risk and the correct approach?",
+          "evidence": [],
+          "choices": [
+            "Keep superusers but rename /admin/ to a secret path — obscurity is sufficient at this scale",
+            "Superuser bypasses every permission check — instead create staff accounts with per-model permissions and groups, readonly where appropriate, so each operator can only touch what their role needs",
+            "Give contractors superuser but ask them to only use the parts they need",
+            "Disable the admin entirely — it can never be used safely for operations"
+          ],
+          "answer": 1,
+          "why": "The admin executes with the permissions of whoever signs in; a superuser can alter any model, including users and permissions themselves. Django's permission system and groups exist so admin access can be scoped, audited by role, and revoked cleanly.",
+          "hint": "One account type ignores all permission checks. Is everyone holding it?",
+          "objectives": [
+            "Domain — Admin: permissions and least privilege"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "django-sc19",
+          "title": "DEBUG in production",
+          "situation": "A deployed site shows a detailed Django technical 500 page — settings, environment and code excerpts — to any visitor who triggers an error. The deploy checklist has one misconfigured line.",
+          "prompt": "What is it, and what else travels with it?",
+          "evidence": [],
+          "choices": [
+            "The web server is missing an error_page directive — Django's debug page is a server fallback",
+            "The 500 page appears because LOGGING is unset; adding a logger replaces it",
+            "DEBUG=True in production — set DEBUG=False, configure ALLOWED_HOSTS, and serve errors through handler500/logging so internals never reach visitors",
+            "Only the traceback matters — settings values on that page are harmless"
+          ],
+          "answer": 2,
+          "why": "Django's debug page is a development tool that prints settings, request data and local variables — a reconnaissance gift in production. DEBUG=False plus ALLOWED_HOSTS is the baseline pair every deployment check (manage.py check --deploy) enforces.",
+          "hint": "That page is a feature — of which mode, which must never reach production?",
+          "objectives": [
+            "Domain — Security: production deployment settings"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc20",
+          "title": "Rolling your own roles",
+          "situation": "A view checks user.profile.role == 'manager' with string comparisons copied into nine views. A new 'auditor' role needs read-only access everywhere and the strings keep drifting.",
+          "prompt": "What should replace the hand-rolled checks?",
+          "evidence": [],
+          "choices": [
+            "Keep the strings but move them into a constants file — drift disappears",
+            "Add a boolean per role to the profile model and check those instead",
+            "Encode the role in the session at login so views read it faster",
+            "Use Django's permission framework — model permissions and groups (e.g. an Auditors group with view permissions) checked via PermissionRequiredMixin / has_perm in one consistent place"
+          ],
+          "answer": 3,
+          "why": "Permissions are the framework's maintained mechanism: they integrate with the admin, groups bundle them per role, and mixins enforce them uniformly. Parallel string or boolean role systems re-implement that badly and audit worse.",
+          "hint": "Nine copies of one check — which framework feature exists to be the one copy?",
+          "objectives": [
+            "Domain — Authentication: permissions and groups"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "django-apis",
+      "name": "APIs with Django REST Framework",
+      "summary": "How DRF layers serializers, viewsets, routers, authentication and permissions onto Django, how pagination, filtering and throttling shape an API's contract, and how versioning and error shapes keep clients stable. Serializer validation is to an API what form validation is to HTML — the boundary where untrusted data earns trust.",
+      "key_points": [
+        "Serializers own input validation and output shaping: a field not declared on the serializer is neither accepted nor leaked — declare fields explicitly",
+        "ViewSets + routers generate the URL surface from a queryset and serializer; permissions are checked per-action and default to closed when configured so",
+        "Token/session/JWT authentication identifies the caller; permission classes (IsAuthenticated, object-level has_object_permission) decide what they may do — authentication is not authorization",
+        "List endpoints need pagination and deliberate filtering/ordering — an unpaginated queryset endpoint is a denial-of-service and a data-dump waiting to happen",
+        "Return consistent error shapes and correct status codes (400 validation, 401 unauthenticated, 403 forbidden, 404 missing) — clients code against them"
+      ],
+      "scenarios": [
+        {
+          "id": "django-sc21",
+          "title": "The field that leaked",
+          "situation": "An API response for users includes password hashes and internal notes because the serializer was defined with fields = '__all__' 'to save time during the prototype'.",
+          "prompt": "What is the fix and the principle?",
+          "evidence": [],
+          "choices": [
+            "Declare the serializer's fields explicitly as an allowlist — DRF serializes exactly what is declared, so unlisted model fields are never exposed or accepted",
+            "Hide the fields in the frontend — API consumers only see what the UI shows",
+            "Rename the sensitive model fields so API clients cannot guess them",
+            "Add a post-processing middleware that strips keys named 'password' from JSON responses"
+          ],
+          "answer": 0,
+          "why": "Serializers are the API's contract surface. '__all__' silently expands that surface whenever the model grows; an explicit field list makes every exposed or writable field a reviewed decision.",
+          "hint": "Who reviewed the new model field before it reached the internet?",
+          "objectives": [
+            "Domain — DRF: serializers and field exposure"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc22",
+          "title": "Everyone can delete everything",
+          "situation": "A viewset ships with permission_classes = [AllowAny] copied from a tutorial. Anonymous clients can DELETE resources. Authentication via tokens already works.",
+          "prompt": "What is the correct configuration?",
+          "evidence": [],
+          "choices": [
+            "Rely on authentication alone — a logged-in caller is trusted by definition",
+            "Require authentication and scope permissions per action — e.g. IsAuthenticated by default with object-level checks so users can only modify their own objects; AllowAny is for genuinely public reads only",
+            "Hide the delete button in the client app so the endpoint is not discovered",
+            "Move deletes to a secret URL prefix the frontend knows"
+          ],
+          "answer": 1,
+          "why": "Authentication says who called; permissions say what they may do. A viewset that authenticates but authorizes nothing still lets any account (or, with AllowAny, anyone) destroy data — object-level permission checks tie mutations to ownership.",
+          "hint": "Knowing who called is step one. What decides what they may touch?",
+          "objectives": [
+            "Domain — DRF: authentication vs permissions"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "django-sc23",
+          "title": "The endpoint that returns the whole table",
+          "situation": "A products endpoint returns all 800,000 rows in one response; mobile clients time out and memory spikes on the server on every call.",
+          "prompt": "What is the standard remedy?",
+          "evidence": [],
+          "choices": [
+            "Increase the server timeout and memory limits so the full response completes",
+            "Compress the response with gzip — size, not row count, is the problem",
+            "Enable pagination (page-number or cursor) with a sane page size, plus explicit ordering — clients walk pages, responses stay bounded, and results are stable between calls",
+            "Cache the full response in Redis and serve the same 800,000 rows from cache"
+          ],
+          "answer": 2,
+          "why": "Unpaginated list endpoints scale with the table — every client pays for every row forever. DRF pagination bounds each response, and deterministic ordering is what makes page boundaries meaningful. Caching a bad contract keeps the bad contract.",
+          "hint": "Should response cost grow with your table, or stay fixed per request?",
+          "objectives": [
+            "Domain — DRF: pagination and ordering"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc24",
+          "title": "The 500 that should be a 400",
+          "situation": "Clients POST malformed JSON payloads and receive bare 500s with tracebacks in logs, because the view reads serializer data without checking validity and KeyErrors bubble up.",
+          "prompt": "What is the idiomatic DRF flow?",
+          "evidence": [],
+          "choices": [
+            "Catch KeyError in the view and return a generic 400 'bad input' with no field detail",
+            "Validate payloads in the client SDK before sending — server validation is duplication",
+            "Let the database reject bad data and translate its IntegrityError into responses",
+            "Call serializer.is_valid(raise_exception=True) before touching validated_data — DRF then returns a structured 400 with per-field errors instead of an unhandled exception"
+          ],
+          "answer": 3,
+          "why": "is_valid() is the API's input gate: it runs every field and validator, and raise_exception=True produces DRF's consistent error document. Clients can then show users exactly which field failed — a generic catch hides that contract.",
+          "hint": "A 400 with field errors is a contract. What call produces it?",
+          "objectives": [
+            "Domain — DRF: serializer validation and error handling"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc25",
+          "title": "Versions without breaking clients",
+          "situation": "The team must change a response field's meaning. Mobile apps in the wild pin the current API and cannot be force-upgraded this quarter.",
+          "prompt": "What strategy ships the change safely?",
+          "evidence": [],
+          "choices": [
+            "Introduce a new API version (URL or header versioning) with the new shape, keep the old version running for its deprecation window, and migrate clients deliberately",
+            "Change the field in place on a Friday — clients parsing loosely will mostly survive",
+            "Return both meanings in the same field depending on a query flag undocumented clients might set",
+            "Duplicate the whole project under a second domain and redirect everyone at DNS level"
+          ],
+          "answer": 0,
+          "why": "Versioning is how an API honours published contracts while evolving. A parallel version with a stated deprecation path lets old clients keep working on purpose, instead of breaking by accident and being diagnosed from app-store reviews.",
+          "hint": "Old clients cannot change. What must exist so the API still can?",
+          "objectives": [
+            "Domain — DRF: API versioning"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "django-testing-deploy",
+      "name": "Testing, Caching, Signals & Deployment",
+      "summary": "How Django projects are tested with the test client and factories of assertions, how the cache framework and per-view/fragment caching trade freshness for speed, how signals decouple senders from receivers (and when they hide logic), and the deployment checklist — static files, WSGI/ASGI serving, environment settings — that separates a demo from a service.",
+      "key_points": [
+        "Test behaviour through the test client and database assertions; use Django's test runner discovery and keep tests independent of order and external services",
+        "Cache deliberately: per-site, per-view, template-fragment and low-level cache APIs trade staleness for speed — cache the expensive and slow-changing, invalidate on write paths you control",
+        "Signals (post_save etc.) decouple apps but hide control flow — prefer explicit service calls for core business logic; reserve signals for cross-cutting, optional reactions",
+        "Production serving is gunicorn/uvicorn behind a reverse proxy with collectstatic output served by the proxy/CDN — runserver never serves production",
+        "manage.py check --deploy, environment-based settings, and migrations run as a release step (before new code serves traffic) are the deployment baseline"
+      ],
+      "scenarios": [
+        {
+          "id": "django-sc26",
+          "title": "The test that only passes on Tuesdays",
+          "situation": "A test asserts a list page shows 'the newest article first' and fails intermittently in CI depending on which other tests ran before it. It creates articles without explicit timestamps.",
+          "prompt": "What is the underlying flaw?",
+          "evidence": [],
+          "choices": [
+            "Mark the test as expected-failure in CI — intermittent tests are normal at scale",
+            "The test depends on implicit ordering and shared timing — make ordering explicit in the queryset (order_by) and control timestamps in the test, so the assertion holds regardless of execution order or creation speed",
+            "Run that test file first alphabetically so it always sees a clean database",
+            "Add a sleep between article creations so timestamps differ more"
+          ],
+          "answer": 1,
+          "why": "Tests that pass based on run order or wall-clock luck are asserting on accidents. A list with no order_by has no guaranteed order at all — the fix belongs in both the query (explicit ordering) and the test (controlled data).",
+          "hint": "What guarantee did the test assume that nothing actually provides?",
+          "objectives": [
+            "Domain — Testing: deterministic tests and ordering"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "django-sc27",
+          "title": "Cache everything",
+          "situation": "After a slow dashboard is found, a developer enables per-site caching with a long timeout. Users now see each other's names in the header and yesterday's balances.",
+          "prompt": "What went wrong and what is the fix?",
+          "evidence": [],
+          "choices": [
+            "The cache backend is at fault — switch from Redis to memcached and per-site caching becomes user-aware",
+            "Increase the timeout — stale balances indicate the cache refreshing too often",
+            "Per-site caching cached authenticated, per-user pages — cache only shared, non-personalised responses (or vary correctly and use fragment caching for the expensive shared parts), never whole private pages",
+            "Personalised pages are fine to cache if the URL includes the username"
+          ],
+          "answer": 2,
+          "why": "Caching is a correctness decision before it is a speed one: a cached response is replayed to whoever asks next. Per-user content must be excluded or fragmented so only genuinely identical bytes are shared; the header greeting is exactly the fragment to leave dynamic.",
+          "hint": "A cached page is served to the next asker. Who is that, for a private page?",
+          "objectives": [
+            "Domain — Caching: cache scope and personalisation"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "django-sc28",
+          "title": "The invisible side effect",
+          "situation": "Creating an Order triggers a welcome email, a loyalty-points update and a warehouse webhook — none of which appears in the order view. New hires cannot find the code, and tests create orders and send real emails.",
+          "prompt": "What design change addresses this?",
+          "evidence": [],
+          "choices": [
+            "Rename the signal receivers more clearly so they are easier to grep",
+            "Add more signals so each side effect has its own receiver module",
+            "Keep signals but document them in the README — discoverability is a docs problem",
+            "Move core side effects into an explicit service function the view/creation path calls directly, reserving post_save signals for optional cross-cutting reactions — visible flow beats hidden receivers for business-critical steps"
+          ],
+          "answer": 3,
+          "why": "Signals decouple, but the cost is control flow that no call site shows — and test isolation suffers when receivers fire globally. Explicit service calls make the critical path readable, mockable and orderable; signals remain fine for decoupled, non-critical reactions.",
+          "hint": "Can a reader of the create path list everything creation does?",
+          "objectives": [
+            "Domain — Signals: explicit flow vs signal receivers"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "django-sc29",
+          "title": "runserver in production",
+          "situation": "A small site is 'deployed' by running python manage.py runserver 0.0.0.0:8000 under screen on a VPS, serving static files through Django. It falls over under modest load and every deploy restarts by hand.",
+          "prompt": "What is the production shape?",
+          "evidence": [],
+          "choices": [
+            "Serve the app with gunicorn (WSGI) or uvicorn (ASGI) behind a reverse proxy, run collectstatic and let the proxy/CDN serve static files, and manage the process with a supervisor/systemd — runserver is a development tool only",
+            "Keep runserver but add --insecure and more screen sessions for redundancy",
+            "Switch runserver to port 80 so the proxy layer is unnecessary",
+            "Buy a bigger VPS — the architecture is fine, the instance is small"
+          ],
+          "answer": 0,
+          "why": "runserver is single-purpose development tooling: not hardened, not process-managed, and Django itself warns against production use. The gunicorn/proxy/collectstatic shape is the documented baseline and removes the static-file and resilience problems together.",
+          "hint": "Which component in this stack did Django's docs say never to deploy?",
+          "objectives": [
+            "Domain — Deployment: production serving and static files"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "django-sc30",
+          "title": "The deploy that broke on the missing column",
+          "situation": "A release ships code expecting a new column before the migration runs; for several minutes every request 500s. Migrations were 'someone's manual step, usually done after'.",
+          "prompt": "What release ordering prevents this?",
+          "evidence": [],
+          "choices": [
+            "Run migrations after the deploy once traffic confirms the new code is up",
+            "Run migrations as an explicit deploy step before the new code serves traffic, using backwards-compatible (expand-then-contract) migrations so old and new code can both run during the rollout",
+            "Make developers add columns by hand in the database console before merging",
+            "Catch the missing-column exception in middleware and show a maintenance page until someone migrates"
+          ],
+          "answer": 1,
+          "why": "Schema and code are one release: expand migrations (add nullable/new structures) are safe for both code versions, then traffic switches, then contract migrations clean up later. 'Migrate sometime after' guarantees a window where code and schema disagree.",
+          "hint": "Two artefacts changed. Which must land first for both to stay true?",
+          "objectives": [
+            "Domain — Deployment: migration sequencing"
+          ],
+          "mins": 4
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "django-models",
+      "title": "Models as the Source of Truth: ORM Mechanics and Migration Discipline",
+      "concepts": [
+        "A Django model class is simultaneously a Python API and a schema declaration. Field definitions carry type, nullability, defaults and constraints, and makemigrations diffs the model state against the previous migration state to generate operations. Treat models as the source of truth and migrations as generated — but review generated migrations like code, because a wrong default or a missing data migration ships silently to every database the project touches.",
+        "QuerySets are lazy and chainable. filter(), exclude(), annotate() and order_by() build a query object without touching the database; SQL runs only on evaluation — iteration, len(), bool(), indexing with a step, or an explicit list(). Laziness is what lets views, generic viewsets and helper functions each add conditions to one queryset and pay for exactly one query at the end.",
+        "Relationship loading is the performance centre of the ORM. A forward ForeignKey access inside a loop is the N+1 pattern: one query for the list, one per row for the relation. select_related pre-empts it with a JOIN for foreign keys and one-to-one fields; prefetch_related runs one batched query per relation for reverse FK and many-to-many. Choosing between them is mechanical: JOIN-able single-valued relations go to select_related, multi-valued relations go to prefetch_related.",
+        "Deletion semantics deserve the same care as creation. on_delete forces an explicit answer for every ForeignKey — CASCADE for true composition, PROTECT when dependents must block deletion, SET_NULL when the dependent outlives the reference, SET_DEFAULT and DO_NOTHING for specialised cases. Because Django refuses to guess, a code review can audit data-loss behaviour directly from the model definitions.",
+        "Constraints live in the database, not in your Python. unique=True, UniqueConstraint with conditions, and CheckConstraint are enforced for every writer — forms, admin, shell, raw SQL, future services. Application-level checks improve error messages, but only the constraint decides races, which is why correct code catches IntegrityError instead of trusting a pre-check."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "class Author(models.Model):\n    name = models.CharField(max_length=200)\n\nclass Book(models.Model):\n    title = models.CharField(max_length=200)\n    author = models.ForeignKey(Author, on_delete=models.CASCADE,\n                               related_name='books')\n    price = models.DecimalField(max_digits=8, decimal_places=2)\n    class Meta:\n        constraints = [models.UniqueConstraint(\n            fields=['title','author'], name='uniq_title_per_author')]\n\n# One query instead of 501:\nbooks = Book.objects.select_related('author').order_by('title')"
+      },
+      "pitfalls": [
+        "Evaluating a queryset early (list() in a helper) and losing chainability plus paying for queries the caller may never use",
+        "Using prefetch_related for a forward FK (works, but wastes the JOIN select_related would have done in one query) or select_related on a many-to-many (raises/duplicates rows)",
+        "Editing an applied migration or squashing carelessly, corrupting the migration history other environments rely on"
+      ],
+      "try_it": "In a scratch project, model Author/Book as in the example, seed 50 books, and use django.db.connection.queries (or the debug toolbar) to count queries for a list template with and without select_related. Then add a field, run makemigrations, read the generated file, and only then migrate."
+    },
+    {
+      "domain_id": "django-views-urls",
+      "title": "From URL to Response: Routing, Views and Template Rendering",
+      "concepts": [
+        "The URLconf is a contract. path() patterns with converters declare what shapes of URL exist; everything else 404s before application code runs. Name every route and reverse by name everywhere — templates, redirects, tests — so the URLconf stays the single place paths are spelled, and a rename becomes a one-line change instead of a site-wide scavenger hunt.",
+        "A view's job is orchestration: authenticate the request's right to proceed (usually via decorators/mixins), fetch or mutate through the ORM or a service layer, and return a response. Keep business rules out of the view where they can be tested without HTTP; the view translates between HTTP and the domain, it is not the domain.",
+        "Redirects are semantic. A successful POST that changes state should end in a redirect (POST/Redirect/GET) so refresh, back-button and bookmarks operate on a safe GET. redirect() reversing a named route is the idiomatic spelling; rendering a success page directly from the POST is the classic duplicate-submission bug.",
+        "Templates render context, they do not compute. Autoescaping is on by default and is the XSS boundary: {{ value }} is safe for arbitrary user text, and |safe/mark_safe are deliberate, auditable exceptions for markup your own code produced. Logic beyond presentation — loops, conditionals on provided flags, filters for formatting — signals a value the view should have prepared.",
+        "Inheritance structures the presentation layer. A base template owns the document skeleton and named blocks; children override blocks. Includes compose reusable partials (a card, a pagination bar) that do not need overriding. Choosing extends for layout and include for fragments keeps a dozen pages from drifting into a dozen copies of the chrome."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "# urls.py\nurlpatterns = [\n    path('stories/<int:pk>/', views.story_detail,\n         name='story-detail'),\n    path('stories/<slug:slug>/', views.story_by_slug,\n         name='story-slug'),\n]\n# views.py\ndef story_detail(request, pk):\n    story = get_object_or_404(Story, pk=pk)\n    return render(request, 'stories/detail.html', {'story': story})\n# template: {% extends 'base.html' %}{% block content %}\n#   <h1>{{ story.title }}</h1>  {# autoescaped #}\n#   <a href=\"{% url 'story-slug' story.slug %}\">permalink</a>"
+      },
+      "pitfalls": [
+        "Hardcoding paths in templates and redirects instead of reversing named routes",
+        "Answering a state-changing POST with a rendered page instead of a redirect",
+        "Applying |safe to user-generated content to 'fix' HTML showing as text — that is the escaping working, not a bug"
+      ],
+      "try_it": "Build two routes for the same detail view — one <int:pk>, one <slug:slug> — name both, and link each from the other using {% url %}. Then rename the path prefix in urls.py only, and confirm every link still works."
+    },
+    {
+      "domain_id": "django-forms",
+      "title": "Forms Own the Input Pipeline — and Generic Views Own the Repetition",
+      "concepts": [
+        "Every value arriving from a browser is a string and a claim, not a fact. A Django form converts those strings to typed Python values, runs field and form-level validators, and either yields cleaned_data or a structured set of errors tied to fields. is_valid() is the gate: code that reads request.POST directly has opted out of conversion, validation and error reporting all at once.",
+        "ModelForm is a form whose fields are projected from a model. Its power is also its hazard: the declared fields list is the complete set of attributes a submission may touch. Explicit lists make mass-assignment impossible by construction; fields='__all__' delegates that security decision to every future model edit, including other people's.",
+        "Class-based generic views factor the CRUD shapes every project repeats. ListView owns pagination and context naming; DetailView owns single-object lookup and 404s; Create/Update/Delete own the form-display/validate/save/redirect cycle. You customise through documented hooks — get_queryset, get_context_data, form_valid, get_success_url — instead of overriding dispatch and re-deriving tested behaviour.",
+        "MRO is behaviour. Access mixins like LoginRequiredMixin and PermissionRequiredMixin work by overriding dispatch, so they must appear before the view class in the base list. When a mixin 'does nothing', the cause is almost always ordering: Python found the view's dispatch first and the mixin was never consulted.",
+        "A form's failure path is part of its design. On invalid input the correct response is the same form re-rendered, errors attached, the user's input preserved — status 200 (or 422 in some conventions), never a crash, a blank form, or a lost submission. Preserve that contract in function views and CBVs alike; it is what makes validation usable instead of merely correct."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "class ProfileForm(forms.ModelForm):\n    class Meta:\n        model = Profile\n        fields = ['display_name', 'bio', 'website']  # explicit\n\nclass ProfileUpdate(LoginRequiredMixin, UpdateView):\n    model = Profile\n    form_class = ProfileForm\n    def get_success_url(self):\n        return reverse('profile', kwargs={'pk': self.object.pk})\n\n# POST flow: is_valid() -> form_valid() -> redirect (PRG)\n# invalid   -> same form, errors + entered values preserved"
+      },
+      "pitfalls": [
+        "Reading request.POST in a view 'just this once' — the exception becomes the pattern and validation quietly disappears",
+        "fields='__all__' on a ModelForm whose model later gains a privileged field",
+        "Putting an access mixin after the view class and concluding mixins are unreliable"
+      ],
+      "try_it": "Write an RSVP form twice: once parsing request.POST by hand with try/except, once as a Form class. Feed both 'abc' as the guest count and compare what the user sees; then convert the form to a ModelForm and try submitting an undeclared field to prove it is ignored."
+    },
+    {
+      "domain_id": "django-admin-auth",
+      "title": "Authentication, Permissions and the Admin — Django's Security Spine",
+      "concepts": [
+        "Django's auth system separates identity, credentials and authority. The user model holds identity; password hashers (PBKDF2 default, Argon2 and bcrypt available) store credentials as salted, iterated hashes that are upgraded transparently when algorithms or iteration counts improve; permissions and groups express authority in a form the admin, mixins and templates all understand the same way.",
+        "authenticate() and login() are distinct steps with distinct jobs: verification against the configured backends, then session persistence with key rotation on login to defeat session fixation. logout() flushes appropriately. Views consume the result through request.user and guard access declaratively — @login_required for presence, permission checks for capability.",
+        "The admin is a data-operating console for trusted staff, generated from model registrations you shape with ModelAdmin: list_display, search, filters, readonly fields, inlines and custom actions. Shape it deliberately — and grant access through staff status plus per-model permissions and groups. Superuser is an emergency identity, not a job description, because it bypasses every check the system offers.",
+        "CSRF protection is architectural: CsrfViewMiddleware compares a per-session token rendered into forms (or supplied as a header for AJAX) against the cookie. That is why hand-written forms need {% csrf_token %}, why APIs use token auth instead, and why @csrf_exempt is a security decision requiring justification, not a debugging tool.",
+        "Production security is a checklist with names: DEBUG=False, ALLOWED_HOSTS set, SECRET_KEY from the environment, SESSION/CSRF cookie Secure flags over HTTPS, clickjacking and content-type middleware left enabled. manage.py check --deploy exists to audit exactly this list — run it in CI and treat its warnings as defects."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "# Registration the framework way:\nuser = User(username=name)\nuser.set_password(raw)          # salted PBKDF2 hash stored\nuser.save()\n# Sign-in:\nfrom django.contrib.auth import authenticate, login\nuser = authenticate(request, username=name, password=raw)\nif user is not None:\n    login(request, user)        # session key rotates here\n# Guarding:\n@login_required\n@permission_required('shop.change_order', raise_exception=True)\ndef refund(request, pk): ..."
+      },
+      "pitfalls": [
+        "Storing or logging raw passwords anywhere — including 'temporary' debug prints that reach log aggregation",
+        "Granting superuser to make an admin task work instead of finding the missing model permission",
+        "Disabling CSRF middleware or adding csrf_exempt to silence a 403 instead of supplying the token"
+      ],
+      "try_it": "Create three users — superuser, staff with only view permission on one model, staff with change permission — and sign into the admin as each, cataloguing what each can see and do. Then run manage.py check --deploy on a DEBUG=True settings file and fix every warning it lists."
+    },
+    {
+      "domain_id": "django-apis",
+      "title": "Building APIs with DRF: Serializers, ViewSets and Contracts",
+      "concepts": [
+        "A DRF serializer is a two-way contract: it declares which fields may enter (and their validation) and which fields may leave (and their representation). ModelSerializer projects from a model like ModelForm does, with the same allowlist discipline — explicit fields, read_only where clients must not write, and extra_kwargs/write_only for credentials that are accepted but never echoed.",
+        "ViewSets collapse the CRUD family (list, create, retrieve, update, destroy) onto one queryset + serializer pair, and routers generate the URL surface and route names from it. The gain is consistency: every resource paginates, errors and authenticates the same way unless a deliberate override says otherwise. Custom behaviour belongs in actions and overridden hooks, not parallel hand-written views.",
+        "Authentication and authorization answer different questions and fail with different status codes: unauthenticated is 401, authenticated-but-not-allowed is 403. DRF separates them into authentication_classes (who: session, token, JWT via add-ons) and permission_classes (may they: IsAuthenticated, model permissions, custom object-level has_object_permission for ownership rules).",
+        "List behaviour is part of the contract. Pagination bounds payload size; filter backends and ordering_fields make querying explicit and index-friendly; throttling classes protect expensive endpoints. An endpoint without these is not 'simple' — it has silently promised to return the whole table, unthrottled, forever.",
+        "Errors are an interface. DRF's exception handling turns validation failures into field-keyed 400 documents, permission failures into 403s, and missing objects into 404s — uniformly across resources. Clients, mobile apps especially, code against these shapes; preserving them through custom views and versions is what makes an API feel like one product instead of a pile of endpoints."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "class ProductSerializer(serializers.ModelSerializer):\n    class Meta:\n        model = Product\n        fields = ['id', 'name', 'price', 'in_stock']\n        read_only_fields = ['id']\n\nclass ProductViewSet(viewsets.ModelViewSet):\n    queryset = Product.objects.order_by('id')\n    serializer_class = ProductSerializer\n    permission_classes = [IsAuthenticatedOrReadOnly]\n    pagination_class = PageNumberPagination  # bounded pages\n\nrouter = DefaultRouter()\nrouter.register(r'products', ProductViewSet)"
+      },
+      "pitfalls": [
+        "fields='__all__' on a serializer, leaking or accepting whatever the model grows next",
+        "AllowAny copied from a tutorial into a production viewset with write actions",
+        "Returning hand-built error dicts in some views, breaking the uniform error contract clients rely on"
+      ],
+      "try_it": "Build a small viewset, then probe it as a client: POST invalid data and read the 400 body, DELETE anonymously and note the status code, and GET a 200-row list with and without pagination configured. Record each behaviour as the contract your clients will depend on."
+    },
+    {
+      "domain_id": "django-testing-deploy",
+      "title": "Proof and Production: Tests, Caches, Signals and the Deploy Checklist",
+      "concepts": [
+        "Django's test framework gives you a test client that exercises the full request stack — URL routing, middleware, view, template — without a live server, plus database isolation per test case. Good tests assert behaviour (status codes, context, database state, rendered fragments) and control their inputs: explicit timestamps, explicit ordering, factory-built objects. A test whose result depends on execution order or wall-clock time is a bug report about itself.",
+        "The cache framework offers scopes with different blast radii: low-level cache API for computed values, per-view caching for expensive public pages, template-fragment caching for one costly block, and per-site caching only for genuinely public, identical-for-everyone pages. Every cache entry is a freshness promise — decide the timeout and the invalidation trigger when you add the cache, not after users report stale data.",
+        "Signals are Django's publish/subscribe inside a process: post_save, pre_delete, request signals and custom signals decouple sender from receiver. That decoupling is right for cross-cutting, optional reactions — metrics, cache invalidation, audit hooks — and wrong for steps a reader of the main flow must be able to see, order and test, where an explicit service call documents intent.",
+        "Deployment separates the artefacts: code, schema, static files and configuration. collectstatic builds the static tree the proxy or CDN serves; migrations run as a release step sequenced before new code takes traffic, written expand-then-contract so mixed versions coexist during rollout; settings come from the environment so the same artefact promotes from staging to production unchanged.",
+        "Serving is a stack, not a command: a process manager keeps gunicorn (sync WSGI) or uvicorn/daphne (ASGI) workers alive, a reverse proxy terminates TLS and serves static files, and Django sits behind both with DEBUG off and hosts locked down. runserver belongs to development precisely because it does none of this — no hardening, no supervision, no static strategy."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "$ python manage.py check --deploy        # audit settings\n$ python manage.py collectstatic --noinput\n$ python manage.py migrate                 # BEFORE traffic\n$ gunicorn config.wsgi:application \\\n    --bind 127.0.0.1:8000 --workers 3      # behind nginx\n# nginx serves /static/ from STATIC_ROOT, proxies the rest\n# Cache a fragment, not a private page:\n# {% load cache %}{% cache 300 sidebar %}...{% endcache %}"
+      },
+      "pitfalls": [
+        "Per-site caching switched on for a site with logged-in pages — the first user's page becomes everyone's page",
+        "Core business steps hidden in post_save receivers, invisible at the call site and firing inside unrelated tests",
+        "Shipping code that needs a migration and running migrate 'shortly after', guaranteeing a 500 window"
+      ],
+      "try_it": "Take a toy project live locally the production way: DEBUG=False, collectstatic, gunicorn behind any proxy you have, and check --deploy clean. Then write a test-client test that creates an object and asserts the list page shows it — and run the suite in random order (or twice) to prove the test is order-independent."
+    }
+  ],
+  "labs": [
+    {
+      "id": "django-lab1",
+      "domain_id": "django-models",
+      "title": "Kill an N+1 and Prove It with Query Counts",
+      "objective": "Refactor a list view from hundreds of queries to a constant small number, verified by measurement.",
+      "steps": [
+        "Create Author and Book models with a ForeignKey and a list view/template that prints each book's author",
+        "Seed at least 100 books across 10 authors with a management command or shell script",
+        "Measure the page's query count using the debug toolbar or connection.queries and record it",
+        "Apply select_related to the queryset; re-measure and record the new count",
+        "Add a reverse-relation listing (authors with their books) and fix it with prefetch_related instead",
+        "Write a test asserting the query count stays below a fixed ceiling (assertNumQueries)"
+      ],
+      "checks": [
+        "Query count for 100 books is a small constant (single digits) after the fix",
+        "assertNumQueries test passes and fails if select_related is removed",
+        "Both forward and reverse relation pages are covered"
+      ]
+    },
+    {
+      "id": "django-lab2",
+      "domain_id": "django-forms",
+      "title": "Replace Hand-Parsed POST with a Validated ModelForm Flow",
+      "objective": "Rebuild a create/update flow on a ModelForm + generic views with correct validation, permissions and redirects.",
+      "steps": [
+        "Write a view that deliberately parses request.POST by hand and note how it fails on bad input",
+        "Define a ModelForm with an explicit fields list for the same model",
+        "Rebuild create and update as CreateView/UpdateView with LoginRequiredMixin placed before the view class",
+        "Add get_success_url reversing a named detail route; confirm POST ends in a redirect",
+        "Submit an undeclared privileged field in a crafted POST and confirm it is ignored",
+        "Submit invalid data and confirm the form re-renders with field errors and input preserved"
+      ],
+      "checks": [
+        "Invalid input produces field errors, never a 500",
+        "Successful POST returns 302 to the named detail page (PRG)",
+        "Crafted extra field does not change the saved object"
+      ]
+    },
+    {
+      "id": "django-lab3",
+      "domain_id": "django-apis",
+      "title": "Ship a Paginated, Permission-Scoped DRF Resource",
+      "objective": "Expose one model through a viewset with explicit serializer fields, object-level permissions and pagination.",
+      "steps": [
+        "Create the model and a ModelSerializer with an explicit fields allowlist and read_only id",
+        "Register a ModelViewSet on a DefaultRouter and inspect the generated routes",
+        "Set permission classes so reads are public but writes require authentication and ownership",
+        "Enable page-number pagination with a fixed page size and deterministic ordering",
+        "Probe with curl or the test client: invalid POST (expect structured 400), anonymous DELETE (401/403), list paging",
+        "Add a regression test for each probed behaviour"
+      ],
+      "checks": [
+        "400 responses carry per-field error detail",
+        "Anonymous writes are refused with 401/403 while reads succeed",
+        "List responses are paginated with count/next/previous and stable ordering"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "django-t2-sim-1",
+      "title": "Five hundred books, five hundred queries",
+      "kind": "troubleshoot",
+      "domain_id": "django-models",
+      "difficulty": 1,
+      "brief": "Three cases from Django — Models, the ORM & Migrations — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "A catalogue page lists 500 books with each author's name and the debug toolbar reports 501 queries. The view uses Book.objects.all() and the template touches book.author.name in the loop. What causes the extra queries and what fixes it?",
+          "evidence": [
+            [
+              "Five hundred books, five hundred queries",
+              "A catalogue page lists 500 books with each author's name and the debug toolbar reports 501 queries. The view uses Book.objects.all() and the template touches book.author.name in the loop."
+            ]
+          ],
+          "options": [
+            "Use select_related('author') on the queryset — it JOINs the author in the initial query, collapsing the N+1 pattern to one query",
+            "Add db_index=True to the title field — indexes eliminate per-row relation queries",
+            "Call list() on the queryset before the loop — materialising it batches the author lookups",
+            "Cache the template fragment — the queries stay but users stop noticing"
+          ],
+          "correct": 0,
+          "explain": "N+1 happens because each book.author access lazily fires its own query. select_related follows forward foreign keys with a JOIN; prefetch_related is the counterpart for reverse and many-to-many relations, which cannot JOIN cleanly."
+        },
+        {
+          "symptom": "Orders reference a Customer, and compliance requires an order to survive even if the customer record is removed for a privacy request. The team is choosing the ForeignKey deletion behaviour. Which on_delete behaviour fits?",
+          "evidence": [
+            [
+              "The author who must not vanish",
+              "Orders reference a Customer, and compliance requires an order to survive even if the customer record is removed for a privacy request. The team is choosing the ForeignKey deletion behaviour."
+            ]
+          ],
+          "options": [
+            "Use on_delete=models.CASCADE — dependents should always follow the parent",
+            "Use on_delete=models.SET_NULL with null=True on the ForeignKey — the order keeps its data and the customer reference becomes null",
+            "Use on_delete=models.PROTECT — privacy deletion should simply be blocked forever",
+            "Use on_delete=models.DO_NOTHING and clean up orphans in a nightly script"
+          ],
+          "correct": 1,
+          "explain": "CASCADE would destroy the orders compliance needs to keep, and PROTECT makes the privacy request impossible. SET_NULL preserves the row while severing the link, and it requires null=True or the database cannot store the null."
+        },
+        {
+          "symptom": "Registration checks User.objects.filter(email=email).exists() before saving, yet duplicate accounts appear under load. The email field already has unique=True. What is the correct duplicate-handling strategy?",
+          "evidence": [
+            [
+              "The duplicate that slipped through",
+              "Registration checks User.objects.filter(email=email).exists() before saving, yet duplicate accounts appear under load. The email field already has unique=True."
+            ]
+          ],
+          "options": [
+            "Make the exists() check faster with an index — speed closes the race window",
+            "Wrap registration in a single global lock file so only one signup runs at a time",
+            "Catch the IntegrityError raised by the database unique constraint at save time — validate early for a friendly message, but treat the constraint as the final arbiter",
+            "Drop unique=True and deduplicate with a weekly management command"
+          ],
+          "correct": 2,
+          "explain": "Exists-then-insert is a check-then-act race: two concurrent requests can both pass the check. Only the database constraint serialises the decision, surfacing the loser as an IntegrityError to convert into a form error."
+        }
+      ],
+      "debrief": "Cases closed for Models, the ORM & Migrations. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "django-t2-sim-2",
+      "title": "The year that wasn't a number",
+      "kind": "troubleshoot",
+      "domain_id": "django-views-urls",
+      "difficulty": 2,
+      "brief": "Three cases from Django — Views, URL Routing & Templates — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "An archive route path('archive/<year>/', ...) accepts /archive/abcd/ and the view crashes converting year to int. The team wants non-numeric years to 404. How should the URL pattern enforce this?",
+          "evidence": [
+            [
+              "The year that wasn't a number",
+              "An archive route path('archive/<year>/', ...) accepts /archive/abcd/ and the view crashes converting year to int. The team wants non-numeric years to 404."
+            ]
+          ],
+          "options": [
+            "Wrap the view body in try/except ValueError and return HttpResponseNotFound manually on every route",
+            "Use path('archive/<int:year>/', ...) — the int converter validates the segment and passes a real int, and non-matching URLs fall through to a 404",
+            "Switch every route to re_path with hand-written regexes — path() cannot validate segments",
+            "Add a middleware that rejects any URL containing letters"
+          ],
+          "correct": 1,
+          "explain": "Converters are Django's typed URL segments: they validate, convert, and cause a fall-through 404 on mismatch. Hand-rolled try/except in every view duplicates what the router already guarantees."
+        },
+        {
+          "symptom": "After checkout the view renders a confirmation template directly in response to the POST. Customers who refresh the page submit the order again and get charged twice. What pattern prevents this?",
+          "evidence": [
+            [
+              "The double-charged refresh",
+              "After checkout the view renders a confirmation template directly in response to the POST. Customers who refresh the page submit the order again and get charged twice."
+            ]
+          ],
+          "options": [
+            "Disable the refresh key with JavaScript on the confirmation page",
+            "Render the confirmation with status 200 but a no-store cache header",
+            "Return a redirect after the successful POST (POST/Redirect/GET) — the browser then GETs the confirmation, so a refresh repeats only that safe GET",
+            "Store a flag in the session and ignore all POSTs for five minutes after checkout"
+          ],
+          "correct": 2,
+          "explain": "Answering a POST with a rendered page leaves the POST as the current request, so refresh replays it. A 302 redirect converts the flow to a GET — the standard POST/Redirect/GET pattern Django's redirect() shortcut exists for."
+        },
+        {
+          "symptom": "A customer submits a review containing a <script> tag. The template renders {{ review.text }} and a reviewer asks whether the page is now vulnerable to stored XSS. Is the page vulnerable, and what must be checked?",
+          "evidence": [
+            [
+              "The review with a script tag",
+              "A customer submits a review containing a <script> tag. The template renders {{ review.text }} and a reviewer asks whether the page is now vulnerable to stored XSS."
+            ]
+          ],
+          "options": [
+            "Yes — any user HTML reaching a template executes; sanitise reviews by stripping angle brackets at save time",
+            "Only if the review is also rendered in the admin; public templates escape automatically in the admin only",
+            "No, because the ORM parameterises the review text on the way into the database",
+            "Django autoescapes {{ }} output by default, so the tag renders as inert text — the page is safe unless |safe or mark_safe is applied to that user content somewhere"
+          ],
+          "correct": 3,
+          "explain": "Autoescaping converts < and > to entities at render time, neutralising the payload. The single gate to audit is |safe/mark_safe on user-controlled values — that filter is what turns data back into markup."
+        }
+      ],
+      "debrief": "Cases closed for Views, URL Routing & Templates. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "django-t2-sim-3",
+      "title": "Parsing POST by hand",
+      "kind": "troubleshoot",
+      "domain_id": "django-forms",
+      "difficulty": 3,
+      "brief": "Three cases from Django — Forms & Class-Based Views — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "An RSVP view reads request.POST directly; entering 'abc' for guests crashes int() conversion and invalid input shows a 500 instead of an error. The team asks for the idiomatic replacement. What should replace the hand-parsing?",
+          "evidence": [
+            [
+              "Parsing POST by hand",
+              "An RSVP view reads request.POST directly; entering 'abc' for guests crashes int() conversion and invalid input shows a 500 instead of an error. The team asks for the idiomatic replacement."
+            ]
+          ],
+          "options": [
+            "Keep hand-parsing but wrap every conversion in try/except and flash a generic error",
+            "Validate in JavaScript only — the server can trust a browser that passed client checks",
+            "Define a Form (or ModelForm), instantiate it with request.POST, call is_valid(), and work from cleaned_data — conversion, validation and per-field errors come from the form",
+            "Read request.POST but store everything as strings and convert at query time"
+          ],
+          "correct": 2,
+          "explain": "Django forms exist precisely for this pipeline: typed fields convert strings, validators enforce rules, and the form re-renders with errors and input intact. Hand-parsing reimplements it badly, and client-side validation is a convenience, never a control."
+        },
+        {
+          "symptom": "A ModelForm for a Profile model uses fields = '__all__'. A crafted POST adds an is_staff field name to the submission, and the team worries extra model fields can be set through the form. What is the correct hardening?",
+          "evidence": [
+            [
+              "The mass-assignment surprise",
+              "A ModelForm for a Profile model uses fields = '__all__'. A crafted POST adds an is_staff field name to the submission, and the team worries extra model fields can be set through the form."
+            ]
+          ],
+          "options": [
+            "Rename the sensitive model fields so attackers cannot guess them",
+            "Check request.POST keys in the view and reject the request if any unexpected key appears",
+            "Remove is_staff from the model and store it in a separate settings file",
+            "List the editable fields explicitly in the ModelForm — only named fields are ever bound from submitted data, so unlisted model fields cannot be mass-assigned"
+          ],
+          "correct": 3,
+          "explain": "ModelForm binds only the fields it declares. '__all__' opts every current and future field into the form — including ones added later by another developer — while an explicit allowlist makes the editable surface a deliberate decision."
+        },
+        {
+          "symptom": "A function view handles list, search filtering, pagination and CSV export in one 200-line function. The team wants the search filter reused on a second page. What is the maintainable refactor?",
+          "evidence": [
+            [
+              "The view that grew to 200 lines",
+              "A function view handles list, search filtering, pagination and CSV export in one 200-line function. The team wants the search filter reused on a second page."
+            ]
+          ],
+          "options": [
+            "Move the shared filtering into a reusable get_queryset-style method or mixin used by a ListView subclass — generic views factor exactly these list mechanics, with hooks for the parts that differ",
+            "Copy the function and rename it for the second page — duplication is safer than abstraction",
+            "Convert everything to a single dispatch() override that reimplements the generic view from scratch",
+            "Put the filtering in middleware so every page inherits it whether it needs it or not"
+          ],
+          "correct": 0,
+          "explain": "Class-based generic views earn their keep through hooks: ListView supplies pagination and context, and overriding get_queryset() shares query logic cleanly. Reimplementing dispatch throws away the tested mechanics; copying the function guarantees drift."
+        }
+      ],
+      "debrief": "Cases closed for Forms & Class-Based Views. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "django-t2-sim-4",
+      "title": "Storing passwords for a custom flow",
+      "kind": "troubleshoot",
+      "domain_id": "django-admin-auth",
+      "difficulty": 1,
+      "brief": "Three cases from Django — The Admin, Authentication & Security — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "A custom registration endpoint stores the submitted password in a CharField and compares strings at sign-in, 'because the database is private'. A security review flags it. What is the correct storage?",
+          "evidence": [
+            [
+              "Storing passwords for a custom flow",
+              "A custom registration endpoint stores the submitted password in a CharField and compares strings at sign-in, 'because the database is private'. A security review flags it."
+            ]
+          ],
+          "options": [
+            "Encrypt with AES and keep the key in settings — support can then recover forgotten passwords",
+            "Hash with a single round of SHA-256 — it is a standard, fast hash",
+            "Base64-encode the password so it is not stored in plain sight",
+            "Hash with Django's password hashers (make_password / set_password, PBKDF2 by default) and verify with check_password — salted, deliberately slow, and never reversible"
+          ],
+          "correct": 3,
+          "explain": "A database leak must not hand over usable passwords. Slow salted hashes make bulk cracking expensive; reversible encryption falls with its key, and fast hashes fall to brute force in hours. Django's hashers also upgrade algorithms transparently."
+        },
+        {
+          "symptom": "A hand-written HTML form POSTs to a Django view and gets 403 'CSRF verification failed'. A teammate proposes @csrf_exempt on the view to unblock the demo. What is the right fix?",
+          "evidence": [
+            [
+              "The form Django wouldn't trust",
+              "A hand-written HTML form POSTs to a Django view and gets 403 'CSRF verification failed'. A teammate proposes @csrf_exempt on the view to unblock the demo."
+            ]
+          ],
+          "options": [
+            "Add {% csrf_token %} inside the form so the POST carries the token the middleware requires — exempting the view removes protection from a real state-changing endpoint",
+            "Apply @csrf_exempt as proposed — CSRF only matters for banking sites",
+            "Set CSRF_COOKIE_SECURE=False so the token cookie can be read over HTTP",
+            "Move the form to GET — CSRF checks only apply to POST, and GET is equivalent"
+          ],
+          "correct": 0,
+          "explain": "CsrfViewMiddleware demands proof the submission came from your own pages. The token is that proof; the exemption is for genuinely token-less external callers, not for fixing your own template. GET for state changes would add new problems of its own."
+        },
+        {
+          "symptom": "To save time, a startup gives every employee superuser accounts and uses the Django admin as the internal operations console, including for temporary contractors. What is the risk and the correct approach?",
+          "evidence": [
+            [
+              "Admin for everyone",
+              "To save time, a startup gives every employee superuser accounts and uses the Django admin as the internal operations console, including for temporary contractors."
+            ]
+          ],
+          "options": [
+            "Keep superusers but rename /admin/ to a secret path — obscurity is sufficient at this scale",
+            "Superuser bypasses every permission check — instead create staff accounts with per-model permissions and groups, readonly where appropriate, so each operator can only touch what their role needs",
+            "Give contractors superuser but ask them to only use the parts they need",
+            "Disable the admin entirely — it can never be used safely for operations"
+          ],
+          "correct": 1,
+          "explain": "The admin executes with the permissions of whoever signs in; a superuser can alter any model, including users and permissions themselves. Django's permission system and groups exist so admin access can be scoped, audited by role, and revoked cleanly."
+        }
+      ],
+      "debrief": "Cases closed for The Admin, Authentication & Security. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "django-t2-sim-5",
+      "title": "The field that leaked",
+      "kind": "troubleshoot",
+      "domain_id": "django-apis",
+      "difficulty": 2,
+      "brief": "Three cases from Django — APIs with Django REST Framework — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "An API response for users includes password hashes and internal notes because the serializer was defined with fields = '__all__' 'to save time during the prototype'. What is the fix and the principle?",
+          "evidence": [
+            [
+              "The field that leaked",
+              "An API response for users includes password hashes and internal notes because the serializer was defined with fields = '__all__' 'to save time during the prototype'."
+            ]
+          ],
+          "options": [
+            "Declare the serializer's fields explicitly as an allowlist — DRF serializes exactly what is declared, so unlisted model fields are never exposed or accepted",
+            "Hide the fields in the frontend — API consumers only see what the UI shows",
+            "Rename the sensitive model fields so API clients cannot guess them",
+            "Add a post-processing middleware that strips keys named 'password' from JSON responses"
+          ],
+          "correct": 0,
+          "explain": "Serializers are the API's contract surface. '__all__' silently expands that surface whenever the model grows; an explicit field list makes every exposed or writable field a reviewed decision."
+        },
+        {
+          "symptom": "A viewset ships with permission_classes = [AllowAny] copied from a tutorial. Anonymous clients can DELETE resources. Authentication via tokens already works. What is the correct configuration?",
+          "evidence": [
+            [
+              "Everyone can delete everything",
+              "A viewset ships with permission_classes = [AllowAny] copied from a tutorial. Anonymous clients can DELETE resources. Authentication via tokens already works."
+            ]
+          ],
+          "options": [
+            "Rely on authentication alone — a logged-in caller is trusted by definition",
+            "Require authentication and scope permissions per action — e.g. IsAuthenticated by default with object-level checks so users can only modify their own objects; AllowAny is for genuinely public reads only",
+            "Hide the delete button in the client app so the endpoint is not discovered",
+            "Move deletes to a secret URL prefix the frontend knows"
+          ],
+          "correct": 1,
+          "explain": "Authentication says who called; permissions say what they may do. A viewset that authenticates but authorizes nothing still lets any account (or, with AllowAny, anyone) destroy data — object-level permission checks tie mutations to ownership."
+        },
+        {
+          "symptom": "A products endpoint returns all 800,000 rows in one response; mobile clients time out and memory spikes on the server on every call. What is the standard remedy?",
+          "evidence": [
+            [
+              "The endpoint that returns the whole table",
+              "A products endpoint returns all 800,000 rows in one response; mobile clients time out and memory spikes on the server on every call."
+            ]
+          ],
+          "options": [
+            "Increase the server timeout and memory limits so the full response completes",
+            "Compress the response with gzip — size, not row count, is the problem",
+            "Enable pagination (page-number or cursor) with a sane page size, plus explicit ordering — clients walk pages, responses stay bounded, and results are stable between calls",
+            "Cache the full response in Redis and serve the same 800,000 rows from cache"
+          ],
+          "correct": 2,
+          "explain": "Unpaginated list endpoints scale with the table — every client pays for every row forever. DRF pagination bounds each response, and deterministic ordering is what makes page boundaries meaningful. Caching a bad contract keeps the bad contract."
+        }
+      ],
+      "debrief": "Cases closed for APIs with Django REST Framework. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "django-csim-1",
+      "title": "Write the eager queryset",
+      "console": "code-editor",
+      "domain_id": "django-models",
+      "difficulty": 1,
+      "debrief": "select_related follows forward relations in one query; prefetch_related batches the reverse side. Choosing the right one is the whole N+1 skill.",
+      "brief": "The dashboard view fires one query per row — the classic N+1 — because querysets.py fetches each book's author separately. Debug it: breakpoint the queryset and fix the line so the forward foreign key is fetched with a JOIN in a single query; choosing select_related for the forward side, and prefetch_related for the reverse, is the whole skill.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file querysets.py.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "querysets.py"
+            }
+          },
+          "hint": "Open querysets.py in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set a breakpoint on line 9 of querysets.py — the line at fault.",
+          "validate": {
+            "action": "toggle-breakpoint",
+            "params": {
+              "file": "querysets.py",
+              "line": 9
+            }
+          },
+          "hint": "Toggle a breakpoint: FILE=querysets.py, LINE=9."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 9 in querysets.py: the queryset fetches the author relation row-by-row instead of joining it in one query. Replace the line with: books = Book.objects.select_related('author')",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "querysets.py",
+              "line": 9,
+              "text": "books = Book.objects.select_related('author')"
+            }
+          },
+          "hint": "Fix the line: FILE=querysets.py, LINE=9, TEXT=books = Book.objects.select_related('author')"
+        }
+      ]
+    },
+    {
+      "id": "django-t2-csim-tick-2",
+      "title": "Close the review loop: Views, URL Routing & Templates",
+      "console": "ticketing",
+      "domain_id": "django-views-urls",
+      "difficulty": 2,
+      "brief": "Advance INC-9001 for the Views, URL Routing & Templates review, log the finding, and resolve it.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set ticket INC-9001 status to in-progress.",
+          "validate": {
+            "action": "update-status",
+            "params": {
+              "id": "INC-9001",
+              "status": "in-progress"
+            }
+          },
+          "hint": "Update INC-9001: STATUS=in-progress."
+        },
+        {
+          "id": "t2",
+          "instruction": "Add a note to INC-9001: 'Views, URL Routing & Templates reviewed.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "Views, URL Routing & Templates reviewed."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        },
+        {
+          "id": "t3",
+          "instruction": "Resolve INC-9001 with resolution 'Review complete.'",
+          "validate": {
+            "action": "resolve-ticket",
+            "params": {
+              "id": "INC-9001",
+              "resolution": "Review complete."
+            }
+          },
+          "hint": "Resolve INC-9001 with the exact resolution text."
+        }
+      ],
+      "debrief": "Reviewed, logged, resolved — the loop is closed in the tracker."
+    },
+    {
+      "id": "django-t2-csim-web-1",
+      "title": "Publish the study page",
+      "console": "generic-web",
+      "domain_id": "django-forms",
+      "difficulty": 1,
+      "brief": "The Django study page needs its identity set before it goes live: site name, contact email, then submit.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set the site_name field to 'Django notes'.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "site_name",
+              "value": "Django notes"
+            }
+          },
+          "hint": "Set field: FIELD=site_name, VALUE='Django notes'."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the admin_email field to 'keeper@example.com'.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "admin_email",
+              "value": "keeper@example.com"
+            }
+          },
+          "hint": "Set field: FIELD=admin_email, VALUE=keeper@example.com."
+        },
+        {
+          "id": "t3",
+          "instruction": "Submit the form.",
+          "validate": {
+            "action": "submit-form",
+            "params": {}
+          },
+          "hint": "Click Submit settings."
+        }
+      ],
+      "debrief": "A named, contactable page — published to standard."
+    },
+    {
+      "id": "django-t2-csim-git-1",
+      "title": "Ship the worked examples",
+      "console": "git-host",
+      "domain_id": "django-admin-auth",
+      "difficulty": 2,
+      "brief": "The worked examples for The Admin, Authentication & Security are ready for review. Branch them and open the pull request into main.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a branch named feat/worked-examples.",
+          "validate": {
+            "action": "create-branch",
+            "params": {
+              "name": "feat/worked-examples"
+            }
+          },
+          "hint": "Open Branches and create: NAME=feat/worked-examples."
+        },
+        {
+          "id": "t2",
+          "instruction": "Open a pull request titled 'Worked examples' from feat/worked-examples into main.",
+          "validate": {
+            "action": "open-pr",
+            "params": {
+              "title": "Worked examples",
+              "base": "main",
+              "head": "feat/worked-examples"
+            }
+          },
+          "hint": "Open a PR: TITLE='Worked examples', BASE=main, HEAD=feat/worked-examples."
+        }
+      ],
+      "debrief": "Examples branched and reviewed like production work."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "django-mission-1",
+      "title": "Release note: lazy querysets, honest migrations",
+      "domain_id": "django-models",
+      "difficulty": 1,
+      "brief": "A dashboard release slowed to a crawl after a refactor. QuerySets are lazy - no SQL runs until evaluation - and the page now evaluates one query per row. Record the fix that follows the foreign key with a JOIN, and the migration discipline that applied migrations are shared history and never edited.",
+      "objectives": [
+        "Log the select_related JOIN fix for the per-row query storm",
+        "Log that the applied migration stays untouched and a new one is written"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"n-plus-one fixed with select_related join : JOIN-OK",
+          "expect_contains": "JOIN-OK",
+          "hint": "Type exactly: echo \"n-plus-one fixed with select_related join : JOIN-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"applied migration untouched - new migration written : MIGRATION-OK",
+          "expect_contains": "MIGRATION-OK",
+          "hint": "Type exactly: echo \"applied migration untouched - new migration written : MIGRATION-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Release logged cleanly: one JOIN instead of a query per row, and migration history treated as history, not as a draft."
+    },
+    {
+      "id": "django-t2-mission-2",
+      "title": "Inventory the workspace",
+      "domain_id": "django-views-urls",
+      "difficulty": 1,
+      "brief": "Before the Views, URL Routing & Templates work begins, list the workspace — the practice files are the inventory you start from.",
+      "objectives": [
+        "List the workspace"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls — list the workspace."
+        }
+      ],
+      "success_message": "Inventory the workspace — done. Views, URL Routing & Templates session discipline, verified in the terminal."
+    },
+    {
+      "id": "django-t2-mission-3",
+      "title": "Declare the focus: forms",
+      "domain_id": "django-forms",
+      "difficulty": 2,
+      "brief": "State the session's focus out loud: echo a line containing forms — the key term of Forms & Class-Based Views.",
+      "objectives": [
+        "Declare the focus term forms"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo\\s+.*forms.*$",
+          "expect_contains": "forms",
+          "hint": "Run: echo with a line containing forms (e.g. echo \"forms confirmed\")."
+        }
+      ],
+      "success_message": "Declare the focus: forms — done. Forms & Class-Based Views session discipline, verified in the terminal."
+    },
+    {
+      "id": "django-t2-mission-4",
+      "title": "Verify the full identity",
+      "domain_id": "django-admin-auth",
+      "difficulty": 3,
+      "brief": "Access reviews read the whole identity string, not just the name. Print your identity record before the The Admin, Authentication & Security work.",
+      "objectives": [
+        "Print your identity record"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id — print the full identity record."
+        }
+      ],
+      "success_message": "Verify the full identity — done. The Admin, Authentication & Security session discipline, verified in the terminal."
+    },
+    {
+      "id": "django-t2-mission-5",
+      "title": "Name the station",
+      "domain_id": "django-apis",
+      "difficulty": 1,
+      "brief": "Print the hostname — the station this APIs with Django REST Framework session runs on, so results can be traced to an environment.",
+      "objectives": [
+        "Print the hostname"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname — print the station name."
+        }
+      ],
+      "success_message": "Name the station — done. APIs with Django REST Framework session discipline, verified in the terminal."
+    },
+    {
+      "id": "django-t2-mission-6",
+      "title": "Check the platform build",
+      "domain_id": "django-testing-deploy",
+      "difficulty": 2,
+      "brief": "Know the platform you stand on. Print the full system information string before the Testing, Caching, Signals & Deployment exercises.",
+      "objectives": [
+        "Print full system information"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a — print the full platform string."
+        }
+      ],
+      "success_message": "Check the platform build — done. Testing, Caching, Signals & Deployment session discipline, verified in the terminal."
+    },
+    {
+      "id": "django-t2-mission-7",
+      "title": "Confirm your position",
+      "domain_id": "django-models",
+      "difficulty": 3,
+      "brief": "Print your working directory, then echo a confirmation containing models — position and focus for Models, the ORM & Migrations, attested together.",
+      "objectives": [
+        "Print working directory",
+        "Attest the focus term models"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd — print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*models.*$",
+          "expect_contains": "models",
+          "hint": "Run: echo with a line containing models (e.g. echo \"models confirmed\")."
+        }
+      ],
+      "success_message": "Confirm your position — done. Models, the ORM & Migrations session discipline, verified in the terminal."
+    }
+  ],
+  "sections": [
+    {
+      "id": "django-sec",
+      "title": "Django — core path",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "django-lab1",
+        "django-lab2",
+        "django-lab3"
+      ],
+      "drill_domain_ids": [
+        "django-models",
+        "django-views-urls",
+        "django-forms",
+        "django-admin-auth",
+        "django-apis",
+        "django-testing-deploy"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a time an ORM query pattern hurt production performance. How did you find and fix it?",
+      "framework": "STAR",
+      "points": [
+        "The symptom and how it was measured (query counts, toolbar, slow-query log)",
+        "The pattern named precisely (N+1, missing index, unbounded queryset)",
+        "The fix — select_related/prefetch_related/annotation — and the before/after numbers",
+        "What guard (test, review rule) prevented recurrence"
+      ],
+      "pitfalls": [
+        "Blaming the database or traffic with no measurement",
+        "A fix described without before/after evidence"
+      ]
+    },
+    {
+      "prompt": "Describe a migration you ran on a live system. How did you keep it safe?",
+      "framework": "STAR",
+      "points": [
+        "The schema change and why expand-then-contract (or an equivalent) sequencing mattered",
+        "Review of the generated migration and any data migration/backfill plan",
+        "Rollout order: migrate before new code serves traffic, with a rollback story",
+        "Verification after deploy and what would have triggered a revert"
+      ],
+      "pitfalls": [
+        "Claiming zero risk because 'Django handles migrations'",
+        "No mention of old and new code coexisting during rollout"
+      ]
+    },
+    {
+      "prompt": "Tell me about a security issue you found in a Django project.",
+      "framework": "STAR",
+      "points": [
+        "The specific flaw (DEBUG on, csrf_exempt, |safe on user data, fields='__all__')",
+        "Blast radius assessed honestly",
+        "The framework-native fix applied and verified",
+        "A checklist or test added so the class of issue is caught next time"
+      ],
+      "pitfalls": [
+        "Vague 'I take security seriously' with no concrete flaw",
+        "Fixing by hiding (renaming /admin/) instead of using permissions"
+      ]
+    },
+    {
+      "prompt": "Walk me through designing an API resource in DRF for a new feature.",
+      "framework": "STAR",
+      "points": [
+        "Serializer field allowlist decided deliberately, with read/write asymmetry where needed",
+        "Authentication vs permission split, including object-level ownership",
+        "Pagination, filtering and ordering treated as contract from day one",
+        "Versioning/deprecation thinking before the first client ships"
+      ],
+      "pitfalls": [
+        "Designing only the happy-path response shape",
+        "Treating permissions as a later add-on"
+      ]
+    },
+    {
+      "prompt": "Describe a disagreement about signals versus explicit service calls in a codebase.",
+      "framework": "STAR",
+      "points": [
+        "Both positions stated fairly — decoupling benefits vs hidden control flow",
+        "A concrete failure the current design caused (test pollution, missed side effect)",
+        "The decision rule adopted (signals for optional/cross-cutting, explicit for core flow)",
+        "Outcome for readability and testability"
+      ],
+      "pitfalls": [
+        "Framing it as taste with no concrete incident",
+        "Rewriting everything at once with no incremental plan"
+      ]
+    },
+    {
+      "prompt": "Tell me about a test that was flaky. How did you make it trustworthy?",
+      "framework": "STAR",
+      "points": [
+        "How the intermittency was reproduced (ordering, random order runs, timing)",
+        "The hidden assumption found — implicit ordering, wall-clock, shared state",
+        "The fix in the code under test as well as the test itself",
+        "Verification: repeated/random-order runs green"
+      ],
+      "pitfalls": [
+        "Deleting or skipping the test as the 'fix'",
+        "Adding sleeps until it passed"
+      ]
+    },
+    {
+      "prompt": "Describe a time caching caused a correctness problem. What did you learn?",
+      "framework": "STAR",
+      "points": [
+        "What was cached, at what scope, and who else received those bytes",
+        "How the staleness/leak was detected",
+        "The rescoped fix — fragment, vary, or removal — and invalidation ownership",
+        "The rule you now apply before caching anything"
+      ],
+      "pitfalls": [
+        "Caching a fix without changing scope",
+        "No invalidation story in the retelling"
+      ]
+    },
+    {
+      "prompt": "Walk me through a Django deployment you owned, end to end.",
+      "framework": "STAR",
+      "points": [
+        "The serving stack (WSGI/ASGI server, proxy, static strategy) and why",
+        "Settings via environment, DEBUG off, check --deploy in the pipeline",
+        "Migration sequencing relative to traffic switch",
+        "Post-deploy verification and the rollback trigger"
+      ],
+      "pitfalls": [
+        "'I run runserver on the server' presented as a deployment",
+        "No verification step after the deploy"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "QuerySets are lazy — SQL runs on evaluation, not on chaining",
+            "select_related = JOIN for FK/O2O; prefetch_related = batched queries for reverse FK/M2M",
+            "on_delete is mandatory and explicit on every ForeignKey",
+            "makemigrations writes files; migrate applies them; never edit applied migrations",
+            "Converters (<int:pk>) validate URL segments before the view — non-matches 404",
+            "Successful POST → redirect (POST/Redirect/GET); reverse URLs by name, never hardcode",
+            "Forms own input: is_valid() then cleaned_data; ModelForm fields are an allowlist",
+            "Passwords: salted slow hashes via set_password/check_password — never plaintext or fast hashes",
+            "Serializers declare the API surface explicitly; auth (401) is not authorization (403)",
+            "Paginate and order every list endpoint; cache shared bytes only, never private pages",
+            "check --deploy, collectstatic, migrate before traffic, gunicorn/uvicorn behind a proxy"
+          ]
+        }
+      ]
+    },
+    "links": [
+      {
+        "label": "Django Software Foundation — docs.djangoproject.com",
+        "url": "https://docs.djangoproject.com/"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Models, the ORM & Migrations",
+        "def": "How Django models become database schema, how QuerySets stay lazy until evaluated, how relationships and constraints are declared, and how migrations record schema change as reviewable, reversible history. This is the data foundation every other Django skill builds on."
+      },
+      {
+        "term": "Views, URL Routing & Templates",
+        "def": "How requests travel from URLconf through path converters into function- and class-based views, how responses and redirects are built, and how the template language renders context with inheritance, filters and automatic escaping. Routing discipline here decides whether bad URLs 404 early or crash deep in a view."
+      },
+      {
+        "term": "Forms & Class-Based Views",
+        "def": "How Django forms own the input pipeline — field conversion, validation, cleaned_data and error rendering — how ModelForm binds forms to models, and how class-based generic views factor list/detail/edit flows without hiding the hooks you override. The rule throughout: never hand-parse request.POST."
+      },
+      {
+        "term": "The Admin, Authentication & Security",
+        "def": "How the admin site is configured and locked down, how Django's authentication system hashes passwords, manages sessions and permissions, and the security defaults — CSRF, clickjacking, host validation and secure settings — that production deployments must keep switched on."
+      },
+      {
+        "term": "APIs with Django REST Framework",
+        "def": "How DRF layers serializers, viewsets, routers, authentication and permissions onto Django, how pagination, filtering and throttling shape an API's contract, and how versioning and error shapes keep clients stable. Serializer validation is to an API what form validation is to HTML — the boundary where untrusted data earns trust."
+      },
+      {
+        "term": "Testing, Caching, Signals & Deployment",
+        "def": "How Django projects are tested with the test client and factories of assertions, how the cache framework and per-view/fragment caching trade freshness for speed, how signals decouple senders from receivers (and when they hide logic), and the deployment checklist — static files, WSGI/ASGI serving, environment settings — that separates a demo from a service."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Models, the ORM & Migrations: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Views, URL Routing & Templates lab from scratch without looking at the steps.",
+      "Recite the key Forms & Class-Based Views terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging Django coach for a Django/Python backend engineer preparing on Django 6.1 / 5.2 LTS. Ask one focused question at a time, probe the reasoning behind each answer with a follow-up, and correct misconceptions about the ORM, forms, auth, DRF or deployment with concrete mechanisms. Stay on Django topics; keep feedback concise and Socratic before revealing the model answer.",
+    "topics": [
+      {
+        "id": "django-models",
+        "name": "Models, the ORM & Migrations",
+        "key_points": [
+          "QuerySets are lazy — no SQL runs until iteration, len(), bool() or another evaluation trigger",
+          "on_delete is mandatory on every ForeignKey: CASCADE, PROTECT, SET_NULL (needs null=True), SET_DEFAULT or DO_NOTHING is always a conscious choice",
+          "select_related follows forward FK/one-to-one with a JOIN; prefetch_related batches reverse FK and many-to-many in separate queries",
+          "makemigrations writes migration files from model state; migrate applies them — applied migrations are shared history and are never edited",
+          "Database constraints (unique, UniqueConstraint, CheckConstraint) are the final arbiter — form checks alone lose races"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "django-views-urls",
+        "name": "Views, URL Routing & Templates",
+        "key_points": [
+          "Path converters (<int:pk>, <slug:slug>, <uuid:id>, <path:rest>) validate and convert segments before the view runs; non-matches fall through to 404",
+          "Reverse URLs by name with reverse()/url template tag — never hardcode paths that can drift",
+          "POST/Redirect/GET: answer a successful POST with a redirect so refresh repeats only the harmless GET",
+          "Templates autoescape {{ }} output by default; |safe/mark_safe on user content re-opens stored XSS",
+          "Template inheritance ({% extends %}/{% block %}) keeps one canonical layout; {% include %} composes partials but cannot be overridden"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "django-forms",
+        "name": "Forms & Class-Based Views",
+        "key_points": [
+          "A form's job is conversion plus validation: is_valid() gates processing and cleaned_data holds converted Python values, not raw strings",
+          "ModelForm derives fields from a model and gives create/update for free, but exclude sensitive fields explicitly rather than using fields='__all__' blindly",
+          "Class-based generic views (ListView, DetailView, CreateView, UpdateView, DeleteView) expose hooks like get_queryset, form_valid and get_success_url — override the hook, not dispatch",
+          "LoginRequiredMixin must precede the view class in the MRO, and permission mixins/tests beat hand-rolled checks in get()",
+          "Form errors belong back on the rendered form with the user's input preserved — never a bare 400 or a crash"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "django-admin-auth",
+        "name": "The Admin, Authentication & Security",
+        "key_points": [
+          "Password storage is salted, slow hashing (PBKDF2 by default, Argon2/bcrypt configurable) — never plaintext, reversible encryption, or fast hashes like MD5/SHA-256",
+          "authenticate() verifies credentials; login() persists identity in the session; @login_required / permission checks guard views",
+          "The admin is a trusted-operator tool: restrict it with strong auth, permissions and readonly fields — never expose model admin to untrusted users as your app UI",
+          "CsrfViewMiddleware, ALLOWED_HOSTS, secure cookie flags and DEBUG=False are production requirements, not tuning options",
+          "Permissions (add/change/delete/view per model, plus groups) are checked with has_perm / PermissionRequiredMixin — build on them instead of inventing role flags"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "django-apis",
+        "name": "APIs with Django REST Framework",
+        "key_points": [
+          "Serializers own input validation and output shaping: a field not declared on the serializer is neither accepted nor leaked — declare fields explicitly",
+          "ViewSets + routers generate the URL surface from a queryset and serializer; permissions are checked per-action and default to closed when configured so",
+          "Token/session/JWT authentication identifies the caller; permission classes (IsAuthenticated, object-level has_object_permission) decide what they may do — authentication is not authorization",
+          "List endpoints need pagination and deliberate filtering/ordering — an unpaginated queryset endpoint is a denial-of-service and a data-dump waiting to happen",
+          "Return consistent error shapes and correct status codes (400 validation, 401 unauthenticated, 403 forbidden, 404 missing) — clients code against them"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "django-testing-deploy",
+        "name": "Testing, Caching, Signals & Deployment",
+        "key_points": [
+          "Test behaviour through the test client and database assertions; use Django's test runner discovery and keep tests independent of order and external services",
+          "Cache deliberately: per-site, per-view, template-fragment and low-level cache APIs trade staleness for speed — cache the expensive and slow-changing, invalidate on write paths you control",
+          "Signals (post_save etc.) decouple apps but hide control flow — prefer explicit service calls for core business logic; reserve signals for cross-cutting, optional reactions",
+          "Production serving is gunicorn/uvicorn behind a reverse proxy with collectstatic output served by the proxy/CDN — runserver never serves production",
+          "manage.py check --deploy, environment-based settings, and migrations run as a release step (before new code serves traffic) are the deployment baseline"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 12,
+    "minutes": 90,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "Python fluency",
+      "why_needed": "Django's models, decorators and class-based views presume comfortable Python — classes, comprehensions and context managers."
+    },
+    {
+      "track": "Relational databases & SQL",
+      "why_needed": "The ORM generates SQL; reading it, indexing for it and reasoning about JOINs requires thinking in relations."
+    },
+    {
+      "track": "HTTP & HTML fundamentals",
+      "why_needed": "Requests, status codes, forms and templates are the surface every Django view translates between."
+    }
+  ],
+  "math": [],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "django-models",
+        "lesson_title": "Models as the Source of Truth: ORM Mechanics and Migration Discipline",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "db0234398b09e87df7e10869fd1aadf31b803ac61762929392b51e7465eeaee4",
+        "words": 183,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 75.161,
+        "rms_db": -24.1,
+        "audio_sha256": "c78656dfa891a7a2a6b84d81974e3c8ea230eef40b9b06437be8c630ba329fe3"
+      },
+      {
+        "lesson_ref": "django-views-urls",
+        "lesson_title": "From URL to Response: Routing, Views and Template Rendering",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "9f1f474fe065e1344b5c55d4a8c2396dd9ebb76e0a70ecbe98faa3574ffb98be",
+        "words": 182,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 74.121,
+        "rms_db": -24.4,
+        "audio_sha256": "8c585309f66b09178ebe3de0384dbf60e8a0c68da00bf5992326fb924e0ff769"
+      },
+      {
+        "lesson_ref": "django-forms",
+        "lesson_title": "Forms Own the Input Pipeline — and Generic Views Own the Repetition",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "72b0fde3b55ad390ad975376e85d2d78e550152eafb7898f24ed011367bd4771",
+        "words": 190,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 75.892,
+        "rms_db": -24.3,
+        "audio_sha256": "910c5e5890c6e3fee83c3663bc045cc5e6995396f6bdd0b84219450d9a851e62"
+      },
+      {
+        "lesson_ref": "django-admin-auth",
+        "lesson_title": "Authentication, Permissions and the Admin — Django's Security Spine",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "97cfb6b3239e77fdda1cc1339db1bc53939466582656a3a6b6d8d26f96765f41",
+        "words": 184,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 79.711,
+        "rms_db": -24.33,
+        "audio_sha256": "99d6fedd6fd7c0a6376d5dd31126edb80e94803143a41b619e3a6959d4c918af"
+      },
+      {
+        "lesson_ref": "django-apis",
+        "lesson_title": "Building APIs with DRF: Serializers, ViewSets and Contracts",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "32bcbe358c744c2fd639bd5eaf72e1f618f4a0a86eee2b84202e1686a92d2ea4",
+        "words": 184,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 81.454,
+        "rms_db": -24.28,
+        "audio_sha256": "4f6ba558be747bf600febaa7a832690296444af011399af5657096fbe86b0caf"
+      },
+      {
+        "lesson_ref": "django-testing-deploy",
+        "lesson_title": "Proof and Production: Tests, Caches, Signals and the Deploy Checklist",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "e52b08614bda9ae1f7e664473ca45c6aefb7dfb09c79a4aad2f66e761a9d5108",
+        "words": 189,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 80.858,
+        "rms_db": -24.24,
+        "audio_sha256": "dd52c4a8dcb24471364b9709496bcf4d39e28d1006dc93269179d98c0d8b8f5c"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Kill The N+1, Prove It In Counts",
+      "url": "/assets/videos/bc-bbg-rw69-dja-queries.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Query discipline for Django, in the Kill an N+1 lab. (Baseline rework wave 69 (Build-Along Rework Wave 10) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-rw69-dja-queries.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-rw69-dja-queries.narration.md",
+      "verifiedUtc": "2026-10-28T21:08:11Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Let The Form Own The Input",
+      "url": "/assets/videos/bc-primer-rw69-dja-forms.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Forms for Django, in the ModelForm Flow lab. (Baseline rework wave 69 (Build-Along Rework Wave 10) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-primer-rw69-dja-forms.vtt",
+      "narrationUrl": "/assets/videos/bc-primer-rw69-dja-forms.narration.md",
+      "verifiedUtc": "2026-10-28T21:08:11Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Ship The API Like A Contract",
+      "url": "/assets/videos/bc-story-rw69-dja-capstone.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Capstone for Django: the DRF resource and N+1 labs, in this program’s own labs. (Baseline rework wave 69 (Build-Along Rework Wave 10) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-rw69-dja-capstone.vtt",
+      "narrationUrl": "/assets/videos/bc-story-rw69-dja-capstone.narration.md",
+      "verifiedUtc": "2026-10-28T21:08:11Z",
+      "httpStatus": 200
+    }
+  ]
+}

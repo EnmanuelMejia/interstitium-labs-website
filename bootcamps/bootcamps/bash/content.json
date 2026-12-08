@@ -1,0 +1,2008 @@
+{
+  "slug": "bash",
+  "title": "Bash / POSIX Shell Scripting",
+  "tagline": "Script the shell with GNU Bash 5.3 and POSIX sh — syntax and quoting, parameters and expansion, control structures and functions, redirection and pipelines, job control and signals, and operable scripting practice, anchored to the GNU Bash Reference Manual.",
+  "vendor": {
+    "name": "GNU Project",
+    "certs": [],
+    "docs": [
+      "https://www.gnu.org/software/bash/manual/bash.html",
+      "https://www.gnu.org/software/bash/",
+      "https://www.gnu.org/software/bash/manual/"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public documentation of Bash. Not affiliated with, endorsed by, or sponsored by the GNU Project. Confers no certificate. All scenarios and lessons are original practice content.",
+  "accent": "#4eaa25",
+  "domains": [
+    {
+      "id": "bash-syntax",
+      "name": "Shell Syntax & Quoting",
+      "summary": "How the shell reads a command line before anything runs: tokens, metacharacters, reserved words, and the three quoting mechanisms that control expansion. This domain follows the opening of the GNU Bash Reference Manual — shell operation, quoting (escape, single, double, ANSI-C), comments, simple and compound commands, and lists joined by &&, ||, and ;.",
+      "key_points": [
+        "The shell parses before it expands: tokenization splits a line on unquoted metacharacters (| & ; ( ) < > space tab), reserved words like if and for are recognized only in command position, and quoting changes parsing itself.",
+        "Single quotes preserve everything literally — no expansion of any kind; double quotes preserve text but still allow $, `, \\, and ! expansions; the backslash escapes one character at a time outside single quotes.",
+        "ANSI-C quoting ($'...') interprets backslash escapes like \\n and \\t, and locale translation ($\"...\") is a separate mechanism — reaching for $'...' when you need a tab or newline in an argument is the standard idiom.",
+        "Command lists chain by exit status: a && b runs b only if a succeeded, a || b runs b only if a failed, and ; runs unconditionally — the list's status is the last command's status.",
+        "A command's exit status (0 for success, non-zero for failure, kept in $?) is the shell's universal condition language; every if, while, and list ultimately tests an exit status, not a boolean value."
+      ],
+      "scenarios": [
+        {
+          "id": "bash-sc1",
+          "title": "The variable that printed literally",
+          "situation": "A script does echo 'Home is $HOME' in a diagnostic banner and the output shows the literal characters $HOME instead of the directory. The author expected single and double quotes to behave the same way.",
+          "prompt": "What is the correct explanation and fix?",
+          "evidence": [],
+          "choices": [
+            "Single quotes suppress every expansion, including parameter expansion — use double quotes (echo \"Home is $HOME\") when expansion is wanted, and single quotes only for fully literal text",
+            "$HOME is unset inside scripts, so the shell prints the name as a fallback",
+            "The banner needs backticks around $HOME to force it to execute",
+            "Single quotes expand variables only when the variable is exported first"
+          ],
+          "answer": 0,
+          "why": "Quoting is not decoration: inside single quotes the shell performs no expansions at all, which is their purpose — protecting text like $ and * from interpretation. Double quotes protect whitespace and globbing while still allowing parameter, command, and arithmetic expansion. Export status and backticks (command substitution) are unrelated to why the name stayed literal.",
+          "hint": "Which quote character turns off $-expansion entirely?",
+          "objectives": [
+            "Shell syntax & quoting — single versus double quotes"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc2",
+          "title": "Filename with a space, split in two",
+          "situation": "A loop does for f in $(ls) and breaks on 'my report.txt', which arrives as two words, 'my' and 'report.txt'. The author tries escaping the space in the ls output after the fact.",
+          "prompt": "What is the correct fix at the source?",
+          "evidence": [],
+          "choices": [
+            "Set IFS to empty so word splitting stops everywhere in the script",
+            "Stop parsing ls: iterate the glob directly (for f in *.txt) so each filename is one word, and quote expansions (\"$f\") wherever a filename is used",
+            "Pipe ls through sed to wrap each filename in quotes before the loop reads it",
+            "Rename all files to remove spaces, since Bash cannot handle spaced names"
+          ],
+          "answer": 1,
+          "why": "The failure is word splitting after command substitution: unquoted $(ls) output is split on IFS whitespace and glob-expanded, so spaced names shatter. Glob iteration produces one word per file by construction, and quoting \"$f\" preserves it. Mangling IFS globally breaks every other expansion in the script, and sed-piping adds a second fragile parser.",
+          "hint": "Where did one filename become two words — at ls, or at the expansion?",
+          "objectives": [
+            "Shell syntax & quoting — word splitting and glob iteration"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc3",
+          "title": "A tab that stayed two characters",
+          "situation": "An argument meant to contain a real tab is written as 'col1\\tcol2' with ordinary quotes, and the receiving program sees a backslash and a t. printf in a colleague's script produces the tab correctly, deepening the confusion.",
+          "prompt": "Which quoting form makes the escape real in the argument itself?",
+          "evidence": [],
+          "choices": [
+            "Double quotes: \"col1\\tcol2\" interprets all backslash escapes inside them",
+            "Single quotes plus set -o posix enables escape interpretation in arguments",
+            "ANSI-C quoting: $'col1\\tcol2' — the $'...' form interprets backslash escapes (\\t, \\n, \\\\) while constructing the word",
+            "Only command substitution can create tabs, so the argument must come from $(printf ...)"
+          ],
+          "answer": 2,
+          "why": "Inside ordinary single or double quotes, \\t remains backslash-t (double quotes keep backslash literal except before $, `, \", \\, newline). $'...' is Bash's ANSI-C quoting, defined exactly to process C-style escapes when the word is formed. printf works because printf itself interprets its format string — a different layer doing the same job.",
+          "hint": "Which $'...' mechanism processes escapes while the word is being built?",
+          "objectives": [
+            "Shell syntax & quoting — ANSI-C quoting"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc4",
+          "title": "Chained commands, wrong survivor",
+          "situation": "A deploy line reads build && test || rollback. Tests fail, rollback runs — good — but on a day the build itself fails, rollback also runs, deleting the last good deployment the tests never touched. The author believed || binds only to test.",
+          "prompt": "What is the correct reading of the list?",
+          "evidence": [],
+          "choices": [
+            "|| has higher precedence, so rollback is glued to test and build failure cannot reach it",
+            "The line needs parentheses around test || rollback to scope the fallback",
+            "Rollback ran because build returned status 0 on failure; adding set -e prevents this",
+            "&& and || have equal precedence and associate left to right: the line is (build && test) || rollback, so any failure in the whole left side — build included — triggers rollback; use an if statement when the failure source matters"
+          ],
+          "answer": 3,
+          "why": "Shell lists are not boolean algebra with familiar precedence: && and || are equal-precedence, left-associative control operators acting on exit statuses sequentially. Once build fails, the && short-circuits test, the accumulated status is failure, and || fires rollback. When different failures need different responses, an explicit if/elif on the failing step is the honest structure.",
+          "hint": "Read the list strictly left to right — what status does || actually see?",
+          "objectives": [
+            "Shell syntax & quoting — lists, &&/|| precedence and exit status"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc5",
+          "title": "The comment that executed",
+          "situation": "A line reads echo deploying # to production >> deploy.log — the author expected the redirect to append the message to the log, but nothing is appended and no error appears. A similar line with the # in the middle of a word (echo a#b) prints fine.",
+          "prompt": "Why did the redirect vanish?",
+          "evidence": [],
+          "choices": [
+            "# begins a comment only where a word can begin — here it starts a new word, so everything after it (including >> deploy.log) is comment text and never executes; move the redirect before the comment or put the comment on its own line",
+            "Redirects cannot appear after echo arguments; they must lead the command",
+            "The >> operator is disabled when a comment exists anywhere in the script",
+            "deploy.log was locked by another process, so the write silently skipped"
+          ],
+          "answer": 0,
+          "why": "Comment recognition is positional: an unquoted # at the start of a word comments out the rest of the line, redirection operators included — which is why a#b ( # inside a word) is literal text instead. The command 'ran' perfectly; it just had no redirect left after parsing removed the comment.",
+          "hint": "At what position does # stop being data and start being a comment?",
+          "objectives": [
+            "Shell syntax & quoting — comments and parsing order"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "bash-expansion",
+      "name": "Variables, Parameters & Expansion",
+      "summary": "Everything a word can become before a command sees it: the expansion pipeline in its defined order — brace, tilde, parameter, arithmetic, command substitution, word splitting, globbing — plus positional and special parameters. This domain covers ${parameter:-default} and its family, ${#var} and pattern-removal expansions, arrays, $(( )) arithmetic, and quoting as the tool that disables splitting and globbing.",
+      "key_points": [
+        "Expansions happen in a fixed order: brace expansion, tilde expansion, parameter/arithmetic/command expansion (left to right), then word splitting, then filename (glob) expansion, then quote removal — most expansion bugs are order bugs.",
+        "Parameter expansion operators handle absence deliberately: ${p:-word} uses a default if unset or null, ${p:=word} also assigns it, ${p:?word} errors out, and ${p:+word} substitutes only when set.",
+        "String surgery is built in: ${#p} is length, ${p#pat} / ${p##pat} strip shortest/longest matching prefixes, ${p%pat} / ${p%%pat} strip suffixes, and ${p/pat/rep} substitutes patterns — no sed needed for variable text.",
+        "Special parameters carry the shell's own state: $0 is the script name, $1..$9 and ${10} are positional parameters, $# counts them, $@ and $* collect them (differing crucially under quoting), $? is the last exit status, $$ the shell PID, and $! the last background PID.",
+        "Quoting an expansion (\"$var\", \"$@\") suppresses word splitting and globbing for that word — the single most important habit in shell scripting, because unquoted expansions reinterpret data as syntax."
+      ],
+      "scenarios": [
+        {
+          "id": "bash-sc6",
+          "title": "Default that never assigned",
+          "situation": "A script uses ${CONFIG:-/etc/app.conf} in five places. Each invocation works, but a later diagnostic prints CONFIG and finds it empty, and one call site computes a different default. The author expected :- to 'set the default once'.",
+          "prompt": "What operator matches the actual intent?",
+          "evidence": [],
+          "choices": [
+            "Export CONFIG before the expansions so the default becomes permanent",
+            "${CONFIG:=/etc/app.conf} — := substitutes the default and assigns it to the parameter when unset or null; :- only substitutes for that one expansion and leaves the variable untouched",
+            "Use ${CONFIG-default} without the colon, which is the assigning form",
+            "Wrap the first use in eval so the substitution writes back to the variable"
+          ],
+          "answer": 1,
+          "why": "The :- family is substitution-only; assignment is the job of := — the colon in both controls whether null counts as unset. Because :- never stored anything, each of the five sites re-derived (and one diverged). Dropping the colon changes null handling, not assignment, and eval adds risk to solve a one-character problem.",
+          "hint": "Which two-letter operator both substitutes and stores?",
+          "objectives": [
+            "Parameters & expansion — :- versus := defaults"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc7",
+          "title": "$@ torn apart",
+          "situation": "A wrapper script forwards its arguments with the line run_tool $* — and an argument 'two words' arrives at the tool as two separate arguments, corrupting a filename. Switching to unquoted $@ produces the identical breakage in testing.",
+          "prompt": "What forwarding preserves arguments exactly?",
+          "evidence": [],
+          "choices": [
+            "run_tool '$@' with single quotes so the shell cannot touch the arguments at all",
+            "run_tool $# so the tool receives the argument count and reconstructs the list",
+            "run_tool \"$@\" — quoted \"$@\" expands each positional parameter to its own word, preserving boundaries; $* (even quoted) joins everything into one word, and unquoted either form word-splits every argument",
+            "Shift the arguments into an array variable first, because positional parameters cannot be forwarded intact"
+          ],
+          "answer": 2,
+          "why": "\"$@\" is the one expansion defined to reproduce the argument list exactly — one word per parameter, empties preserved. Quoted \"$*\" is a single joined string (first IFS character as glue), unquoted forms split on whitespace, and single-quoted '$@' is literal text, not the parameters at all.",
+          "hint": "Which quoted form yields exactly one word per original argument?",
+          "objectives": [
+            "Parameters & expansion — \"$@\" versus \"$*\""
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc8",
+          "title": "Stripping an extension, twice wrong",
+          "situation": "To get a file's stem, a script uses ${file%%.*} on 'archive.tar.gz' and gets 'archive' when it wanted 'archive.tar'; a colleague's ${file%.*} on the dotfile '.bashrc' returns empty when the whole name should survive.",
+          "prompt": "What do the two operators actually do?",
+          "evidence": [],
+          "choices": [
+            "%% removes from the left and % from the right, so the first result should have been '.gz'",
+            "The operators are buggy with multiple dots; basename and sed are required for correctness",
+            "% and %% differ only in speed, so both results indicate a locale problem",
+            "% removes the shortest matching suffix and %% the longest: ${file%.*} gives 'archive.tar' as wanted; and '.*' matches all of '.bashrc' (its only dot leads the name), so extension-stripping must special-case leading-dot files"
+          ],
+          "answer": 3,
+          "why": "Suffix removal is anchored at the end: with pattern .*, the shortest match on archive.tar.gz is .gz (leaving archive.tar) and the longest is .tar.gz (leaving archive). Neither direction nor locale is involved. Dotfiles are the classic edge: the leading dot is part of the name, not an extension separator, so blind stripping empties it — a guard (or a case pattern) is the honest handling.",
+          "hint": "Shortest versus longest match — which suffix does each operator choose?",
+          "objectives": [
+            "Parameters & expansion — % and %% suffix removal"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc9",
+          "title": "Arithmetic that concatenated",
+          "situation": "A counter computes total=$total+$count and later comparisons behave as if '3+4' were a long number string; in another script, (( total = total + count )) and $((total + count)) work as expected. The author concludes variables are 'sometimes strings'.",
+          "prompt": "What distinguishes the working forms?",
+          "evidence": [],
+          "choices": [
+            "Bare assignment is string concatenation — arithmetic requires an arithmetic context: $(( )) expansion, (( )) command, let, or declare -i; inside those contexts bare names are read as numbers automatically",
+            "Prefix both variables with $ inside the plain assignment so they are evaluated numerically",
+            "End the assignment with +0 so the shell coerces the result to a number",
+            "Arithmetic only works on variables declared with local, which the working scripts used"
+          ],
+          "answer": 0,
+          "why": "Shell variables hold strings; numbers emerge when a context interprets them arithmetically. $total+$count outside such a context is three strings joined by a literal plus. Inside (( )), variable names need no $ and values are treated as integers; $(( )) returns the computed value for capture. Coercion tricks (+0, extra $) never create an arithmetic context where none exists.",
+          "hint": "What context tells the shell to read these strings as numbers?",
+          "objectives": [
+            "Parameters & expansion — arithmetic expansion $(( ))"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc10",
+          "title": "Glob in a variable, expanded late",
+          "situation": "A variable holds a pattern: pat='*.log'. Used unquoted (ls $pat) it lists logs as hoped; used quoted as the argument to a function that counts matches, it counts nothing. Later, data from a user (a filename containing *) unquoted in a test triggers an unexpected match against files on disk.",
+          "prompt": "What principle explains all three observations?",
+          "evidence": [],
+          "choices": [
+            "Variables store patterns as compiled globs, so quoting is what activates them",
+            "Filename expansion happens after parameter expansion on the resulting words — unquoted $pat's value is glob-expanded, quoting suppresses it, and unquoted user data is likewise expanded against the filesystem; quote data, and use arrays or explicit loops when a pattern must stay a pattern",
+            "The * character loses its meaning inside variables and only works typed literally",
+            "User input is glob-expanded at read time, so the fix is to sanitize at the prompt"
+          ],
+          "answer": 1,
+          "why": "Expansion order is the whole story: parameters expand first, then word splitting, then globbing acts on whatever characters resulted — including * that arrived from a variable or from input. That is why unquoted expansions are a standing hazard (data becomes pattern) and why a pattern intended as data must travel quoted or in an array element, expanded deliberately at the point of use.",
+          "hint": "In the expansion order, when does a * from a variable meet the filesystem?",
+          "objectives": [
+            "Parameters & expansion — expansion order, globbing, and quoting data"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "bash-control",
+      "name": "Control Structures & Functions",
+      "summary": "Branching, looping, and factoring shell code: if/then/elif with test and [[ ]], case patterns, for/while/until loops, and functions with their own positional parameters and local scope. This domain follows the manual's compound commands and shell functions — including return versus exit, the (( )) arithmetic command, and select for simple menus.",
+      "key_points": [
+        "if tests a command's exit status — usually test/[ or [[ ]] — and [[ ]] is Bash's safer conditional: no word splitting or globbing of operands, native =~ regex matching, and < > that compare strings without redirect surprises.",
+        "case matches a word against | separated patterns with glob syntax, ending clauses with ;; (stop), ;& (fall through), or ;;& (re-test) — the right tool whenever one value drives many branches.",
+        "Loops divide by driver: for iterates a word list, while/until test a condition's status each round, and arithmetic for ((i=0;i<n;i++)) counts; break and continue steer from inside, and a loop's exit status is its last command's (or zero if none ran).",
+        "Functions are named command lists called like external commands, with their own $1..$n, $0 unchanged, and a return status (0-255) instead of exit — return ends the function, exit ends the whole script, and confusing them is a classic defect.",
+        "local inside a function gives it private variables (Bash uses dynamic scope: callees see callers' locals); without local, every assignment in a function writes a global — the main source of action-at-a-distance bugs in large scripts."
+      ],
+      "scenarios": [
+        {
+          "id": "bash-sc11",
+          "title": "The test that broke on an empty variable",
+          "situation": "A guard reads if [ $name = root ]; then. When name is empty the test errors with 'unary operator expected' and the branch is skipped — in a security check. Names with spaces break it differently again.",
+          "prompt": "What is the robust form?",
+          "evidence": [],
+          "choices": [
+            "Initialize name to a single space at the top so the test always has two operands",
+            "Replace = with -eq inside [ ], which tolerates missing operands",
+            "Quote the expansion — [ \"$name\" = root ] stops the operand from vanishing or splitting — or use Bash's [[ $name == root ]], where no word splitting or globbing occurs inside the brackets",
+            "Put the test in a subshell so its error cannot affect the surrounding script"
+          ],
+          "answer": 2,
+          "why": "With $name empty, [ $name = root ] becomes [ = root ] — a two-argument test the builtin cannot parse, and a spaced value becomes four arguments. Quoting keeps the operand one word even when empty; [[ ]] removes splitting and globbing from the construct entirely, which is why Bash scripts prefer it. A placeholder space just changes the wrong value being compared.",
+          "hint": "How many arguments does [ actually receive when the variable is empty?",
+          "objectives": [
+            "Control structures — test, quoting, and [[ ]]"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc12",
+          "title": "Regex match that quoted itself off",
+          "situation": "Inside [[ ]], a check [[ $ver =~ ^[0-9]+\\.[0-9]+$ ]] works, but after a cleanup that moved the pattern into a variable and quoted it — [[ $ver =~ \"$pat\" ]] — nothing matches anymore, even valid versions.",
+          "prompt": "What did the quoting change?",
+          "evidence": [],
+          "choices": [
+            "Regex support requires set -o posix inside scripts, which the cleanup removed",
+            "The pattern variable needs to be exported for [[ ]] to treat it as a regex",
+            "\\. inside a variable means a literal backslash plus dot in all contexts, so the pattern itself is wrong",
+            "Quoting the right-hand side of =~ forces a literal string match instead of a regular expression — keep the pattern unquoted, or store it in a variable and use [[ $ver =~ $pat ]] unquoted so it compiles as a regex"
+          ],
+          "answer": 3,
+          "why": "=~ interprets its right operand by how it is written: unquoted (directly or via a variable) it is an extended regular expression; any quoted portion is matched literally. That rule is deliberate — it lets scripts force literal dots — but quoting the whole pattern turns metacharacters into plain text and silently kills the match. Storing regexes in variables, unquoted at use, is the standard idiom.",
+          "hint": "Does =~ read its right side as a pattern or as text — and what decides?",
+          "objectives": [
+            "Control structures — [[ =~ ]] and quoting the pattern"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc13",
+          "title": "Case clause that kept testing",
+          "situation": "A case statement validating file types uses ;;& after the '*.txt' clause intending 'done', but processing continues into the '*.log' clause for the same file, applying both handlers. The author picked the terminator from memory of another language.",
+          "prompt": "What terminator ends a clause, and what do the others do?",
+          "evidence": [],
+          "choices": [
+            ";; ends the clause — case stops. ;& falls through into the next clause's body unconditionally, and ;;& re-tests the word against the remaining patterns — both are deliberate continuation operators, not 'end' spellings",
+            "break ends a case clause in Bash; ;; is only a comment-like separator",
+            "The ;;& terminator both ends the clause and logs the match, which is what the author needed",
+            "A missing ) on the pattern is what let execution leak into the next clause"
+          ],
+          "answer": 0,
+          "why": "Bash case offers three clause terminators because all three behaviors are useful: ;; (stop — the default assumption), ;& (execute the next body without testing, C-style fall-through), and ;;& (test the next patterns, for values that may match several categories). Choosing ;;& for 'done' inverted the intent. There is no break in case because ;; is that mechanism.",
+          "hint": "Which two-character terminator actually means 'clause finished'?",
+          "objectives": [
+            "Control structures — case terminators",
+            ",",
+            "&,",
+            "&"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc14",
+          "title": "Function that killed the script",
+          "situation": "A validation function ends with exit 1 when input is bad. Called from the middle of a larger script, one bad record terminates the entire run — reports unwritten, locks unreleased — though the author only meant 'this call failed'.",
+          "prompt": "What should the function use, and how does the caller react?",
+          "evidence": [],
+          "choices": [
+            "exit is correct inside functions; the caller should invoke the function in a subshell to contain it",
+            "return 1: return ends the function with a status the caller tests (if ! validate \"$rec\"; then ... fi or validate || handle) — exit terminates the entire shell running the script",
+            "return can only signal 0, so failure must be communicated through a global variable instead",
+            "The function should call kill $$ so only its own process group stops"
+          ],
+          "answer": 1,
+          "why": "Functions run in the caller's shell (unless in a pipeline/subshell), so exit inside one is exit everywhere — the function's author borrowed authority over the whole process. return N hands back a status in the same exit-status language every command speaks, and the caller — the layer that knows whether one bad record is fatal — decides. Subshell-wrapping every call is a workaround that also isolates variables the function may legitimately need to set.",
+          "hint": "Whose process does exit end when it runs inside a function?",
+          "objectives": [
+            "Control structures — functions, return versus exit"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc15",
+          "title": "Loop variable that clobbered the caller",
+          "situation": "A function loops with for file in \"$@\" and sets a progress variable also named file's companion, count — both without local. After the function returns, the main script's own count (tracking processed archives) has been overwritten by the function's last value.",
+          "prompt": "What discipline prevents this class of bug?",
+          "evidence": [],
+          "choices": [
+            "Prefix all function variables with the function name by convention and rely on reviewers",
+            "Run every function in a pipeline so it executes in a subshell and cannot affect the parent",
+            "Declare function internals with local (local file count=0 at the top): locals are scoped to the function (dynamically, so its callees see them) and the caller's same-named variables survive the call untouched",
+            "Rename the caller's variables instead, since functions have naming priority"
+          ],
+          "answer": 2,
+          "why": "Bash variables are global by default; a function assigning count assigns the script's count. local is the manual's mechanism for function-private state, with dynamic scoping as the documented caveat (a callee can see its caller's locals — a reason to keep names specific). Conventions without enforcement decay, and pipeline subshells isolate everything, including results the function exists to produce.",
+          "hint": "By default, whose count does an assignment inside a function modify?",
+          "objectives": [
+            "Control structures — functions and local scope"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "bash-redirection",
+      "name": "Redirection & Pipelines",
+      "summary": "Moving bytes between files, descriptors, and commands: >, >>, <, 2>, &>, here-documents and here-strings, descriptor duplication, tee, process substitution, and pipelines with pipefail. This domain follows the manual's Redirections chapter and the pipeline rules — including that each pipeline element may run in a subshell, and what that means for variables set inside one.",
+      "key_points": [
+        "Every command starts with three open descriptors: 0 standard input, 1 standard output, 2 standard error; redirections (n>, n>>, <, 2>&1, &>) rewire them before the command runs, in left-to-right order.",
+        "Order is semantics: cmd >file 2>&1 sends both streams to file, but cmd 2>&1 >file sends errors to the old stdout (the terminal) and output to file — 2>&1 duplicates the current target of 1 at that moment.",
+        "Here-documents (<<EOF, <<-EOF for tab-stripping) feed a multi-line block as stdin, with expansion inside unless the delimiter is quoted (<<'EOF'); here-strings (<<< word) feed a single line.",
+        "A pipeline connects stdout of each stage to stdin of the next and its exit status is the last command's — set -o pipefail makes it the rightmost non-zero status instead, so a failing producer is not hidden by a successful consumer.",
+        "Process substitution <(cmd) and >(cmd) presents a command's output or input as a /dev/fd file — for tools that demand filenames (diff, comm) or multi-stream consumers (tee >(…) >(…)) where a pipe offers only one stream path."
+      ],
+      "scenarios": [
+        {
+          "id": "bash-sc16",
+          "title": "Errors that stayed on screen",
+          "situation": "A cron job runs report >report.log 2>&1 expecting a silent log, and it works — but the 'fixed' version a colleague reordered, report 2>&1 >report.log, mails error output to the owner every night while the log holds only normal output.",
+          "prompt": "Why does the order decide where errors go?",
+          "evidence": [],
+          "choices": [
+            "2>&1 only works as the final token of a command, so the first form is the only legal one",
+            "Cron strips the second redirection for security, so one of the two forms is ignored",
+            "The > operator captures errors by default and 2>&1 is a no-op decoration",
+            "Redirections are applied left to right, each duplicating current targets: in 2>&1 >file, descriptor 2 first copies stdout's current target (the terminal/cron mail), and only then is stdout moved to the file; >file 2>&1 moves stdout first, so the copy lands in the file"
+          ],
+          "answer": 3,
+          "why": "2>&1 does not mean 'errors to the same place as output, eventually' — it means 'make descriptor 2 a copy of descriptor 1 right now'. Sequence is the entire semantics: duplicate after the move and errors follow output into the file; duplicate before it and errors keep the original destination forever. This is the manual's duplicating-file-descriptors rule in its purest form.",
+          "hint": "At the instant 2>&1 is processed, where is descriptor 1 pointing?",
+          "objectives": [
+            "Redirection & pipelines — redirection order and 2>&1"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc17",
+          "title": "Here-doc that expanded too much",
+          "situation": "A script generates a config file with a here-document containing literal $ signs (a password template and a shell snippet for another machine). The generated file arrives with those $ expressions expanded — or emptied — by the generating shell.",
+          "prompt": "What control decides whether a here-doc expands?",
+          "evidence": [],
+          "choices": [
+            "Quote the delimiter — <<'EOF' makes the body fully literal; unquoted <<EOF performs parameter, command, and arithmetic expansion on the body as it is read",
+            "Prefix each literal $ with two backslashes so the here-doc parser skips it",
+            "Write the body to the file with echo -e instead, since here-docs always expand",
+            "Set -o noglob around the here-doc to disable its expansions"
+          ],
+          "answer": 0,
+          "why": "A here-document is expanded like a double-quoted string unless its delimiter word is quoted (in any form — 'EOF', \"EOF\", or \\EOF), which is the designed switch between 'template with substitutions' and 'literal block'. Doubling backslashes only escapes individual dollars and is unmaintainable across a whole snippet; noglob governs filenames, not here-doc expansion.",
+          "hint": "What single change to the << line flips the body from template to literal?",
+          "objectives": [
+            "Redirection & pipelines — here-documents and quoted delimiters"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc18",
+          "title": "Pipeline success that hid a failure",
+          "situation": "A backup pipeline runs dump | gzip > backup.gz and the wrapper checks $? — always 0 in tests — yet one night's archive is a truncated gzip of a failed dump, discovered weeks later. gzip succeeded at compressing the partial stream it received.",
+          "prompt": "What makes the pipeline report the producer's failure?",
+          "evidence": [],
+          "choices": [
+            "Check PIPESTATUS[0] is enough in the script's current form, because $? already aggregates all stages",
+            "set -o pipefail: the pipeline's status becomes the last non-zero status among its commands, so dump's failure surfaces through $? instead of being masked by gzip's success",
+            "Move gzip's output redirect to dump so the first command owns the final status",
+            "Add 2>&1 to the pipeline so the error text enters the archive and can be grepped later"
+          ],
+          "answer": 1,
+          "why": "By default a pipeline's exit status is defined as its last command's — a rule that makes $? answer 'did the consumer finish', not 'did everything work'. pipefail changes exactly that definition, which is why backup and build scripts set it (often beside set -e). PIPESTATUS is the manual alternative — reading it is a valid design too, but claiming $? already aggregates is the misconception that hid the failure.",
+          "hint": "Whose exit status does $? report for a pipeline, by default?",
+          "objectives": [
+            "Redirection & pipelines — pipeline exit status and pipefail"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc19",
+          "title": "The counter that reset after the loop",
+          "situation": "Statistics are accumulated in a while loop fed by a pipeline: grep pattern file | while read -r line; do count=$((count+1)); done. After the loop, count is still 0 in the author's interactive Bash — yet the same script 'worked' for a colleague testing a variant.",
+          "prompt": "What is the structural cause and a reliable fix?",
+          "evidence": [],
+          "choices": [
+            "read consumes the count variable as part of its input splitting; renaming it fixes the loop",
+            "The loop needs export count before it starts so the subshell inherits the updates",
+            "Pipeline stages may run in subshells — in Bash the last stage (the loop) runs in a subshell environment, so its assignments vanish when it ends; feed the loop by redirection or process substitution instead (while ...; done < <(grep pattern file)) so the loop runs in the current shell",
+            "grep buffered its output, so the loop body never actually ran"
+          ],
+          "answer": 2,
+          "why": "Bash runs each pipeline element in a subshell environment (with lastpipe / non-interactive nuances aside, scripts cannot rely on pipeline-stage assignments surviving). The assignments were real — they simply lived and died in the child environment. Redirecting the loop's stdin from a process substitution keeps the loop in the current shell while still streaming grep's output — the standard pattern, alongside reading the whole input first.",
+          "hint": "In which shell environment did the loop's assignments live?",
+          "objectives": [
+            "Redirection & pipelines — pipelines, subshells, and process substitution"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc20",
+          "title": "diff wants two filenames",
+          "situation": "A task compares the sorted output of two commands. The temporary-file approach (run both, sort into files, diff, clean up) keeps leaving litter and racing with other runs. diff insists on filename arguments, and a pipe can only carry one stream anyway.",
+          "prompt": "What construct gives commands filename-shaped endpoints?",
+          "evidence": [],
+          "choices": [
+            "Named pipes must be created with mkfifo first; process substitution is only a macOS feature",
+            "Feed one command's output on stdin and use diff - for the second — but diff accepts only one - operand, so the other stream still needs a file",
+            "Join both outputs with tee into one file and diff the file against itself",
+            "Process substitution: diff <(cmd1 | sort) <(cmd2 | sort) — each <( ) runs its command and expands to a /dev/fd path that diff opens as a file, with no temp files to manage"
+          ],
+          "answer": 3,
+          "why": "<(list) is defined for exactly this impedance mismatch: tools that open named files, fed by commands that produce streams. The shell substitutes a file-descriptor path, the tool reads it like a file, and cleanup is automatic. mkfifo is the manual alternative process substitution was built to replace, and diff's single - slot is the limitation stated in the problem.",
+          "hint": "What expands to a readable path whose contents are a command's output?",
+          "objectives": [
+            "Redirection & pipelines — process substitution"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "bash-jobs",
+      "name": "Job Control & Signals",
+      "summary": "Running work in the background of an interactive shell and communicating with processes by signal: jobs, fg/bg, Ctrl-Z suspension, disown, wait, kill, and trap. This domain follows the manual's Job Control chapter and its treatment of signals and traps — including which signals can be trapped, why SIGKILL and SIGSTOP cannot, and how trap ... EXIT and ERR extend scripting control.",
+      "key_points": [
+        "A job is a pipeline under the shell's control: & starts it asynchronously, jobs lists it, %n names it, fg brings it to the foreground, bg resumes it in the background, and Ctrl-Z (SIGTSTP) suspends the foreground job.",
+        "Job control requires an interactive shell with monitor mode (set -m); scripts are normally non-interactive, so their background work is managed with $!, wait, and signals rather than % job specs.",
+        "kill sends signals (default SIGTERM); SIGKILL (9) and SIGSTOP cannot be caught, blocked, or ignored — which is why kill -9 is a last resort that denies the process any cleanup.",
+        "trap runs a command when the shell receives a signal or on pseudo-signals EXIT, ERR, DEBUG, RETURN: trap 'rm -f \"$tmp\"' EXIT is the standard guaranteed-cleanup idiom, and traps on INT/TERM let long scripts shut down deliberately.",
+        "wait collects background jobs and reports their statuses (wait with no arguments waits for all; wait %n or wait $pid targets one) — a script that backgrounds work without waiting orphans both the work and its failures."
+      ],
+      "scenarios": [
+        {
+          "id": "bash-sc21",
+          "title": "Suspended, resumed, owned",
+          "situation": "A long compile is running in the foreground when an urgent command is needed. The user presses Ctrl-Z, runs the urgent command, and wants the compile back in the foreground — then, reconsidering, wants it in the background so the terminal stays free, and finally wants it to survive logout.",
+          "prompt": "What sequence of job-control steps serves all three decisions?",
+          "evidence": [],
+          "choices": [
+            "Ctrl-Z suspends it (jobs shows it stopped); fg %1 returns it to the foreground, or bg %1 resumes it in the background; disown (or disown -h) removes it from the shell's job table so logout's SIGHUP does not reach it",
+            "Ctrl-C then restart with nohup is the only path; a suspended job cannot change state",
+            "bg works only on jobs started with &, never on suspended foreground jobs",
+            "The job must be killed and relaunched under screen because shells cannot detach running jobs"
+          ],
+          "answer": 0,
+          "why": "Job control is a state machine the shell manages: suspension via SIGTSTP, fg/bg to move a stopped or background job between states, and disown to sever the shell's ownership (and its logout SIGHUP) afterward. Restarting under nohup solves a different moment (before launch); once a job exists under job control, its own builtins govern it.",
+          "hint": "Which builtins move a job between stopped, foreground, background, and disowned?",
+          "objectives": [
+            "Job control & signals — fg, bg, jobs, disown"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc22",
+          "title": "The trap that never fired",
+          "situation": "A cleanup trap is installed as trap 'cleanup' KILL TERM. On shutdown the TERM path works in testing, but the author also relies on the KILL entry for 'when the process is force-killed', and that cleanup demonstrably never runs.",
+          "prompt": "What is wrong with the trap list?",
+          "evidence": [],
+          "choices": [
+            "KILL must be spelled SIGKILL in trap for the handler to register",
+            "The trap command was quoted incorrectly; double quotes would have registered both signals",
+            "SIGKILL cannot be trapped, blocked, or ignored — by design no handler runs; cleanup design must assume -9 means no cleanup, and use TERM (with a grace period) as the signal that triggers orderly shutdown",
+            "cleanup is not exported, so signal handlers cannot call it"
+          ],
+          "answer": 2,
+          "why": "The manual and POSIX agree: SIGKILL and SIGSTOP are the two uncatchable signals — the kernel ends or freezes the process without delivering a chance to respond, which is precisely their purpose as the operator's final authority. Any design needing cleanup must negotiate via catchable signals (TERM, INT, HUP) and treat -9 as 'state may be inconsistent', not as a notification.",
+          "hint": "Which signals is a process forbidden from handling, no matter what it registers?",
+          "objectives": [
+            "Job control & signals — trap and uncatchable signals"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc23",
+          "title": "Waiting for the wrong thing",
+          "situation": "A script launches three conversions with & and immediately archives the output directory. The archive routinely misses the slowest conversion's files, and adding sleep 10 'fixes' it until a slower input appears.",
+          "prompt": "What is the deterministic synchronization?",
+          "evidence": [],
+          "choices": [
+            "jobs -r in a polling loop with sleep 0 is the only way to detect job completion",
+            "wait: with no arguments it blocks until all background jobs finish (and their statuses can be collected per job with wait $pid); the archive step then runs after completion, however long that takes",
+            "Redirect each job's output to a file and check file sizes to infer completion",
+            "The & operator needs a following fg to mark the jobs as required before archiving"
+          ],
+          "answer": 1,
+          "why": "wait exists to replace timing guesses with a guarantee: the shell knows its children's states exactly, and wait (bare, or per PID captured from $! at launch) returns when they actually finish, carrying their exit statuses — which also turns 'archive missed files' plus 'a conversion failed silently' into one checkable design. Polling and sleeps re-implement the kernel's bookkeeping, badly.",
+          "hint": "What builtin blocks until background jobs have actually finished?",
+          "objectives": [
+            "Job control & signals — wait and background synchronization"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc24",
+          "title": "Temp files that outlived a Ctrl-C",
+          "situation": "A script creates a temp directory, works in it for minutes, and removes it at the end. Users interrupt with Ctrl-C and the directories accumulate; an EXIT-path cleanup was added but placed in a helper the script sometimes skips.",
+          "prompt": "What is the robust placement and mechanism?",
+          "evidence": [],
+          "choices": [
+            "Put the rm command as the script's final line; interruptions still reach it because shells flush pending commands",
+            "Trap SIGINT with an empty handler so Ctrl-C is ignored and the script always reaches its last line",
+            "Name temp directories with $$ so a weekly cron can guess and delete them safely",
+            "trap 'rm -rf \"$tmpdir\"' EXIT installed once, immediately after the temp directory is created: the EXIT trap runs on normal exit, on exit via error, and after a trapped INT terminates the script — cleanup follows the resource, not the code path"
+          ],
+          "answer": 3,
+          "why": "EXIT is the pseudo-signal designed for 'however this shell ends': it fires on normal completion, on exit N, and when a fatal signal's handling ends the script (with INT/TERM also trapped or defaulting through exit paths the trap still runs as the shell exits). Installing it at resource creation — before any branch that might skip sections — is what makes the guarantee structural rather than hopeful. Ignoring INT merely trades litter for an unkillable script.",
+          "hint": "Which trap condition runs on every way out of the script?",
+          "objectives": [
+            "Job control & signals — trap EXIT for guaranteed cleanup"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc25",
+          "title": "kill's default and the ignored TERM",
+          "situation": "An operator runs kill 4242 on a hung service; the process remains. A second operator immediately reaches for kill -9. The service's logs later show it received TERM and was mid-way through a deliberate 30-second drain that the -9 cut off.",
+          "prompt": "What should the first operator have understood?",
+          "evidence": [],
+          "choices": [
+            "kill's default signal is SIGTERM, a request the process may handle — this one was draining connections by design; the correct escalation is to wait the documented grace period (checking the job/process state) before SIGKILL, which cannot be handled and forfeits all cleanup",
+            "kill without a signal sends SIGKILL already, so the process surviving proves it is a zombie",
+            "TERM is only advisory text in the log; processes cannot actually respond to it",
+            "The service ignored TERM illegally, so -9 immediately is the sanctioned response"
+          ],
+          "answer": 0,
+          "why": "Signals are a conversation with defined politeness levels: TERM asks (and well-built services use it for graceful drain), KILL commands (and the kernel enforces it instantly, mid-write if necessary). 'Still present seconds after TERM' is compatible with healthy shutdown in progress — the discipline is TERM, observe, escalate only after the grace window, because -9's guarantee (it stops) is inseparable from its cost (nothing finishes).",
+          "hint": "Is TERM an order the kernel enforces, or a request the process may honor?",
+          "objectives": [
+            "Job control & signals — signals, SIGTERM versus SIGKILL"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "bash-practice",
+      "name": "Scripting Practice: Tests, getopts & Debugging",
+      "summary": "Writing scripts other people can operate: [[ ]] and test conditions chosen well, getopts option parsing, exit-status discipline, and the debugging toolkit — set -e/-u/-o pipefail and their limits, set -x tracing, ShellCheck-style review habits, and the #!/usr/bin/env bash shebang that decides which shell and version actually runs your code.",
+      "key_points": [
+        "getopts parses short options inside a while loop with an optstring (leading : for silent error handling, letter: for options taking arguments), exposing $OPTARG and $OPTIND; after the loop, shift $((OPTIND-1)) leaves the positional arguments.",
+        "set -e (errexit) stops a script on unhandled failures but has documented blind spots — commands in conditions, in &&/|| lists (except the last), and in pipelines without pipefail do not trigger it — so it is a safety net, never the whole error strategy.",
+        "set -u (nounset) makes expanding an unset variable an error, catching typos in variable names at the moment of expansion; ${var:-} remains the explicit 'may be legitimately empty' spelling.",
+        "set -x (xtrace) prints each command after expansion prefixed by $PS4 before executing it — the first debugging tool to reach for — and scripts are run as bash -x script or with set -x/-x regions around the suspect part.",
+        "The shebang is a contract: #!/usr/bin/env bash finds Bash on PATH (portable across systems where bash is not /bin/bash, e.g. where /bin/sh is dash or /bin/bash is an ancient 3.2), while #!/bin/sh promises POSIX sh and forbids Bashisms like arrays and [[ ]]."
+      ],
+      "scenarios": [
+        {
+          "id": "bash-sc26",
+          "title": "Options parsed by hand, badly",
+          "situation": "A script parses -o output and -v with a hand-written case over $1 and a thicket of shifts. Adding -h breaks argument order, flags after the first filename are ignored, and combined -vo file is rejected. The maintainer asks for the standard mechanism.",
+          "prompt": "What replaces the hand-rolled parser?",
+          "evidence": [],
+          "choices": [
+            "A getopt long-option table copied from C, since Bash has no built-in option parser",
+            "getopts: while getopts ':o:vh' opt; do case $opt in o) out=$OPTARG;; v) verbose=1;; h) usage;; :) missing-arg error;; \\?) unknown-option error;; esac; done, then shift $((OPTIND-1)) to expose the operands",
+            "Parse options after the operands instead, requiring flags to come last by convention",
+            "Keep manual parsing but sort \"$@\" first so flags always arrive in a fixed order"
+          ],
+          "answer": 1,
+          "why": "getopts is the shell's own option parser, built for exactly the failure list shown: clustered flags (-vo), option arguments ($OPTARG), distinguishable errors (unknown \\? versus missing-argument : under a leading-colon optstring), and a clean handoff to operands via OPTIND. Hand parsers re-derive these semantics and reliably miss two of them; external getopt exists for long options but is not needed to fix short-option handling.",
+          "hint": "Which builtin knows about clustered flags, option arguments, and OPTIND?",
+          "objectives": [
+            "Scripting practice — getopts option parsing"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc27",
+          "title": "set -e and the failure that walked past",
+          "situation": "A script begins with set -e, yet when an intermediate command in a pipeline fails — and when a grep in an if condition finds nothing — execution continues, and a later step overwrites good output with partial results. The author believed -e meant 'stop on any failure'.",
+          "prompt": "What are the actual rules?",
+          "evidence": [],
+          "choices": [
+            "set -e is broken in Bash 5.3 and only works when combined with set -x",
+            "The failures continued because the script lacks set -o posix, which makes -e strict",
+            "Any command's failure under -e aborts the script, so the observed continuation proves the failing commands were in a different script",
+            "errexit ignores failures in several defined contexts: commands tested by if/while/until, all but the last command of &&/|| lists, and (without pipefail) non-final pipeline stages; grep returning 1 in a condition is the mechanism working — conditions are supposed to test statuses. Add pipefail, test results explicitly where they matter, and never treat -e as complete error handling"
+          ],
+          "answer": 3,
+          "why": "The manual documents errexit's exemptions because they are features: a status being tested cannot also be an abort trigger, or if grep -q would kill the script for answering 'no'. The real gaps are pipeline masking (solved by pipefail) and unexamined results in straight-line code (solved by explicit checks or || die patterns on the steps whose failure is fatal). -e narrows the accident surface; it does not close it.",
+          "hint": "In which contexts is a failing status information rather than an abort signal?",
+          "objectives": [
+            "Scripting practice — set -e limits and pipefail"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc28",
+          "title": "The typo that expanded to nothing",
+          "situation": "A cleanup script builds a path from $STAGE_DIR and runs rm -rf \"$TARGET_DIR/$sub\" — except one run had TARGET_DIR misspelled as TRAGET_DIR in an edit, expanding to empty, and the resulting path pointed at the filesystem root's child. Only luck (a read-only mount) prevented loss.",
+          "prompt": "Which shell option turns this typo class into an immediate, safe failure?",
+          "evidence": [],
+          "choices": [
+            "set -x would have printed the expanded command, and printing counts as protection",
+            "set -u (nounset): expanding an unset variable becomes an error that stops the script at the typo, before rm ever runs; intentional may-be-empty expansions are written ${var:-} explicitly",
+            "Declaring every variable with declare at the top prevents misspellings elsewhere",
+            "rm needs the -i flag in scripts so an operator confirms each deletion"
+          ],
+          "answer": 1,
+          "why": "nounset converts silent emptiness — the most dangerous value a path variable can hold — into a loud failure at the exact line of the misspelling. Tracing (-x) only documents the disaster, declarations do not police later typos, and interactive confirmation is unavailable (and unscalable) in automation. Pairing set -u with ${var:?} assertions on critical paths is the standard defense in depth for destructive scripts.",
+          "hint": "Which option makes an unset variable a fatal error instead of an empty string?",
+          "objectives": [
+            "Scripting practice — set -u and defensive scripting"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc29",
+          "title": "Tracing the wrong layer",
+          "situation": "A script misbehaves only when run whole; individual functions test fine. The author adds echo statements at guessed points and rebuilds after each run, learning slowly. A senior suggests the shell can narrate its own execution.",
+          "prompt": "What is the technique and its tuning?",
+          "evidence": [],
+          "choices": [
+            "Run the script under strace, which shows shell-level command execution",
+            "Add set -v, which prints commands exactly as expanded",
+            "set -x (xtrace): after expansion, each command is printed with the $PS4 prefix (customizable to include $LINENO and the function name) before it runs — enable it for the whole script (bash -x) or bracket the suspect region with set -x / set +x",
+            "Insert exit after each function so the script can be run in slices"
+          ],
+          "answer": 2,
+          "why": "xtrace is the debugger built into the language: it shows commands as the shell actually formed them — after all expansions — which is precisely the layer where quoting and variable bugs live, and where echo statements (placed before expansion, in the author's guessed spots) cannot see. strace traces system calls of processes, a layer below the shell's decisions; set -v echoes input lines unexpanded. Scoped set -x regions keep the narration readable.",
+          "hint": "Which mode shows each command after expansion, just before it executes?",
+          "objectives": [
+            "Scripting practice — debugging with set -x and PS4"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "bash-sc30",
+          "title": "Works in the terminal, fails from cron",
+          "situation": "A script using arrays and [[ ]] runs perfectly interactively but fails under cron with 'array: syntax error' style messages from a different shell. Its first line is #!/bin/sh because 'sh is bash on Linux anyway'.",
+          "prompt": "What is the defect and the correct contract?",
+          "evidence": [],
+          "choices": [
+            "The shebang is the contract: /bin/sh is not guaranteed to be Bash (it is dash on Debian/Ubuntu, and cron invokes the script through its shebang) — a script using Bash features must declare #!/usr/bin/env bash (or /bin/bash where that path is certain); #!/bin/sh promises POSIX features only",
+            "Cron runs an older Bash because it uses a restricted PATH; exporting a newer PATH in the script fixes the dialect",
+            "Arrays are an interactive-only feature, so the script must be rewritten without them for cron",
+            "The script needs set -o posix off at the top to unlock Bash syntax under sh"
+          ],
+          "answer": 0,
+          "why": "Which interpreter runs a script is decided by its first line, not by the developer's terminal. On this system sh is a POSIX shell without arrays or [[ ]], so the 'syntax errors' are another interpreter correctly rejecting a foreign dialect — and the author's interactive success came from invoking bash explicitly. env bash is the portable declaration (it also avoids ancient /bin/bash 3.2 on systems like macOS); alternatively, write to the POSIX subset and keep /bin/sh honestly.",
+          "hint": "What decides which shell interprets a script file — the terminal, or its first line?",
+          "objectives": [
+            "Scripting practice — shebang and POSIX versus Bash"
+          ],
+          "mins": 2
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "bash-syntax",
+      "title": "The Shell Reads Before It Runs",
+      "concepts": [
+        "Every surprising shell behavior becomes predictable once you respect the two-phase model: the shell first reads and parses a complete command — tokenizing on metacharacters, recognizing reserved words and comments, applying quoting — and only then performs expansions and execution. A # placed where a word begins comments out redirections that visually follow your command; a quote opened in one place changes how characters fifty columns later are classified. When output baffles you, ask first what the parser saw, not what the command did.",
+        "Quoting is the parser's control surface, and Bash offers three main instruments with distinct guarantees. Single quotes are absolute: nothing inside is special, not even backslash. Double quotes are selective: whitespace and glob characters are protected, but parameter, command, and arithmetic expansion still occur, and backslash retains power only before $, `, \", \\, and newline. ANSI-C quoting ($'...') is the specialist: it builds a word while interpreting C-style escapes, which is how a literal tab or newline enters an argument without a file or a printf detour.",
+        "Commands combine into lists, and lists are governed by exit status with deliberately simple rules: && and || share one precedence level and evaluate strictly left to right, each acting on the status accumulated so far. This is why a && b || c runs c when a fails, not only when b fails — the construct reads as a narrative ('do this, and on success that; on any failure, this'), and any design where different failures need different remedies deserves an if statement that names them.",
+        "Finish the model with what a command returns: an exit status from 0 to 255, where 0 means success by convention and every builtin and compound command defines its own. if, while, until, &&, and || all consume statuses; there is no separate boolean type hiding underneath. Internalizing 'everything is a command, every command returns a status' dissolves a dozen special cases — tests are commands ([ is literally a builtin), assignments return statuses, even a bare arithmetic expression (( )) is a command whose status reports whether its value was zero."
+      ],
+      "example": {
+        "lang": "bash",
+        "code": "#!/usr/bin/env bash\n# Quoting choices, made deliberately:\nname='Ada Lovelace'\necho \"Report for $name\"        # double: expansion happens\necho 'Literal $name stays'      # single: nothing expands\nprintf '%s\\n' $'col1\\tcol2'     # ANSI-C: real tab in the word\nbuild && test || rollback       # left-to-right: any failure rolls back"
+      },
+      "pitfalls": [
+        "Putting a # comment before a redirection on the same line, silently commenting the redirect out.",
+        "Assuming a && b || c attaches the fallback to b only — precedence is equal and left-associative.",
+        "Using single quotes around text that needs one expansion, then bolting on concatenation acrobatics."
+      ],
+      "try_it": "Write three lines that print the same sentence three ways — with $HOME expanded, with $HOME literal, and with a real tab between two fields — using double quotes, single quotes, and $'...' respectively. Then predict, before running, what cmd1 && cmd2 || cmd3 does when cmd1 fails, and verify with echo $?."
+    },
+    {
+      "domain_id": "bash-expansion",
+      "title": "Expansion Is a Pipeline of Its Own",
+      "concepts": [
+        "Before a command runs, each of its words passes through a fixed sequence of transformations, and the manual's order is the debugging tool: brace expansion first (generating word lists from {a,b} and {1..9}), then tilde, then parameter, arithmetic, and command expansion together, then word splitting of unquoted results, then filename expansion, and finally quote removal. A bug at any stage wears the costume of the stages after it — a filename splitting in two is really an unquoted expansion meeting word splitting, and a variable's * matching files is globbing acting on expansion output.",
+        "Parameter expansion is a small language for treating absence and shape on purpose. The colon forms (:-, :=, :?, :+) treat null as unset, the colon-less forms react only to truly unset; :? turns a missing configuration value into an immediate, self-describing failure, and := makes a default stick for the rest of the script. Pattern operators (${var#pat}, ${var%%pat}, ${var/pat/rep}) handle the everyday string work — stripping directories, extensions, and prefixes — that beginners reflexively pipe through basename, dirname, and sed at ten times the cost.",
+        "The special parameters are the shell narrating itself: $? for the last status (read it before anything overwrites it), $$ and $! for process IDs that job management is built from, $# and the positional parameters for the script's own interface, and the quoted pair \"$@\" (each argument, one word — the only faithful forwarding) versus \"$*\" (one joined word — for display strings, not forwarding). Arrays extend the same ideas to values you build yourself: \"${arr[@]}\" quoted is the array's \"$@\", and unquoted array expansions split and glob just like any other unquoted expansion.",
+        "Arithmetic lives in its own contexts — $(( )) to compute a value, (( )) to test or assign, let and declare -i as alternatives — and inside them, bare names are variables and leading 0 means octal (with 10# as the escape hatch). The standing rule that ties the whole domain together is quoting discipline: quote every expansion that carries data (\"$var\", \"$@\", \"${arr[@]}\"), and leave unquoted only the expansions whose splitting or globbing you have deliberately chosen. Nearly every classic shell bug — filenames with spaces, empty variables vanishing from tests, user input globbing — is that rule, broken once."
+      ],
+      "example": {
+        "lang": "bash",
+        "code": "#!/usr/bin/env bash\nfile=${1:?usage: process FILE}          # :? fails loudly when absent\nstem=${file%.*}                          # shortest suffix off: archive.tar\next=${file##*.}                          # longest prefix off:  gz\ncount=$((count + 1))                     # arithmetic context\nprintf 'stem=%s ext=%s args=%s\\n' \"$stem\" \"$ext\" \"$#\"\nrun_tool \"$@\"                            # faithful forwarding"
+      },
+      "pitfalls": [
+        "Leaving expansions unquoted and debugging the splitting/globbing symptoms instead of the cause.",
+        "Using ${var%%.*} to strip an extension, deleting from the first dot instead of the last.",
+        "Forwarding arguments with $* or unquoted $@, shredding any argument that contains a space."
+      ],
+      "try_it": "Given the filename release-2.4.1.tar.gz in a variable, produce with pure parameter expansion: the full stem (release-2.4.1), the final extension (gz), and everything after the first dash. Then write a two-line wrapper that forwards its arguments to printf with \"$@\" and show, with a spaced argument, how $* forwarding differs."
+    },
+    {
+      "domain_id": "bash-control",
+      "title": "Branch, Loop, and Factor With Statuses",
+      "concepts": [
+        "All shell control flow is one idea repeated: run a command, branch on its status. if simply makes it explicit, and the command it runs is most often a test — [ (POSIX test, a real builtin whose arguments are parsed by the shell first, so operands must be quoted against emptiness and spaces) or [[ ]] (Bash's conditional expression, where operands are protected from splitting and globbing, patterns may appear on the right of ==, and =~ brings in extended regular expressions whose pattern must stay unquoted to stay a pattern). Choosing [[ ]] in Bash scripts removes an entire category of quoting accidents.",
+        "case is the branch structure for one value with many shapes: patterns are globs (with extglob available for richer matches), | offers alternatives, and the three terminators encode three intentions — ;; stop, ;& fall into the next body, ;;& test the next patterns. It reads better than an elif ladder whenever the same word is being classified, and its status and structure make exhaustive handling (including a *) default with a usage error) easy to review.",
+        "Loops follow their data: for over an explicit word list (glob results preferred over parsed ls output, always), while/until over a status re-tested each round (while IFS= read -r line is the canonical file-reading idiom precisely because read returns failure at end of file), and arithmetic for (( )) when counting. break and continue are the local steering, and every loop's own exit status is defined (last command executed, or zero if the body never ran) — a fact that matters when loops sit inside conditions or set -e scripts.",
+        "Functions package commands under a name with a private argument list ($1.. inside the function are the function's, $0 stays the script's) and a status returned by return — never exit, which abandons the whole script from inside a subroutine. local declares the function's working variables; without it, every assignment is global and functions interfere through names neither author knew they shared. Bash scoping is dynamic (a function sees its caller's locals), which rewards specific names even for locals in deeply called helpers."
+      ],
+      "example": {
+        "lang": "bash",
+        "code": "#!/usr/bin/env bash\nclassify() {\n    local path=$1\n    case $path in\n        *.tar.gz|*.tgz) echo 'tarball' ;;\n        *.zip)          echo 'zip archive' ;;\n        *.log)          echo 'log file' ;;\n        *)              echo 'unknown' ;;\n    esac\n}\nif [[ $1 =~ ^[a-z]+-[0-9]+$ ]]; then echo 'release-shaped name'; fi\nclassify \"$1\""
+      },
+      "pitfalls": [
+        "Testing an unquoted variable with [ ], so empty or spaced values corrupt the test's argument count.",
+        "Quoting a =~ pattern and silently converting a regex match into a literal string match.",
+        "Ending a function with exit and terminating the caller's whole script on a local failure."
+      ],
+      "try_it": "Write classify() as an if/elif ladder first, then as case; note which version a reviewer can extend safely. Then write a while read loop that numbers the lines of a file, using a local counter inside a function, and confirm the caller's variable of the same name is unchanged afterwards."
+    },
+    {
+      "domain_id": "bash-redirection",
+      "title": "Descriptors Are the Real Interface",
+      "concepts": [
+        "Programs do not read 'the terminal' or write 'the screen'; they read descriptor 0 and write descriptors 1 and 2, and redirection is the shell rewiring those descriptors before the program starts. That single model explains the whole chapter: > truncates and connects 1 to a file, >> appends, < connects 0 to a file, 2> does the same for errors, and &> is shorthand for both. Because rewiring happens in the shell, it works identically for builtins, functions, and external commands — and because it happens before execution, a command cannot tell whether its output goes to a screen, a file, or a pipe.",
+        "Descriptor duplication makes order a semantic choice: n>&m copies the current target of m into n at the moment the redirection is processed, and redirections process left to right. Hence >file 2>&1 (move 1 to the file, then copy it into 2 — both to the file) versus 2>&1 >file (copy the terminal into 2, then move 1 — errors stay on the terminal). The same mechanism opens files for both reading and writing (exec 3<>file), moves descriptors (n>&- closes, n>&m- moves), and underlies every logging idiom worth trusting, including sending a function's errors to the caller's log with a single trailing redirection on the compound command.",
+        "Feeding input has its own forms. Here-documents deliver multi-line input with their delimiter as the expansion switch — quoted delimiter for literal bodies (generated scripts, SQL, JSON with $ in it), unquoted for templates — and <<- strips leading tabs so here-docs can indent with code. Here-strings (<<<) deliver one line, ideal for feeding a variable into a command without an echo pipeline. Both avoid the useless-use-of-echo pattern and the extra process that comes with it.",
+        "Pipelines wire one command's 1 to the next command's 0, run the stages concurrently, and report — by default — only the last stage's status, which is why pipefail belongs in scripts whose producers can fail. Each stage runs in a subshell environment in scripts, so state set inside a pipeline stage (including a while loop hung on the end of one) does not survive it; process substitution (<( ) and >( )) sidesteps that limit by presenting command streams as filenames, letting the loop live in the current shell and letting diff, comm, and tee work with streams as if they were files."
+      ],
+      "example": {
+        "lang": "bash",
+        "code": "#!/usr/bin/env bash\nset -o pipefail\n# Both streams to one log, in the order that actually works:\nrun_backup >backup.log 2>&1\n# Count matching lines in the CURRENT shell (no pipeline subshell):\ncount=0\nwhile IFS= read -r line; do count=$((count+1)); done < <(grep ERROR app.log)\n# Two streams, two files, one pass:\ndiff <(sort names-a.txt) <(sort names-b.txt)"
+      },
+      "pitfalls": [
+        "Writing 2>&1 >file and reporting that errors are 'going to the log' — the duplication copied the old target.",
+        "Forgetting pipefail, so a failed producer is masked by its successful consumer and $? lies green.",
+        "Accumulating state in a loop attached to a pipeline, then wondering why the totals are zero afterwards."
+      ],
+      "try_it": "Run a command that emits both output and an error three ways — plain, >file 2>&1, and 2>&1 >file — recording which stream lands where each time. Then rewrite a 'producer | while read' counting loop using process substitution and show the count surviving after the loop."
+    },
+    {
+      "domain_id": "bash-jobs",
+      "title": "Background Work, Signals, and Graceful Exits",
+      "concepts": [
+        "Job control is the interactive shell's process manager: a job is one pipeline, & starts it asynchronously, jobs lists the table, and the builtins fg, bg, and the % job-spec language move jobs between running-in-background, stopped, and foreground states. Ctrl-Z's suspension is a signal (SIGTSTP) like any other — which is why a stopped job is a state, not a failure. Two limits frame the feature: it needs an interactive shell in monitor mode, and a login shell's exit sends SIGHUP to its jobs — the fact disown (and, before launch, nohup) exists to answer.",
+        "Signals are the universal process doorbell, with a defined etiquette. SIGTERM (kill's default) is a request the process may handle, ignore briefly, or refuse by design while it drains work; SIGINT is the terminal's Ctrl-C asking an interactive program to stop; SIGHUP reports a vanished terminal or session. SIGKILL and SIGSTOP stand outside the etiquette — uncatchable by specification — so kill -9 guarantees a stop and simultaneously guarantees no cleanup, no flush, no farewell. Escalation discipline (TERM, observe a grace period, then KILL) is an engineering judgment, not impatience management.",
+        "trap converts signals from accidents into design. A trap on EXIT runs however the shell leaves — the natural home for temp-file cleanup registered the moment the resource exists. Traps on INT and TERM let long scripts finish their current unit of work and exit deliberately; trap on ERR pairs with set -e for centralized failure reporting; and the DEBUG trap underlies xtrace-style tooling. Inside functions, traps are global by default (with local traps a subtlety to reach for deliberately), and a trap's quoting follows the same rule as double versus single quotes everywhere: single quotes defer evaluation to when the trap fires — usually what cleanup wants, since variable values may change after registration.",
+        "Scripts, being non-interactive, manage background work without job specs: launch with &, capture $! immediately (it is overwritten by the next background launch), and synchronize with wait — bare for all jobs, or per-PID to collect individual statuses (wait returns that job's status, making per-job failure handling possible). A script that backgrounds work and neither waits nor traps its signals has outsourced its correctness to timing — the sleep-based 'fix' that passes every test until the slow input arrives."
+      ],
+      "example": {
+        "lang": "bash",
+        "code": "#!/usr/bin/env bash\ntmp=$(mktemp -d)\ntrap 'rm -rf \"$tmp\"' EXIT          # cleanup on every exit path\ntrap 'echo \"interrupted\" >&2; exit 130' INT TERM\nconvert_a &  pid_a=$!\nconvert_b &  pid_b=$!\nwait \"$pid_a\"; status_a=$?\nwait \"$pid_b\"; status_b=$?\necho \"a=$status_a b=$status_b\"    # failures are data, not surprises"
+      },
+      "pitfalls": [
+        "Reaching for kill -9 first, forfeiting the graceful drain the process was designed to perform.",
+        "Launching background jobs without recording $! or ever calling wait, losing both synchronization and statuses.",
+        "Registering a cleanup trap late in the script, after branches that can exit before it is installed."
+      ],
+      "try_it": "Start sleep 300 with &, suspend and resume a foreground sleep with Ctrl-Z/fg/bg, then disown a job and confirm it survives closing the shell. In a script, launch two sleeps of different lengths in the background, wait for each by PID, and print their individual exit statuses."
+    },
+    {
+      "domain_id": "bash-practice",
+      "title": "Scripts Other People Can Operate",
+      "concepts": [
+        "Operable scripts declare their interface and parse it with the standard tool: getopts. Its optstring encodes the whole grammar (a leading : selects silent error handling, a letter followed by : takes an argument), $OPTARG carries option arguments, and the case inside the loop maps letters to variables — clustering (-vo file), unknown-option and missing-argument errors, and operand handoff via shift $((OPTIND-1)) all come from the mechanism instead of from each script's improvisation. Long options belong to external getopt or a deliberate manual layer; short options hand-rolled per script is where inconsistent CLIs are born.",
+        "Defensive option sets are the second layer, chosen with their limits in view. set -u makes unset-variable expansion fatal, converting the most dangerous typo class (an empty path component in a destructive command) into an immediate stop — with ${var:-default} and ${var:?message} as the deliberate spellings for 'may be empty' and 'must exist'. set -e aborts on unhandled failure but is defined to ignore statuses being tested, all but the last command of a list, and — until pipefail joins it — non-final pipeline stages; professionals treat it as a net, and still test the outcomes that matter explicitly.",
+        "Debugging is a method, not a mood: reproduce minimally, then let the shell narrate. set -x shows every command after expansion (the exact layer quoting and variable bugs inhabit), $PS4 prefixes can carry line numbers and function names into the trace, and set -v or bash -n serve the reading and syntax-checking niches. Static review complements runtime tracing — consistent quoting, [[ ]] over [, arrays over string-splitting, and a linter pass in the editor catch in seconds what a trace would take an afternoon to corner.",
+        "Finally, the shebang is the script's first and most binding line: it chooses the interpreter (#!/usr/bin/env bash for portable Bash, #!/bin/sh only for genuinely POSIX scripts), and everything below — arrays, [[ ]], process substitution — is a promise that interpreter must be able to keep. Pair it with a usage function, meaningful exit statuses (0 success, distinct non-zero codes documented in the help), and stderr for diagnostics while stdout stays data, and the script graduates from 'works when I run it' to a tool cron, CI, and colleagues can all operate unattended."
+      ],
+      "example": {
+        "lang": "bash",
+        "code": "#!/usr/bin/env bash\nset -Eeuo pipefail\nusage() { echo \"usage: $0 [-v] [-o FILE] INPUT...\" >&2; exit 2; }\nout= verbose=0\nwhile getopts ':o:v' opt; do\n    case $opt in\n        o) out=$OPTARG ;;\n        v) verbose=1 ;;\n        :) echo \"option -$OPTARG needs a value\" >&2; usage ;;\n        \\?) echo \"unknown option -$OPTARG\" >&2; usage ;;\n    esac\ndone\nshift $((OPTIND-1))\n[ $# -ge 1 ] || usage"
+      },
+      "pitfalls": [
+        "Hand-parsing $1/shift per script, producing a CLI that rejects clusters and misorders operands.",
+        "Believing set -e handles errors: conditions, lists, and un-pipefailed pipelines all bypass it by design.",
+        "Declaring #!/bin/sh while using arrays and [[ ]] — cron will run it with a POSIX shell and it will fail there."
+      ],
+      "try_it": "Add getopts to an existing script: -h for usage, -o for an output file, -v for verbosity, with distinct errors for unknown options and missing option values. Then run it under set -u with a deliberately misspelled variable name and watch it fail at the typo instead of at the destructive command."
+    }
+  ],
+  "labs": [
+    {
+      "id": "bash-lab1",
+      "domain_id": "bash-expansion",
+      "title": "Expansion Lab: Safe File Renamer",
+      "objective": "Build a script that renames files using pure parameter expansion, surviving spaces, dotfiles, and missing arguments.",
+      "steps": [
+        "Create a sandbox directory with files including 'my report.txt', 'archive.tar.gz', and '.hiddenrc'.",
+        "Write a script that takes files as arguments and uses ${file%.*} and ${file##*.} to split stem and extension, printing both.",
+        "Guard the arguments: use ${1:?usage...} semantics or an explicit $# check so running with no arguments fails with usage on stderr.",
+        "Quote every expansion and iterate with for f in \"$@\"; test with the spaced filename and confirm it stays one word.",
+        "Detect the dotfile case: when the stem comes out empty, skip renaming and print an explanation.",
+        "Add a dry-run mode that prints intended mv commands, then a real mode; verify no file is harmed in dry-run."
+      ],
+      "checks": [
+        "The spaced filename is processed as one file throughout.",
+        "archive.tar.gz yields stem 'archive.tar' and extension 'gz'.",
+        "The dotfile is skipped with a clear message, and no-argument invocation exits non-zero with usage."
+      ]
+    },
+    {
+      "id": "bash-lab2",
+      "domain_id": "bash-redirection",
+      "title": "Redirection Drill: Logs, Errors, and a Pipeline That Cannot Lie",
+      "objective": "Construct logging and pipeline patterns whose failure behavior you can prove, including descriptor order and pipefail.",
+      "steps": [
+        "Write a small script that prints one line to stdout and one to stderr; capture both into one file with >file 2>&1 and verify contents.",
+        "Swap the order (2>&1 >file), capture again to a second file, and record what stayed on the terminal and why.",
+        "Build a two-stage pipeline whose producer fails (for example, grep for an absent pattern feeding wc) and show $? reporting success without pipefail.",
+        "Add set -o pipefail and re-run: show the pipeline now reports the producer's failure.",
+        "Replace a temp file comparison with diff <( ) <( ) process substitution on two sorted lists.",
+        "Feed a while-read counting loop from process substitution and print the final count after the loop."
+      ],
+      "checks": [
+        "Your notes correctly predict stream destinations for both redirection orders before running them.",
+        "With pipefail the producer's failure is the pipeline's status; without it, it is masked.",
+        "The final count after the process-substitution loop equals the true number of matching lines."
+      ]
+    },
+    {
+      "id": "bash-lab3",
+      "domain_id": "bash-practice",
+      "title": "Operable Script Capstone: getopts, Traps, and Defensive Settings",
+      "objective": "Turn a fragile script into an operable tool with parsed options, guaranteed cleanup, and defensive shell settings.",
+      "steps": [
+        "Start from a script that copies files into a staging directory created with mktemp -d.",
+        "Add set -Eeuo pipefail at the top and fix everything the stricter settings expose.",
+        "Install trap 'rm -rf \"$tmpdir\"' EXIT immediately after creating the staging directory, plus an INT/TERM trap that exits 130.",
+        "Parse -o OUTPUT, -v, and -h with getopts, including distinct messages for unknown options and missing option arguments.",
+        "Run the script and interrupt it mid-work with Ctrl-C; verify the staging directory is gone.",
+        "Run it with a misspelled variable introduced temporarily and confirm set -u stops it before any file operation.",
+        "Finish with bash -n for syntax and a bash -x run of a small input, reading the trace to confirm commands are formed as intended."
+      ],
+      "checks": [
+        "Interrupting the script leaves no staging directory behind.",
+        "Unknown option and missing option-argument produce different, clear errors and a non-zero exit.",
+        "The set -u run fails at the misspelled variable with no files copied."
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "bash-sim-1",
+      "title": "The variable that printed literally",
+      "kind": "troubleshoot",
+      "domain_id": "bash-syntax",
+      "difficulty": 1,
+      "brief": "Shell Syntax & Quoting in practice. A script does echo 'Home is $HOME' in a diagnostic banner and the output shows the literal characters $HOME instead of the directory. The author expected single and double quotes to behave the same way.",
+      "steps": [
+        {
+          "symptom": "A script does echo 'Home is $HOME' in a diagnostic banner and the output shows the literal characters $HOME instead of the directory. The author expected single and double quotes to behave the same way.",
+          "evidence": [
+            [
+              "The variable that printed literally",
+              "What is the correct explanation and fix?"
+            ],
+            [
+              "hint",
+              "Which quote character turns off $-expansion entirely?"
+            ]
+          ],
+          "options": [
+            "Single quotes suppress every expansion, including parameter expansion — use double quotes (echo \"Home is $HOME\") when expansion is wanted, and single quotes only for fully literal text",
+            "$HOME is unset inside scripts, so the shell prints the name as a fallback",
+            "The banner needs backticks around $HOME to force it to execute",
+            "Single quotes expand variables only when the variable is exported first"
+          ],
+          "correct": 0,
+          "explain": "Quoting is not decoration: inside single quotes the shell performs no expansions at all, which is their purpose — protecting text like $ and * from interpretation. Double quotes protect whitespace and globbing while still allowing parameter, command, and arithmetic expansion. Export status and backticks (command substitution) are unrelated to why the name stayed literal."
+        },
+        {
+          "symptom": "A loop does for f in $(ls) and breaks on 'my report.txt', which arrives as two words, 'my' and 'report.txt'. The author tries escaping the space in the ls output after the fact.",
+          "evidence": [
+            [
+              "Filename with a space, split in two",
+              "What is the correct fix at the source?"
+            ],
+            [
+              "hint",
+              "Where did one filename become two words — at ls, or at the expansion?"
+            ]
+          ],
+          "options": [
+            "Set IFS to empty so word splitting stops everywhere in the script",
+            "Stop parsing ls: iterate the glob directly (for f in *.txt) so each filename is one word, and quote expansions (\"$f\") wherever a filename is used",
+            "Pipe ls through sed to wrap each filename in quotes before the loop reads it",
+            "Rename all files to remove spaces, since Bash cannot handle spaced names"
+          ],
+          "correct": 1,
+          "explain": "The failure is word splitting after command substitution: unquoted $(ls) output is split on IFS whitespace and glob-expanded, so spaced names shatter. Glob iteration produces one word per file by construction, and quoting \"$f\" preserves it. Mangling IFS globally breaks every other expansion in the script, and sed-piping adds a second fragile parser."
+        },
+        {
+          "symptom": "An argument meant to contain a real tab is written as 'col1\\tcol2' with ordinary quotes, and the receiving program sees a backslash and a t. printf in a colleague's script produces the tab correctly, deepening the confusion.",
+          "evidence": [
+            [
+              "A tab that stayed two characters",
+              "Which quoting form makes the escape real in the argument itself?"
+            ],
+            [
+              "hint",
+              "Which $'...' mechanism processes escapes while the word is being built?"
+            ]
+          ],
+          "options": [
+            "Double quotes: \"col1\\tcol2\" interprets all backslash escapes inside them",
+            "Single quotes plus set -o posix enables escape interpretation in arguments",
+            "ANSI-C quoting: $'col1\\tcol2' — the $'...' form interprets backslash escapes (\\t, \\n, \\\\) while constructing the word",
+            "Only command substitution can create tabs, so the argument must come from $(printf ...)"
+          ],
+          "correct": 2,
+          "explain": "Inside ordinary single or double quotes, \\t remains backslash-t (double quotes keep backslash literal except before $, `, \", \\, newline). $'...' is Bash's ANSI-C quoting, defined exactly to process C-style escapes when the word is formed. printf works because printf itself interprets its format string — a different layer doing the same job."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Quoting is not decoration: inside single quotes the shell performs no expansions at all, which is their purpose — protecting text like $ and * from interpretation.",
+      "points": 30
+    },
+    {
+      "id": "bash-sim-2",
+      "title": "Default that never assigned",
+      "kind": "troubleshoot",
+      "domain_id": "bash-expansion",
+      "difficulty": 2,
+      "brief": "Variables, Parameters & Expansion in practice. A script uses ${CONFIG:-/etc/app.conf} in five places. Each invocation works, but a later diagnostic prints CONFIG and finds it empty, and one call site computes a different default. The author expected :- to 'set the default once'.",
+      "steps": [
+        {
+          "symptom": "A script uses ${CONFIG:-/etc/app.conf} in five places. Each invocation works, but a later diagnostic prints CONFIG and finds it empty, and one call site computes a different default. The author expected :- to 'set the default once'.",
+          "evidence": [
+            [
+              "Default that never assigned",
+              "What operator matches the actual intent?"
+            ],
+            [
+              "hint",
+              "Which two-letter operator both substitutes and stores?"
+            ]
+          ],
+          "options": [
+            "Export CONFIG before the expansions so the default becomes permanent",
+            "${CONFIG:=/etc/app.conf} — := substitutes the default and assigns it to the parameter when unset or null; :- only substitutes for that one expansion and leaves the variable untouched",
+            "Use ${CONFIG-default} without the colon, which is the assigning form",
+            "Wrap the first use in eval so the substitution writes back to the variable"
+          ],
+          "correct": 1,
+          "explain": "The :- family is substitution-only; assignment is the job of := — the colon in both controls whether null counts as unset. Because :- never stored anything, each of the five sites re-derived (and one diverged). Dropping the colon changes null handling, not assignment, and eval adds risk to solve a one-character problem."
+        },
+        {
+          "symptom": "A wrapper script forwards its arguments with the line run_tool $* — and an argument 'two words' arrives at the tool as two separate arguments, corrupting a filename. Switching to unquoted $@ produces the identical breakage in testing.",
+          "evidence": [
+            [
+              "$@ torn apart",
+              "What forwarding preserves arguments exactly?"
+            ],
+            [
+              "hint",
+              "Which quoted form yields exactly one word per original argument?"
+            ]
+          ],
+          "options": [
+            "run_tool '$@' with single quotes so the shell cannot touch the arguments at all",
+            "run_tool $# so the tool receives the argument count and reconstructs the list",
+            "run_tool \"$@\" — quoted \"$@\" expands each positional parameter to its own word, preserving boundaries; $* (even quoted) joins everything into one word, and unquoted either form word-splits every argument",
+            "Shift the arguments into an array variable first, because positional parameters cannot be forwarded intact"
+          ],
+          "correct": 2,
+          "explain": "\"$@\" is the one expansion defined to reproduce the argument list exactly — one word per parameter, empties preserved. Quoted \"$*\" is a single joined string (first IFS character as glue), unquoted forms split on whitespace, and single-quoted '$@' is literal text, not the parameters at all."
+        },
+        {
+          "symptom": "To get a file's stem, a script uses ${file%%.*} on 'archive.tar.gz' and gets 'archive' when it wanted 'archive.tar'; a colleague's ${file%.*} on the dotfile '.bashrc' returns empty when the whole name should survive.",
+          "evidence": [
+            [
+              "Stripping an extension, twice wrong",
+              "What do the two operators actually do?"
+            ],
+            [
+              "hint",
+              "Shortest versus longest match — which suffix does each operator choose?"
+            ]
+          ],
+          "options": [
+            "%% removes from the left and % from the right, so the first result should have been '.gz'",
+            "The operators are buggy with multiple dots; basename and sed are required for correctness",
+            "% and %% differ only in speed, so both results indicate a locale problem",
+            "% removes the shortest matching suffix and %% the longest: ${file%.*} gives 'archive.tar' as wanted; and '.*' matches all of '.bashrc' (its only dot leads the name), so extension-stripping must special-case leading-dot files"
+          ],
+          "correct": 3,
+          "explain": "Suffix removal is anchored at the end: with pattern .*, the shortest match on archive.tar.gz is .gz (leaving archive.tar) and the longest is .tar.gz (leaving archive). Neither direction nor locale is involved. Dotfiles are the classic edge: the leading dot is part of the name, not an extension separator, so blind stripping empties it — a guard (or a case pattern) is the honest handling."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: The :- family is substitution-only; assignment is the job of := — the colon in both controls whether null counts as unset.",
+      "points": 30
+    },
+    {
+      "id": "bash-sim-3",
+      "title": "The test that broke on an empty variable",
+      "kind": "troubleshoot",
+      "domain_id": "bash-control",
+      "difficulty": 2,
+      "brief": "Control Structures & Functions in practice. A guard reads if [ $name = root ]; then. When name is empty the test errors with 'unary operator expected' and the branch is skipped — in a security check. Names with spaces break it differently again.",
+      "steps": [
+        {
+          "symptom": "A guard reads if [ $name = root ]; then. When name is empty the test errors with 'unary operator expected' and the branch is skipped — in a security check. Names with spaces break it differently again.",
+          "evidence": [
+            [
+              "The test that broke on an empty variable",
+              "What is the robust form?"
+            ],
+            [
+              "hint",
+              "How many arguments does [ actually receive when the variable is empty?"
+            ]
+          ],
+          "options": [
+            "Initialize name to a single space at the top so the test always has two operands",
+            "Replace = with -eq inside [ ], which tolerates missing operands",
+            "Quote the expansion — [ \"$name\" = root ] stops the operand from vanishing or splitting — or use Bash's [[ $name == root ]], where no word splitting or globbing occurs inside the brackets",
+            "Put the test in a subshell so its error cannot affect the surrounding script"
+          ],
+          "correct": 2,
+          "explain": "With $name empty, [ $name = root ] becomes [ = root ] — a two-argument test the builtin cannot parse, and a spaced value becomes four arguments. Quoting keeps the operand one word even when empty; [[ ]] removes splitting and globbing from the construct entirely, which is why Bash scripts prefer it. A placeholder space just changes the wrong value being compared."
+        },
+        {
+          "symptom": "Inside [[ ]], a check [[ $ver =~ ^[0-9]+\\.[0-9]+$ ]] works, but after a cleanup that moved the pattern into a variable and quoted it — [[ $ver =~ \"$pat\" ]] — nothing matches anymore, even valid versions.",
+          "evidence": [
+            [
+              "Regex match that quoted itself off",
+              "What did the quoting change?"
+            ],
+            [
+              "hint",
+              "Does =~ read its right side as a pattern or as text — and what decides?"
+            ]
+          ],
+          "options": [
+            "Regex support requires set -o posix inside scripts, which the cleanup removed",
+            "The pattern variable needs to be exported for [[ ]] to treat it as a regex",
+            "\\. inside a variable means a literal backslash plus dot in all contexts, so the pattern itself is wrong",
+            "Quoting the right-hand side of =~ forces a literal string match instead of a regular expression — keep the pattern unquoted, or store it in a variable and use [[ $ver =~ $pat ]] unquoted so it compiles as a regex"
+          ],
+          "correct": 3,
+          "explain": "=~ interprets its right operand by how it is written: unquoted (directly or via a variable) it is an extended regular expression; any quoted portion is matched literally. That rule is deliberate — it lets scripts force literal dots — but quoting the whole pattern turns metacharacters into plain text and silently kills the match. Storing regexes in variables, unquoted at use, is the standard idiom."
+        },
+        {
+          "symptom": "A case statement validating file types uses ;;& after the '*.txt' clause intending 'done', but processing continues into the '*.log' clause for the same file, applying both handlers. The author picked the terminator from memory of another language.",
+          "evidence": [
+            [
+              "Case clause that kept testing",
+              "What terminator ends a clause, and what do the others do?"
+            ],
+            [
+              "hint",
+              "Which two-character terminator actually means 'clause finished'?"
+            ]
+          ],
+          "options": [
+            ";; ends the clause — case stops. ;& falls through into the next clause's body unconditionally, and ;;& re-tests the word against the remaining patterns — both are deliberate continuation operators, not 'end' spellings",
+            "break ends a case clause in Bash; ;; is only a comment-like separator",
+            "The ;;& terminator both ends the clause and logs the match, which is what the author needed",
+            "A missing ) on the pattern is what let execution leak into the next clause"
+          ],
+          "correct": 0,
+          "explain": "Bash case offers three clause terminators because all three behaviors are useful: ;; (stop — the default assumption), ;& (execute the next body without testing, C-style fall-through), and ;;& (test the next patterns, for values that may match several categories). Choosing ;;& for 'done' inverted the intent. There is no break in case because ;; is that mechanism."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: With $name empty, [ $name = root ] becomes [ = root ] — a two-argument test the builtin cannot parse, and a spaced value becomes four arguments.",
+      "points": 30
+    },
+    {
+      "id": "bash-sim-4",
+      "title": "Errors that stayed on screen",
+      "kind": "troubleshoot",
+      "domain_id": "bash-redirection",
+      "difficulty": 3,
+      "brief": "Redirection & Pipelines in practice. A cron job runs report >report.log 2>&1 expecting a silent log, and it works — but the 'fixed' version a colleague reordered, report 2>&1 >report.log, mails error output to the owner every night while the log holds only normal output.",
+      "steps": [
+        {
+          "symptom": "A cron job runs report >report.log 2>&1 expecting a silent log, and it works — but the 'fixed' version a colleague reordered, report 2>&1 >report.log, mails error output to the owner every night while the log holds only normal output.",
+          "evidence": [
+            [
+              "Errors that stayed on screen",
+              "Why does the order decide where errors go?"
+            ],
+            [
+              "hint",
+              "At the instant 2>&1 is processed, where is descriptor 1 pointing?"
+            ]
+          ],
+          "options": [
+            "2>&1 only works as the final token of a command, so the first form is the only legal one",
+            "Cron strips the second redirection for security, so one of the two forms is ignored",
+            "The > operator captures errors by default and 2>&1 is a no-op decoration",
+            "Redirections are applied left to right, each duplicating current targets: in 2>&1 >file, descriptor 2 first copies stdout's current target (the terminal/cron mail), and only then is stdout moved to the file; >file 2>&1 moves stdout first, so the copy lands in the file"
+          ],
+          "correct": 3,
+          "explain": "2>&1 does not mean 'errors to the same place as output, eventually' — it means 'make descriptor 2 a copy of descriptor 1 right now'. Sequence is the entire semantics: duplicate after the move and errors follow output into the file; duplicate before it and errors keep the original destination forever. This is the manual's duplicating-file-descriptors rule in its purest form."
+        },
+        {
+          "symptom": "A script generates a config file with a here-document containing literal $ signs (a password template and a shell snippet for another machine). The generated file arrives with those $ expressions expanded — or emptied — by the generating shell.",
+          "evidence": [
+            [
+              "Here-doc that expanded too much",
+              "What control decides whether a here-doc expands?"
+            ],
+            [
+              "hint",
+              "What single change to the << line flips the body from template to literal?"
+            ]
+          ],
+          "options": [
+            "Quote the delimiter — <<'EOF' makes the body fully literal; unquoted <<EOF performs parameter, command, and arithmetic expansion on the body as it is read",
+            "Prefix each literal $ with two backslashes so the here-doc parser skips it",
+            "Write the body to the file with echo -e instead, since here-docs always expand",
+            "Set -o noglob around the here-doc to disable its expansions"
+          ],
+          "correct": 0,
+          "explain": "A here-document is expanded like a double-quoted string unless its delimiter word is quoted (in any form — 'EOF', \"EOF\", or \\EOF), which is the designed switch between 'template with substitutions' and 'literal block'. Doubling backslashes only escapes individual dollars and is unmaintainable across a whole snippet; noglob governs filenames, not here-doc expansion."
+        },
+        {
+          "symptom": "A backup pipeline runs dump | gzip > backup.gz and the wrapper checks $? — always 0 in tests — yet one night's archive is a truncated gzip of a failed dump, discovered weeks later. gzip succeeded at compressing the partial stream it received.",
+          "evidence": [
+            [
+              "Pipeline success that hid a failure",
+              "What makes the pipeline report the producer's failure?"
+            ],
+            [
+              "hint",
+              "Whose exit status does $? report for a pipeline, by default?"
+            ]
+          ],
+          "options": [
+            "Check PIPESTATUS[0] is enough in the script's current form, because $? already aggregates all stages",
+            "set -o pipefail: the pipeline's status becomes the last non-zero status among its commands, so dump's failure surfaces through $? instead of being masked by gzip's success",
+            "Move gzip's output redirect to dump so the first command owns the final status",
+            "Add 2>&1 to the pipeline so the error text enters the archive and can be grepped later"
+          ],
+          "correct": 1,
+          "explain": "By default a pipeline's exit status is defined as its last command's — a rule that makes $? answer 'did the consumer finish', not 'did everything work'. pipefail changes exactly that definition, which is why backup and build scripts set it (often beside set -e). PIPESTATUS is the manual alternative — reading it is a valid design too, but claiming $? already aggregates is the misconception that hid the failure."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: 2>&1 does not mean 'errors to the same place as output, eventually' — it means 'make descriptor 2 a copy of descriptor 1 right now'.",
+      "points": 30
+    },
+    {
+      "id": "bash-sim-5",
+      "title": "Suspended, resumed, owned",
+      "kind": "troubleshoot",
+      "domain_id": "bash-jobs",
+      "difficulty": 2,
+      "brief": "Job Control & Signals in practice. A long compile is running in the foreground when an urgent command is needed. The user presses Ctrl-Z, runs the urgent command, and wants the compile back in the foreground — then, reconsidering, wants it in the background so the terminal stays free, and finally wants it to survive logout.",
+      "steps": [
+        {
+          "symptom": "A long compile is running in the foreground when an urgent command is needed. The user presses Ctrl-Z, runs the urgent command, and wants the compile back in the foreground — then, reconsidering, wants it in the background so the terminal stays free, and finally wants it to survive logout.",
+          "evidence": [
+            [
+              "Suspended, resumed, owned",
+              "What sequence of job-control steps serves all three decisions?"
+            ],
+            [
+              "hint",
+              "Which builtins move a job between stopped, foreground, background, and disowned?"
+            ]
+          ],
+          "options": [
+            "Ctrl-Z suspends it (jobs shows it stopped); fg %1 returns it to the foreground, or bg %1 resumes it in the background; disown (or disown -h) removes it from the shell's job table so logout's SIGHUP does not reach it",
+            "Ctrl-C then restart with nohup is the only path; a suspended job cannot change state",
+            "bg works only on jobs started with &, never on suspended foreground jobs",
+            "The job must be killed and relaunched under screen because shells cannot detach running jobs"
+          ],
+          "correct": 0,
+          "explain": "Job control is a state machine the shell manages: suspension via SIGTSTP, fg/bg to move a stopped or background job between states, and disown to sever the shell's ownership (and its logout SIGHUP) afterward. Restarting under nohup solves a different moment (before launch); once a job exists under job control, its own builtins govern it."
+        },
+        {
+          "symptom": "A cleanup trap is installed as trap 'cleanup' KILL TERM. On shutdown the TERM path works in testing, but the author also relies on the KILL entry for 'when the process is force-killed', and that cleanup demonstrably never runs.",
+          "evidence": [
+            [
+              "The trap that never fired",
+              "What is wrong with the trap list?"
+            ],
+            [
+              "hint",
+              "Which signals is a process forbidden from handling, no matter what it registers?"
+            ]
+          ],
+          "options": [
+            "KILL must be spelled SIGKILL in trap for the handler to register",
+            "The trap command was quoted incorrectly; double quotes would have registered both signals",
+            "SIGKILL cannot be trapped, blocked, or ignored — by design no handler runs; cleanup design must assume -9 means no cleanup, and use TERM (with a grace period) as the signal that triggers orderly shutdown",
+            "cleanup is not exported, so signal handlers cannot call it"
+          ],
+          "correct": 2,
+          "explain": "The manual and POSIX agree: SIGKILL and SIGSTOP are the two uncatchable signals — the kernel ends or freezes the process without delivering a chance to respond, which is precisely their purpose as the operator's final authority. Any design needing cleanup must negotiate via catchable signals (TERM, INT, HUP) and treat -9 as 'state may be inconsistent', not as a notification."
+        },
+        {
+          "symptom": "A script launches three conversions with & and immediately archives the output directory. The archive routinely misses the slowest conversion's files, and adding sleep 10 'fixes' it until a slower input appears.",
+          "evidence": [
+            [
+              "Waiting for the wrong thing",
+              "What is the deterministic synchronization?"
+            ],
+            [
+              "hint",
+              "What builtin blocks until background jobs have actually finished?"
+            ]
+          ],
+          "options": [
+            "jobs -r in a polling loop with sleep 0 is the only way to detect job completion",
+            "wait: with no arguments it blocks until all background jobs finish (and their statuses can be collected per job with wait $pid); the archive step then runs after completion, however long that takes",
+            "Redirect each job's output to a file and check file sizes to infer completion",
+            "The & operator needs a following fg to mark the jobs as required before archiving"
+          ],
+          "correct": 1,
+          "explain": "wait exists to replace timing guesses with a guarantee: the shell knows its children's states exactly, and wait (bare, or per PID captured from $! at launch) returns when they actually finish, carrying their exit statuses — which also turns 'archive missed files' plus 'a conversion failed silently' into one checkable design. Polling and sleeps re-implement the kernel's bookkeeping, badly."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Job control is a state machine the shell manages: suspension via SIGTSTP, fg/bg to move a stopped or background job between states, and disown to sever the shell's ownership (and its logout SIGHUP) afterward.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "bash-csim-1",
+      "title": "Lock down the release script",
+      "console": "linux-desktop",
+      "domain_id": "bash-practice",
+      "difficulty": 1,
+      "brief": "The fixed release script embeds a deployment token and is currently readable by every user on the box. Restrict it to owner-only execute and read access so the credential stops being public.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Change /home/student/release.sh permissions to 700.",
+          "validate": {
+            "action": "chmod",
+            "params": {
+              "path": "/home/student/release.sh",
+              "mode": "700"
+            }
+          },
+          "hint": "chmod the file: PATH=/home/student/release.sh, MODE=700."
+        }
+      ],
+      "debrief": "Script locked to its owner. Permissions are part of scripting practice: a script other people can operate starts with a script only its owner can read."
+    },
+    {
+      "id": "bash-csim-t2codeeditor1",
+      "title": "Debug the Variables, Parameters & Expansion exercise",
+      "console": "code-editor",
+      "domain_id": "bash-expansion",
+      "difficulty": 1,
+      "brief": "The Variables, Parameters & Expansion exercise file misbehaves. Open app.py in the editor, breakpoint the fault line, and apply the correction the lesson notes describe.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file app.py.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "app.py"
+            }
+          },
+          "hint": "Open app.py in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set a breakpoint on line 4 of app.py - the line at fault.",
+          "validate": {
+            "action": "toggle-breakpoint",
+            "params": {
+              "file": "app.py",
+              "line": 4
+            }
+          },
+          "hint": "Toggle a breakpoint: FILE=app.py, LINE=4."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 4 in app.py: apply the Variables, Parameters & Expansion correction described in the lesson notes.",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "app.py",
+              "line": 4
+            }
+          },
+          "hint": "Fix the line: FILE=app.py, LINE=4."
+        }
+      ],
+      "debrief": "The fault line was found by inspection, not by guessing - breakpoint first, then the fix."
+    },
+    {
+      "id": "bash-csim-t2cicdpipeline2",
+      "title": "Ship the Control Structures & Functions change",
+      "console": "cicd-pipeline",
+      "domain_id": "bash-control",
+      "difficulty": 2,
+      "brief": "The Control Structures & Functions material ships through the pipeline. Trigger a build, record which domain this run covers, and retry the test stage if it flakes.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Trigger a build.",
+          "validate": {
+            "action": "trigger-build",
+            "params": {}
+          },
+          "hint": "Click Trigger build / Run pipeline."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the pipeline variable BASH_CONTROL_REVIEW to 'bash-control'.",
+          "validate": {
+            "action": "set-variable",
+            "params": {
+              "key": "BASH_CONTROL_REVIEW",
+              "value": "bash-control"
+            }
+          },
+          "hint": "Set variable: KEY=BASH_CONTROL_REVIEW, VALUE=bash-control."
+        },
+        {
+          "id": "t3",
+          "instruction": "Retry the test stage.",
+          "validate": {
+            "action": "retry-stage",
+            "params": {
+              "stage": "test"
+            }
+          },
+          "hint": "Retry stage: STAGE=test."
+        }
+      ],
+      "debrief": "Build triggered, scope recorded in BASH_CONTROL_REVIEW, test stage retried - the pipeline tells the story of the release."
+    },
+    {
+      "id": "bash-csim-t2siemdashboard3",
+      "title": "Triage the Redirection & Pipelines alert",
+      "console": "siem-dashboard",
+      "domain_id": "bash-redirection",
+      "difficulty": 2,
+      "brief": "An alert touching Redirection & Pipelines lands in the queue. Acknowledge the seeded alert, assign its follow-up, and leave a detection rule behind.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Acknowledge alert ALT-101.",
+          "validate": {
+            "action": "acknowledge-alert",
+            "params": {
+              "id": "ALT-101"
+            }
+          },
+          "hint": "Acknowledge alert: ID=ALT-101."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign alert ALT-102 to analyst sam.",
+          "validate": {
+            "action": "assign-alert",
+            "params": {
+              "id": "ALT-102",
+              "analyst": "sam"
+            }
+          },
+          "hint": "Assign alert: ID=ALT-102, ANALYST=sam."
+        },
+        {
+          "id": "t3",
+          "instruction": "Create a detection rule named 'Redirection & Pipelines detection review'.",
+          "validate": {
+            "action": "create-rule",
+            "params": {
+              "name": "Redirection & Pipelines detection review"
+            }
+          },
+          "hint": "Create rule: NAME='Redirection & Pipelines detection review'."
+        }
+      ],
+      "debrief": "Alert acknowledged, follow-up owned, and a rule named for Redirection & Pipelines now watches for the next one."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "bash-mission-1",
+      "title": "Parse first, quote deliberately",
+      "domain_id": "bash-syntax",
+      "difficulty": 1,
+      "brief": "A release script mangles filenames containing spaces and the build breaks. Debug it from the course's first principle: the shell parses before it expands — tokenization splits the line on unquoted metacharacters, reserved words are recognised only in command position, and quoting changes parsing itself. Then apply the quoting rules: single quotes preserve everything literally with no expansion, while double quotes preserve text but still allow dollar, backtick and backslash expansions.",
+      "objectives": [
+        "Log the tokenization check showing metacharacters quoted in the fixed script.",
+        "Log the quoting record showing single-quote literal and double-quote expansion rules applied."
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \"SCRIPT tokenization checked metacharacters quoted : PARSING-CHECKED",
+          "expect_contains": "PARSING-CHECKED",
+          "hint": "Type exactly: echo \"SCRIPT tokenization checked metacharacters quoted : PARSING-CHECKED $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \"QUOTING single literal double expansion rules applied : QUOTING-APPLIED",
+          "expect_contains": "QUOTING-APPLIED",
+          "hint": "Type exactly: echo \"QUOTING single literal double expansion rules applied : QUOTING-APPLIED $(date +%F)\""
+        }
+      ],
+      "success_message": "Mission complete: parsing checked and quoting applied deliberately — the script now treats data as data, not syntax."
+    },
+    {
+      "id": "bash-mission-2",
+      "title": "Errors that stayed on screen",
+      "domain_id": "bash-redirection",
+      "difficulty": 2,
+      "brief": "A cron job runs report >report.log 2>&1 expecting a silent log, and it works — but the 'fixed' version a colleague reordered, report 2>&1 >report.log, mails error output to the owner every night while the log holds only normal output.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: Errors that stayed on screen (BASH-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*BASH\\-SC16.*$",
+          "expect_contains": "BASH-SC16",
+          "hint": "Type exactly: echo \"Errors that stayed on screen logged : BASH-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: Errors that stayed on screen - the case record is filed under BASH-SC16."
+    },
+    {
+      "id": "bash-mission-3",
+      "title": "Pipeline success that hid a failure",
+      "domain_id": "bash-redirection",
+      "difficulty": 2,
+      "brief": "A backup pipeline runs dump | gzip > backup.gz and the wrapper checks $? — always 0 in tests — yet one night's archive is a truncated gzip of a failed dump, discovered weeks later. gzip succeeded at compressing the partial stream it received.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: Pipeline success that hid a failure (BASH-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*BASH\\-SC18.*$",
+          "expect_contains": "BASH-SC18",
+          "hint": "Type exactly: echo \"Pipeline success that hid a failure logged : BASH-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: Pipeline success that hid a failure - the case record is filed under BASH-SC18."
+    },
+    {
+      "id": "bash-mission-4",
+      "title": "diff wants two filenames",
+      "domain_id": "bash-redirection",
+      "difficulty": 3,
+      "brief": "A task compares the sorted output of two commands. The temporary-file approach (run both, sort into files, diff, clean up) keeps leaving litter and racing with other runs. diff insists on filename arguments, and a pipe can only carry one stream anyway.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: diff wants two filenames (BASH-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*BASH\\-SC20.*$",
+          "expect_contains": "BASH-SC20",
+          "hint": "Type exactly: echo \"diff wants two filenames logged : BASH-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: diff wants two filenames - the case record is filed under BASH-SC20."
+    },
+    {
+      "id": "bash-mission-5",
+      "title": "The trap that never fired",
+      "domain_id": "bash-jobs",
+      "difficulty": 2,
+      "brief": "A cleanup trap is installed as trap 'cleanup' KILL TERM. On shutdown the TERM path works in testing, but the author also relies on the KILL entry for 'when the process is force-killed', and that cleanup demonstrably never runs.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: The trap that never fired (BASH-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*BASH\\-SC22.*$",
+          "expect_contains": "BASH-SC22",
+          "hint": "Type exactly: echo \"The trap that never fired logged : BASH-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: The trap that never fired - the case record is filed under BASH-SC22."
+    },
+    {
+      "id": "bash-mission-6",
+      "title": "Temp files that outlived a Ctrl-C",
+      "domain_id": "bash-jobs",
+      "difficulty": 3,
+      "brief": "A script creates a temp directory, works in it for minutes, and removes it at the end. Users interrupt with Ctrl-C and the directories accumulate; an EXIT-path cleanup was added but placed in a helper the script sometimes skips.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: Temp files that outlived a Ctrl-C (BASH-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*BASH\\-SC24.*$",
+          "expect_contains": "BASH-SC24",
+          "hint": "Type exactly: echo \"Temp files that outlived a Ctrl-C logged : BASH-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: Temp files that outlived a Ctrl-C - the case record is filed under BASH-SC24."
+    },
+    {
+      "id": "bash-mission-7",
+      "title": "Options parsed by hand, badly",
+      "domain_id": "bash-practice",
+      "difficulty": 2,
+      "brief": "A script parses -o output and -v with a hand-written case over $1 and a thicket of shifts. Adding -h breaks argument order, flags after the first filename are ignored, and combined -vo file is rejected. The maintainer asks for the standard mechanism.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: Options parsed by hand badly (BASH-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*BASH\\-SC26.*$",
+          "expect_contains": "BASH-SC26",
+          "hint": "Type exactly: echo \"Options parsed by hand badly logged : BASH-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: Options parsed by hand badly - the case record is filed under BASH-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "bash-sec",
+      "title": "Bash / POSIX Shell Scripting — core path",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "bash-lab1",
+        "bash-lab2",
+        "bash-lab3"
+      ],
+      "drill_domain_ids": [
+        "bash-syntax",
+        "bash-expansion",
+        "bash-control",
+        "bash-redirection",
+        "bash-jobs",
+        "bash-practice"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a shell script you wrote that became a tool your whole team relied on. How did you make it operable by others?",
+      "framework": "STAR",
+      "points": [
+        "The task and the cost of doing it by hand",
+        "The interface work: usage text, getopts options, exit codes, stderr discipline",
+        "How you proved it was safe (dry run, tests, review) before others depended on it"
+      ]
+    },
+    {
+      "prompt": "Describe a time a quoting or word-splitting bug caused real damage or a close call. What habit did it install?",
+      "framework": "STAR",
+      "points": [
+        "The exact input that broke it (space, glob character, empty variable)",
+        "The root cause in expansion order, explained precisely",
+        "The quoting or set -u practice you adopted permanently"
+      ]
+    },
+    {
+      "prompt": "Tell me about debugging a script that failed only in cron or CI but never in your terminal.",
+      "framework": "STAR",
+      "points": [
+        "The environmental difference responsible (interpreter, PATH, working directory, environment variables)",
+        "How you reproduced the failure faithfully instead of guessing",
+        "The fix and the check that now catches the class early"
+      ]
+    },
+    {
+      "prompt": "Describe an incident where a background job or signal was mishandled — orphaned work, a kill -9 that cut off cleanup, a missing wait.",
+      "framework": "STAR",
+      "points": [
+        "What the process state actually was and how you established it",
+        "The escalation or synchronization you should have used",
+        "The trap/wait discipline in your scripts since"
+      ]
+    },
+    {
+      "prompt": "Tell me about a time you replaced a fragile text-processing pipeline (parsing ls, unquoted variables, temp files) with a sounder shell design.",
+      "framework": "STAR",
+      "points": [
+        "The specific fragility and a concrete input that broke it",
+        "The replacement: globs, arrays, process substitution, or parameter expansion",
+        "The measurable reliability difference afterwards"
+      ]
+    },
+    {
+      "prompt": "Describe a disagreement about shell scripting standards — POSIX sh versus Bash, set -e everywhere, or linting. How was it settled?",
+      "framework": "STAR",
+      "points": [
+        "The technical stakes of each position, fairly stated",
+        "The evidence or experiment used to decide",
+        "The written convention the team kept"
+      ]
+    },
+    {
+      "prompt": "Tell me about teaching a teammate a shell concept they had backwards — expansion, exit statuses, or redirection order.",
+      "framework": "STAR",
+      "points": [
+        "The misconception, stated as they held it",
+        "The minimal example that made the real rule visible",
+        "How you verified they could apply it, not just repeat it"
+      ]
+    },
+    {
+      "prompt": "Describe a production script failure that stayed silent too long. What did you change about its error reporting?",
+      "framework": "STAR",
+      "points": [
+        "Why the failure was invisible (masked pipeline status, swallowed error, no trap)",
+        "Your role in detection and recovery",
+        "The pipefail, explicit checks, and logging you added, and how they are tested"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Quoting: single quotes are fully literal; double quotes allow $ ` \\ expansions; $'...' interprets \\n \\t escapes.",
+            "Quote data expansions — \"$var\", \"$@\", \"${arr[@]}\" — unquoted results are word-split and globbed.",
+            "Defaults with intent: ${p:-d} substitute, ${p:=d} substitute and assign, ${p:?msg} fail loudly, ${p:+alt} only if set.",
+            "String surgery: ${#v} length, ${v#pat}/${v##pat} strip prefixes, ${v%pat}/${v%%pat} strip suffixes, ${v/pat/rep} replace.",
+            "\"$@\" forwards arguments exactly (one word each); \"$*\" joins them into a single word.",
+            "Redirection order is semantics: >file 2>&1 sends both to file; 2>&1 >file leaves errors on the old stdout.",
+            "Pipelines report the last command's status; set -o pipefail surfaces a failing producer.",
+            "Here-doc bodies expand unless the delimiter is quoted: <<'EOF' is literal, <<EOF is a template.",
+            "Functions: return a status, never exit; declare locals with local or you are writing globals.",
+            "SIGKILL and SIGSTOP cannot be trapped; design cleanup around TERM and a trap on EXIT.",
+            "getopts for options: optstring ':o:v' — leading colon for silent errors, colon after a letter means it takes a value.",
+            "Defensive header: set -Eeuo pipefail, plus #!/usr/bin/env bash — and know each option's documented blind spots.",
+            "Toolkit habit: never run a borrowed one-liner unexplained — break it apart first, then execute.",
+            "Toolkit habit: prove a pattern against sample text that includes the lines it must NOT match, not only the ones it must.",
+            "Toolkit habit: validate JSON structure before a pipeline consumes it; a formatter's error is cheaper than a script's."
+          ]
+        }
+      ]
+    },
+    "links": [
+      {
+        "label": "Toolkit: Explain Shell — command explainer",
+        "url": "https://explainshell.com",
+        "note": "Use it when a command you inherited needs to be understood flag by flag before you run it."
+      },
+      {
+        "label": "Toolkit: Regex101 — regex tester",
+        "url": "https://regex101.com",
+        "note": "Use it when a grep or sed pattern misbehaves and you need to test it against sample text live."
+      },
+      {
+        "label": "Toolkit: JSON Formatter — format & validate",
+        "url": "https://jsonformatter.org",
+        "note": "Use it when a script emits tangled JSON and you need it readable and validated before piping it onward."
+      },
+      {
+        "label": "Toolkit: AlternativeTo — app alternatives",
+        "url": "https://alternativeto.net",
+        "note": "Use it when a shell utility is unavailable on a target system and you need a maintained substitute."
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Shell Syntax & Quoting",
+        "def": "How the shell reads a command line before anything runs: tokens, metacharacters, reserved words, and the three quoting mechanisms that control expansion. This domain follows the opening of the GNU Bash Reference Manual — shell operation, quoting (escape, single, double, ANSI-C), comments, simple and compound commands, and lists joined by &&, ||, and ;."
+      },
+      {
+        "term": "Variables, Parameters & Expansion",
+        "def": "Everything a word can become before a command sees it: the expansion pipeline in its defined order — brace, tilde, parameter, arithmetic, command substitution, word splitting, globbing — plus positional and special parameters. This domain covers ${parameter:-default} and its family, ${#var} and pattern-removal expansions, arrays, $(( )) arithmetic, and quoting as the tool that disables splitting and globbing."
+      },
+      {
+        "term": "Control Structures & Functions",
+        "def": "Branching, looping, and factoring shell code: if/then/elif with test and [[ ]], case patterns, for/while/until loops, and functions with their own positional parameters and local scope. This domain follows the manual's compound commands and shell functions — including return versus exit, the (( )) arithmetic command, and select for simple menus."
+      },
+      {
+        "term": "Redirection & Pipelines",
+        "def": "Moving bytes between files, descriptors, and commands: >, >>, <, 2>, &>, here-documents and here-strings, descriptor duplication, tee, process substitution, and pipelines with pipefail. This domain follows the manual's Redirections chapter and the pipeline rules — including that each pipeline element may run in a subshell, and what that means for variables set inside one."
+      },
+      {
+        "term": "Job Control & Signals",
+        "def": "Running work in the background of an interactive shell and communicating with processes by signal: jobs, fg/bg, Ctrl-Z suspension, disown, wait, kill, and trap. This domain follows the manual's Job Control chapter and its treatment of signals and traps — including which signals can be trapped, why SIGKILL and SIGSTOP cannot, and how trap ... EXIT and ERR extend scripting control."
+      },
+      {
+        "term": "Scripting Practice: Tests, getopts & Debugging",
+        "def": "Writing scripts other people can operate: [[ ]] and test conditions chosen well, getopts option parsing, exit-status discipline, and the debugging toolkit — set -e/-u/-o pipefail and their limits, set -x tracing, ShellCheck-style review habits, and the #!/usr/bin/env bash shebang that decides which shell and version actually runs your code."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Shell Syntax & Quoting: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Variables, Parameters & Expansion lab from scratch without looking at the steps.",
+      "Recite the key Control Structures & Functions terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging Bash coach preparing the learner for real shell scripting work in GNU Bash 5.3 and POSIX sh. Ask one focused question at a time — quoting, expansion order, exit statuses, redirection, or signals — and probe the reasoning behind each answer: what does the parser see, what survives expansion, whose status is tested? Correct misconceptions with a minimal command contrast, keep examples original and idiomatic, and stay on shell topics.",
+    "topics": [
+      {
+        "id": "bash-syntax",
+        "name": "Shell Syntax & Quoting",
+        "key_points": [
+          "The shell parses before it expands: tokenization splits a line on unquoted metacharacters (| & ; ( ) < > space tab), reserved words like if and for are recognized only in command position, and quoting changes parsing itself.",
+          "Single quotes preserve everything literally — no expansion of any kind; double quotes preserve text but still allow $, `, \\, and ! expansions; the backslash escapes one character at a time outside single quotes.",
+          "ANSI-C quoting ($'...') interprets backslash escapes like \\n and \\t, and locale translation ($\"...\") is a separate mechanism — reaching for $'...' when you need a tab or newline in an argument is the standard idiom.",
+          "Command lists chain by exit status: a && b runs b only if a succeeded, a || b runs b only if a failed, and ; runs unconditionally — the list's status is the last command's status.",
+          "A command's exit status (0 for success, non-zero for failure, kept in $?) is the shell's universal condition language; every if, while, and list ultimately tests an exit status, not a boolean value."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "bash-expansion",
+        "name": "Variables, Parameters & Expansion",
+        "key_points": [
+          "Expansions happen in a fixed order: brace expansion, tilde expansion, parameter/arithmetic/command expansion (left to right), then word splitting, then filename (glob) expansion, then quote removal — most expansion bugs are order bugs.",
+          "Parameter expansion operators handle absence deliberately: ${p:-word} uses a default if unset or null, ${p:=word} also assigns it, ${p:?word} errors out, and ${p:+word} substitutes only when set.",
+          "String surgery is built in: ${#p} is length, ${p#pat} / ${p##pat} strip shortest/longest matching prefixes, ${p%pat} / ${p%%pat} strip suffixes, and ${p/pat/rep} substitutes patterns — no sed needed for variable text.",
+          "Special parameters carry the shell's own state: $0 is the script name, $1..$9 and ${10} are positional parameters, $# counts them, $@ and $* collect them (differing crucially under quoting), $? is the last exit status, $$ the shell PID, and $! the last background PID.",
+          "Quoting an expansion (\"$var\", \"$@\") suppresses word splitting and globbing for that word — the single most important habit in shell scripting, because unquoted expansions reinterpret data as syntax."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "bash-control",
+        "name": "Control Structures & Functions",
+        "key_points": [
+          "if tests a command's exit status — usually test/[ or [[ ]] — and [[ ]] is Bash's safer conditional: no word splitting or globbing of operands, native =~ regex matching, and < > that compare strings without redirect surprises.",
+          "case matches a word against | separated patterns with glob syntax, ending clauses with ;; (stop), ;& (fall through), or ;;& (re-test) — the right tool whenever one value drives many branches.",
+          "Loops divide by driver: for iterates a word list, while/until test a condition's status each round, and arithmetic for ((i=0;i<n;i++)) counts; break and continue steer from inside, and a loop's exit status is its last command's (or zero if none ran).",
+          "Functions are named command lists called like external commands, with their own $1..$n, $0 unchanged, and a return status (0-255) instead of exit — return ends the function, exit ends the whole script, and confusing them is a classic defect.",
+          "local inside a function gives it private variables (Bash uses dynamic scope: callees see callers' locals); without local, every assignment in a function writes a global — the main source of action-at-a-distance bugs in large scripts."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "bash-redirection",
+        "name": "Redirection & Pipelines",
+        "key_points": [
+          "Every command starts with three open descriptors: 0 standard input, 1 standard output, 2 standard error; redirections (n>, n>>, <, 2>&1, &>) rewire them before the command runs, in left-to-right order.",
+          "Order is semantics: cmd >file 2>&1 sends both streams to file, but cmd 2>&1 >file sends errors to the old stdout (the terminal) and output to file — 2>&1 duplicates the current target of 1 at that moment.",
+          "Here-documents (<<EOF, <<-EOF for tab-stripping) feed a multi-line block as stdin, with expansion inside unless the delimiter is quoted (<<'EOF'); here-strings (<<< word) feed a single line.",
+          "A pipeline connects stdout of each stage to stdin of the next and its exit status is the last command's — set -o pipefail makes it the rightmost non-zero status instead, so a failing producer is not hidden by a successful consumer.",
+          "Process substitution <(cmd) and >(cmd) presents a command's output or input as a /dev/fd file — for tools that demand filenames (diff, comm) or multi-stream consumers (tee >(…) >(…)) where a pipe offers only one stream path."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "bash-jobs",
+        "name": "Job Control & Signals",
+        "key_points": [
+          "A job is a pipeline under the shell's control: & starts it asynchronously, jobs lists it, %n names it, fg brings it to the foreground, bg resumes it in the background, and Ctrl-Z (SIGTSTP) suspends the foreground job.",
+          "Job control requires an interactive shell with monitor mode (set -m); scripts are normally non-interactive, so their background work is managed with $!, wait, and signals rather than % job specs.",
+          "kill sends signals (default SIGTERM); SIGKILL (9) and SIGSTOP cannot be caught, blocked, or ignored — which is why kill -9 is a last resort that denies the process any cleanup.",
+          "trap runs a command when the shell receives a signal or on pseudo-signals EXIT, ERR, DEBUG, RETURN: trap 'rm -f \"$tmp\"' EXIT is the standard guaranteed-cleanup idiom, and traps on INT/TERM let long scripts shut down deliberately.",
+          "wait collects background jobs and reports their statuses (wait with no arguments waits for all; wait %n or wait $pid targets one) — a script that backgrounds work without waiting orphans both the work and its failures."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "bash-practice",
+        "name": "Scripting Practice: Tests, getopts & Debugging",
+        "key_points": [
+          "getopts parses short options inside a while loop with an optstring (leading : for silent error handling, letter: for options taking arguments), exposing $OPTARG and $OPTIND; after the loop, shift $((OPTIND-1)) leaves the positional arguments.",
+          "set -e (errexit) stops a script on unhandled failures but has documented blind spots — commands in conditions, in &&/|| lists (except the last), and in pipelines without pipefail do not trigger it — so it is a safety net, never the whole error strategy.",
+          "set -u (nounset) makes expanding an unset variable an error, catching typos in variable names at the moment of expansion; ${var:-} remains the explicit 'may be legitimately empty' spelling.",
+          "set -x (xtrace) prints each command after expansion prefixed by $PS4 before executing it — the first debugging tool to reach for — and scripts are run as bash -x script or with set -x/-x regions around the suspect part.",
+          "The shebang is a contract: #!/usr/bin/env bash finds Bash on PATH (portable across systems where bash is not /bin/bash, e.g. where /bin/sh is dash or /bin/bash is an ancient 3.2), while #!/bin/sh promises POSIX sh and forbids Bashisms like arrays and [[ ]]."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 12,
+    "minutes": 90,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "Unix/Linux command-line fluency",
+      "why_needed": "Scripting composes the core utilities (grep, sort, find, test); fluency with them interactively makes scripts a composition exercise, not a memorization one."
+    },
+    {
+      "track": "Files, permissions, and processes on Unix",
+      "why_needed": "Redirection, job control, and signals are operations on descriptors and processes — knowing the underlying model makes the syntax inevitable rather than arbitrary."
+    },
+    {
+      "track": "Any prior programming language",
+      "why_needed": "Variables, conditionals, loops, and functions transfer; Bash's novelty is expansion order and status-driven control flow, which prior logic lets you focus on."
+    }
+  ],
+  "math": [],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "bash-syntax",
+        "lesson_title": "The Shell Reads Before It Runs",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "beb881c8eca977d886a9f96bae0233b9c5840462415c0ccb602c48264540d627",
+        "words": 186,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 74.441,
+        "rms_db": -24.25,
+        "audio_sha256": "4bc359cf0b14576558da62a8caa482665da4077dd5ae5f5c16790b3665ad7ab4"
+      },
+      {
+        "lesson_ref": "bash-expansion",
+        "lesson_title": "Expansion Is a Pipeline of Its Own",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "a2f27385ea7a136fafc5777458fc9ae669d2c72be2305a3126decef262fee288",
+        "words": 177,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 75.508,
+        "rms_db": -24.22,
+        "audio_sha256": "e7d16d06ef6ad338898b4e95bf177a6abe5614f691b119a2e84877684b45e42e"
+      },
+      {
+        "lesson_ref": "bash-control",
+        "lesson_title": "Branch, Loop, and Factor With Statuses",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "0c69ae7ac2356e8830067cb12e527f3ea0a6d955713695e88b7f150c7fb165ca",
+        "words": 182,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 73.14,
+        "rms_db": -24.31,
+        "audio_sha256": "9b0df3c8055ad478475ce235f660fe19c91787679727c7159f9b1e41724ed2a4"
+      },
+      {
+        "lesson_ref": "bash-redirection",
+        "lesson_title": "Descriptors Are the Real Interface",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "1a6b91dd47a65e3baaef4e80b9cab4c75a5813da89a52a5486742fe4ee46fbcf",
+        "words": 174,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 73.759,
+        "rms_db": -24.27,
+        "audio_sha256": "6e5657e48930737a777e5b2496d106bb43e8bf957c403adb5f927be0aba6db11"
+      },
+      {
+        "lesson_ref": "bash-jobs",
+        "lesson_title": "Background Work, Signals, and Graceful Exits",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "166b45108bdcbd366159ec38630d27a3ba2e71dec3303d44d8b74ba86b144ef4",
+        "words": 175,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 71.753,
+        "rms_db": -24.36,
+        "audio_sha256": "6ed6572705347514930c75fd782d46dd7ca43cd3ceb632bb98ce083839afc2ca"
+      },
+      {
+        "lesson_ref": "bash-practice",
+        "lesson_title": "Scripts Other People Can Operate",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "dd84eb14b62383f666e75aa0c8bbf97deb63bb74ffa2e454845a0197a02fab78",
+        "words": 177,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 75.871,
+        "rms_db": -24.44,
+        "audio_sha256": "2e8a4c6d5d53b125ab68c6a3ddee0b338668cdb99566115234af9270b06af88b"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "The Shell Reads Before It Runs",
+      "url": "/assets/videos/bc-fireship-rw47-bash-quoting.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Shell syntax for Bash: quoting and expansion, in the Expansion Lab Safe File Renamer laboratory. (Baseline rework wave 47 (Soul Rework Wave 7) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-fireship-rw47-bash-quoting.vtt",
+      "narrationUrl": "/assets/videos/bc-fireship-rw47-bash-quoting.narration.md",
+      "verifiedUtc": "2026-10-27T15:45:11Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Descriptors Are the Real Interface",
+      "url": "/assets/videos/bc-bbg-rw47-bash-pipes.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Redirection for Bash: the Redirection Drill laboratory, logs, errors and an honest pipeline. (Baseline rework wave 47 (Soul Rework Wave 7) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-rw47-bash-pipes.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-rw47-bash-pipes.narration.md",
+      "verifiedUtc": "2026-10-27T15:45:11Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Scripts Other People Can Operate",
+      "url": "/assets/videos/bc-primer-rw47-bash-capstone.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "The Bash capstone arc: the Operable Script Capstone laboratory with getopts and traps. (Baseline rework wave 47 (Soul Rework Wave 7) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-primer-rw47-bash-capstone.vtt",
+      "narrationUrl": "/assets/videos/bc-primer-rw47-bash-capstone.narration.md",
+      "verifiedUtc": "2026-10-27T15:45:11Z",
+      "httpStatus": 200
+    }
+  ]
+}

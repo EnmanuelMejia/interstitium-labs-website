@@ -1,0 +1,1881 @@
+{
+  "slug": "t-sql",
+  "title": "T-SQL",
+  "tagline": "Master Transact-SQL as Microsoft Learn documents it for SQL Server 2025 — querying with TOP and OFFSET/FETCH, data modification with OUTPUT and MERGE, procedural batches and variables, TRY/CATCH error handling, programmability, and execution-plan literacy.",
+  "vendor": {
+    "name": "Microsoft",
+    "certs": [],
+    "docs": [
+      "https://Learn.microsoft.com/en-us/sql/t-sql/language-reference?view=sql-server-ver17"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to Microsoft Learn's Transact-SQL reference for SQL Server 2025 (17.x). Not affiliated with, endorsed by, or sponsored by Microsoft. Confers no certificate. All scenarios and lessons are original practice content.",
+  "accent": "#cc292b",
+  "domains": [
+    {
+      "id": "t-sql-querying",
+      "name": "T-SQL Querying: SELECT, TOP & OFFSET/FETCH",
+      "summary": "Querying the T-SQL way, as Microsoft Learn's Transact-SQL reference organizes it for SQL Server 2025: the SELECT statement's logical processing order, TOP for limiting, and OFFSET/FETCH for deterministic paging. The recurring theme is that T-SQL's convenient shortcuts — TOP without ORDER BY, SELECT without a stable sort — carry precise semantics a professional must state, not assume.",
+      "key_points": [
+        "Logical processing order in T-SQL: FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY — which is why column aliases defined in SELECT are unavailable to WHERE but visible to ORDER BY.",
+        "TOP (n) without ORDER BY returns an arbitrary n rows; TOP ... WITH TIES extends the result to include every row tied with the nth row on the ORDER BY keys.",
+        "OFFSET/FETCH paging requires ORDER BY, and paging is only stable when the ordering is unique — add a tiebreaker key or rows migrate between pages.",
+        "Three-valued logic applies unchanged: predicates on NULL yield UNKNOWN, and functions like ISNULL/COALESCE and the predicate IS NULL are how T-SQL code handles missing values deliberately.",
+        "SELECT INTO creates and populates a new table from a query in one statement — fast for ad-hoc copies, but it inherits no keys, constraints, or indexes from the source."
+      ],
+      "scenarios": [
+        {
+          "id": "t-sql-sc1",
+          "title": "TOP without a compass",
+          "situation": "A dashboard uses SELECT TOP (10) * FROM Sales ORDER BY Amount DESC to show the biggest sales. Two sales tied at the tenth-largest amount swap in and out of the widget between refreshes, and stakeholders ask why the 'top 10' changes.",
+          "prompt": "What explains the swapping, and what makes the widget honest?",
+          "evidence": [],
+          "choices": [
+            "TOP cuts at a tie: rows equal on the ORDER BY key have no defined order between them, so either can occupy row 10 — add a unique tiebreaker (ORDER BY Amount DESC, SaleId DESC) or use TOP (10) WITH TIES to show every tied row",
+            "TOP (10) is limited to exactly 10 by the engine's cache, so tied rows are dropped by a storage limit, not by ordering",
+            "The sales table is being updated between refreshes, which is the only way a TOP result can change",
+            "ORDER BY Amount DESC sorts ascending internally in T-SQL, reversing ties to the end"
+          ],
+          "answer": 0,
+          "why": "TOP returns the first n rows of the ordered stream; where the cut falls inside a tie group, membership is arbitrary because the ordering does not distinguish those rows. WITH TIES changes the contract to 'n plus their peers', and a unique tiebreaker changes it to a total order. No storage limit is involved, and the data need not change at all for the membership to flip.",
+          "hint": "At the cut, are the competing rows distinguishable by the ORDER BY?",
+          "objectives": [
+            "T-SQL querying — TOP, ties, and WITH TIES"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc2",
+          "title": "Paging that loses a row",
+          "situation": "An API pages orders with ORDER BY PlacedAt OFFSET 20 ROWS FETCH NEXT 20 ROWS ONLY. Support demonstrates a customer order that appears on no page: it is on page 1 in one request and page 2 in the next, then gone.",
+          "prompt": "What is the defect and the repair?",
+          "evidence": [],
+          "choices": [
+            "OFFSET is zero-based in the API but one-based in T-SQL, shifting every page by one row",
+            "PlacedAt is not unique, so the page boundary cuts a tie group nondeterministically — page over a total order, e.g. ORDER BY PlacedAt, OrderId, so every row has exactly one page",
+            "FETCH NEXT requires TOP to be present, and its absence makes rows repeat silently",
+            "The order was deleted and recreated between requests, which paging cannot handle"
+          ],
+          "answer": 1,
+          "why": "OFFSET/FETCH slices an ordered stream; if that order is partial, the slice points inside a tie group are unspecified and can move between executions with different plans. A unique final key makes the ordering total, which is the precondition for paging to partition the set. The API's indexing convention does not alter the rows the engine returns.",
+          "hint": "Is the ORDER BY a total order over the rows being paged?",
+          "objectives": [
+            "T-SQL querying — OFFSET/FETCH and stable paging"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc3",
+          "title": "Alias refused in WHERE",
+          "situation": "A query computes SELECT UnitPrice * Quantity AS LineTotal FROM OrderLines WHERE LineTotal > 1000 and SQL Server rejects it: 'Invalid column name LineTotal'. The same alias works in the ORDER BY of another query.",
+          "prompt": "Why is the alias visible in one clause and not the other?",
+          "evidence": [],
+          "choices": [
+            "Aliases are only allowed in ORDER BY in T-SQL; the fix is to filter in HAVING instead",
+            "The alias fails because LineTotal is a reserved word in SQL Server 2025",
+            "Logical processing order: WHERE is evaluated before SELECT, so the alias does not exist yet at filtering time — repeat the expression in WHERE, wrap the query in a derived table or CTE, or use CROSS APPLY to define the value earlier",
+            "WHERE cannot reference any computed expression in T-SQL, so the value must be stored first"
+          ],
+          "answer": 2,
+          "why": "T-SQL processes clauses in logical order — FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY — not written order. WHERE therefore cannot see a name SELECT will only create later; ORDER BY runs after SELECT and can. The standard remedies restructure the pipeline so the computed value exists at an earlier stage: a CTE, a derived table, or CROSS APPLY, which is evaluated with FROM.",
+          "hint": "Which clause is processed first: WHERE or SELECT?",
+          "objectives": [
+            "T-SQL querying — logical processing order and aliases"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc4",
+          "title": "SELECT INTO's missing safety net",
+          "situation": "A developer copies Production.Products into a scratch table with SELECT INTO, then is surprised the copy accepts duplicate SKUs and NULL prices the original forbids. They expected 'a copy of the table'.",
+          "prompt": "What did SELECT INTO actually copy?",
+          "evidence": [],
+          "choices": [
+            "SELECT INTO copies constraints but drops them if the destination is a temporary table",
+            "The constraints failed to copy because the developer lacked a permission that silently skips them",
+            "SELECT INTO is deprecated in SQL Server 2025 and creates constraint-free tables as a warning",
+            "Only the result set's columns, data types, and rows: SELECT INTO creates a bare table with no primary key, unique constraints, check constraints, defaults, or indexes — those must be declared separately if the copy needs them"
+          ],
+          "answer": 3,
+          "why": "SELECT INTO is a creation shortcut defined over a query result: it infers column shapes from the SELECT list and loads the rows. Table metadata that is not part of a result set — keys, checks, defaults, indexes — is simply not in its contract. Expecting them produces an unguarded copy that diverges from the original with the first bad insert.",
+          "hint": "Is a constraint part of a query's result set, or part of the table's definition?",
+          "objectives": [
+            "T-SQL querying — SELECT INTO semantics"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc5",
+          "title": "The NULL comparison in a report filter",
+          "situation": "A report filters WHERE ManagerId <> 5 to list everyone not reporting to manager 5. Employees with no manager (ManagerId NULL, including the CEO) are missing from the list, and HR files it as a data bug.",
+          "prompt": "What is the correct explanation and fix?",
+          "evidence": [],
+          "choices": [
+            "ManagerId <> 5 is UNKNOWN when ManagerId is NULL, so those rows fail the filter — write WHERE (ManagerId <> 5 OR ManagerId IS NULL), or use ISNULL/COALESCE deliberately if 'no manager' should be treated as a value",
+            "NULL managers are stored as manager 0, so the filter should be ManagerId <> 5 AND ManagerId <> 0",
+            "The CEO row is filtered by an implied security predicate in every SELECT",
+            "<> in T-SQL means 'not equal and not null', so the predicate already excludes NULLs by design — the data must be wrong"
+          ],
+          "answer": 0,
+          "why": "T-SQL keeps standard three-valued logic: a comparison against NULL cannot be TRUE, and WHERE admits only TRUE. The rows are not missing from the table; the predicate's meaning excludes them. Stating the intended treatment of manager-less employees — include them — takes one explicit OR IS NULL, not a data repair.",
+          "hint": "What does <> return when one side is NULL?",
+          "objectives": [
+            "T-SQL querying — NULL and three-valued logic"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "t-sql-modification",
+      "name": "Data Modification: INSERT, UPDATE, DELETE, MERGE & OUTPUT",
+      "summary": "Changing data in T-SQL: INSERT in its row, multi-row, and SELECT forms; UPDATE and DELETE with FROM clauses that join the target to other tables; MERGE for insert-or-update synchronization; and the OUTPUT clause, which exposes the inserted and deleted images of changed rows. The professional stakes are scope (which rows), auditability (what changed), and atomicity (all of it or none).",
+      "key_points": [
+        "INSERT supports VALUES rows, INSERT ... SELECT, and DEFAULT VALUES; an IDENTITY column's generated value is retrieved with SCOPE_IDENTITY() in the same scope — @@IDENTITY can be hijacked by triggers firing on other tables.",
+        "UPDATE ... FROM and DELETE ... FROM join the target table to lookup tables to choose rows — the join decides scope, so its cardinality decides whether an update is deterministic.",
+        "MERGE matches source to target with WHEN MATCHED / WHEN NOT MATCHED [BY TARGET] / WHEN NOT MATCHED BY SOURCE branches; every branch's condition is part of the contract, and an unmatched-by-both design silently leaves target-only rows untouched.",
+        "OUTPUT inserted.col / deleted.col returns the before-and-after images of the rows a statement changed — the built-in way to audit, log, or chain a DML statement without re-querying.",
+        "A DML statement without WHERE (or with a WHERE that matches everything) acts on the whole table; T-SQL executes exactly the scope written, inside the statement's implicit transaction."
+      ],
+      "scenarios": [
+        {
+          "id": "t-sql-sc6",
+          "title": "Identity stolen by a trigger",
+          "situation": "After inserting an order, code reads @@IDENTITY to link order lines — but an audit trigger on Orders inserts into an AuditLog table that has its own identity column. Some order lines end up linked to audit-log ids instead of order ids.",
+          "prompt": "What should the code use instead, and why?",
+          "evidence": [],
+          "choices": [
+            "IDENT_CURRENT('Orders'), which is scope-safe and never affected by other sessions",
+            "SCOPE_IDENTITY(): it returns the last identity value generated in the same scope, unaffected by triggers firing in other scopes — @@IDENTITY is session-global and returns the trigger's identity insert instead",
+            "MAX(OrderId) immediately after the insert, which is guaranteed to be the row just written",
+            "@@IDENTITY is correct; the fault is the trigger, which must be disabled during inserts"
+          ],
+          "answer": 1,
+          "why": "The three identity functions differ by scope: @@IDENTITY reports the last identity anywhere in the session, including inside triggers; SCOPE_IDENTITY restricts to the current scope, which is exactly the insert the code performed; IDENT_CURRENT ignores sessions entirely and races under concurrency, as does MAX. The trigger is legitimate design — the retrieval function was the bug.",
+          "hint": "Whose insert should the returned identity describe — any in the session, or this scope's?",
+          "objectives": [
+            "Data modification — SCOPE_IDENTITY versus @@IDENTITY"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc7",
+          "title": "The UPDATE FROM coin flip",
+          "situation": "An UPDATE joins Products to a pricing table to set list prices, but the pricing table contains two rows for some products (current and future pricing). After the update, some products carry the future price and some the current one, with no pattern anyone can reproduce.",
+          "prompt": "What is wrong with the statement?",
+          "evidence": [],
+          "choices": [
+            "UPDATE ... FROM always applies both matches in sequence, so the final price is whichever row is physically last in the pricing table — deleting the future rows is the only fix",
+            "The join needs an index on product id, after which SQL Server applies matches in key order deterministically",
+            "When the FROM join matches a target row more than once, UPDATE picks one matching source row arbitrarily — the statement is nondeterministic by construction; the source must be reduced to one row per product (latest effective row) before joining",
+            "Adding WITH (UPDLOCK) makes the engine choose the earliest matching row"
+          ],
+          "answer": 2,
+          "why": "T-SQL defines the outcome only when each target row matches at most one source row; with multiple matches the chosen value is unspecified and plan-dependent, which is why reruns disagree. The repair is in the data shaping — filter or aggregate the pricing source to the single intended row per product (for example the row with the latest effective date not in the future) — not in hints or indexes, which cannot create a rule the query never stated.",
+          "hint": "How many source rows may match one target row for the result to be defined?",
+          "objectives": [
+            "Data modification — UPDATE FROM determinism"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc8",
+          "title": "MERGE leaves ghosts",
+          "situation": "A nightly MERGE syncs a staging feed into Products: matched rows update, unmatched source rows insert. Products discontinued from the feed remain active forever, and the team discovers MERGE never touches them.",
+          "prompt": "Which MERGE branch was never written?",
+          "evidence": [],
+          "choices": [
+            "WHEN NOT MATCHED BY TARGET with a DELETE action, which handles rows missing from the feed",
+            "A second MERGE with the tables reversed, which is the required pattern for deletions",
+            "MERGE cannot delete in T-SQL, so a separate trigger is the only mechanism",
+            "WHEN NOT MATCHED BY SOURCE — it is the branch that fires for target rows with no source match, where retire/delete logic (e.g. set Discontinued = 1 or DELETE) belongs; without it, target-only rows are outside the statement's contract"
+          ],
+          "answer": 3,
+          "why": "MERGE's three branch families partition the possibilities: matched pairs, source rows with no target (BY TARGET), and target rows with no source (BY SOURCE). The feed-sync requirement — 'disappearing from the feed means retired' — is a statement about target-only rows, so it can only live in the third branch. Its absence is not a malfunction; the statement did everything it was written to do.",
+          "hint": "A discontinued product is a row in which set — source, target, or both?",
+          "objectives": [
+            "Data modification — MERGE branches including NOT MATCHED BY SOURCE"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc9",
+          "title": "Audit without a second query",
+          "situation": "Compliance requires a log of every price change: product, old price, new price, in the same operation as the UPDATE — not reconstructed later. A draft re-queries the table after updating to find 'what changed'.",
+          "prompt": "What T-SQL feature does this in one statement?",
+          "evidence": [],
+          "choices": [
+            "The OUTPUT clause: UPDATE ... OUTPUT inserted.ProductId, deleted.ListPrice AS OldPrice, inserted.ListPrice AS NewPrice INTO PriceAudit — deleted holds the before image, inserted the after image, captured as the rows change",
+            "A SELECT with the NOLOCK hint run immediately after the UPDATE, which sees the same rows",
+            "@@ROWCOUNT combined with a timestamp filter on a ModifiedDate column",
+            "OUTPUT only works on INSERT, so an audit trigger is the sole option for UPDATE"
+          ],
+          "answer": 0,
+          "why": "OUTPUT is defined for INSERT, UPDATE, and DELETE: it exposes the statement's own deleted and inserted row images, atomically with the change itself. A later re-query cannot know which rows the statement touched (concurrent changes intervene, and the before values are gone), and a ModifiedDate hunt is inference, not evidence. The clause exists precisely to make DML self-auditing.",
+          "hint": "Where do the before-images of changed rows exist after the statement ends?",
+          "objectives": [
+            "Data modification — OUTPUT clause and the inserted/deleted images"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc10",
+          "title": "DELETE by relationship",
+          "situation": "Old sessions must be removed for users in a DeactivatedUsers table. A draft loops over users in a cursor issuing one DELETE per user, taking an hour. The set-based alternative is mistrusted because 'DELETE cannot join'.",
+          "prompt": "What is the correct T-SQL form?",
+          "evidence": [],
+          "choices": [
+            "The cursor is required: T-SQL DELETE accepts only a single-table WHERE on literal values",
+            "DELETE s FROM Sessions s JOIN DeactivatedUsers d ON s.UserId = d.UserId — DELETE ... FROM joins the target to other tables to select its rows, executing as one set-based statement",
+            "TRUNCATE TABLE Sessions filtered by a WHERE clause performs the same deletion faster",
+            "Copy surviving rows to a new table with SELECT INTO and swap names, the only set-based route"
+          ],
+          "answer": 1,
+          "why": "DELETE in T-SQL has a FROM clause of its own and accepts a second FROM with joins — the target alias is deleted from, the join supplies the row-selection logic, and the engine executes it set-based in one statement. TRUNCATE takes no WHERE and empties whole tables; a cursor solves a set problem one row at a time at a thousand times the cost.",
+          "hint": "Is row selection for DELETE limited to the target table's own columns?",
+          "objectives": [
+            "Data modification — DELETE FROM with joins"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "t-sql-procedural",
+      "name": "Procedural T-SQL: Variables, Batches & Control Flow",
+      "summary": "T-SQL beyond single statements: batches separated by GO in client tools, local variables with DECLARE/SET/SELECT assignment, and control flow with IF, WHILE, CASE, and GOTO's disciplined alternatives. This domain covers the semantics that surprise declarative thinkers — a variable holds one value, SELECT assignment over many rows keeps the last, and a batch is a compilation unit with its own rules.",
+      "key_points": [
+        "A batch is the unit SQL Server compiles and executes together; GO is not T-SQL at all — it is a separator recognized by tools like SSMS and sqlcmd — and some statements (CREATE PROCEDURE/VIEW) must be first in their batch.",
+        "Local variables are scalar: DECLARE @x INT holds one value; SET @x = ... assigns one expression, while SELECT @x = col FROM ... assigns per row and leaves the variable holding the last row processed — an order T-SQL does not guarantee.",
+        "IF ... ELSE and WHILE give procedural control flow, but set-based rewrites usually beat loops; a WHILE over rows is a hand-written cursor with the same costs.",
+        "CASE is an expression, not a statement: it returns a value, is evaluated in WHEN order with short-circuiting of result expressions in most cases, and appears anywhere a value can.",
+        "Table variables (DECLARE @t TABLE) live for the batch or procedure scope, are not visible to other sessions, and historically carry limited statistics — a behaviour difference from #temp tables that matters at scale."
+      ],
+      "scenarios": [
+        {
+          "id": "t-sql-sc11",
+          "title": "The variable that kept the last row",
+          "situation": "Code runs SELECT @name = CustomerName FROM Customers WHERE City = 'Orlando' expecting 'the' Orlando customer. There are forty. The variable ends up with a name nobody can predict by reading the table in the SSMS grid order, and the report built on it changes between runs.",
+          "prompt": "What does T-SQL actually guarantee here?",
+          "evidence": [],
+          "choices": [
+            "The variable holds the first row in clustered index order, guaranteed by the storage engine",
+            "The statement errors when more than one row matches, like a scalar subquery does",
+            "Nothing about which row: SELECT assignment runs per row and the variable keeps the last row the plan happens to process, with no guaranteed order absent ORDER BY — if one value is required, enforce it with TOP (1) plus ORDER BY, an aggregate, or a scalar subquery that errors on multiples",
+            "The variable concatenates all forty names, so the report is correct but badly formatted"
+          ],
+          "answer": 2,
+          "why": "Assignment via SELECT is a per-row side effect, not a lookup: each processed row overwrites the variable, and processing order is a plan property, not a promise. That is why the idiom is fine for deliberate accumulation patterns and a defect for single-value lookups, where TOP (1) with ORDER BY states the choice explicitly and a scalar subquery would rather error than guess.",
+          "hint": "Is this a lookup of one value, or an assignment repeated forty times?",
+          "objectives": [
+            "Procedural T-SQL — SELECT assignment semantics"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc12",
+          "title": "GO is not SQL",
+          "situation": "A deployment script pasted into an application migration fails with a syntax error at the word GO, though the same script runs cleanly in SSMS. A developer proposes adding GO to the database's compatibility settings.",
+          "prompt": "What is the misunderstanding?",
+          "evidence": [],
+          "choices": [
+            "GO is a T-SQL statement that requires compatibility level 160 or higher to parse",
+            "GO failed because it must be lowercase in application-submitted batches",
+            "The application needs the MULTI_STATEMENT option enabled to send GO to SQL Server",
+            "GO is a batch separator for client tools (SSMS, sqlcmd), never sent to the server as T-SQL — the migration runner must split the script on GO itself or the script must be restructured into separate executions"
+          ],
+          "answer": 3,
+          "why": "SQL Server has never parsed GO: tools intercept it as 'send the accumulated batch now'. That is also why certain statements must begin a batch — the compilation-unit boundary is where GO sits. Application code that submits scripts must reproduce the tool behaviour (split and execute per batch) or avoid constructs that require batch separation.",
+          "hint": "Who reads GO — the server, or the tool in front of it?",
+          "objectives": [
+            "Procedural T-SQL — batches and the GO separator"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc13",
+          "title": "The loop that should have been a join",
+          "situation": "A WHILE loop walks 200,000 invoice rows one at a time, looking up each customer's tier and updating the invoice. It runs for 40 minutes and blocks the invoicing queue; the set-based version a colleague sketches runs in seconds.",
+          "prompt": "What is the principled objection to the loop?",
+          "evidence": [],
+          "choices": [
+            "Row-by-row processing discards the engine's strengths: the loop pays per-row statement overhead and prevents set-oriented optimization — a single UPDATE ... FROM joining invoices to customers expresses the same logic and lets the optimizer choose join strategy and parallelism",
+            "WHILE loops are limited to 32,767 iterations in T-SQL, so the loop must have been restarting",
+            "The loop is slow only because it lacks a BEGIN/COMMIT inside the body",
+            "Loops are equally fast if the variables are declared outside the loop"
+          ],
+          "answer": 0,
+          "why": "SQL Server is built to optimize set operations: one UPDATE with a join is planned once and executed with bulk data access, while a loop is 200,000 separate single-row operations, each with its own plan execution and logging pattern. Iteration ceilings and transaction placement are not the core issue — the processing model is. Loops remain right for genuinely procedural orchestration, not for per-row data transformation.",
+          "hint": "Is this work one set operation, or 200,000 operations?",
+          "objectives": [
+            "Procedural T-SQL — set-based versus iterative processing"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc14",
+          "title": "CASE that returns, not branches",
+          "situation": "A developer tries to use CASE inside a SELECT to 'run' different UPDATE statements per row type, writing CASE WHEN Type='A' THEN UPDATE ... and is confused by the syntax error. Their mental model comes from a procedural language's switch.",
+          "prompt": "What is CASE in T-SQL, actually?",
+          "evidence": [],
+          "choices": [
+            "CASE is a statement in T-SQL but must be the first statement in its batch",
+            "An expression that returns a single value: CASE WHEN ... THEN value ... END can compute a column, a sort key, or a conditionally aggregated input (SUM(CASE WHEN ... THEN amount ELSE 0 END)) — control of which statement executes belongs to IF, not CASE",
+            "CASE executes the THEN branch's statement, but only inside stored procedures",
+            "The syntax error is because UPDATE inside CASE needs parentheses around the statement"
+          ],
+          "answer": 1,
+          "why": "Confusing the expression/statement line breaks designs in both directions: CASE cannot execute statements, and IF cannot return a value into a query. The idiomatic T-SQL patterns follow from the correct model — CASE inside aggregates for pivoting-by-summing, CASE in ORDER BY for custom sorts — while IF ... ELSE chooses between statements at the procedural level.",
+          "hint": "Does this construct produce a value, or choose an action?",
+          "objectives": [
+            "Procedural T-SQL — CASE as expression versus IF as statement"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc15",
+          "title": "Table variable versus temp table",
+          "situation": "A procedure stages two million intermediate rows in a table variable and performs far worse than a prototype that used a #temp table. The author chose the table variable believing the two are interchangeable except for name syntax.",
+          "prompt": "What relevant difference did they miss?",
+          "evidence": [],
+          "choices": [
+            "Table variables are stored in memory only, so two million rows overflow RAM and spill",
+            "Table variables cannot hold more than one batch of rows and silently truncate",
+            "Statistics and scale behaviour: #temp tables are real tables with statistics the optimizer uses for cardinality estimates (and can be indexed explicitly), while table variables historically give the optimizer little information, leading to poor plans at large row counts — at millions of rows, a #temp table is the standard choice",
+            "#temp tables are visible to all sessions, which is why the prototype seemed faster"
+          ],
+          "answer": 2,
+          "why": "Both constructs store data in tempdb; the difference that bites is informational. The optimizer plans joins and aggregations against a table variable with weak row-count knowledge, and at staging volumes in the millions those estimates drive bad join strategies. Temp tables participate fully in statistics and indexing. Scope rules are nearly the opposite of the visibility claim: #temp tables are session-local, table variables batch/procedure-local.",
+          "hint": "What does the optimizer know about each structure's contents?",
+          "objectives": [
+            "Procedural T-SQL — table variables versus #temp tables"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "t-sql-errors",
+      "name": "Error Handling & Transactions: TRY/CATCH & XACT_ABORT",
+      "summary": "Keeping a SQL Server database consistent when things go wrong: BEGIN TRANSACTION with COMMIT and ROLLBACK, TRY/CATCH blocks and the ERROR_* functions, THROW versus the legacy RAISERROR, @@TRANCOUNT and XACT_STATE, and SET XACT_ABORT, which decides whether an error aborts the whole transaction. This domain is the difference between an error that is handled and an error that leaves a transaction open and locks held.",
+      "key_points": [
+        "TRY/CATCH catches run-time errors in its TRY block; inside CATCH, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_SEVERITY(), ERROR_STATE(), ERROR_LINE(), and ERROR_PROCEDURE() describe the failure — but compile errors and some severities are not catchable in the same scope.",
+        "THROW re-raises or raises errors with the original context preserved (a bare THROW in CATCH rethrows); RAISERROR is the legacy mechanism, retained mainly where its severity control is specifically needed.",
+        "XACT_STATE() reports the transaction's health: 1 committable, -1 uncommittable (doomed — only ROLLBACK is legal), 0 none; @@TRANCOUNT counts nesting of BEGIN TRANSACTION, but only the outermost COMMIT persists and any ROLLBACK rolls back everything.",
+        "SET XACT_ABORT ON makes most run-time errors abort and roll back the entire transaction automatically; with it OFF (the default), some errors roll back only their statement, leaving the transaction open for the batch to mishandle.",
+        "An uncommitted transaction left open by an error holds its locks until the session ends or rolls back — error handling is therefore also lock management."
+      ],
+      "scenarios": [
+        {
+          "id": "t-sql-sc16",
+          "title": "The doomed transaction",
+          "situation": "Inside a TRY/CATCH, a constraint violation fires. The CATCH block inspects the error and attempts COMMIT to 'save the statements that worked'. SQL Server rejects the commit, reporting the transaction is uncommittable.",
+          "prompt": "What should the CATCH block have checked?",
+          "evidence": [],
+          "choices": [
+            "@@ROWCOUNT, which tells whether the failed statement changed any rows before the error",
+            "ERROR_SEVERITY(): severities below 16 leave the transaction committable, so the commit should have been retried",
+            "The CATCH block must first run RAISERROR to clear the doomed state",
+            "XACT_STATE(): after certain errors the transaction is doomed (-1) and only ROLLBACK is permitted — robust CATCH blocks branch on XACT_STATE(), committing only when it returns 1 and rolling back when it returns -1"
+          ],
+          "answer": 3,
+          "why": "Transaction health after an error is a state, not a guess: XACT_STATE distinguishes committable (1) from uncommittable (-1), and attempting COMMIT in state -1 is itself an error. Severity alone does not decide it, and no re-raise clears doom — the designed behaviour is that some errors invalidate the whole unit, and the handler's job is to detect that and roll back cleanly.",
+          "hint": "After an error, is this transaction still legally committable?",
+          "objectives": [
+            "Error handling — XACT_STATE and uncommittable transactions"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc17",
+          "title": "Statement rollback masquerading as safety",
+          "situation": "With default settings, a batch updates three tables in one explicit transaction. The second update hits a constraint error; the batch continues, commits the first and third updates, and the business discovers a half-applied change the transaction was meant to prevent.",
+          "prompt": "What setting changes this behaviour, and how?",
+          "evidence": [],
+          "choices": [
+            "SET XACT_ABORT ON: with it OFF, that class of error rolls back only the failing statement and execution continues to the COMMIT; with it ON, the error aborts the batch and rolls back the entire transaction",
+            "SET IMPLICIT_TRANSACTIONS ON, which makes every statement its own transaction",
+            "SET NOCOUNT ON, which stops the batch continuing after an error message",
+            " RAISERROR with severity 20, which the developer must add after every statement"
+          ],
+          "answer": 0,
+          "why": "XACT_ABORT is precisely the switch for 'error means statement rollback, business as usual' versus 'error means the transaction is finished'. The default OFF preserves an old, forgiving behaviour that is dangerous in multi-statement units of work. NOCOUNT affects message traffic only, and implicit transactions change when transactions start, not how errors unwind them.",
+          "hint": "When a statement fails mid-transaction, what should happen to the other statements?",
+          "objectives": [
+            "Error handling — SET XACT_ABORT ON versus OFF"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc18",
+          "title": "THROW loses the plot — or keeps it",
+          "situation": "A CATCH block logs an error, then uses RAISERROR with a hand-typed message to report it upward. Callers receive a generic text: the original error number, line, and procedure are gone, and operations cannot match the failure to its source.",
+          "prompt": "What is the modern idiom for propagating the caught error faithfully?",
+          "evidence": [],
+          "choices": [
+            "RAISERROR is the only statement allowed in CATCH, so callers must parse ERROR_MESSAGE() from the log table instead",
+            "Use THROW — in its bare form inside CATCH it rethrows the original error with its number, message, severity, state, and line preserved; THROW with arguments raises a new error in the modern style",
+            "PRINT the original error details and return a status code; error propagation is not supported in T-SQL",
+            "Wrap the whole procedure in a second TRY/CATCH in the caller and ignore the inner error entirely"
+          ],
+          "answer": 1,
+          "why": "THROW was introduced to replace RAISERROR for exactly this fidelity reason: a bare THROW in a CATCH block re-raises the caught exception as-is, so upstream handlers and monitoring see the true failure. Hand-retyped RAISERROR messages discard the diagnostic payload. RAISERROR survives for niche severity control, not as the default propagation mechanism.",
+          "hint": "Does the caller need a retelling of the error, or the error itself?",
+          "objectives": [
+            "Error handling — THROW versus RAISERROR"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc19",
+          "title": "Nested BEGINs, one rollback",
+          "situation": "A procedure opens a transaction, then calls a helper procedure that also issues BEGIN TRANSACTION and COMMIT. Later the outer procedure errors and issues ROLLBACK — and work the helper 'committed' is undone too, surprising its author.",
+          "prompt": "What does T-SQL actually do with nested BEGIN TRANSACTION?",
+          "evidence": [],
+          "choices": [
+            "Each BEGIN starts an independent inner transaction whose COMMIT is durable on its own",
+            "The helper's COMMIT persists its work, so the outer ROLLBACK must have targeted a different database",
+            "There are no true nested transactions: BEGIN increments @@TRANCOUNT and inner COMMITs merely decrement it — nothing persists until the outermost COMMIT, and a ROLLBACK at any level rolls back everything and resets the count to zero",
+            "Savepoints are created automatically at each inner BEGIN, so the rollback should have stopped at the helper's boundary"
+          ],
+          "answer": 2,
+          "why": "T-SQL's transaction nesting is a counter, not a stack of independent units. This is why procedure patterns pair BEGIN/COMMIT by @@TRANCOUNT discipline and why savepoints — explicitly created with SAVE TRANSACTION — are the mechanism for partial rollback boundaries. Expecting autonomous inner commits produces systems that silently lose the atomicity their authors believed they had.",
+          "hint": "Does an inner COMMIT make anything durable by itself?",
+          "objectives": [
+            "Transactions — @@TRANCOUNT and the absence of nested transactions"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc20",
+          "title": "The lock that outlived the error",
+          "situation": "An overnight job errors midway without a CATCH block. By morning, application sessions are blocked behind locks held by the job's session, which sits idle with an open transaction. No statement is running.",
+          "prompt": "Why are the locks still held, and what design prevents the recurrence?",
+          "evidence": [],
+          "choices": [
+            "The locks are held because the job's session has a lower priority; restarting the application sessions clears them",
+            "SQL Server holds locks for a fixed 24-hour audit window after any error",
+            "The blocking is caused by the job's reads, which always lock until the database is restarted",
+            "The failed batch left its explicit transaction open and uncommitted, and locks are held until COMMIT or ROLLBACK — the job needs TRY/CATCH (with XACT_ABORT ON) that rolls back in CATCH, so every exit path closes the transaction"
+          ],
+          "answer": 3,
+          "why": "Lock lifetime is transaction lifetime: an error that neither commits nor rolls back leaves the unit open indefinitely, and its locks with it. Morning triage (kill the session, rolling its transaction back) treats the symptom; the structural fix is error handling that guarantees closure — TRY/CATCH with a rollback branch, XACT_ABORT ON as belt and braces — so no code path exits with a transaction dangling.",
+          "hint": "What event, and only that event, releases a transaction's locks?",
+          "objectives": [
+            "Error handling — open transactions and lock lifetime"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "t-sql-programmability",
+      "name": "Programmability: Functions, Procedures & Triggers",
+      "summary": "Reusable code inside the database: scalar and table-valued functions (inline versus multi-statement, and why the distinction decides performance), stored procedures with parameters and OUTPUT values, and triggers firing AFTER or INSTEAD OF — including the inserted/deleted tables and the multi-row reality that breaks single-row trigger logic. SQL Server 2025 inherits these semantics unchanged in kind, however fast the engine gets.",
+      "key_points": [
+        "Inline table-valued functions are expanded into the calling query like a parameterized view, so the optimizer plans them with the outer query; multi-statement TVFs materialize a table variable and historically block good estimates — same interface, radically different plans.",
+        "Scalar UDFs historically forced row-by-row execution and blocked parallelism; SQL Server 2019+ can inline many scalar UDFs (UDF inlining), but functions with unsupported constructs still fall back to per-row invocation.",
+        "Stored procedures encapsulate a batch with parameters, OUTPUT parameters, and return codes; they are the unit for transactional multi-statement work, and their plans are cached and reused across executions.",
+        "Triggers fire per statement, not per row: the inserted and deleted pseudo-tables hold every affected row, so trigger code that assigns a variable from inserted handles exactly one arbitrary row correctly — and the rest silently not at all.",
+        "INSTEAD OF triggers replace the triggering action (the classic way to make a view updatable); AFTER triggers run post-action and can roll back, but cannot prevent the work from happening first."
+      ],
+      "scenarios": [
+        {
+          "id": "t-sql-sc21",
+          "title": "The trigger that checked one row",
+          "situation": "A trigger validates inserted orders by reading SELECT @total = Total FROM inserted into a variable and rejecting when it exceeds a limit. Single-row inserts behave; a 500-row bulk import with several over-limit orders sails through unchecked.",
+          "prompt": "What assumption in the trigger is false?",
+          "evidence": [],
+          "choices": [
+            "That inserted holds one row: triggers fire once per statement and inserted contains all 500 rows — the variable kept one arbitrary row's total; validation must be set-based, testing inserted as a table (e.g. IF EXISTS (SELECT 1 FROM inserted WHERE Total > @limit))",
+            "Bulk imports bypass triggers, so the import path must call the check manually",
+            "The variable must be declared as a table type to hold all the totals",
+            "AFTER triggers only fire for the first row of a statement by design"
+          ],
+          "answer": 0,
+          "why": "Per-statement firing is the foundational trigger fact in T-SQL, and the single-row assignment anti-pattern is its commonest casualty: the code is correct for the demo case and wrong for the real one. Set-based validation over the pseudo-table checks every affected row in the same shape the engine presents them. Bulk loads have their own trigger switches, but this import fired the trigger — it just had nothing true to say.",
+          "hint": "How many rows can inserted contain for one statement?",
+          "objectives": [
+            "Programmability — triggers are per-statement, inserted/deleted hold all rows"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc22",
+          "title": "Same function shape, hundredfold cost",
+          "situation": "Two table-valued functions return identical results. One is a single SELECT wrapped as an inline TVF; the other is a multi-statement TVF that fills a table variable. Under load the multi-statement version is dramatically slower on the same data.",
+          "prompt": "Why does the implementation form matter so much?",
+          "evidence": [],
+          "choices": [
+            "Multi-statement TVFs run on a single thread by definition, which fully explains the gap",
+            "The inline TVF is unfolded into the caller's query and optimized as a whole — joins, filters, and estimates flow through it; the multi-statement TVF executes opaquely and returns a table the optimizer must estimate blind, historically assuming very few rows",
+            "The multi-statement version is slower because table variables are stored on disk rather than in tempdb",
+            "Inline TVFs are compiled to CLR code, while multi-statement TVFs are interpreted"
+          ],
+          "answer": 1,
+          "why": "The difference is optimizer visibility. An inline TVF is a macro the planner can see through, so a caller's WHERE can be pushed inside and join strategies chosen with real statistics. A multi-statement body is a black box producing a table variable — the plan for the outer query is built on a guess about its size. Choosing between them is a performance architecture decision made at authoring time, not an implementation detail.",
+          "hint": "Can the optimizer see inside this function's body when planning the caller?",
+          "objectives": [
+            "Programmability — inline versus multi-statement table-valued functions"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc23",
+          "title": "Scalar function in a million-row SELECT",
+          "situation": "A SELECT over a million rows calls a scalar UDF per row to format a status label. The query is single-threaded and slow. A colleague notes the same expression written inline as a CASE runs in parallel and finishes in a fraction of the time.",
+          "prompt": "What property of the classic scalar UDF causes this?",
+          "evidence": [],
+          "choices": [
+            "Scalar UDFs always run on the application's client machine, so the million calls cross the network",
+            "The UDF must be marked WITH ENCRYPTION, which is what disables parallelism",
+            "Historically, scalar UDFs execute row-by-row in a separate context, inhibit parallelism, and pay per-invocation overhead; SQL Server's UDF inlining (2019+) rescues eligible functions by embedding them in the plan, but functions using unsupported constructs still execute the slow way — the inline CASE has none of these costs",
+            "A scalar UDF can only be called 32,767 times per query, so the engine throttles it"
+          ],
+          "answer": 2,
+          "why": "Per-row function invocation was the classic T-SQL performance trap: the function body runs as a separate little execution per row and the query cannot parallelize around it. UDF inlining changed the default for eligible bodies, which is worth verifying per function — but an expression the optimizer can see directly, like the CASE, never carried the risk. Formatting logic that must be shared belongs where its inlining can be confirmed, not assumed.",
+          "hint": "Is this code executed once per query by the optimizer, or once per row by an interpreter?",
+          "objectives": [
+            "Programmability — scalar UDF costs and inlining"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc24",
+          "title": "Making a view updatable",
+          "situation": "A view joins Orders to Customers for a service team. The team needs to update customer region through the view, but direct UPDATEs against the multi-table view are rejected or ambiguous. A trigger-based design is proposed.",
+          "prompt": "Which trigger type fits, and what does it do?",
+          "evidence": [],
+          "choices": [
+            "An AFTER UPDATE trigger on the view, which corrects the base tables after SQL Server applies the view update",
+            "A stored procedure is the only option, because triggers cannot be defined on views",
+            "An INSTEAD OF trigger on the base table that forwards updates to the view",
+            "An INSTEAD OF UPDATE trigger on the view: it intercepts the update, and its code issues the real UPDATE against the base Customers table using the inserted/deleted images — the trigger replaces the action the view itself cannot perform"
+          ],
+          "answer": 3,
+          "why": "Views over joins are not inherently updatable because a row of the view maps ambiguously onto base tables. INSTEAD OF triggers exist for this gap: defined on the view, they substitute the trigger's logic for the attempted modification, translating it into well-defined base-table statements. AFTER triggers presuppose an action that already succeeded — precisely what a non-updatable view cannot do.",
+          "hint": "Must the trigger run instead of the attempted change, or after it?",
+          "objectives": [
+            "Programmability — INSTEAD OF triggers on views"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc25",
+          "title": "Procedure output channels",
+          "situation": "A stored procedure must return a computed status flag to its caller, a full result set for display, and signal a hard failure distinctly. A draft tries to return all three through the procedure's integer return code.",
+          "prompt": "What does idiomatic T-SQL use for each channel?",
+          "evidence": [],
+          "choices": [
+            "Result sets for row data (SELECT), an OUTPUT parameter for the single computed value, and the return code reserved for success/failure status (with THROW for real errors) — the integer RETURN channel carries status conventions, not data",
+            "Everything through OUTPUT parameters, since result sets cannot leave a procedure",
+            "The return code for the flag encoded as a bitmask, which is the documented pattern for multiple values",
+            "PRINT statements for the flag, captured by the caller as the procedure's output"
+          ],
+          "answer": 0,
+          "why": "T-SQL procedures have three distinct output mechanisms with distinct purposes, and collapsing them into the return code corrupts all three: callers cannot distinguish a status flag from a failure code. Keeping data in result sets, single values in OUTPUT parameters, and the return code for execution status (0 success by convention) makes the contract legible to every caller and to error handling alike.",
+          "hint": "How many distinct output channels does a procedure actually have?",
+          "objectives": [
+            "Programmability — stored procedure OUTPUT parameters and return codes"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "t-sql-indexing",
+      "name": "Indexing & Execution Plans the T-SQL Way",
+      "summary": "Performance literacy for SQL Server: clustered and nonclustered indexes, included columns and filtered indexes, seeks versus scans, and reading actual execution plans — alongside the plan pathologies of production T-SQL: implicit conversions that defeat seeks, non-SARGable predicates, and parameter sniffing. The standard is evidence: the actual plan and its operators, not folklore about what 'should' be fast.",
+      "key_points": [
+        "A table has at most one clustered index — its key defines the rows' physical order and the leaf level is the data itself; nonclustered indexes are separate structures whose leaf level holds the clustered key (or row locator) for lookups back to the row.",
+        "A nonclustered index with INCLUDE columns can cover a query entirely (no key lookups); a filtered index (with a WHERE clause) indexes a subset — smaller and cheaper to maintain for queries that always filter the same way.",
+        "A seek navigates the B-tree to qualifying rows; a scan reads the whole structure — scans are correct and often optimal for large result fractions or small tables, while a scan returning a handful of rows from a huge table signals a mismatch worth investigating.",
+        "Predicates must be SARGable to seek: wrapping the indexed column in a function (CONVERT, LEFT, DATEPART) or comparing across mismatched types (implicit conversion of the column) forces scans or lookup-heavy plans.",
+        "Parameter sniffing: a procedure's plan is compiled for the parameter values of its first execution and cached; when later values have very different selectivity, the cached plan is wrong for them — visible in the actual plan's parameter list and row estimates."
+      ],
+      "scenarios": [
+        {
+          "id": "t-sql-sc26",
+          "title": "The seek that became a scan",
+          "situation": "A query filters WHERE OrderCode = 12345 where OrderCode is an indexed VARCHAR column, but the literal is passed as an integer from the application. The actual plan shows a scan with an implicit conversion warning on the column, over millions of rows.",
+          "prompt": "Why did the conversion land on the wrong side?",
+          "evidence": [],
+          "choices": [
+            "The index is fragmented, so the optimizer converts types as a fallback access path",
+            "Type precedence converts values toward the higher-precedence type: INT outranks VARCHAR, so the column's values are converted row by row (CONVERT_IMPLICIT on OrderCode), destroying seekability — fix the parameter's type to VARCHAR so only the single literal converts instead",
+            "Implicit conversions always apply to the literal, so the plan's warning must be cosmetic",
+            "The scan is caused by the column being VARCHAR; converting the column to INT in the schema is the only remedy"
+          ],
+          "answer": 1,
+          "why": "Data-type precedence decides which side of a comparison converts, and implicit conversion follows the higher-precedence type — INT outranks VARCHAR, so every stored code is converted for comparison and the B-tree's ordering on the original values becomes unusable for a seek. Passing the parameter as the column's own type makes the single literal the converted party. The warning in the plan is the diagnosis printed in plain sight.",
+          "hint": "Which side of the comparison is being converted — the one value, or the million rows?",
+          "objectives": [
+            "Indexing & plans — implicit conversion and SARGability"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc27",
+          "title": "Function-wrapped column",
+          "situation": "To find a day's orders, a query filters WHERE CAST(PlacedAt AS DATE) = '20261012'. The table has an index on PlacedAt, yet the plan scans: the wrap makes the index unusable for seeking the day's rows.",
+          "prompt": "What is the SARGable rewrite?",
+          "evidence": [],
+          "choices": [
+            "Add a second index on CAST(PlacedAt AS DATE) as a computed expression is impossible in T-SQL, so the scan is unavoidable",
+            "Move the CAST into the SELECT list, which makes the WHERE seekable without changing its text",
+            "A range predicate on the bare column: PlacedAt >= '20261012' AND PlacedAt < '20261013' — functions belong on the constant side, never wrapped around the indexed column, so the B-tree range can be sought directly",
+            "Keep the CAST but add OPTION (FORCESEEK), which restores index use over a wrapped column"
+          ],
+          "answer": 2,
+          "why": "Seeking requires comparing the stored key values, in their stored order, against a range — wrapping the column in a function means the engine would have to evaluate the function per row to know where each belongs, which is a scan by definition. The half-open range expresses the identical day with the column bare. (A persisted computed column with its own index is the designed exception — an index on the expression, deliberately built, not the base index being reused.)",
+          "hint": "Can a B-tree on raw values be navigated by a function of those values?",
+          "objectives": [
+            "Indexing & plans — SARGable date ranges"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc28",
+          "title": "Covering without widening the key",
+          "situation": "A frequent query seeks Orders by CustomerId and needs OrderDate and Total for every hit. The nonclustered index on CustomerId alone produces a plan full of key lookups back to the clustered index, one per row.",
+          "prompt": "What index change removes the lookups without bloating the key?",
+          "evidence": [],
+          "choices": [
+            "Add OrderDate and Total to the index key, making a three-column key the only way to cover",
+            "Rebuild the clustered index on CustomerId so lookups become seeks",
+            "The lookups are unavoidable for any query selecting more than the key columns",
+            "Add OrderDate and Total as INCLUDE columns of the nonclustered index: the leaf level then carries everything the query needs (a covering index), while the B-tree is still keyed and sorted only by CustomerId"
+          ],
+          "answer": 3,
+          "why": "Key columns and included columns have different jobs: keys define sort and seek structure (and are carried at every level), while INCLUDE columns ride along at the leaf purely to answer queries. Covering the query removes the per-row round trip to the clustered index without paying key-widening costs in comparisons and upper levels. Rebuilding the clustered index reorganizes the whole table to solve a one-query problem.",
+          "hint": "Does the query need to seek or sort by these columns, or merely read them?",
+          "objectives": [
+            "Indexing & plans — INCLUDE columns and covering indexes"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc29",
+          "title": "One plan, two workloads",
+          "situation": "A search procedure flies for common surnames but times out for a rare one. The actual plans show the same cached plan: compiled when a very common value ran first, it uses a scan-and-hash strategy wildly wrong for the rare value's three rows — and vice versa on other days after a recompile.",
+          "prompt": "What phenomenon is this, and what evidence names it?",
+          "evidence": [],
+          "choices": [
+            "Parameter sniffing: the plan was compiled from the first execution's parameter values (visible in the actual plan's compiled values and the estimates-versus-actual rows mismatch) — remedies include OPTION (RECOMPILE), OPTIMIZE FOR, or splitting the procedure by case",
+            "Index fragmentation that worsens for rare values specifically",
+            "The rare surname's rows are stored in a different filegroup with slower disks",
+            "Statistics are absent, because a sniffed plan would show correct estimates for its compiled value"
+          ],
+          "answer": 0,
+          "why": "The signature is one cached plan serving parameters of very different selectivity, with estimates matching the compiled-for value rather than the executed one. That is parameter sniffing — the plan cache working as designed, on a workload whose parameter distribution defeats a single plan. The remedies all reintroduce per-case planning (recompile, optimize-for, or separate procedures); defragmenting indexes cannot change an estimate-driven strategy mismatch.",
+          "hint": "For which parameter values was this cached plan actually compiled?",
+          "objectives": [
+            "Indexing & plans — parameter sniffing"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "t-sql-sc30",
+          "title": "Clustered means the table",
+          "situation": "A junior DBA proposes adding a second clustered index to Orders 'for the date-range reports', keeping the existing one on OrderId. They also describe the clustered index as 'a pointer structure separate from the table, like the others'.",
+          "prompt": "Which two beliefs need correcting?",
+          "evidence": [],
+          "choices": [
+            "Only the first: two clustered indexes are allowed if their keys do not overlap",
+            "Both: a table has exactly one clustered index because its leaf level is the table's rows themselves, physically ordered by that one key — a second ordering would require a second copy of the table; other access paths must be nonclustered indexes (which then reference the clustered key)",
+            "Only the second: clustered indexes are separate structures, but licensing limits them to one",
+            "Neither: SQL Server 2025 allows multiple clustered indexes on partitioned tables"
+          ],
+          "answer": 1,
+          "why": "The clustered index is not an index on the table in the nonclustered sense — it is the table, organized as a B-tree by its key. One physical ordering per table is a structural fact, which is why the choice of clustering key (narrow, stable, ever-increasing where possible) reverberates through every nonclustered index that must carry it. Date-range reporting gets a nonclustered index on the date, keyed back through the clustered key.",
+          "hint": "If the clustered index's leaf level is the data, how many can a table have?",
+          "objectives": [
+            "Indexing & plans — clustered index architecture"
+          ],
+          "mins": 2
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "t-sql-querying",
+      "title": "Querying with Intent: TOP, Paging, and Logical Order",
+      "concepts": [
+        "T-SQL evaluates a SELECT in logical order — FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY — regardless of the order you type the clauses in. This one model resolves a family of daily puzzles: aliases born in SELECT are invisible to WHERE but legal in ORDER BY; aggregates exist only after GROUP BY, so they belong to HAVING; and a computed value needed early must be created early, in a CTE, a derived table, or a CROSS APPLY. Developers who internalize the pipeline stop fighting error messages and start structuring queries the way the engine already thinks.",
+        "Limiting rows is a contract, and T-SQL offers two spellings with different promises. TOP (n) takes the first n rows of the ORDER BY stream — an arbitrary n when there is no ORDER BY, and an arbitrary selection inside the tie group at the cut when the ordering is not unique. TOP (n) WITH TIES changes the promise to 'n rows plus everyone tied with the last of them', which is often what 'the top ten scores' honestly means. OFFSET/FETCH is the paging spelling: it requires ORDER BY outright, and inherits the same tie rule — paging over a non-unique ordering does not partition the set, it samples it differently on each execution.",
+        "NULL behaves in T-SQL exactly as the standard prescribes, and the workarounds should be deliberate. Comparisons with NULL yield UNKNOWN; WHERE keeps TRUE only; IS NULL tests presence; COALESCE and ISNULL substitute values — with a real difference between them, since COALESCE is the standard form, converts to the highest-precedence type among its arguments, and accepts many arguments, while ISNULL takes two and types its result from the first. Choosing between them is a small decision worth making consciously rather than by habit.",
+        "SELECT INTO deserves its reputation as a sharp tool: it creates a table from a query's shape and rows in one breath, ideal for staging and investigation. Its contract ends there — no keys, no constraints, no defaults, no indexes cross over, because none of those are properties of a result set. Any copy that will be written to, shared, or trusted needs its integrity declared explicitly, or it silently becomes the least-guarded table in the database while wearing the original's name shape."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- Deterministic page 2 of orders: total order, honest slice.\nSELECT OrderId, CustomerId, PlacedAt, Total\nFROM dbo.Orders\nORDER BY PlacedAt DESC, OrderId DESC\nOFFSET 20 ROWS FETCH NEXT 20 ROWS ONLY;\n\n-- Top scores WITH their ties:\n-- SELECT TOP (10) WITH TIES PlayerId, Score\n-- FROM dbo.Scores ORDER BY Score DESC;"
+      },
+      "pitfalls": [
+        "TOP without ORDER BY (or with a non-unique one) presented to users as a stable 'top n'.",
+        "Referencing a SELECT alias in WHERE and working around the error instead of learning the pipeline.",
+        "Assuming a SELECT INTO copy carries the original table's constraints and indexes."
+      ],
+      "try_it": "Take an orders table and write three limits of it: TOP (5) by total, TOP (5) WITH TIES by total, and pages one and two by OFFSET/FETCH over a unique ordering. Construct the tie case on paper — two orders equal at the cut — and state exactly which rows each version returns and why."
+    },
+    {
+      "domain_id": "t-sql-modification",
+      "title": "Changing Data Deliberately: Scope, Identity, and the OUTPUT Trail",
+      "concepts": [
+        "Every DML statement in T-SQL is a set operation with a scope the author defines. INSERT adds rows from VALUES lists, from a SELECT, or from defaults; UPDATE and DELETE act on every row their predicates admit — the whole table when the predicate is absent. The FROM clause available to UPDATE and DELETE extends scope selection across joins, which is powerful and dangerous in the same measure: a join that matches a target row twice makes an UPDATE's chosen value arbitrary, so deterministic updates begin by shaping the source to at most one row per target. The discipline mirrors the danger: preview the scope as a SELECT, predict the row count, then change data.",
+        "Identity retrieval is a scope question of a different kind. When a statement must learn the key it just generated, SCOPE_IDENTITY() answers for the current scope, @@IDENTITY answers for the whole session — including identity inserts performed by triggers, the classic way order lines end up pointing at audit rows — and IDENT_CURRENT answers for a table across all sessions, which races under concurrency. The OUTPUT clause sidesteps the whole family: it returns the inserted image of exactly the rows this statement wrote, keys included, immune to triggers and neighbours alike.",
+        "OUTPUT is the audit mechanism built into DML itself. INSERT, UPDATE, and DELETE all expose their before and after images — deleted and inserted — which can stream to the caller or land directly in an audit table via OUTPUT ... INTO, atomically with the change. That atomicity is the point compliance actually requires: a reconstruction after the fact (re-querying, hunting timestamps) can be fooled by concurrent changes and missing before-images, while OUTPUT records the change as part of the change, in the same transaction, with no window between fact and record.",
+        "MERGE compresses a synchronization into one statement with three branch families — WHEN MATCHED, WHEN NOT MATCHED BY TARGET, WHEN NOT MATCHED BY SOURCE — and its correctness is the completeness of those branches against the business rule. A sync that never writes the BY SOURCE branch has decided, silently, that rows vanishing from the feed live forever. Because a MERGE that matches a target row twice errors where an UPDATE would guess, its source must be unique per key — the same determinism discipline, enforced by the engine this time. Complex MERGEs earn careful testing precisely because so much policy hides in so few lines."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- Update with its own audit trail, atomically.\nUPDATE p\nSET p.ListPrice = p.ListPrice * 1.05\nOUTPUT inserted.ProductId,\n       deleted.ListPrice AS OldPrice,\n       inserted.ListPrice AS NewPrice\nINTO dbo.PriceAudit (ProductId, OldPrice, NewPrice)\nFROM dbo.Products p\nWHERE p.CategoryId = 4;\nSELECT SCOPE_IDENTITY() AS LastIdentityInThisScope;"
+      },
+      "pitfalls": [
+        "Reading @@IDENTITY in a database with triggers and linking rows to an audit table's keys.",
+        "Letting an UPDATE ... FROM join match a target row more than once and shipping the coin flip.",
+        "Writing a MERGE without the WHEN NOT MATCHED BY SOURCE branch the business rule requires."
+      ],
+      "try_it": "Design a small price-change operation: the UPDATE with an OUTPUT clause into an audit table, the SCOPE_IDENTITY (or OUTPUT) retrieval if a new product is inserted first, and a MERGE sketch for syncing a supplier feed — with all three branch families written and one sentence each on the business rule it encodes."
+    },
+    {
+      "domain_id": "t-sql-procedural",
+      "title": "Procedural T-SQL Without the Traps: Batches, Variables, and Sets",
+      "concepts": [
+        "A batch is T-SQL's compilation unit: the statements the server receives together, parses together, and plans as a submission. GO never reaches the server — SSMS and sqlcmd treat it as 'send what has accumulated' — which is why some CREATE statements must be first in a batch and why scripts that run in a GUI fail inside migration runners that submit files whole. Variables and table variables live for a batch (or a procedure built from one); temporary tables live for a session. Knowing which tool boundary you are standing on explains half of all 'it worked in SSMS' mysteries.",
+        "Variable assignment has two mechanisms with different contracts. SET assigns one expression and errors on a multi-row subquery; SELECT @v = column FROM ... assigns once per row and leaves the last processed value standing, in an order the plan does not promise. Used knowingly, SELECT assignment powers deliberate accumulation idioms; used as a lookup, it is a nondeterminism bug with good camouflage. The safe lookup spells its uniqueness: TOP (1) with ORDER BY states the choice, and a scalar subquery refuses the question when the answer is not singular.",
+        "Control flow exists — IF/ELSE chooses statements, WHILE repeats them, CASE returns values inside expressions — and the professional skill is knowing what each is for. CASE is an expression: it computes sort keys, category labels, and the conditional inputs of the pivot-by-aggregation pattern SUM(CASE WHEN ... THEN amount ELSE 0 END). IF is a statement-level fork. WHILE and cursors iterate, and iteration over data that a join could transform is the reliable signature of a batch that will not scale: the engine's optimizer, parallelism, and bulk logging all engage for set operations and disengage for row-by-row loops.",
+        "Intermediate storage splits into table variables and #temp tables, and the choice is a planning decision. Table variables are conveniently scoped, need no cleanup, and suit small, known result sets. Temp tables are full citizens — statistics the optimizer can estimate from, explicit indexes, visibility to nested procedures — and they are the standard answer once staged rows number in the thousands and beyond. Choosing by row-count honesty ('how big can this actually get?') rather than by syntax preference keeps the staging layer from becoming the bottleneck nobody profiled."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "DECLARE @Tier NVARCHAR(20);\n-- A lookup that states its rule instead of inheriting an order:\nSELECT TOP (1) @Tier = Tier\nFROM dbo.Customers\nWHERE CustomerId = 42\nORDER BY EffectiveFrom DESC;\n\nIF @Tier = 'Gold'\n    PRINT 'Apply gold handling';\nELSE\n    PRINT 'Standard handling';\n-- GO would go here in SSMS/sqlcmd: a tool separator, not T-SQL."
+      },
+      "pitfalls": [
+        "Using SELECT assignment as a single-value lookup over a multi-row result.",
+        "Shipping a script that depends on GO to a runner that submits the file whole.",
+        "Staging millions of rows in a table variable whose cardinality the optimizer cannot estimate."
+      ],
+      "try_it": "Rewrite a small row-by-row WHILE update (tier stamping on invoices) as a single UPDATE ... FROM join, and note what the loop version cost per row. Then write one SELECT-assignment lookup twice — naively, and with TOP (1) plus ORDER BY — and state the rule the second version encodes that the first leaves to chance."
+    },
+    {
+      "domain_id": "t-sql-errors",
+      "title": "Errors Handled, Transactions Closed: TRY/CATCH and XACT_ABORT",
+      "concepts": [
+        "T-SQL error handling is built around a simple obligation: every path out of a unit of work must leave its transaction in a known state. TRY/CATCH supplies the structure — run-time errors in TRY transfer control to CATCH, where the ERROR_* functions (NUMBER, MESSAGE, SEVERITY, STATE, LINE, PROCEDURE) expose the failure's identity. Inside CATCH the first question is not what failed but what may still be done: XACT_STATE() reports 1 for a committable transaction, -1 for a doomed one where only ROLLBACK is legal, and 0 for none. A handler that branches on that value can never attempt the commit SQL Server would reject.",
+        "SET XACT_ABORT ON changes the default physics. Without it, many run-time errors roll back only their own statement and let the batch march on to a COMMIT that seals a half-finished unit — the exact failure a transaction exists to prevent. With it ON, those errors abort the batch and roll the transaction back wholesale. Mature T-SQL sets XACT_ABORT ON at the top of transactional procedures as a matter of course and treats its absence in legacy code as a latent defect, because statement-level survival is almost never the semantics a multi-table change intends.",
+        "Propagation should preserve evidence. THROW, the modern mechanism, re-raises the caught error bare — number, message, severity, state, and line intact — or raises a new, well-formed error with explicit arguments. RAISERROR survives for legacy patterns and fine severity control, but a handler that catches a precise error and rethrows a hand-typed paraphrase destroys the diagnostic chain operations teams depend on. Log richly, then let the original failure speak for itself.",
+        "Nesting in T-SQL is arithmetic, not architecture: BEGIN TRANSACTION increments @@TRANCOUNT, inner COMMITs merely decrement it, nothing is durable until the outermost COMMIT, and one ROLLBACK unwinds everything to zero. Procedures compose safely when they respect that arithmetic — beginning a transaction only if none is open, committing only what they began — and SAVE TRANSACTION savepoints provide the real mechanism for partial rollback inside a unit. The overnight-job failure mode ties the domain together: an unhandled error that skips both COMMIT and ROLLBACK leaves locks held for the transaction's lifetime, which is the session's lifetime, which is why 'the job is idle but blocking everyone' always ends at the same root cause."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "SET XACT_ABORT ON;\nBEGIN TRY\n    BEGIN TRANSACTION;\n    UPDATE dbo.Accounts SET Balance = Balance - 500 WHERE AccountId = 101;\n    UPDATE dbo.Accounts SET Balance = Balance + 500 WHERE AccountId = 202;\n    COMMIT TRANSACTION;\nEND TRY\nBEGIN CATCH\n    IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;\n    THROW;  -- original error, intact\nEND CATCH;"
+      },
+      "pitfalls": [
+        "Attempting COMMIT in a CATCH block without checking XACT_STATE() for a doomed transaction.",
+        "Relying on default XACT_ABORT OFF behaviour in multi-statement transactions and committing partial work.",
+        "Exiting a procedure on an error path with the transaction left open and its locks held."
+      ],
+      "try_it": "Write a two-update transfer procedure with SET XACT_ABORT ON, TRY/CATCH, an XACT_STATE-guarded rollback, and a bare THROW. Then trace three failures on paper — error before BEGIN, error mid-transaction with XACT_STATE 1, error that dooms the transaction to -1 — and state exactly what the handler does in each."
+    },
+    {
+      "domain_id": "t-sql-programmability",
+      "title": "Programmability with Its Eyes Open: Functions, Procedures, Triggers",
+      "concepts": [
+        "Functions in T-SQL divide by optimizer visibility, and the division decides performance more than the code inside. An inline table-valued function is a parameterized view: the planner unfolds it into the calling query, pushes filters through it, and estimates with real statistics. A multi-statement TVF returns a table variable from an opaque body; the caller is planned against a guess. Scalar UDFs are the sharpest case — historically executed per row in a separate context and blocking parallelism, with SQL Server 2019's UDF inlining rescuing eligible bodies by embedding them in the plan. The professional habit is to verify which treatment a given function actually receives, from the plan, rather than assume the modern rescue applies.",
+        "Stored procedures are the unit of transactional, parameterized work: a named batch whose parameters, OUTPUT parameters, result sets, and return code form three distinct output channels with distinct jobs — rows for data, OUTPUT for single values, the return code strictly for execution status, and THROW for failures. Procedures earn their keep by encapsulating multi-statement invariants (the transfer with its audit insert) behind one tested interface, and their cached plans are both the performance benefit and, as the plans domain shows, a behaviour to manage rather than a free gift.",
+        "Triggers fire per statement, and everything about writing them follows from that sentence. The inserted and deleted pseudo-tables contain every row the statement touched — one row for a single-row insert, ten thousand for a bulk load — and trigger code must be written set-based against those tables. The variable-assignment read of inserted is the canonical defect: correct in the demo, silently wrong in production. Trigger design also chooses its moment: AFTER triggers validate or react once the action has occurred (and can roll it back), while INSTEAD OF triggers substitute their own logic for the action — the mechanism that makes join views updatable and imports reshaped at the door.",
+        "None of these objects should exist without a reason the schema alone cannot supply. A rule one table can state belongs in a constraint; a computation every query needs may belong in a computed column or a view; procedures and triggers are for multi-statement invariants, cross-table reactions, and interfaces. Teams that route around that hierarchy end up debugging business logic hidden in triggers nobody remembered, fired by statements nobody traced — the maintainability cost that gives database programmability its mixed reputation, and that disciplined placement avoids."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- Set-based trigger: validate ALL rows of the statement.\nCREATE TRIGGER dbo.trg_Orders_Limit\nON dbo.Orders AFTER INSERT AS\nBEGIN\n    IF EXISTS (SELECT 1 FROM inserted WHERE Total > 100000)\n    BEGIN\n        ROLLBACK TRANSACTION;\n        THROW 50001, 'Order total exceeds the review limit.', 1;\n    END\nEND;"
+      },
+      "pitfalls": [
+        "Writing trigger logic that reads inserted into a variable and validates one arbitrary row of a bulk statement.",
+        "Wrapping logic in a multi-statement TVF or scalar UDF and assuming the optimizer can see through it.",
+        "Returning data through a procedure's integer return code, corrupting its status meaning."
+      ],
+      "try_it": "Take a single-row trigger you have seen (or invent the variable-reading kind) and rewrite it set-based with EXISTS over inserted. Then classify three needs — a per-row formatting rule, a cross-table audit reaction, a single-table range rule — as function, trigger, or constraint, with one sentence of justification each."
+    },
+    {
+      "domain_id": "t-sql-indexing",
+      "title": "Evidence Over Folklore: Indexes and Actual Plans in SQL Server",
+      "concepts": [
+        "SQL Server storage has one organizing fact: the clustered index is the table. Its leaf level is the data pages, ordered by the clustering key, so a table gets exactly one — and every nonclustered index carries that key in its leaf to locate rows. From this, design priorities flow: choose a clustering key that is narrow, stable, and friendly to inserts, because its width is multiplied into every nonclustered index; then add nonclustered indexes per workload, keyed for seeks, with INCLUDE columns riding at the leaf to cover the queries that would otherwise pay a key lookup per row. A filtered index serves the special case of a query family that always addresses the same slice of a table — open orders, active users — at a fraction of a full index's size and maintenance.",
+        "Reading an actual execution plan is a literacy with a small vocabulary: seek versus scan at each operator, estimated versus actual row counts flowing along the arrows, key lookups signalling an uncovered query, implicit-conversion warnings naming a type mismatch, and spills or hashes reporting memory pressure. The method is comparative — this plan against the query's intent. A scan over a small table or a mostly-matching predicate is the optimizer being right; a scan over fifty million rows to return three is a question, and the plan itself usually prints the answer: a conversion on the column, a function wrapped around it, an estimate wildly off.",
+        "SARGability is the discipline of keeping predicates seekable: the indexed column bare on one side, constants and expressions on the other. Wrapping the column — CAST(PlacedAt AS DATE), LEFT(Code, 3) — asks the engine to evaluate a function per row before it can know where anything sorts, and a scan follows necessarily. Type discipline is the same rule in another costume: data-type precedence will convert the lower-precedence side of a comparison, and when that side is the column, every row converts and the seek dies; pass parameters in the column's own type and the single literal converts instead. Half-open ranges on the bare column are the canonical rewrite for date filtering.",
+        "Plans are cached against parameter values, which creates parameter sniffing: the first execution's values compile the plan that later, differently-shaped values must reuse. Common-value plans starve rare-value queries and vice versa, and the actual plan confesses it — compiled parameter values sit in the plan's properties, beside estimates that match them instead of the run at hand. The remedies are deliberate trades: OPTION (RECOMPILE) pays compilation per run for a plan fitted to the moment, OPTIMIZE FOR pins a representative value, plan guides and Query Store forcing stabilize a chosen plan, and splitting the procedure gives each workload shape its own cache entry. Choosing among them is engineering; pretending the phenomenon is an index problem is how it survives for months."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- SARGable day filter + a covering index for the hot query:\nSELECT OrderId, Total\nFROM dbo.Orders\nWHERE PlacedAt >= '20261012' AND PlacedAt < '20261013'\n  AND CustomerId = 42;\n\nCREATE INDEX IX_Orders_Customer_PlacedAt\nON dbo.Orders (CustomerId, PlacedAt)\nINCLUDE (Total);"
+      },
+      "pitfalls": [
+        "Wrapping an indexed column in CAST or another function and expecting the index to seek.",
+        "Comparing a VARCHAR column to an integer parameter so precedence converts the column, row by row.",
+        "Treating every scan as a defect and every seek as a success, without reading row estimates against actuals."
+      ],
+      "try_it": "Collect (or sketch) an actual plan for a slow lookup and annotate five things: the access operator on the big table, estimated versus actual rows, any conversion warning, any key lookup, and the compiled parameter values. Then write the one change — predicate rewrite, parameter type, covering index, or recompile option — your evidence supports, and the plan change you expect it to produce."
+    }
+  ],
+  "labs": [
+    {
+      "id": "t-sql-lab1",
+      "domain_id": "t-sql-querying",
+      "title": "Paging You Can Prove: TOP, Ties, and OFFSET/FETCH",
+      "objective": "Build three limiting queries over the same data and prove which rows each contract returns at a tie boundary.",
+      "steps": [
+        "Assemble an orders list on paper or in a sandbox with a deliberate tie: three orders sharing the fifth-largest total.",
+        "Write TOP (5) ORDER BY Total DESC and record which tied order appears; repeat with a unique tiebreaker added.",
+        "Write TOP (5) WITH TIES and record the full result; state the business sentence each version answers.",
+        "Page the full list with OFFSET/FETCH over Total alone, then over Total plus the unique key, and compare the union of pages against the full list.",
+        "Summarize the rule you will apply to every future paging query in your codebase."
+      ],
+      "checks": [
+        "Only the total-order versions partition the list exactly: page union equals the full set with no duplicates or gaps.",
+        "WITH TIES returns more than five rows exactly when the tie straddles the cut, and the notes explain why.",
+        "Each query is labelled with the contract it implements: arbitrary cut, cut plus peers, or stable paging."
+      ]
+    },
+    {
+      "id": "t-sql-lab2",
+      "domain_id": "t-sql-errors",
+      "title": "The Transfer That Cannot Half-Happen",
+      "objective": "Implement a transactional transfer whose error handling closes the transaction on every path.",
+      "steps": [
+        "Create two account rows with a CHECK constraint keeping balances non-negative, and write the transfer as a TRY/CATCH procedure with SET XACT_ABORT ON.",
+        "Force the failure: attempt a transfer exceeding the balance so the credit-side update violates the constraint.",
+        "In CATCH, branch on XACT_STATE(): roll back when it is non-zero, log the ERROR_* values, and rethrow with a bare THROW.",
+        "Run a success case and both failure timings (failure on debit, failure on credit) and record balances after each.",
+        "Inspect for open transactions and held locks after the failure runs, and explain the result in terms of transaction lifetime."
+      ],
+      "checks": [
+        "After every failure, both balances equal their pre-transfer values — no partial application on any path.",
+        "The CATCH block never attempts COMMIT when XACT_STATE() reports -1.",
+        "No session is left with an open transaction after any run."
+      ]
+    },
+    {
+      "id": "t-sql-lab3",
+      "domain_id": "t-sql-indexing",
+      "title": "Plan Detective: From Scan to Seek on Evidence",
+      "objective": "Diagnose a slow lookup from its actual plan, apply the evidence-supported fix, and verify the plan change.",
+      "steps": [
+        "Take a large orders table (real or sketched) and a lookup filtering a VARCHAR code column with an integer parameter plus a CAST-wrapped date predicate.",
+        "Capture the actual plan and annotate: access operator, CONVERT_IMPLICIT warnings, estimated versus actual rows, and key lookups.",
+        "Rewrite the predicates SARGably: parameter typed as VARCHAR, date as a half-open range on the bare column.",
+        "Design the covering nonclustered index (seek keys plus INCLUDE columns) for the rewritten query.",
+        "Capture the new plan and write the before/after comparison: operator, rows read, and logical reads, with the causal chain from evidence to fix."
+      ],
+      "checks": [
+        "The final plan seeks the new index with no conversion warning on the filtered columns.",
+        "The comparison cites estimated-versus-actual rows from both plans, not just elapsed time.",
+        "Every change made is traceable to a specific observation in the first plan."
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "t-sql-t2-sim-1",
+      "title": "TOP without a compass",
+      "kind": "troubleshoot",
+      "domain_id": "t-sql-querying",
+      "difficulty": 1,
+      "brief": "Three cases from T-SQL — T-SQL Querying: SELECT, TOP & OFFSET/FETCH — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "A dashboard uses SELECT TOP (10) * FROM Sales ORDER BY Amount DESC to show the biggest sales. Two sales tied at the tenth-largest amount swap in and out of the widget between refreshes, and stakeholders ask why the 'top 10' changes. What explains the swapping, and what makes the widget honest?",
+          "evidence": [
+            [
+              "TOP without a compass",
+              "A dashboard uses SELECT TOP (10) * FROM Sales ORDER BY Amount DESC to show the biggest sales. Two sales tied at the tenth-largest amount swap in and out of the widget between refreshes, and stakeholders ask why the 'top 10' changes."
+            ]
+          ],
+          "options": [
+            "TOP cuts at a tie: rows equal on the ORDER BY key have no defined order between them, so either can occupy row 10 — add a unique tiebreaker (ORDER BY Amount DESC, SaleId DESC) or use TOP (10) WITH TIES to show every tied row",
+            "TOP (10) is limited to exactly 10 by the engine's cache, so tied rows are dropped by a storage limit, not by ordering",
+            "The sales table is being updated between refreshes, which is the only way a TOP result can change",
+            "ORDER BY Amount DESC sorts ascending internally in T-SQL, reversing ties to the end"
+          ],
+          "correct": 0,
+          "explain": "TOP returns the first n rows of the ordered stream; where the cut falls inside a tie group, membership is arbitrary because the ordering does not distinguish those rows. WITH TIES changes the contract to 'n plus their peers', and a unique tiebreaker changes it to a total order. No storage limit is involved, and the data need not change at all for the membership to flip."
+        },
+        {
+          "symptom": "An API pages orders with ORDER BY PlacedAt OFFSET 20 ROWS FETCH NEXT 20 ROWS ONLY. Support demonstrates a customer order that appears on no page: it is on page 1 in one request and page 2 in the next, then gone. What is the defect and the repair?",
+          "evidence": [
+            [
+              "Paging that loses a row",
+              "An API pages orders with ORDER BY PlacedAt OFFSET 20 ROWS FETCH NEXT 20 ROWS ONLY. Support demonstrates a customer order that appears on no page: it is on page 1 in one request and page 2 in the next, then gone."
+            ]
+          ],
+          "options": [
+            "OFFSET is zero-based in the API but one-based in T-SQL, shifting every page by one row",
+            "PlacedAt is not unique, so the page boundary cuts a tie group nondeterministically — page over a total order, e.g. ORDER BY PlacedAt, OrderId, so every row has exactly one page",
+            "FETCH NEXT requires TOP to be present, and its absence makes rows repeat silently",
+            "The order was deleted and recreated between requests, which paging cannot handle"
+          ],
+          "correct": 1,
+          "explain": "OFFSET/FETCH slices an ordered stream; if that order is partial, the slice points inside a tie group are unspecified and can move between executions with different plans. A unique final key makes the ordering total, which is the precondition for paging to partition the set. The API's indexing convention does not alter the rows the engine returns."
+        },
+        {
+          "symptom": "A query computes SELECT UnitPrice * Quantity AS LineTotal FROM OrderLines WHERE LineTotal > 1000 and SQL Server rejects it: 'Invalid column name LineTotal'. The same alias works in the ORDER BY of another query. Why is the alias visible in one clause and not the other?",
+          "evidence": [
+            [
+              "Alias refused in WHERE",
+              "A query computes SELECT UnitPrice * Quantity AS LineTotal FROM OrderLines WHERE LineTotal > 1000 and SQL Server rejects it: 'Invalid column name LineTotal'. The same alias works in the ORDER BY of another query."
+            ]
+          ],
+          "options": [
+            "Aliases are only allowed in ORDER BY in T-SQL; the fix is to filter in HAVING instead",
+            "The alias fails because LineTotal is a reserved word in SQL Server 2025",
+            "Logical processing order: WHERE is evaluated before SELECT, so the alias does not exist yet at filtering time — repeat the expression in WHERE, wrap the query in a derived table or CTE, or use CROSS APPLY to define the value earlier",
+            "WHERE cannot reference any computed expression in T-SQL, so the value must be stored first"
+          ],
+          "correct": 2,
+          "explain": "T-SQL processes clauses in logical order — FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY — not written order. WHERE therefore cannot see a name SELECT will only create later; ORDER BY runs after SELECT and can. The standard remedies restructure the pipeline so the computed value exists at an earlier stage: a CTE, a derived table, or CROSS APPLY, which is evaluated with FROM."
+        }
+      ],
+      "debrief": "Cases closed for T-SQL Querying: SELECT, TOP & OFFSET/FETCH. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "t-sql-t2-sim-2",
+      "title": "Identity stolen by a trigger",
+      "kind": "troubleshoot",
+      "domain_id": "t-sql-modification",
+      "difficulty": 2,
+      "brief": "Three cases from T-SQL — Data Modification: INSERT, UPDATE, DELETE, MERGE & OUTPUT — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "After inserting an order, code reads @@IDENTITY to link order lines — but an audit trigger on Orders inserts into an AuditLog table that has its own identity column. Some order lines end up linked to audit-log ids instead of order ids. What should the code use instead, and why?",
+          "evidence": [
+            [
+              "Identity stolen by a trigger",
+              "After inserting an order, code reads @@IDENTITY to link order lines — but an audit trigger on Orders inserts into an AuditLog table that has its own identity column. Some order lines end up linked to audit-log ids instead of order ids."
+            ]
+          ],
+          "options": [
+            "IDENT_CURRENT('Orders'), which is scope-safe and never affected by other sessions",
+            "SCOPE_IDENTITY(): it returns the last identity value generated in the same scope, unaffected by triggers firing in other scopes — @@IDENTITY is session-global and returns the trigger's identity insert instead",
+            "MAX(OrderId) immediately after the insert, which is guaranteed to be the row just written",
+            "@@IDENTITY is correct; the fault is the trigger, which must be disabled during inserts"
+          ],
+          "correct": 1,
+          "explain": "The three identity functions differ by scope: @@IDENTITY reports the last identity anywhere in the session, including inside triggers; SCOPE_IDENTITY restricts to the current scope, which is exactly the insert the code performed; IDENT_CURRENT ignores sessions entirely and races under concurrency, as does MAX. The trigger is legitimate design — the retrieval function was the bug."
+        },
+        {
+          "symptom": "An UPDATE joins Products to a pricing table to set list prices, but the pricing table contains two rows for some products (current and future pricing). After the update, some products carry the future price and some the current one, with no pattern anyone can reproduce. What is wrong with the statement?",
+          "evidence": [
+            [
+              "The UPDATE FROM coin flip",
+              "An UPDATE joins Products to a pricing table to set list prices, but the pricing table contains two rows for some products (current and future pricing). After the update, some products carry the future price and some the current one, with no pattern anyone can reproduce."
+            ]
+          ],
+          "options": [
+            "UPDATE ... FROM always applies both matches in sequence, so the final price is whichever row is physically last in the pricing table — deleting the future rows is the only fix",
+            "The join needs an index on product id, after which SQL Server applies matches in key order deterministically",
+            "When the FROM join matches a target row more than once, UPDATE picks one matching source row arbitrarily — the statement is nondeterministic by construction; the source must be reduced to one row per product (latest effective row) before joining",
+            "Adding WITH (UPDLOCK) makes the engine choose the earliest matching row"
+          ],
+          "correct": 2,
+          "explain": "T-SQL defines the outcome only when each target row matches at most one source row; with multiple matches the chosen value is unspecified and plan-dependent, which is why reruns disagree. The repair is in the data shaping — filter or aggregate the pricing source to the single intended row per product (for example the row with the latest effective date not in the future) — not in hints or indexes, which cannot create a rule the query never stated."
+        },
+        {
+          "symptom": "A nightly MERGE syncs a staging feed into Products: matched rows update, unmatched source rows insert. Products discontinued from the feed remain active forever, and the team discovers MERGE never touches them. Which MERGE branch was never written?",
+          "evidence": [
+            [
+              "MERGE leaves ghosts",
+              "A nightly MERGE syncs a staging feed into Products: matched rows update, unmatched source rows insert. Products discontinued from the feed remain active forever, and the team discovers MERGE never touches them."
+            ]
+          ],
+          "options": [
+            "WHEN NOT MATCHED BY TARGET with a DELETE action, which handles rows missing from the feed",
+            "A second MERGE with the tables reversed, which is the required pattern for deletions",
+            "MERGE cannot delete in T-SQL, so a separate trigger is the only mechanism",
+            "WHEN NOT MATCHED BY SOURCE — it is the branch that fires for target rows with no source match, where retire/delete logic (e.g. set Discontinued = 1 or DELETE) belongs; without it, target-only rows are outside the statement's contract"
+          ],
+          "correct": 3,
+          "explain": "MERGE's three branch families partition the possibilities: matched pairs, source rows with no target (BY TARGET), and target rows with no source (BY SOURCE). The feed-sync requirement — 'disappearing from the feed means retired' — is a statement about target-only rows, so it can only live in the third branch. Its absence is not a malfunction; the statement did everything it was written to do."
+        }
+      ],
+      "debrief": "Cases closed for Data Modification: INSERT, UPDATE, DELETE, MERGE & OUTPUT. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "t-sql-t2-sim-3",
+      "title": "The variable that kept the last row",
+      "kind": "troubleshoot",
+      "domain_id": "t-sql-procedural",
+      "difficulty": 3,
+      "brief": "Three cases from T-SQL — Procedural T-SQL: Variables, Batches & Control Flow — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "Code runs SELECT @name = CustomerName FROM Customers WHERE City = 'Orlando' expecting 'the' Orlando customer. There are forty. The variable ends up with a name nobody can predict by reading the table in the SSMS grid order, and the report built on it changes between runs. What does T-SQL actually guarantee here?",
+          "evidence": [
+            [
+              "The variable that kept the last row",
+              "Code runs SELECT @name = CustomerName FROM Customers WHERE City = 'Orlando' expecting 'the' Orlando customer. There are forty. The variable ends up with a name nobody can predict by reading the table in the SSMS grid order, and the report built on it changes between runs."
+            ]
+          ],
+          "options": [
+            "The variable holds the first row in clustered index order, guaranteed by the storage engine",
+            "The statement errors when more than one row matches, like a scalar subquery does",
+            "Nothing about which row: SELECT assignment runs per row and the variable keeps the last row the plan happens to process, with no guaranteed order absent ORDER BY — if one value is required, enforce it with TOP (1) plus ORDER BY, an aggregate, or a scalar subquery that errors on multiples",
+            "The variable concatenates all forty names, so the report is correct but badly formatted"
+          ],
+          "correct": 2,
+          "explain": "Assignment via SELECT is a per-row side effect, not a lookup: each processed row overwrites the variable, and processing order is a plan property, not a promise. That is why the idiom is fine for deliberate accumulation patterns and a defect for single-value lookups, where TOP (1) with ORDER BY states the choice explicitly and a scalar subquery would rather error than guess."
+        },
+        {
+          "symptom": "A deployment script pasted into an application migration fails with a syntax error at the word GO, though the same script runs cleanly in SSMS. A developer proposes adding GO to the database's compatibility settings. What is the misunderstanding?",
+          "evidence": [
+            [
+              "GO is not SQL",
+              "A deployment script pasted into an application migration fails with a syntax error at the word GO, though the same script runs cleanly in SSMS. A developer proposes adding GO to the database's compatibility settings."
+            ]
+          ],
+          "options": [
+            "GO is a T-SQL statement that requires compatibility level 160 or higher to parse",
+            "GO failed because it must be lowercase in application-submitted batches",
+            "The application needs the MULTI_STATEMENT option enabled to send GO to SQL Server",
+            "GO is a batch separator for client tools (SSMS, sqlcmd), never sent to the server as T-SQL — the migration runner must split the script on GO itself or the script must be restructured into separate executions"
+          ],
+          "correct": 3,
+          "explain": "SQL Server has never parsed GO: tools intercept it as 'send the accumulated batch now'. That is also why certain statements must begin a batch — the compilation-unit boundary is where GO sits. Application code that submits scripts must reproduce the tool behaviour (split and execute per batch) or avoid constructs that require batch separation."
+        },
+        {
+          "symptom": "A WHILE loop walks 200,000 invoice rows one at a time, looking up each customer's tier and updating the invoice. It runs for 40 minutes and blocks the invoicing queue; the set-based version a colleague sketches runs in seconds. What is the principled objection to the loop?",
+          "evidence": [
+            [
+              "The loop that should have been a join",
+              "A WHILE loop walks 200,000 invoice rows one at a time, looking up each customer's tier and updating the invoice. It runs for 40 minutes and blocks the invoicing queue; the set-based version a colleague sketches runs in seconds."
+            ]
+          ],
+          "options": [
+            "Row-by-row processing discards the engine's strengths: the loop pays per-row statement overhead and prevents set-oriented optimization — a single UPDATE ... FROM joining invoices to customers expresses the same logic and lets the optimizer choose join strategy and parallelism",
+            "WHILE loops are limited to 32,767 iterations in T-SQL, so the loop must have been restarting",
+            "The loop is slow only because it lacks a BEGIN/COMMIT inside the body",
+            "Loops are equally fast if the variables are declared outside the loop"
+          ],
+          "correct": 0,
+          "explain": "SQL Server is built to optimize set operations: one UPDATE with a join is planned once and executed with bulk data access, while a loop is 200,000 separate single-row operations, each with its own plan execution and logging pattern. Iteration ceilings and transaction placement are not the core issue — the processing model is. Loops remain right for genuinely procedural orchestration, not for per-row data transformation."
+        }
+      ],
+      "debrief": "Cases closed for Procedural T-SQL: Variables, Batches & Control Flow. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "t-sql-t2-sim-4",
+      "title": "The doomed transaction",
+      "kind": "troubleshoot",
+      "domain_id": "t-sql-errors",
+      "difficulty": 1,
+      "brief": "Three cases from T-SQL — Error Handling & Transactions: TRY/CATCH & XACT_ABORT — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "Inside a TRY/CATCH, a constraint violation fires. The CATCH block inspects the error and attempts COMMIT to 'save the statements that worked'. SQL Server rejects the commit, reporting the transaction is uncommittable. What should the CATCH block have checked?",
+          "evidence": [
+            [
+              "The doomed transaction",
+              "Inside a TRY/CATCH, a constraint violation fires. The CATCH block inspects the error and attempts COMMIT to 'save the statements that worked'. SQL Server rejects the commit, reporting the transaction is uncommittable."
+            ]
+          ],
+          "options": [
+            "@@ROWCOUNT, which tells whether the failed statement changed any rows before the error",
+            "ERROR_SEVERITY(): severities below 16 leave the transaction committable, so the commit should have been retried",
+            "The CATCH block must first run RAISERROR to clear the doomed state",
+            "XACT_STATE(): after certain errors the transaction is doomed (-1) and only ROLLBACK is permitted — robust CATCH blocks branch on XACT_STATE(), committing only when it returns 1 and rolling back when it returns -1"
+          ],
+          "correct": 3,
+          "explain": "Transaction health after an error is a state, not a guess: XACT_STATE distinguishes committable (1) from uncommittable (-1), and attempting COMMIT in state -1 is itself an error. Severity alone does not decide it, and no re-raise clears doom — the designed behaviour is that some errors invalidate the whole unit, and the handler's job is to detect that and roll back cleanly."
+        },
+        {
+          "symptom": "With default settings, a batch updates three tables in one explicit transaction. The second update hits a constraint error; the batch continues, commits the first and third updates, and the business discovers a half-applied change the transaction was meant to prevent. What setting changes this behaviour, and how?",
+          "evidence": [
+            [
+              "Statement rollback masquerading as safety",
+              "With default settings, a batch updates three tables in one explicit transaction. The second update hits a constraint error; the batch continues, commits the first and third updates, and the business discovers a half-applied change the transaction was meant to prevent."
+            ]
+          ],
+          "options": [
+            "SET XACT_ABORT ON: with it OFF, that class of error rolls back only the failing statement and execution continues to the COMMIT; with it ON, the error aborts the batch and rolls back the entire transaction",
+            "SET IMPLICIT_TRANSACTIONS ON, which makes every statement its own transaction",
+            "SET NOCOUNT ON, which stops the batch continuing after an error message",
+            " RAISERROR with severity 20, which the developer must add after every statement"
+          ],
+          "correct": 0,
+          "explain": "XACT_ABORT is precisely the switch for 'error means statement rollback, business as usual' versus 'error means the transaction is finished'. The default OFF preserves an old, forgiving behaviour that is dangerous in multi-statement units of work. NOCOUNT affects message traffic only, and implicit transactions change when transactions start, not how errors unwind them."
+        },
+        {
+          "symptom": "A CATCH block logs an error, then uses RAISERROR with a hand-typed message to report it upward. Callers receive a generic text: the original error number, line, and procedure are gone, and operations cannot match the failure to its source. What is the modern idiom for propagating the caught error faithfully?",
+          "evidence": [
+            [
+              "THROW loses the plot — or keeps it",
+              "A CATCH block logs an error, then uses RAISERROR with a hand-typed message to report it upward. Callers receive a generic text: the original error number, line, and procedure are gone, and operations cannot match the failure to its source."
+            ]
+          ],
+          "options": [
+            "RAISERROR is the only statement allowed in CATCH, so callers must parse ERROR_MESSAGE() from the log table instead",
+            "Use THROW — in its bare form inside CATCH it rethrows the original error with its number, message, severity, state, and line preserved; THROW with arguments raises a new error in the modern style",
+            "PRINT the original error details and return a status code; error propagation is not supported in T-SQL",
+            "Wrap the whole procedure in a second TRY/CATCH in the caller and ignore the inner error entirely"
+          ],
+          "correct": 1,
+          "explain": "THROW was introduced to replace RAISERROR for exactly this fidelity reason: a bare THROW in a CATCH block re-raises the caught exception as-is, so upstream handlers and monitoring see the true failure. Hand-retyped RAISERROR messages discard the diagnostic payload. RAISERROR survives for niche severity control, not as the default propagation mechanism."
+        }
+      ],
+      "debrief": "Cases closed for Error Handling & Transactions: TRY/CATCH & XACT_ABORT. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    },
+    {
+      "id": "t-sql-t2-sim-5",
+      "title": "The trigger that checked one row",
+      "kind": "troubleshoot",
+      "domain_id": "t-sql-programmability",
+      "difficulty": 2,
+      "brief": "Three cases from T-SQL — Programmability: Functions, Procedures & Triggers — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+      "steps": [
+        {
+          "symptom": "A trigger validates inserted orders by reading SELECT @total = Total FROM inserted into a variable and rejecting when it exceeds a limit. Single-row inserts behave; a 500-row bulk import with several over-limit orders sails through unchecked. What assumption in the trigger is false?",
+          "evidence": [
+            [
+              "The trigger that checked one row",
+              "A trigger validates inserted orders by reading SELECT @total = Total FROM inserted into a variable and rejecting when it exceeds a limit. Single-row inserts behave; a 500-row bulk import with several over-limit orders sails through unchecked."
+            ]
+          ],
+          "options": [
+            "That inserted holds one row: triggers fire once per statement and inserted contains all 500 rows — the variable kept one arbitrary row's total; validation must be set-based, testing inserted as a table (e.g. IF EXISTS (SELECT 1 FROM inserted WHERE Total > @limit))",
+            "Bulk imports bypass triggers, so the import path must call the check manually",
+            "The variable must be declared as a table type to hold all the totals",
+            "AFTER triggers only fire for the first row of a statement by design"
+          ],
+          "correct": 0,
+          "explain": "Per-statement firing is the foundational trigger fact in T-SQL, and the single-row assignment anti-pattern is its commonest casualty: the code is correct for the demo case and wrong for the real one. Set-based validation over the pseudo-table checks every affected row in the same shape the engine presents them. Bulk loads have their own trigger switches, but this import fired the trigger — it just had nothing true to say."
+        },
+        {
+          "symptom": "Two table-valued functions return identical results. One is a single SELECT wrapped as an inline TVF; the other is a multi-statement TVF that fills a table variable. Under load the multi-statement version is dramatically slower on the same data. Why does the implementation form matter so much?",
+          "evidence": [
+            [
+              "Same function shape, hundredfold cost",
+              "Two table-valued functions return identical results. One is a single SELECT wrapped as an inline TVF; the other is a multi-statement TVF that fills a table variable. Under load the multi-statement version is dramatically slower on the same data."
+            ]
+          ],
+          "options": [
+            "Multi-statement TVFs run on a single thread by definition, which fully explains the gap",
+            "The inline TVF is unfolded into the caller's query and optimized as a whole — joins, filters, and estimates flow through it; the multi-statement TVF executes opaquely and returns a table the optimizer must estimate blind, historically assuming very few rows",
+            "The multi-statement version is slower because table variables are stored on disk rather than in tempdb",
+            "Inline TVFs are compiled to CLR code, while multi-statement TVFs are interpreted"
+          ],
+          "correct": 1,
+          "explain": "The difference is optimizer visibility. An inline TVF is a macro the planner can see through, so a caller's WHERE can be pushed inside and join strategies chosen with real statistics. A multi-statement body is a black box producing a table variable — the plan for the outer query is built on a guess about its size. Choosing between them is a performance architecture decision made at authoring time, not an implementation detail."
+        },
+        {
+          "symptom": "A SELECT over a million rows calls a scalar UDF per row to format a status label. The query is single-threaded and slow. A colleague notes the same expression written inline as a CASE runs in parallel and finishes in a fraction of the time. What property of the classic scalar UDF causes this?",
+          "evidence": [
+            [
+              "Scalar function in a million-row SELECT",
+              "A SELECT over a million rows calls a scalar UDF per row to format a status label. The query is single-threaded and slow. A colleague notes the same expression written inline as a CASE runs in parallel and finishes in a fraction of the time."
+            ]
+          ],
+          "options": [
+            "Scalar UDFs always run on the application's client machine, so the million calls cross the network",
+            "The UDF must be marked WITH ENCRYPTION, which is what disables parallelism",
+            "Historically, scalar UDFs execute row-by-row in a separate context, inhibit parallelism, and pay per-invocation overhead; SQL Server's UDF inlining (2019+) rescues eligible functions by embedding them in the plan, but functions using unsupported constructs still execute the slow way — the inline CASE has none of these costs",
+            "A scalar UDF can only be called 32,767 times per query, so the engine throttles it"
+          ],
+          "correct": 2,
+          "explain": "Per-row function invocation was the classic T-SQL performance trap: the function body runs as a separate little execution per row and the query cannot parallelize around it. UDF inlining changed the default for eligible bodies, which is worth verifying per function — but an expression the optimizer can see directly, like the CASE, never carried the risk. Formatting logic that must be shared belongs where its inlining can be confirmed, not assumed."
+        }
+      ],
+      "debrief": "Cases closed for Programmability: Functions, Procedures & Triggers. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "t-sql-csim-1",
+      "title": "Inspect the target before the batch",
+      "console": "sql-studio",
+      "domain_id": "t-sql-errors",
+      "difficulty": 1,
+      "brief": "The corrected batch touches the ledger table, so look at it the way the TRY block will. In SQL Studio, run a SELECT that reads the current ledger rows before the guarded update runs.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Run a SELECT query that reads rows from the ledger table.",
+          "validate": {
+            "action": "run-query",
+            "params": {
+              "match": "SELECT"
+            }
+          },
+          "hint": "Type a query containing SELECT, e.g. SELECT * FROM ledger."
+        }
+      ],
+      "debrief": "Reading the target first is the procedural habit behind safe DML: you know the rows the transaction will hold locks on before it ever opens."
+    },
+    {
+      "id": "t-sql-t2-csim-tick-2",
+      "title": "Close the review loop: Data Modification: INSERT, UPDATE, DELETE, M",
+      "console": "ticketing",
+      "domain_id": "t-sql-modification",
+      "difficulty": 2,
+      "brief": "Advance INC-9001 for the Data Modification: INSERT, UPDATE, DELETE, MERGE & OUTPUT review, log the finding, and resolve it.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set ticket INC-9001 status to in-progress.",
+          "validate": {
+            "action": "update-status",
+            "params": {
+              "id": "INC-9001",
+              "status": "in-progress"
+            }
+          },
+          "hint": "Update INC-9001: STATUS=in-progress."
+        },
+        {
+          "id": "t2",
+          "instruction": "Add a note to INC-9001: 'Data Modification: INSERT, UPDATE, DELET reviewed.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "Data Modification: INSERT, UPDATE, DELET reviewed."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        },
+        {
+          "id": "t3",
+          "instruction": "Resolve INC-9001 with resolution 'Review complete.'",
+          "validate": {
+            "action": "resolve-ticket",
+            "params": {
+              "id": "INC-9001",
+              "resolution": "Review complete."
+            }
+          },
+          "hint": "Resolve INC-9001 with the exact resolution text."
+        }
+      ],
+      "debrief": "Reviewed, logged, resolved — the loop is closed in the tracker."
+    },
+    {
+      "id": "t-sql-t2-csim-web-1",
+      "title": "Publish the study page",
+      "console": "generic-web",
+      "domain_id": "t-sql-procedural",
+      "difficulty": 1,
+      "brief": "The T-SQL study page needs its identity set before it goes live: site name, contact email, then submit.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set the site_name field to 'T-SQL notes'.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "site_name",
+              "value": "T-SQL notes"
+            }
+          },
+          "hint": "Set field: FIELD=site_name, VALUE='T-SQL notes'."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the admin_email field to 'keeper@example.com'.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "admin_email",
+              "value": "keeper@example.com"
+            }
+          },
+          "hint": "Set field: FIELD=admin_email, VALUE=keeper@example.com."
+        },
+        {
+          "id": "t3",
+          "instruction": "Submit the form.",
+          "validate": {
+            "action": "submit-form",
+            "params": {}
+          },
+          "hint": "Click Submit settings."
+        }
+      ],
+      "debrief": "A named, contactable page — published to standard."
+    },
+    {
+      "id": "t-sql-t2-csim-git-1",
+      "title": "Ship the worked examples",
+      "console": "git-host",
+      "domain_id": "t-sql-errors",
+      "difficulty": 2,
+      "brief": "The worked examples for Error Handling & Transactions: TRY/CATCH & XACT_ABORT are ready for review. Branch them and open the pull request into main.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a branch named feat/worked-examples.",
+          "validate": {
+            "action": "create-branch",
+            "params": {
+              "name": "feat/worked-examples"
+            }
+          },
+          "hint": "Open Branches and create: NAME=feat/worked-examples."
+        },
+        {
+          "id": "t2",
+          "instruction": "Open a pull request titled 'Worked examples' from feat/worked-examples into main.",
+          "validate": {
+            "action": "open-pr",
+            "params": {
+              "title": "Worked examples",
+              "base": "main",
+              "head": "feat/worked-examples"
+            }
+          },
+          "hint": "Open a PR: TITLE='Worked examples', BASE=main, HEAD=feat/worked-examples."
+        }
+      ],
+      "debrief": "Examples branched and reviewed like production work."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "t-sql-mission-1",
+      "title": "The failed batch that held its locks all night",
+      "domain_id": "t-sql-errors",
+      "difficulty": 2,
+      "brief": "An overnight batch errored halfway, left its transaction open, and held locks until the morning crew killed the session — error handling is also lock management. Rebuild the pattern: TRY/CATCH captures the failure with ERROR_NUMBER and ERROR_MESSAGE while XACT_STATE reports whether the transaction is committable or doomed, and SET XACT_ABORT ON makes run-time errors roll the whole transaction back automatically instead of abandoning it open. Log both declarations.",
+      "objectives": [
+        "Log the capture pattern: TRY/CATCH records the error number and message, and XACT_STATE is checked to judge the transaction's health.",
+        "Declare the abort discipline: XACT_ABORT ON, so a doomed transaction — where only ROLLBACK is legal — is rolled back and its locks released."
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \"TRY\\-CATCH\\ error\\-number=captured\\ error\\-message=logged\\ xact\\-state=checked\\ :\\ FAILURE\\-DESCRIBED",
+          "expect_contains": "FAILURE-DESCRIBED",
+          "hint": "Type exactly: echo \"TRY-CATCH error-number=captured error-message=logged xact-state=checked : FAILURE-DESCRIBED $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \"XACT\\-ABORT\\ setting=on\\ doomed\\-transaction=rollback\\-only\\ locks=released\\ :\\ LOCKS\\-RELEASED",
+          "expect_contains": "LOCKS-RELEASED",
+          "hint": "Type exactly: echo \"XACT-ABORT setting=on doomed-transaction=rollback-only locks=released : LOCKS-RELEASED $(date +%F)\""
+        }
+      ],
+      "success_message": "Batch failure mode fixed at the pattern level: errors are described by the CATCH block, and no run-time failure can again leave a doomed transaction holding locks until morning."
+    },
+    {
+      "id": "t-sql-t2-mission-2",
+      "title": "Inventory the workspace",
+      "domain_id": "t-sql-modification",
+      "difficulty": 1,
+      "brief": "Before the Data Modification: INSERT, UPDATE, DELETE, MERGE & OUTPUT work begins, list the workspace — the practice files are the inventory you start from.",
+      "objectives": [
+        "List the workspace"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls — list the workspace."
+        }
+      ],
+      "success_message": "Inventory the workspace — done. Data Modification: INSERT, UPDATE, DELETE, MERGE & OUTPUT session discipline, verified in the terminal."
+    },
+    {
+      "id": "t-sql-t2-mission-3",
+      "title": "Declare the focus: procedural",
+      "domain_id": "t-sql-procedural",
+      "difficulty": 2,
+      "brief": "State the session's focus out loud: echo a line containing procedural — the key term of Procedural T-SQL: Variables, Batches & Control Flow.",
+      "objectives": [
+        "Declare the focus term procedural"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo\\s+.*procedural.*$",
+          "expect_contains": "procedural",
+          "hint": "Run: echo with a line containing procedural (e.g. echo \"procedural confirmed\")."
+        }
+      ],
+      "success_message": "Declare the focus: procedural — done. Procedural T-SQL: Variables, Batches & Control Flow session discipline, verified in the terminal."
+    },
+    {
+      "id": "t-sql-t2-mission-4",
+      "title": "Verify the full identity",
+      "domain_id": "t-sql-errors",
+      "difficulty": 3,
+      "brief": "Access reviews read the whole identity string, not just the name. Print your identity record before the Error Handling & Transactions: TRY/CATCH & XACT_ABORT work.",
+      "objectives": [
+        "Print your identity record"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id — print the full identity record."
+        }
+      ],
+      "success_message": "Verify the full identity — done. Error Handling & Transactions: TRY/CATCH & XACT_ABORT session discipline, verified in the terminal."
+    },
+    {
+      "id": "t-sql-t2-mission-5",
+      "title": "Name the station",
+      "domain_id": "t-sql-programmability",
+      "difficulty": 1,
+      "brief": "Print the hostname — the station this Programmability: Functions, Procedures & Triggers session runs on, so results can be traced to an environment.",
+      "objectives": [
+        "Print the hostname"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname — print the station name."
+        }
+      ],
+      "success_message": "Name the station — done. Programmability: Functions, Procedures & Triggers session discipline, verified in the terminal."
+    },
+    {
+      "id": "t-sql-t2-mission-6",
+      "title": "Check the platform build",
+      "domain_id": "t-sql-indexing",
+      "difficulty": 2,
+      "brief": "Know the platform you stand on. Print the full system information string before the Indexing & Execution Plans the T-SQL Way exercises.",
+      "objectives": [
+        "Print full system information"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a — print the full platform string."
+        }
+      ],
+      "success_message": "Check the platform build — done. Indexing & Execution Plans the T-SQL Way session discipline, verified in the terminal."
+    },
+    {
+      "id": "t-sql-t2-mission-7",
+      "title": "Confirm your position",
+      "domain_id": "t-sql-querying",
+      "difficulty": 3,
+      "brief": "Print your working directory, then echo a confirmation containing querying — position and focus for T-SQL Querying: SELECT, TOP & OFFSET/FETCH, attested together.",
+      "objectives": [
+        "Print working directory",
+        "Attest the focus term querying"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd — print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*querying.*$",
+          "expect_contains": "querying",
+          "hint": "Run: echo with a line containing querying (e.g. echo \"querying confirmed\")."
+        }
+      ],
+      "success_message": "Confirm your position — done. T-SQL Querying: SELECT, TOP & OFFSET/FETCH session discipline, verified in the terminal."
+    }
+  ],
+  "sections": [
+    {
+      "id": "t-sql-sec",
+      "title": "T-SQL — core path",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "t-sql-lab1",
+        "t-sql-lab2",
+        "t-sql-lab3"
+      ],
+      "drill_domain_ids": [
+        "t-sql-querying",
+        "t-sql-modification",
+        "t-sql-procedural",
+        "t-sql-errors",
+        "t-sql-programmability",
+        "t-sql-indexing"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a T-SQL statement that changed far more rows than intended. What happened next?",
+      "framework": "STAR",
+      "points": [
+        "How the scope was discovered — row counts, OUTPUT audit, a downstream symptom",
+        "The recovery and what made it possible (transaction, backup, audit images)",
+        "The preview-and-verify discipline you adopted for DML afterwards"
+      ]
+    },
+    {
+      "prompt": "Describe diagnosing a slow SQL Server query from its actual execution plan.",
+      "framework": "STAR",
+      "points": [
+        "The plan evidence first: operator, estimates versus actuals, warnings",
+        "The root cause in one sentence — conversion, wrapped column, sniffed plan, missing cover",
+        "The fix and the plan or timing evidence that verified it"
+      ]
+    },
+    {
+      "prompt": "Tell me about a trigger or function that behaved differently in production than in testing.",
+      "framework": "STAR",
+      "points": [
+        "The assumption that held in tests — single row, small volume, eligible inlining",
+        "How the production shape (bulk statement, million rows) broke it",
+        "The set-based or inlined rewrite and how you verified it"
+      ]
+    },
+    {
+      "prompt": "Walk me through a time an error left a transaction open and blocked other work.",
+      "framework": "STAR",
+      "points": [
+        "How the blocking chain was traced to the idle session and its open transaction",
+        "The immediate containment and its cost",
+        "The TRY/CATCH and XACT_ABORT design that closed every exit path afterwards"
+      ]
+    },
+    {
+      "prompt": "Describe a MERGE or sync process you built or repaired. Where did its edge cases live?",
+      "framework": "STAR",
+      "points": [
+        "The branch families written — and any branch initially missing",
+        "A duplicate-match or vanished-row case and how it was resolved",
+        "The reconciliation check that proves the sync now"
+      ]
+    },
+    {
+      "prompt": "Tell me about choosing an index design for a real workload in SQL Server.",
+      "framework": "STAR",
+      "points": [
+        "The queries the index serves and the clustering-key constraints you worked within",
+        "Key versus INCLUDE decisions and the maintenance cost accepted",
+        "The measured effect on reads — and the effect on writes you monitored"
+      ]
+    },
+    {
+      "prompt": "Describe a parameter-sniffing incident, or another plan-cache surprise, you worked through.",
+      "framework": "STAR",
+      "points": [
+        "The compiled-versus-executed parameter evidence in the plan",
+        "Why one cached plan could not serve both workload shapes",
+        "The remedy chosen (recompile, optimize-for, split) and its accepted cost"
+      ]
+    },
+    {
+      "prompt": "Tell me about learning a T-SQL behaviour — batch rules, assignment semantics, XACT_STATE — the hard way.",
+      "framework": "STAR",
+      "points": [
+        "The mental model you started with and the behaviour that contradicted it",
+        "The minimal experiment that settled the semantics",
+        "How the corrected model changed code you wrote afterwards"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Logical order: FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY — aliases exist only after SELECT.",
+            "TOP without a unique ORDER BY is an arbitrary cut; WITH TIES returns the cut plus its tie peers.",
+            "OFFSET/FETCH paging is only as stable as its ORDER BY — end it with a unique key.",
+            "Retrieve generated keys with SCOPE_IDENTITY() or OUTPUT inserted — @@IDENTITY is hijacked by triggers.",
+            "OUTPUT deleted/inserted is DML's built-in audit: before and after images, atomic with the change.",
+            "MERGE needs all three branches considered: MATCHED, NOT MATCHED BY TARGET, NOT MATCHED BY SOURCE.",
+            "GO is a tool separator, not T-SQL; SELECT assignment keeps the last row processed — use TOP (1) + ORDER BY for lookups.",
+            "SET XACT_ABORT ON: an error aborts the whole transaction instead of silently committing the survivors.",
+            "In CATCH, branch on XACT_STATE(): 1 commit is legal, -1 only ROLLBACK; bare THROW re-raises the original error.",
+            "BEGIN/COMMIT nesting is just @@TRANCOUNT arithmetic — only the outermost COMMIT persists; savepoints give partial rollback.",
+            "Triggers fire per statement: inserted/deleted hold every affected row — write trigger logic set-based.",
+            "Keep predicates SARGable: bare column, expression on the constant; match parameter types to the column to avoid CONVERT_IMPLICIT scans."
+          ]
+        }
+      ]
+    },
+    "links": [
+      {
+        "label": "Microsoft — learn.microsoft.com",
+        "url": "https://Learn.microsoft.com/en-us/sql/t-sql/language-reference?view=sql-server-ver17"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "T-SQL Querying: SELECT, TOP & OFFSET/FETCH",
+        "def": "Querying the T-SQL way, as Microsoft Learn's Transact-SQL reference organizes it for SQL Server 2025: the SELECT statement's logical processing order, TOP for limiting, and OFFSET/FETCH for deterministic paging. The recurring theme is that T-SQL's convenient shortcuts — TOP without ORDER BY, SELECT without a stable sort — carry precise semantics a professional must state, not assume."
+      },
+      {
+        "term": "Data Modification: INSERT, UPDATE, DELETE, MERGE & OUTPUT",
+        "def": "Changing data in T-SQL: INSERT in its row, multi-row, and SELECT forms; UPDATE and DELETE with FROM clauses that join the target to other tables; MERGE for insert-or-update synchronization; and the OUTPUT clause, which exposes the inserted and deleted images of changed rows. The professional stakes are scope (which rows), auditability (what changed), and atomicity (all of it or none)."
+      },
+      {
+        "term": "Procedural T-SQL: Variables, Batches & Control Flow",
+        "def": "T-SQL beyond single statements: batches separated by GO in client tools, local variables with DECLARE/SET/SELECT assignment, and control flow with IF, WHILE, CASE, and GOTO's disciplined alternatives. This domain covers the semantics that surprise declarative thinkers — a variable holds one value, SELECT assignment over many rows keeps the last, and a batch is a compilation unit with its own rules."
+      },
+      {
+        "term": "Error Handling & Transactions: TRY/CATCH & XACT_ABORT",
+        "def": "Keeping a SQL Server database consistent when things go wrong: BEGIN TRANSACTION with COMMIT and ROLLBACK, TRY/CATCH blocks and the ERROR_* functions, THROW versus the legacy RAISERROR, @@TRANCOUNT and XACT_STATE, and SET XACT_ABORT, which decides whether an error aborts the whole transaction. This domain is the difference between an error that is handled and an error that leaves a transaction open and locks held."
+      },
+      {
+        "term": "Programmability: Functions, Procedures & Triggers",
+        "def": "Reusable code inside the database: scalar and table-valued functions (inline versus multi-statement, and why the distinction decides performance), stored procedures with parameters and OUTPUT values, and triggers firing AFTER or INSTEAD OF — including the inserted/deleted tables and the multi-row reality that breaks single-row trigger logic. SQL Server 2025 inherits these semantics unchanged in kind, however fast the engine gets."
+      },
+      {
+        "term": "Indexing & Execution Plans the T-SQL Way",
+        "def": "Performance literacy for SQL Server: clustered and nonclustered indexes, included columns and filtered indexes, seeks versus scans, and reading actual execution plans — alongside the plan pathologies of production T-SQL: implicit conversions that defeat seeks, non-SARGable predicates, and parameter sniffing. The standard is evidence: the actual plan and its operators, not folklore about what 'should' be fast."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For T-SQL Querying: SELECT, TOP & OFFSET/FETCH: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Data Modification: INSERT, UPDATE, DELETE, MERGE & OUTPUT lab from scratch without looking at the steps.",
+      "Recite the key Procedural T-SQL: Variables, Batches & Control Flow terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are an exacting, practical T-SQL coach preparing the learner for SQL Server 2025 work from Microsoft Learn's Transact-SQL reference. Ask one focused question at a time and probe the mechanism: what does the plan show, which rows does this statement's scope include, what state is the transaction in now? Correct misconceptions with a minimal contrasting example, keep all code original and idiomatic T-SQL, and stay on T-SQL topics.",
+    "topics": [
+      {
+        "id": "t-sql-querying",
+        "name": "T-SQL Querying: SELECT, TOP & OFFSET/FETCH",
+        "key_points": [
+          "Logical processing order in T-SQL: FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY — which is why column aliases defined in SELECT are unavailable to WHERE but visible to ORDER BY.",
+          "TOP (n) without ORDER BY returns an arbitrary n rows; TOP ... WITH TIES extends the result to include every row tied with the nth row on the ORDER BY keys.",
+          "OFFSET/FETCH paging requires ORDER BY, and paging is only stable when the ordering is unique — add a tiebreaker key or rows migrate between pages.",
+          "Three-valued logic applies unchanged: predicates on NULL yield UNKNOWN, and functions like ISNULL/COALESCE and the predicate IS NULL are how T-SQL code handles missing values deliberately.",
+          "SELECT INTO creates and populates a new table from a query in one statement — fast for ad-hoc copies, but it inherits no keys, constraints, or indexes from the source."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "t-sql-modification",
+        "name": "Data Modification: INSERT, UPDATE, DELETE, MERGE & OUTPUT",
+        "key_points": [
+          "INSERT supports VALUES rows, INSERT ... SELECT, and DEFAULT VALUES; an IDENTITY column's generated value is retrieved with SCOPE_IDENTITY() in the same scope — @@IDENTITY can be hijacked by triggers firing on other tables.",
+          "UPDATE ... FROM and DELETE ... FROM join the target table to lookup tables to choose rows — the join decides scope, so its cardinality decides whether an update is deterministic.",
+          "MERGE matches source to target with WHEN MATCHED / WHEN NOT MATCHED [BY TARGET] / WHEN NOT MATCHED BY SOURCE branches; every branch's condition is part of the contract, and an unmatched-by-both design silently leaves target-only rows untouched.",
+          "OUTPUT inserted.col / deleted.col returns the before-and-after images of the rows a statement changed — the built-in way to audit, log, or chain a DML statement without re-querying.",
+          "A DML statement without WHERE (or with a WHERE that matches everything) acts on the whole table; T-SQL executes exactly the scope written, inside the statement's implicit transaction."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "t-sql-procedural",
+        "name": "Procedural T-SQL: Variables, Batches & Control Flow",
+        "key_points": [
+          "A batch is the unit SQL Server compiles and executes together; GO is not T-SQL at all — it is a separator recognized by tools like SSMS and sqlcmd — and some statements (CREATE PROCEDURE/VIEW) must be first in their batch.",
+          "Local variables are scalar: DECLARE @x INT holds one value; SET @x = ... assigns one expression, while SELECT @x = col FROM ... assigns per row and leaves the variable holding the last row processed — an order T-SQL does not guarantee.",
+          "IF ... ELSE and WHILE give procedural control flow, but set-based rewrites usually beat loops; a WHILE over rows is a hand-written cursor with the same costs.",
+          "CASE is an expression, not a statement: it returns a value, is evaluated in WHEN order with short-circuiting of result expressions in most cases, and appears anywhere a value can.",
+          "Table variables (DECLARE @t TABLE) live for the batch or procedure scope, are not visible to other sessions, and historically carry limited statistics — a behaviour difference from #temp tables that matters at scale."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "t-sql-errors",
+        "name": "Error Handling & Transactions: TRY/CATCH & XACT_ABORT",
+        "key_points": [
+          "TRY/CATCH catches run-time errors in its TRY block; inside CATCH, ERROR_NUMBER(), ERROR_MESSAGE(), ERROR_SEVERITY(), ERROR_STATE(), ERROR_LINE(), and ERROR_PROCEDURE() describe the failure — but compile errors and some severities are not catchable in the same scope.",
+          "THROW re-raises or raises errors with the original context preserved (a bare THROW in CATCH rethrows); RAISERROR is the legacy mechanism, retained mainly where its severity control is specifically needed.",
+          "XACT_STATE() reports the transaction's health: 1 committable, -1 uncommittable (doomed — only ROLLBACK is legal), 0 none; @@TRANCOUNT counts nesting of BEGIN TRANSACTION, but only the outermost COMMIT persists and any ROLLBACK rolls back everything.",
+          "SET XACT_ABORT ON makes most run-time errors abort and roll back the entire transaction automatically; with it OFF (the default), some errors roll back only their statement, leaving the transaction open for the batch to mishandle.",
+          "An uncommitted transaction left open by an error holds its locks until the session ends or rolls back — error handling is therefore also lock management."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "t-sql-programmability",
+        "name": "Programmability: Functions, Procedures & Triggers",
+        "key_points": [
+          "Inline table-valued functions are expanded into the calling query like a parameterized view, so the optimizer plans them with the outer query; multi-statement TVFs materialize a table variable and historically block good estimates — same interface, radically different plans.",
+          "Scalar UDFs historically forced row-by-row execution and blocked parallelism; SQL Server 2019+ can inline many scalar UDFs (UDF inlining), but functions with unsupported constructs still fall back to per-row invocation.",
+          "Stored procedures encapsulate a batch with parameters, OUTPUT parameters, and return codes; they are the unit for transactional multi-statement work, and their plans are cached and reused across executions.",
+          "Triggers fire per statement, not per row: the inserted and deleted pseudo-tables hold every affected row, so trigger code that assigns a variable from inserted handles exactly one arbitrary row correctly — and the rest silently not at all.",
+          "INSTEAD OF triggers replace the triggering action (the classic way to make a view updatable); AFTER triggers run post-action and can roll back, but cannot prevent the work from happening first."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "t-sql-indexing",
+        "name": "Indexing & Execution Plans the T-SQL Way",
+        "key_points": [
+          "A table has at most one clustered index — its key defines the rows' physical order and the leaf level is the data itself; nonclustered indexes are separate structures whose leaf level holds the clustered key (or row locator) for lookups back to the row.",
+          "A nonclustered index with INCLUDE columns can cover a query entirely (no key lookups); a filtered index (with a WHERE clause) indexes a subset — smaller and cheaper to maintain for queries that always filter the same way.",
+          "A seek navigates the B-tree to qualifying rows; a scan reads the whole structure — scans are correct and often optimal for large result fractions or small tables, while a scan returning a handful of rows from a huge table signals a mismatch worth investigating.",
+          "Predicates must be SARGable to seek: wrapping the indexed column in a function (CONVERT, LEFT, DATEPART) or comparing across mismatched types (implicit conversion of the column) forces scans or lookup-heavy plans.",
+          "Parameter sniffing: a procedure's plan is compiled for the parameter values of its first execution and cached; when later values have very different selectivity, the cached plan is wrong for them — visible in the actual plan's parameter list and row estimates."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 12,
+    "minutes": 90,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "Standard SQL querying (SELECT, joins, grouping)",
+      "why_needed": "T-SQL is a dialect built on standard SQL; the core query model transfers directly, and this CBT concentrates on where T-SQL's behaviour is its own."
+    },
+    {
+      "track": "Relational schema basics (keys, constraints, NULL)",
+      "why_needed": "Procedural and programmability topics assume you know what a key guarantees and why NULL is not a value — triggers and transactions defend exactly those promises."
+    },
+    {
+      "track": "General programming control flow",
+      "why_needed": "Batches, variables, IF/WHILE, and error handling are programming inside the database; prior fluency with scope and exceptions makes TRY/CATCH and XACT_STATE intuitive."
+    }
+  ],
+  "math": [],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "t-sql-querying",
+        "lesson_title": "Querying with Intent: TOP, Paging, and Logical Order",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "bf5827d0f1eecf77cd99190774ee624bec381bd6735e0e492480ad409c089ddf",
+        "words": 181,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 72.564,
+        "rms_db": -24.5,
+        "audio_sha256": "8c1e771d9f2bf7052231d7252a322f5468539d1833c6bb4bf6d1d5420cd847ea"
+      },
+      {
+        "lesson_ref": "t-sql-modification",
+        "lesson_title": "Changing Data Deliberately: Scope, Identity, and the OUTPUT Trail",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "600b7d87d04b86a0dd070bb485e6e7056a13b1728e668b2b5b2b297dcfb24fb9",
+        "words": 189,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 79.065,
+        "rms_db": -24.06,
+        "audio_sha256": "f931388d70b6d0e2b95f28e4fa97b81a64341eca718c7c65549617c22a160ab4"
+      },
+      {
+        "lesson_ref": "t-sql-procedural",
+        "lesson_title": "Procedural T-SQL Without the Traps: Batches, Variables, and Sets",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "fc6e39874f95352124fc26899f3d836faa18658c353441dd65a7c826a61624b9",
+        "words": 161,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 65.695,
+        "rms_db": -24.46,
+        "audio_sha256": "3238c546d949a9e930212706fc64c1cb1cae8a0364ac841ed668e992eb003354"
+      },
+      {
+        "lesson_ref": "t-sql-errors",
+        "lesson_title": "Errors Handled, Transactions Closed: TRY/CATCH and XACT_ABORT",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "9ab65987769e4f014e0073e83cfa3723f96b0a794e26ac682400d1b0a3b595d0",
+        "words": 172,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 72.82,
+        "rms_db": -24.42,
+        "audio_sha256": "73343fe7e573383da26a04d45fb266aaae3ae4f2cbec8ad5ef4dc57cbce17840"
+      },
+      {
+        "lesson_ref": "t-sql-programmability",
+        "lesson_title": "Programmability with Its Eyes Open: Functions, Procedures, Triggers",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "3794da0db2249f23be09ec9b81720160f091bd8a4dffa1f0d4dc1939c1c5c29a",
+        "words": 166,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 72.82,
+        "rms_db": -24.3,
+        "audio_sha256": "7418b39d355dab8d263b1cec0abee141c836823a2282e272c3dc68fc8ba557c4"
+      },
+      {
+        "lesson_ref": "t-sql-indexing",
+        "lesson_title": "Evidence Over Folklore: Indexes and Actual Plans in SQL Server",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "e52e2c714d82eb12b796da03355bdb4feb73a2239b2532502b971da7584da549",
+        "words": 170,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 72.585,
+        "rms_db": -24.43,
+        "audio_sha256": "2768e8e518a4166dcc3d5d342806ddf8ba98b995d911316e14ab1b435671fc41"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Querying With Intent",
+      "url": "/assets/videos/bc-fireship-b55-tsql-intent.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "T-SQL querying from the program record (Transact-SQL as Microsoft Learn documents it for SQL Server 2025): SELECT logical processing order, TOP and OFFSET/FETCH paging, against the TOP-without-a-compass simulation, with the Paging You Can Prove lab. (Build-to-baseline Batch B55 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-fireship-b55-tsql-intent.vtt",
+      "narrationUrl": "/assets/videos/bc-fireship-b55-tsql-intent.narration.md",
+      "verifiedUtc": "2026-10-25T22:11:11Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Change Data Deliberately",
+      "url": "/assets/videos/bc-bbg-b55-tsql-change.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Data modification from the program record: INSERT forms, UPDATE and DELETE with FROM joins, MERGE synchronisation, the OUTPUT clause trail, scope and identity behaviour, against the identity-stolen-by-a-trigger simulation. (Build-to-baseline Batch B55 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-b55-tsql-change.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-b55-tsql-change.narration.md",
+      "verifiedUtc": "2026-10-25T22:11:11Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Errors Closed, Plans Read",
+      "url": "/assets/videos/bc-story-b55-tsql-plans.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Procedural T-SQL, error handling and plan literacy from the program record: batches and variables, set-based discipline, TRY/CATCH with XACT_ABORT and THROW, functions, procedures and triggers, clustered and nonclustered indexes, seeks versus scans, and actual execution plans - with the Transfer and Plan Detective labs. (Build-to-baseline Batch B55 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-b55-tsql-plans.vtt",
+      "narrationUrl": "/assets/videos/bc-story-b55-tsql-plans.narration.md",
+      "verifiedUtc": "2026-10-25T22:11:11Z",
+      "httpStatus": 200
+    }
+  ]
+}

@@ -1,0 +1,1981 @@
+{
+  "slug": "sql-language",
+  "title": "SQL",
+  "tagline": "Master vendor-neutral SQL as SQL:2023 (ISO/IEC 9075) defines it — precise querying and NULL logic, joins and set operations, grouping and window functions, subqueries and recursive CTEs, schema enforcement, and transactions with query-plan literacy.",
+  "vendor": {
+    "name": "ISO/IEC 9075 (SQL standard)",
+    "certs": [],
+    "docs": [
+      "https://www.iso.org/standard/76583.html"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to ISO/IEC 9075:2023 (SQL:2023), the current edition of the SQL standard. Not affiliated with, endorsed by, or sponsored by ISO or IEC. Confers no certificate. All scenarios and lessons are original practice content.",
+  "accent": "#336791",
+  "domains": [
+    {
+      "id": "sql-language-querying",
+      "name": "Querying & Filtering",
+      "summary": "The SELECT statement as the standard defines it: choosing columns, filtering rows with WHERE, and reasoning correctly about three-valued logic, predicates, ordering, and row limiting. Most SQL bugs are not syntax errors — they are logic errors about NULL, precedence, and what a predicate actually admits.",
+      "key_points": [
+        "SELECT is declarative: you state the result you want; FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY evaluate in that logical order, not the written order.",
+        "NULL is not a value but a marker for missing/unknown: any ordinary comparison with NULL yields UNKNOWN, and WHERE keeps only rows where the predicate is TRUE.",
+        "AND binds tighter than OR — parenthesize mixed predicates explicitly; BETWEEN, IN, LIKE, and IS NULL are distinct predicate forms with distinct NULL behaviour.",
+        "ORDER BY is the only guarantee of row order; without it a result's order is implementation-defined, and LIMIT/FETCH without ORDER BY returns an arbitrary subset.",
+        "DISTINCT removes duplicate result rows after projection; it is a whole-row operation, not a per-column keyword."
+      ],
+      "scenarios": [
+        {
+          "id": "sql-language-sc1",
+          "title": "The vanishing open orders",
+          "situation": "A report counts orders with WHERE status <> 'closed'. Orders whose status was never set disappear from the count entirely, even though nobody closed them. The team expected every non-closed order, set or unset, to appear.",
+          "prompt": "What explains the missing rows, and what is the correct predicate?",
+          "evidence": [],
+          "choices": [
+            "status is NULL for unset orders, status <> 'closed' evaluates to UNKNOWN for them, and WHERE discards UNKNOWN — use WHERE status IS DISTINCT FROM 'closed' or add OR status IS NULL",
+            "The <> operator ignores rows at random when the table grows, so adding an index restores them",
+            "The unset orders were deleted by a cascade, and only restoring them fixes the count",
+            "COUNT skips rows with any NULL column, so the report must use COUNT(*) on a view without NULLs"
+          ],
+          "answer": 0,
+          "why": "Three-valued logic is the whole story: a comparison against NULL cannot be TRUE, so the row fails the WHERE test exactly as a FALSE row does. IS DISTINCT FROM treats NULL as comparable and keeps unset rows; <> never will. Nothing was deleted, and indexes do not change predicate semantics.",
+          "hint": "What does a comparison with an unknown value evaluate to?",
+          "objectives": [
+            "Querying — NULL and three-valued logic in WHERE"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc2",
+          "title": "Parentheses change the answer",
+          "situation": "A query filters WHERE region = 'NE' OR region = 'NW' AND active = TRUE to list active customers in two regions. Inactive northwestern customers appear in the output, to the team's surprise.",
+          "prompt": "Why do inactive NW customers appear?",
+          "evidence": [],
+          "choices": [
+            "OR has higher precedence, so active=TRUE applies only to the NE branch",
+            "AND has higher precedence than OR, so the predicate reads region='NE' OR (region='NW' AND active) — parenthesize (region='NE' OR region='NW') AND active = TRUE, or use region IN ('NE','NW')",
+            "The active column must be stored as text for the comparison to apply to both branches",
+            "SQL evaluates predicates strictly left to right, so reordering the terms fixes it"
+          ],
+          "answer": 1,
+          "why": "Standard precedence puts AND above OR, so the active test attaches only to the NW side and every NE row passes regardless of active. IN expresses the intended set membership in one predicate and cannot be mis-parenthesized. Left-to-right evaluation is not how SQL precedence works.",
+          "hint": "Which operator groups first when parentheses are absent?",
+          "objectives": [
+            "Querying — operator precedence and IN"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc3",
+          "title": "LIKE finds too little",
+          "situation": "Support searches for customers whose notes contain '10% off' using WHERE notes LIKE '%10% off%'. The query returns nothing, although matching notes visibly exist. The notes column holds ordinary text with literal percent signs.",
+          "prompt": "What is wrong with the pattern?",
+          "evidence": [],
+          "choices": [
+            "LIKE only matches at the start of a string, so the leading % must be removed",
+            "Percent signs cannot be stored in text columns, so the notes must be re-entered without them",
+            "The % inside the search text is itself a wildcard, so the pattern does not mean a literal percent — escape it, e.g. LIKE '%10\\% off%' ESCAPE '\\', so the literal character is matched",
+            "The search needs UPPER(notes) because LIKE is always case-sensitive in the standard"
+          ],
+          "answer": 2,
+          "why": "In LIKE, % matches any sequence and _ matches one character — including inside what the author meant as literal text. The ESCAPE clause designates a character that turns the following wildcard back into a literal. LIKE does match substrings when the pattern is anchored with wildcards at both ends, which the original already had.",
+          "hint": "Which characters in a LIKE pattern are not literal?",
+          "objectives": [
+            "Querying — LIKE patterns and ESCAPE"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc4",
+          "title": "The unordered 'top ten'",
+          "situation": "A dashboard shows 'the ten most recent signups' with SELECT ... ORDER BY created_at DESC FETCH FIRST 10 ROWS ONLY. Whenever two signups share a timestamp, reloading the page swaps which tied rows appear, and one signup has been paged out entirely.",
+          "prompt": "What makes the result unstable, and what stabilizes it?",
+          "evidence": [],
+          "choices": [
+            "FETCH FIRST is nondeterministic by design and must be replaced with a vendor TOP clause",
+            "The table needs to be vacuumed so timestamps are stored in insertion order",
+            "Sorting descending reverses storage order, so sorting ascending and taking the last rows fixes it",
+            "FETCH FIRST cuts at a tie boundary where order among equals is unspecified — add a unique tiebreaker such as ORDER BY created_at DESC, id DESC so the ordering is total"
+          ],
+          "answer": 3,
+          "why": "ORDER BY only orders as far as its keys distinguish rows; ties retain an unspecified order, and a row limit applied at a tie can include either tied row. A unique final key makes the order total and the cut reproducible. The instability is a specification gap in the query, not a storage fault.",
+          "hint": "Is the sort key enough to distinguish every pair of rows at the cut?",
+          "objectives": [
+            "Querying — ORDER BY, ties, and FETCH FIRST"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc5",
+          "title": "BETWEEN at midnight",
+          "situation": "A daily report uses WHERE placed_at BETWEEN '2026-10-01' AND '2026-10-02' to capture October 1 orders. It also picks up an order placed exactly at midnight starting October 2, inflating the day's totals.",
+          "prompt": "What is the correct range predicate for one full day?",
+          "evidence": [],
+          "choices": [
+            "BETWEEN is inclusive on both ends, so the midnight instant of the next day is included — use a half-open range: placed_at >= DATE '2026-10-01' AND placed_at < DATE '2026-10-02'",
+            "BETWEEN on timestamps rounds the end date up to end-of-day, so subtracting one second fixes it",
+            "The report should compare DATE(placed_at) in the SELECT list only, leaving WHERE unchanged",
+            "Timestamps at exactly midnight are stored as the previous day, so the extra row belongs to October 1"
+          ],
+          "answer": 0,
+          "why": "BETWEEN x AND y means >= x AND <= y: both bounds count. For time ranges the durable idiom is half-open — include the start instant, exclude the next period's start — which is exact at any precision. Subtracting a second breaks at finer timestamp precisions, and formatting the output never changes which rows qualify.",
+          "hint": "Does BETWEEN include its upper bound?",
+          "objectives": [
+            "Querying — BETWEEN inclusivity and half-open date ranges"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "sql-language-joins",
+      "name": "Joins & Set Operations",
+      "summary": "Combining relations is the heart of SQL: inner and outer joins, the NULL-extended rows outer joins produce, and the set operations UNION, INTERSECT, and EXCEPT. This domain stresses join conditions versus filters, cardinality surprises from duplicate keys, and when a set operation — not a join — is the honest expression of the question.",
+      "key_points": [
+        "An inner join keeps only rows whose join predicate is TRUE for some pairing; unmatched rows from both sides disappear entirely.",
+        "LEFT OUTER JOIN preserves every left row, extending unmatched ones with NULLs in the right-side columns; a WHERE filter on a right column silently converts it back to an inner join.",
+        "Joins multiply: if keys duplicate on both sides, result rows are the cross product of the matching groups — check key uniqueness before trusting a join's row count.",
+        "UNION removes duplicates (like DISTINCT), UNION ALL keeps them and is cheaper; EXCEPT and INTERSECT compare whole rows and treat NULLs as equal for matching.",
+        "Set operations require union-compatible inputs: same number of columns and pairwise compatible types, with column names taken from the first branch."
+      ],
+      "scenarios": [
+        {
+          "id": "sql-language-sc6",
+          "title": "Customers who never ordered",
+          "situation": "The business asks for customers with no orders at all. A first attempt joins customers to orders and filters WHERE orders.id IS NULL — without specifying the join kind, nothing at all returns, even though orderless customers exist.",
+          "prompt": "Which formulation is correct?",
+          "evidence": [],
+          "choices": [
+            "Use an inner join and filter WHERE orders.id IS NULL; inner joins surface unmatched rows as NULLs",
+            "Use a LEFT OUTER JOIN from customers to orders and keep rows WHERE orders.id IS NULL — the outer join preserves orderless customers with NULL-extended order columns for the filter to find",
+            "Use a FULL OUTER JOIN and filter on customers.id IS NULL to find the orderless side",
+            "Rewrite as a cross join with a HAVING clause, which is how absence is expressed"
+          ],
+          "answer": 1,
+          "why": "Absence can only be seen if the row survives the join: an inner join deletes unmatched customers before WHERE ever runs, so the IS NULL test has nothing to find. The LEFT JOIN + IS NULL anti-join pattern (or NOT EXISTS) preserves the customer and marks the absence with NULLs. FULL JOIN filtered the other way finds orders with no customer instead.",
+          "hint": "Must an unmatched row survive the join for an IS NULL filter to detect it?",
+          "objectives": [
+            "Joins — LEFT OUTER JOIN anti-join pattern"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc7",
+          "title": "The outer join that wasn't",
+          "situation": "A query LEFT JOINs departments to employees to list all departments, then adds WHERE employees.salary > 100000 to focus on well-staffed departments. Departments with no such employees vanish from the result, which the author did not intend.",
+          "prompt": "Why did departments disappear, and where does the salary condition belong?",
+          "evidence": [],
+          "choices": [
+            "LEFT JOIN ignores WHERE clauses, so the filter must be duplicated in a HAVING clause",
+            "The query needs DISTINCT, because duplicate departments are collapsing the result",
+            "The WHERE filter discards the NULL-extended rows the outer join produced, undoing it — move the salary predicate into the join condition (ON departments.id = employees.dept_id AND employees.salary > 100000) so unmatched departments survive",
+            "Salary comparisons fail on NULL, so wrapping salary in COALESCE in WHERE preserves the departments with their real rows"
+          ],
+          "answer": 2,
+          "why": "An outer join's promise ends at the join: afterwards, a WHERE predicate that is UNKNOWN on NULL-extended rows (salary > 100000 against NULL) filters those rows out, degenerating the join to an inner one. Putting the extra predicate in ON keeps it part of matching, so departments without qualifying employees still appear, NULL-extended.",
+          "hint": "At which stage — join or filter — is a NULL-extended row removed?",
+          "objectives": [
+            "Joins — outer join predicates in ON versus WHERE"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc8",
+          "title": "Row count explosion",
+          "situation": "Joining shipments to shipment_events on shipment_id was expected to return about one row per shipment, but returns nine times as many. Both tables contain the key; nobody checked whether either side is unique on it.",
+          "prompt": "What is the most likely cause and the diagnostic?",
+          "evidence": [],
+          "choices": [
+            "The join is missing an index, so the engine repeats rows until the index is built",
+            "Nine times means the engine performed a cross join because the ON clause names the same column on both sides",
+            "Duplicate rows appear because UNION semantics apply inside joins unless DISTINCT is added",
+            "The key duplicates on both sides (many shipments rows per id after a bad load, and many events per shipment), so matching groups cross-multiply — verify with GROUP BY shipment_id HAVING COUNT(*) > 1 on each side before joining"
+          ],
+          "answer": 3,
+          "why": "A join pairs every left match with every right match: m left rows times n right rows for the same key. Duplication on both sides is the classic silent multiplier, and only a uniqueness check per side identifies which side broke the one-row-per-shipment assumption. Indexes affect speed, never logical row counts.",
+          "hint": "If a key appears m times on the left and n times on the right, how many rows result?",
+          "objectives": [
+            "Joins — cardinality and duplicate keys"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc9",
+          "title": "Comparing two rosters",
+          "situation": "Two term rosters, fall_students and spring_students, have identical columns. The registrar needs students enrolled in fall but not in spring — as whole records, not a join on names, because two different students can share a name.",
+          "prompt": "Which construct answers it directly?",
+          "evidence": [],
+          "choices": [
+            "SELECT ... FROM fall_students EXCEPT SELECT ... FROM spring_students — EXCEPT compares whole rows and returns fall rows with no identical spring row",
+            "LEFT JOIN on the student name and keep NULL matches, which identifies the same set by name",
+            "UNION the two rosters and filter duplicates out with DISTINCT",
+            "INTERSECT the rosters, which returns the rows that differ between them"
+          ],
+          "answer": 0,
+          "why": "The question is set difference over whole rows, which is exactly EXCEPT; it also treats NULLs as equal for comparison, unlike join predicates. A name join mismatches distinct students who share a name, UNION merges rather than subtracts, and INTERSECT returns the common rows — the opposite set.",
+          "hint": "Is the question 'rows in A but not in B' a join question or a set question?",
+          "objectives": [
+            "Set operations — EXCEPT for whole-row difference"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc10",
+          "title": "UNION's silent dedup",
+          "situation": "A billing export UNIONs this month's invoices with last month's to build an archive feed. Two legitimately identical invoice rows (same customer, amount, and date, from a split payment) collapse into one in the feed, underpaying the reconciliation total.",
+          "prompt": "What caused the loss, and what preserves both rows?",
+          "evidence": [],
+          "choices": [
+            "The archive feed truncates at a row limit, so raising the limit restores the second row",
+            "UNION performs duplicate elimination like DISTINCT — use UNION ALL when the branches are already disjoint by period and every row must be kept",
+            "Split payments are stored as one row, so the missing row never existed in either branch",
+            "Identical rows cannot be stored in a table with a primary key, so the collapse happened at insert time"
+          ],
+          "answer": 1,
+          "why": "Plain UNION is defined to remove duplicate rows from the combined result; that is its documented set semantics, not data loss at storage. Where branches cannot overlap — different months — UNION ALL keeps everything and also skips the sort/hash the dedup requires. The split-payment rows were real rows in the source.",
+          "hint": "Does UNION behave like a set (no duplicates) or a bag (all rows)?",
+          "objectives": [
+            "Set operations — UNION versus UNION ALL"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "sql-language-aggregation",
+      "name": "Grouping, Aggregation & Window Functions",
+      "summary": "Collapsing rows into groups with GROUP BY and aggregate functions, filtering groups with HAVING, and computing over rows without collapsing them with window functions. The dividing line of this domain: aggregates reduce, windows annotate — and confusing the two, or mishandling NULLs inside aggregates, produces quietly wrong numbers.",
+      "key_points": [
+        "GROUP BY partitions rows into groups sharing key values; the SELECT list may then contain only grouping keys and aggregates — anything else is indeterminate.",
+        "WHERE filters rows before grouping; HAVING filters groups after aggregation — a condition on an aggregate belongs in HAVING, a condition on raw rows in WHERE.",
+        "Aggregates ignore NULL inputs (except COUNT(*), which counts rows): AVG divides by the count of non-NULL values, and SUM over an all-NULL set returns NULL, not zero.",
+        "Window functions (OVER with PARTITION BY / ORDER BY) compute ranks, running totals, and row comparisons while keeping every row — the result has as many rows as the input.",
+        "A window frame (ROWS BETWEEN ... ) decides which partition rows a calculation sees; the default frame with ORDER BY stops at the current row's peer group, which surprises running-total authors."
+      ],
+      "scenarios": [
+        {
+          "id": "sql-language-sc11",
+          "title": "HAVING versus WHERE",
+          "situation": "A report needs departments whose average salary exceeds 90000, considering only employees hired after 2020. A draft puts both conditions in HAVING and the engine rejects the hire-date test; another draft puts the average test in WHERE and is also rejected.",
+          "prompt": "Where does each condition belong, and why?",
+          "evidence": [],
+          "choices": [
+            "Both belong in WHERE, because HAVING only works on the grouping columns themselves",
+            "Both belong in HAVING, because WHERE cannot reference dates in a grouped query",
+            "hire_date > 2020 is a row filter and belongs in WHERE (applied before grouping); AVG(salary) > 90000 is a group property and belongs in HAVING (applied after aggregation)",
+            "The average test belongs in the SELECT list as a boolean column, and the engine filters on it automatically"
+          ],
+          "answer": 2,
+          "why": "The logical pipeline settles it: WHERE runs on raw rows before any group exists, so it cannot see AVG; HAVING runs on formed groups, so it is the stage that can test an aggregate — but testing a per-row hire date there is meaningless because a group has many hire dates. Order of operations, not preference, assigns each predicate.",
+          "hint": "Does the condition describe a row, or a finished group?",
+          "objectives": [
+            "Aggregation — WHERE versus HAVING and logical evaluation order"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc12",
+          "title": "The average that ignored the gaps",
+          "situation": "A satisfaction survey averages scores with AVG(score). Scores are missing (NULL) for customers who skipped the question. Management claims the average is 'too high' because skipped surveys should count as zeros.",
+          "prompt": "Who is right under standard semantics, and how is each figure produced?",
+          "evidence": [],
+          "choices": [
+            "AVG treats NULL as zero in the standard, so the reported figure already counts skips as zero and management is wrong about the direction",
+            "AVG fails on any NULL input, so the query must have silently returned the maximum instead",
+            "Skipped surveys are excluded from the table scan entirely, so even COUNT(*) misses them",
+            "AVG ignores NULLs, so the reported figure is the average of answered surveys — that is the standard behaviour; a zero-counted average is a different business rule, written explicitly as AVG(COALESCE(score, 0))"
+          ],
+          "answer": 3,
+          "why": "Aggregate functions discard NULL inputs before computing (COUNT(*) is the exception), so AVG divides the sum of real scores by the number of real scores. Counting abstentions as zero is a legitimate policy choice, but it must be written into the query with COALESCE — it is not what bare AVG means, and silently redefining it corrupts comparisons with other reports.",
+          "hint": "Does AVG's denominator count rows, or non-NULL values?",
+          "objectives": [
+            "Aggregation — NULL handling in aggregate functions"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc13",
+          "title": "Rank without removing rows",
+          "situation": "A leaderboard must show every sale with its rank within its region by amount, keeping all rows so the detail can be exported. GROUP BY region collapses the sales into one row per region, which loses the export.",
+          "prompt": "What answers the requirement?",
+          "evidence": [],
+          "choices": [
+            "A window function: RANK() OVER (PARTITION BY region ORDER BY amount DESC) — it ranks rows inside each region while the result keeps one row per sale",
+            "GROUP BY region with a self-join back to the sales table on every column to restore the lost rows",
+            "ORDER BY region, amount DESC plus a row counter in the presentation layer, since ranking cannot be expressed in SQL",
+            "A correlated subquery in HAVING that ranks each group after aggregation"
+          ],
+          "answer": 0,
+          "why": "Windows exist for exactly this split: PARTITION BY defines the comparison set like GROUP BY, but the function annotates each input row instead of collapsing it. Any GROUP BY approach must then re-join detail back, reintroducing the cardinality risks the window avoids entirely.",
+          "hint": "Should the output have one row per group, or one row per original row?",
+          "objectives": [
+            "Window functions — RANK with PARTITION BY versus GROUP BY"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc14",
+          "title": "Running total that resets wrong",
+          "situation": "A running daily revenue total uses SUM(amount) OVER (ORDER BY day) but the frame defaults surprise the author: days with several equal totals in tests show the full peer-group sum arriving 'early', before all same-day rows are conceptually processed.",
+          "prompt": "What governs which rows the sum includes?",
+          "evidence": [],
+          "choices": [
+            "SUM as a window function always includes the whole partition, so running totals require a self-join instead",
+            "The window frame: with ORDER BY, the default frame is RANGE up to the current row's peer group, so all peers enter at once — specify ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW for a strictly row-by-row running total",
+            "The frame is decided by the storage order of the table, so clustering the table by day fixes it",
+            "Peer rows are merged because ORDER BY day is descending; reversing direction fixes the frame"
+          ],
+          "answer": 1,
+          "why": "A window calculation sees the rows its frame admits. RANGE (the default when ORDER BY is present) treats rows tied on the ordering key as one peer group entering together; ROWS counts physical positions one by one. Neither is a storage effect, and the function's result is never automatically the whole partition unless the frame says so.",
+          "hint": "For each row, which other rows does its frame let the function see?",
+          "objectives": [
+            "Window functions — frames, RANGE versus ROWS"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc15",
+          "title": "The indeterminate column",
+          "situation": "A query groups orders by customer_id and also selects sales_rep, expecting 'the' rep for each customer. Different engines return different reps for the same data, and one engine rejects the query outright.",
+          "prompt": "What does the standard say about this query?",
+          "evidence": [],
+          "choices": [
+            "The engine returns the rep from the physically first row of each group, guaranteed by the standard",
+            "Selecting a non-grouped column is legal and deterministically returns the most frequent value",
+            "It is invalid/indeterminate: in a grouped query the SELECT list may name grouping keys and aggregates only — sales_rep varies within a group, so the query must aggregate it (e.g. MAX), join the grouping key back, or group by it as well",
+            "The query is fine if sales_rep is covered by an index, which makes its value well-defined per group"
+          ],
+          "answer": 2,
+          "why": "Once rows collapse into groups, a non-key, non-aggregated column has no single value to return — implementations that guess are returning an arbitrary row's value. The standard-conforming fixes all make the intended value explicit: aggregate it, add it to the grouping, or fetch it via a join on the grouped result. An index changes access cost, not logical determinacy.",
+          "hint": "After grouping, how many sales_rep values exist inside one customer group?",
+          "objectives": [
+            "Aggregation — grouped query SELECT list rules"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "sql-language-subqueries",
+      "name": "Subqueries, CTEs & Views",
+      "summary": "Queries inside queries: scalar, row, and table subqueries; correlated versus uncorrelated evaluation; EXISTS and IN with their different NULL behaviour; common table expressions including recursive ones; and views as named, reusable queries. This domain is about choosing the construct whose semantics match the question.",
+      "key_points": [
+        "A scalar subquery must return at most one row and one column; returning more is a runtime error, not an implicit first-row pick.",
+        "IN with a subquery that yields a NULL makes NOT IN collapse: if the list contains NULL, no row can be proven not-in, so NOT IN returns nothing — NOT EXISTS is immune.",
+        "EXISTS tests presence only and stops at the first match; it never evaluates the subquery's SELECT list, so EXISTS (SELECT 1 ...) and EXISTS (SELECT * ...) are equivalent.",
+        "A CTE (WITH clause) names a query result for the statement; a recursive CTE pairs an anchor member with a recursive member joined by UNION ALL and terminates when the recursive member adds nothing.",
+        "A view is a stored query definition, not stored data: selecting from it evaluates the underlying query against current data (ordinary views are not materialized)."
+      ],
+      "scenarios": [
+        {
+          "id": "sql-language-sc16",
+          "title": "NOT IN returns nothing",
+          "situation": "A query lists products never ordered: WHERE product_id NOT IN (SELECT product_id FROM order_lines). It returns zero rows, yet unordered products demonstrably exist. The order_lines table allows NULL product_id for free-text lines.",
+          "prompt": "What went wrong?",
+          "evidence": [],
+          "choices": [
+            "NOT IN requires the subquery to be sorted, so adding ORDER BY inside it restores the rows",
+            "The products exist but are filtered by an implied DISTINCT in the outer query",
+            "order_lines must be inner joined first so the NULL rows become visible to NOT IN",
+            "The subquery's result contains NULL, and x NOT IN (a, b, NULL) can never be TRUE — every comparison chain ends UNKNOWN — so NOT EXISTS with a correlated equality is the correct rewrite"
+          ],
+          "answer": 3,
+          "why": "NOT IN expands to a chain of <> tests ANDed together; one NULL in the list makes the chain UNKNOWN for every candidate, and WHERE keeps only TRUE. NOT EXISTS asks a different, NULL-safe question — 'is there a matching line?' — and is the standard idiom for absence tests against nullable columns.",
+          "hint": "If the list might contain NULL, can any row be proven NOT IN it?",
+          "objectives": [
+            "Subqueries — NOT IN and NULL versus NOT EXISTS"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc17",
+          "title": "Scalar subquery explodes",
+          "situation": "An UPDATE sets each department's budget from a scalar subquery (SELECT budget FROM budgets WHERE dept = departments.id). It aborts with an error that the subquery returned more than one row, though the author expected 'the first budget'.",
+          "prompt": "What is the correct diagnosis and fix?",
+          "evidence": [],
+          "choices": [
+            "A scalar subquery is contractually single-row: budgets contains several rows per department, so the query must say which one — aggregate it (MAX/SUM as the business means) or add a predicate that makes it unique",
+            "Scalar subqueries return the first row in storage order, so the error means the table is corrupt",
+            "Adding FETCH FIRST 1 ROW ONLY inside the subquery is always the right fix because any budget is acceptable",
+            "The UPDATE must be run row by row in a loop so the subquery sees one department at a time"
+          ],
+          "answer": 0,
+          "why": "The error is the contract working: a scalar context demands at most one value and the data offers many, with no defined 'first'. The honest fix expresses the business rule — which budget row is authoritative (latest? approved? summed?) — rather than grabbing an arbitrary row via FETCH FIRST, which would silently budget departments at random.",
+          "hint": "How many values may a scalar subquery legitimately produce?",
+          "objectives": [
+            "Subqueries — scalar subquery cardinality"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc18",
+          "title": "Walking an org chart",
+          "situation": "HR needs every employee under a VP, at any depth, from a table of (id, manager_id). Writing one self-join per level breaks as soon as the hierarchy deepens past the joins the author wrote.",
+          "prompt": "Which standard construct handles arbitrary depth?",
+          "evidence": [],
+          "choices": [
+            "A single self-join with a FULL OUTER JOIN, which transitively closes the hierarchy automatically",
+            "A recursive CTE: WITH RECURSIVE chain AS (anchor: the VP's direct reports UNION ALL recursive member: employees whose manager_id is in chain) — depth emerges from repeated application until no new rows appear",
+            "GROUP BY manager_id with a window function that follows manager links",
+            "A view, because views re-evaluate and therefore recurse on their own"
+          ],
+          "answer": 1,
+          "why": "Recursion is the construct designed for transitive closure over a self-referencing table: the anchor seeds the set, the recursive member extends it one level per iteration, and termination is built in when an iteration adds nothing. Fixed numbers of joins encode a fixed maximum depth the data will eventually exceed.",
+          "hint": "Is the depth known when the query is written?",
+          "objectives": [
+            "CTEs — recursive common table expressions"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc19",
+          "title": "The view that went stale — or didn't",
+          "situation": "A developer avoids a view for a dashboard because 'the numbers would be stale between refreshes like a spreadsheet export'. A colleague says the view always shows current figures.",
+          "prompt": "Who is right about an ordinary (non-materialized) view?",
+          "evidence": [],
+          "choices": [
+            "The developer: views snapshot data at creation and must be recreated nightly to stay current",
+            "Both are wrong: views update only when the underlying tables are indexed",
+            "The colleague: a standard view stores only the query definition, and each selection from it runs that query against the tables as they are now — there is no refresh step",
+            "Views store the definition plus a cached copy that the engine invalidates on every write"
+          ],
+          "answer": 2,
+          "why": "An ordinary view is a named query, not a data copy — CREATE VIEW records the SELECT, and querying the view is equivalent to running that SELECT inline, so results are as current as the tables. Staleness is a property of materialized views and exports, which are different objects with explicit refresh semantics.",
+          "hint": "Does a view hold rows, or does it hold a query?",
+          "objectives": [
+            "Views — definition versus materialization"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc20",
+          "title": "EXISTS and the phantom column",
+          "situation": "A reviewer flags SELECT * inside an EXISTS subquery as wasteful, insisting it forces the engine to build every column for every order row when testing whether a customer has orders.",
+          "prompt": "Is the concern well founded?",
+          "evidence": [],
+          "choices": [
+            "Yes: EXISTS materializes the full SELECT list, so it must be rewritten with COUNT(*) to be efficient",
+            "Yes: the fix is to select only the join key, which changes EXISTS into an index lookup",
+            "No, but only because SELECT * inside EXISTS is a syntax error the engine rewrites silently",
+            "No: EXISTS tests only whether the subquery yields any row — the SELECT list is irrelevant to its semantics (SELECT 1, SELECT *, SELECT NULL are equivalent), and engines evaluate it as a presence test that can stop at the first match"
+          ],
+          "answer": 3,
+          "why": "EXISTS is defined purely over row existence; its subquery's projection plays no role, which is why idioms like EXISTS (SELECT 1 ...) exist. The reviewer's mental model — projection cost per row — belongs to ordinary query evaluation, not to a predicate whose truth is settled by the first row found.",
+          "hint": "What question does EXISTS actually ask of its subquery?",
+          "objectives": [
+            "Subqueries — EXISTS semantics"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "sql-language-definition",
+      "name": "Data Definition & Modification",
+      "summary": "Defining structure and changing data: CREATE TABLE with types and constraints, ALTER and DROP, and the DML statements INSERT, UPDATE, and DELETE. Constraints are the domain's theme — a database that enforces its rules (keys, checks, foreign keys with referential actions) cannot be corrupted by any single bad statement from any client.",
+      "key_points": [
+        "A PRIMARY KEY is UNIQUE plus NOT NULL and identifies the row; a table has at most one, though it may span several columns as a composite key.",
+        "FOREIGN KEY constraints enforce referential integrity, with referential actions (NO ACTION, CASCADE, SET NULL, SET DEFAULT) deciding what happens to dependent rows on delete/update of the parent.",
+        "CHECK constraints reject rows violating a boolean rule; the rule passes when it is TRUE or UNKNOWN — a CHECK that can evaluate UNKNOWN does not forbid the row.",
+        "Types carry semantics: exact numerics (DECIMAL) for money, not approximate FLOAT; DATE/TIMESTAMP for time; VARCHAR(n) bounds text length, CHAR(n) pads.",
+        "UPDATE and DELETE without WHERE act on every row in the table — the predicate is the safety mechanism, and UPDATE ... FROM / DELETE ... USING-style joins target rows by relationship in dialects that support them."
+      ],
+      "scenarios": [
+        {
+          "id": "sql-language-sc21",
+          "title": "Money in a FLOAT column",
+          "situation": "A ledger stores amounts as DOUBLE PRECISION. Year-end, the sum of a million small postings is a few cents off the independently kept total, and equality checks like amount = 19.99 intermittently fail on stored values.",
+          "prompt": "What is the standard-conforming remedy?",
+          "evidence": [],
+          "choices": [
+            "Store money in an exact numeric type — DECIMAL(19,4) (or integer minor units): binary floating point cannot represent most decimal fractions exactly, so rounding error is inherent to the type, not the data",
+            "Round every amount to two decimals on insert; FLOAT then stores them exactly",
+            "Increase precision to a wider float so the representation error disappears",
+            "Store amounts as VARCHAR and cast for arithmetic, which preserves the typed digits"
+          ],
+          "answer": 0,
+          "why": "Values like 19.99 have no finite binary representation, so approximate numerics store a near neighbour and errors accumulate across a million additions. DECIMAL stores base-10 digits exactly within its declared precision and scale — that is why the standard provides exact numerics. Rounding on insert hides single-row symptoms but arithmetic still drifts, and text storage abandons type checking.",
+          "hint": "Is the stored type exact or approximate in base 10?",
+          "objectives": [
+            "DDL & types — exact versus approximate numerics for money"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc22",
+          "title": "Orphans after a parent delete",
+          "situation": "Deleting a discontinued supplier succeeds, leaving thousands of product rows pointing at a supplier that no longer exists. The products table was created with a plain column supplier_id and an index, but the team believed the relationship was 'enforced by the application'.",
+          "prompt": "What should the schema itself have declared?",
+          "evidence": [],
+          "choices": [
+            "A CHECK constraint comparing supplier_id against the suppliers table, which validates each insert",
+            "A FOREIGN KEY constraint from products.supplier_id to suppliers — with a chosen referential action (e.g. ON DELETE NO ACTION to forbid the delete, or CASCADE/SET NULL if that is the business rule) so the database, not each client, enforces the relationship",
+            "A trigger is the only mechanism that can react to parent deletes in standard SQL",
+            "NOT NULL on supplier_id, which prevents products from referencing missing suppliers"
+          ],
+          "answer": 1,
+          "why": "Referential integrity is the foreign key's entire job: it rejects child rows naming no parent and governs parent deletes through its referential action. CHECK constraints cannot contain subqueries in the standard, so they cannot look across tables; NOT NULL only forbids absence, not dangling references; and 'the application enforces it' failed the moment another path deleted the parent.",
+          "hint": "Which constraint type exists specifically to police cross-table references?",
+          "objectives": [
+            "DDL — foreign keys and referential actions"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc23",
+          "title": "The CHECK that lets everything through",
+          "situation": "A table declares CHECK (discount_pct >= 0 AND discount_pct <= 50) intending to cap discounts. Rows with NULL discount_pct sail through, and a manager claims the constraint is broken.",
+          "prompt": "Is the constraint broken?",
+          "evidence": [],
+          "choices": [
+            "Yes: CHECK constraints treat UNKNOWN as FALSE, so NULL rows passing proves the constraint was disabled",
+            "Yes: the AND must be rewritten as two separate CHECKs before NULLs are tested",
+            "No: a CHECK is violated only when its condition is FALSE; UNKNOWN (from the NULL comparison) passes — if NULL discounts must be forbidden, declare the column NOT NULL as well",
+            "No, but only because constraints are checked at commit time and the NULL rows are not yet committed"
+          ],
+          "answer": 2,
+          "why": "The standard's rule is deliberate: a constraint is satisfied unless it evaluates FALSE, so missing values are governed by nullability, not by CHECK arithmetic. The pairing NOT NULL + CHECK expresses 'a discount is required, and when present must be in range'. Treating UNKNOWN as failure would make every optional-column CHECK unusable.",
+          "hint": "Does a constraint reject UNKNOWN, or only FALSE?",
+          "objectives": [
+            "DDL — CHECK constraints and UNKNOWN"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc24",
+          "title": "UPDATE with no seatbelt",
+          "situation": "A price correction meant for one product line runs as UPDATE products SET price = price * 1.1; with the WHERE clause accidentally commented out. Every product in the catalogue is repriced before anyone notices.",
+          "prompt": "Beyond restoring from backup, what does this teach about DML discipline?",
+          "evidence": [],
+          "choices": [
+            "The engine should have refused: standard SQL forbids UPDATE without WHERE",
+            "The 10% increase can be undone by dividing every price by 1.1, exactly reversing the damage",
+            "Adding a LIMIT 100 clause by default would have made the statement safe",
+            "UPDATE without WHERE is defined to act on the whole table — the safeguard is procedural and structural: preview the predicate as a SELECT with the same WHERE, verify the affected row count, and run corrections inside a transaction that can be rolled back before COMMIT"
+          ],
+          "answer": 3,
+          "why": "Whole-table update is legal, defined behaviour — the statement did exactly what it said. Division is not an exact inverse under rounding and any concurrent legitimate price change would be corrupted by a blanket reversal. The durable defences are verification of the predicate (same WHERE as a SELECT first), transactional rollback, and reviewing row counts before committing.",
+          "hint": "What row set does an UPDATE with no WHERE define?",
+          "objectives": [
+            "DML — UPDATE scope and safe-change discipline"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc25",
+          "title": "Key choice for an enrolment",
+          "situation": "An enrolment table links students to courses; a student may take a course once, and the pair (student_id, course_id) is how every query identifies an enrolment. A draft gives the table a surrogate id as its only key and nothing else.",
+          "prompt": "What is missing?",
+          "evidence": [],
+          "choices": [
+            "A uniqueness guarantee on the natural pair — declare PRIMARY KEY (student_id, course_id) (or a UNIQUE constraint on the pair alongside the surrogate): without it, duplicate enrolments for the same student and course are storable and every count is suspect",
+            "Nothing: a surrogate key alone guarantees each enrolment is unique",
+            "A foreign key on student_id alone prevents duplicate pairs",
+            "An index on (student_id, course_id) without uniqueness gives the same protection as a constraint"
+          ],
+          "answer": 0,
+          "why": "A surrogate key distinguishes rows from each other, not enrolments from each other: two rows with different ids can carry the identical (student, course) pair. Only a UNIQUE/PRIMARY KEY over the pair states the business rule in the schema. A plain index speeds lookups but permits duplicates, and a single-column foreign key says nothing about pairs.",
+          "hint": "What fact must the schema make impossible to store twice?",
+          "objectives": [
+            "DDL — composite keys and uniqueness"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "sql-language-transactions",
+      "name": "Transactions, Integrity & Query Plans",
+      "summary": "The guarantees around statements: transactions and their ACID properties, the standard isolation levels and the read phenomena each permits, savepoints, and reading execution plans to reason about indexes and join strategies. This domain connects correctness under concurrency with the literacy to explain why a query is slow.",
+      "key_points": [
+        "A transaction is atomic: COMMIT makes all its changes durable together; ROLLBACK undoes them all; a statement failing inside does not by itself end the transaction.",
+        "Isolation levels trade concurrency for guarantees by phenomena: READ UNCOMMITTED permits dirty reads, READ COMMITTED forbids them, REPEATABLE READ also forbids non-repeatable reads, SERIALIZABLE also forbids phantoms — the standard defines levels by the phenomena they exclude.",
+        "A phantom is a new row appearing in a repeated predicate-based read; a non-repeatable read is a changed value for a row already read — they are different phenomena addressed at different levels.",
+        "An index accelerates lookups on its key columns (leftmost-prefix in composite indexes) and can satisfy ORDER BY, but every index is maintained on every write — indexing is a read/write trade-off, not a free win.",
+        "EXPLAIN shows the plan the optimizer chose — scan types, join order and method, estimated rows: a sequential scan of a large table for a selective predicate is the classic signal of a missing or unusable index."
+      ],
+      "scenarios": [
+        {
+          "id": "sql-language-sc26",
+          "title": "Phantom in the range report",
+          "situation": "Inside one transaction at REPEATABLE READ, an analyst counts accounts with balance > 100000 twice. The second count is higher because another transaction inserted a new qualifying account and committed between the reads. The analyst insists REPEATABLE READ promised identical results.",
+          "prompt": "What phenomenon occurred, and which level addresses it?",
+          "evidence": [],
+          "choices": [
+            "A dirty read: the new account was uncommitted, so raising to READ COMMITTED fixes it",
+            "A phantom: REPEATABLE READ (as defined by phenomena) stabilizes rows already read but does not prevent newly inserted rows matching the predicate — SERIALIZABLE is the level that excludes phantoms",
+            "A non-repeatable read: the count row itself changed, so REPEATABLE READ was not actually in effect",
+            "Lost update: the analyst's transaction overwrote the insert, and only locking the table prevents it"
+          ],
+          "answer": 1,
+          "why": "The distinction is rows versus predicates: a non-repeatable read is the same row returning a different value, which REPEATABLE READ forbids; a phantom is a new row entering a predicate's range, which only SERIALIZABLE excludes. The inserted row was committed, so it is not a dirty read, and nothing the analyst wrote was lost.",
+          "hint": "Did an existing row change, or did a new row enter the predicate's range?",
+          "objectives": [
+            "Transactions — isolation levels and the phantom phenomenon"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc27",
+          "title": "Half a transfer",
+          "situation": "A funds transfer debits account A, then the process crashes before crediting account B. On restart, the debit is present and the credit is missing, and support asks whether the database 'forgot' the second statement.",
+          "prompt": "What should have guaranteed this state is impossible?",
+          "evidence": [],
+          "choices": [
+            "A CHECK constraint on balances, which detects the imbalance and reverses the debit",
+            "Running the two updates faster in a single batch, which removes the crash window",
+            "Atomicity: both updates belong in one transaction — BEGIN, debit, credit, COMMIT — so a crash before COMMIT rolls the debit back too; the database never exposes a half-applied transfer",
+            "A foreign key between the accounts, which links the two updates into one operation"
+          ],
+          "answer": 2,
+          "why": "Atomicity is precisely the all-or-nothing property: statements grouped in a transaction commit together or not at all, and recovery rolls back anything uncommitted. No constraint detects 'a transfer is half done' as a state, batching only shrinks the window, and keys relate rows — none of them group statements.",
+          "hint": "Were the two updates one unit of work, or two?",
+          "objectives": [
+            "Transactions — atomicity, COMMIT and ROLLBACK"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc28",
+          "title": "Savepoint rescue",
+          "situation": "A long transaction imports a batch of invoices; one optional enrichment step fails midway for a single invoice. Rolling back the whole transaction would discard a thousand good imports, but continuing naively leaves the failed step half-applied.",
+          "prompt": "What standard mechanism fits?",
+          "evidence": [],
+          "choices": [
+            "COMMIT the good rows, then restart a new transaction for the remainder",
+            "End the transaction and re-import everything with the enrichment disabled",
+            "Nest a second, independent transaction for the enrichment, since standard transactions nest",
+            "SAVEPOINT: take a savepoint before the risky step and ROLLBACK TO SAVEPOINT on its failure — the transaction survives, prior work stands, and only the failed step's changes are undone"
+          ],
+          "answer": 3,
+          "why": "Savepoints subdivide a transaction into recoverable segments without surrendering atomicity of the whole. Standard SQL transactions do not nest as independent units, and committing midway both breaks the batch's all-or-nothing contract and complicates restart far beyond a rollback-to-savepoint at the point of failure.",
+          "hint": "Can part of a transaction be undone while the rest continues?",
+          "objectives": [
+            "Transactions — savepoints and partial rollback"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc29",
+          "title": "Index present, scan anyway",
+          "situation": "A query filters orders by customer_id with an index on (customer_id, placed_at). EXPLAIN shows a sequential scan over the 50-million-row table returning 40% of all orders for the chosen customer. The DBA expected the index to be used and suspects it is corrupt.",
+          "prompt": "What is the likelier explanation?",
+          "evidence": [],
+          "choices": [
+            "The optimizer judged the predicate unselective: fetching 40% of the table through an index (random row access per entry) costs more than one sequential pass — plan choice follows estimated cost, and the index is not obliged to be used",
+            "Sequential scans prove index corruption; rebuilding the index forces its use",
+            "The composite index cannot serve customer_id because it is not the only column",
+            "The optimizer always prefers indexes, so a scan means statistics are missing entirely"
+          ],
+          "answer": 0,
+          "why": "An index is a tool the optimizer may decline: for high-match predicates, index-plus-heap access touches more pages than a straight scan. Composite indexes serve their leftmost column, so customer_id alone is indexable here. Reading the plan means reading the estimated rows and costs behind the choice, not treating scan type alone as a verdict.",
+          "hint": "For what fraction of the table does an index stop paying?",
+          "objectives": [
+            "Query plans — EXPLAIN, selectivity, and optimizer choice"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "sql-language-sc30",
+          "title": "Composite index, wrong column order",
+          "situation": "Queries filter WHERE placed_at = CURRENT_DATE AND customer_id = 42 against an index on (customer_id, placed_at). A new query filters only on placed_at (all customers today) and is slow; a teammate proposes it should be equally fast 'because placed_at is in the index'.",
+          "prompt": "Why is the placed_at-only query not served the same way?",
+          "evidence": [],
+          "choices": [
+            "The index serves any subset of its columns equally; the slow query must have a different cause",
+            "Composite indexes are ordered by their leftmost column first: entries are sorted by customer_id, then placed_at within it — a predicate on placed_at alone has no contiguous index range to seek, while equality on customer_id (with or without placed_at) does",
+            "placed_at must be promoted to a primary key before the index can filter on it",
+            "The query is slow because CURRENT_DATE is a function and functions disable all index use"
+          ],
+          "answer": 1,
+          "why": "A composite index is a sorted structure whose primary sort key is its first column; containment works left to right (the leftmost-prefix rule). Equality on the leading column locates a contiguous range; a second-column-only predicate is scattered across every first-column group. This is why index column order is a design decision driven by the query workload.",
+          "hint": "In what order are a composite index's entries actually sorted?",
+          "objectives": [
+            "Query plans — composite indexes and leftmost prefix"
+          ],
+          "mins": 2
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "sql-language-querying",
+      "title": "Ask Precisely: SELECT, Predicates, and NULL",
+      "concepts": [
+        "A SELECT statement is a description of a result, not a procedure. The standard's logical evaluation order — FROM assembles the working table, WHERE filters rows, GROUP BY and HAVING shape groups, SELECT projects columns, and ORDER BY finally sorts — explains most 'why does this clause not see that alias or aggregate' puzzles. Writing a query means knowing which stage each part belongs to; a predicate on an aggregate cannot live in WHERE for the same reason a cook cannot taste a dish before its ingredients exist.",
+        "Three-valued logic is the discipline underneath every filter. A predicate evaluates TRUE, FALSE, or UNKNOWN, and WHERE admits only TRUE. NULL — the marker for a missing or inapplicable value — poisons ordinary comparisons: age > 30 is UNKNOWN when age is NULL, not FALSE, and NOT (age > 30) is still UNKNOWN. The practical toolkit follows directly: IS NULL and IS NOT NULL test presence, IS DISTINCT FROM compares null-safely, and COALESCE substitutes a working value where the business rule genuinely treats missing as a known default.",
+        "Predicate craft is precision craft. AND outranks OR, so mixed conditions get explicit parentheses or, better, IN lists for set membership. LIKE patterns reserve % and _ as wildcards and offer ESCAPE for literal matches. BETWEEN includes both endpoints, which makes it right for discrete ranges and wrong for timestamp windows, where the half-open pattern (>= start AND < next start) is exact at any precision and immune to midnight-boundary surprises.",
+        "Finally, order is a promise only ORDER BY can make. Tables are unordered sets of rows; any sequence you observe without ORDER BY is an accident of the current plan. When a limit is involved — FETCH FIRST n ROWS ONLY in standard spelling — the ORDER BY must include a unique tiebreaker, or the 'top n' is an arbitrary selection from the tied group and will shift between runs, plans, and engines."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- Active customers in two regions, newest first,\n-- with unset regions kept visible rather than dropped.\nSELECT customer_id, region, created_at\nFROM customers\nWHERE active = TRUE\n  AND (region IN ('NE', 'NW') OR region IS NULL)\nORDER BY created_at DESC, customer_id DESC\nFETCH FIRST 20 ROWS ONLY;"
+      },
+      "pitfalls": [
+        "Writing status <> 'closed' and silently losing every NULL-status row to UNKNOWN.",
+        "Letting AND/OR precedence group a filter differently from the sentence you would say aloud.",
+        "Applying FETCH FIRST over a non-unique ORDER BY and shipping a dashboard whose rows swap between reloads."
+      ],
+      "try_it": "Take a table you know (or invent an orders table on paper) and write three queries: one that must include NULL-status rows, one paged with FETCH FIRST over a unique ordering, and one LIKE search for a literal percent sign using ESCAPE. For each, state in one sentence which rows UNKNOWN would have removed."
+    },
+    {
+      "domain_id": "sql-language-joins",
+      "title": "Combining Relations Without Lying About the Count",
+      "concepts": [
+        "A join is a filtered Cartesian product: pair rows from two tables, keep the pairings the ON predicate proves TRUE. Everything else follows. An inner join discards unpaired rows from both sides, which makes it the right tool for 'things that have matches' and exactly the wrong tool for finding things that lack them. Cardinality is arithmetic, not luck: if a key matches m rows on one side and n on the other, it contributes m times n rows, so a join's row count is a claim about key uniqueness on both sides that you should verify before you trust it.",
+        "Outer joins change what happens to unpaired rows: instead of vanishing, a preserved-side row is extended with NULLs for the other side's columns. That single mechanism powers the anti-join pattern — LEFT JOIN plus IS NULL on the other side's key finds absence — and it is fragile in a specific, learnable way: any later WHERE predicate on the extended columns that is not null-tolerant discards the extended rows and quietly converts the outer join back into an inner one. Extra conditions on the nullable side belong in the ON clause, where they shape matching instead of deleting survivors.",
+        "Set operations answer a different family of questions. UNION, INTERSECT, and EXCEPT compare whole rows between union-compatible queries: UNION is the deduplicated union (UNION ALL keeps every row), INTERSECT the common rows, EXCEPT the rows in the first input and not the second. They treat NULLs as equal for comparison — deliberately unlike join predicates — and they require matching column counts and compatible types, with output column names inherited from the first branch.",
+        "Choosing between join and set operation is choosing the question. 'Customers together with their orders' is a join: two entity kinds side by side. 'Students in fall but not spring, as whole records' is EXCEPT: one kind of row, compared as a set. Reaching for a join to do a set operation's job — matching on names that are not keys, for instance — produces plausible output that is wrong for exactly the rows nobody spot-checks."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- Departments with any employee earning over 100000,\n-- plus departments with none (NULL-extended, not dropped).\nSELECT d.name, e.employee_id, e.salary\nFROM departments d\nLEFT JOIN employees e\n  ON e.dept_id = d.id AND e.salary > 100000;\n\n-- Whole-row set difference:\n-- SELECT student_id, full_name FROM fall_roster\n-- EXCEPT\n-- SELECT student_id, full_name FROM spring_roster;"
+      },
+      "pitfalls": [
+        "Filtering on an outer-joined table in WHERE and silently collapsing the outer join to an inner join.",
+        "Trusting a join's total before checking key uniqueness on both sides of the relationship.",
+        "Using UNION where UNION ALL is meant, and deduplicating away legitimate identical rows."
+      ],
+      "try_it": "Given customers and orders tables, write (1) an inner join count, (2) a LEFT JOIN anti-join listing orderless customers, and (3) an EXCEPT query over two small rosters. Then deliberately add a WHERE filter on the orders side of query 2, observe what it does to the result, and move the filter into ON to repair it."
+    },
+    {
+      "domain_id": "sql-language-aggregation",
+      "title": "Collapse or Annotate: Aggregates and Window Functions",
+      "concepts": [
+        "GROUP BY redefines what a row is. Before grouping, a row is a record; after, a row is a group, and the only values a group can honestly report are its grouping keys and aggregates computed over its members. That is why the standard restricts a grouped SELECT list to keys and aggregates: asking for a bare member column asks for a value the group does not possess. WHERE and HAVING divide the labour by stage — WHERE chooses the rows that will form groups, HAVING chooses which formed groups survive, and an aggregate test placed in WHERE fails precisely because no aggregate exists yet at that stage.",
+        "Aggregates have a uniform NULL policy with one famous exception. SUM, AVG, MIN, MAX, and COUNT(column) discard NULL inputs before computing; COUNT(*) counts rows regardless. Consequences worth memorizing: AVG's denominator is the count of answered values, not of rows; SUM over a set with no non-NULL values returns NULL, not zero, which reads naturally as 'nothing to sum' and can be overridden with COALESCE when a report contract demands a zero. Any average or total is a sentence about which rows counted — write the sentence the business actually means.",
+        "Window functions refuse the collapse. A function with an OVER clause partitions the result like GROUP BY would, but evaluates per row, so the output preserves every input row, annotated with a rank, a running total, a previous value via LAG, or a share of the partition. This is the construct for leaderboards, deduplication by rn = 1 over ROW_NUMBER, and period comparisons — every case where the answer is about each row's position among its peers rather than a summary replacing them.",
+        "Frames decide the neighbourhood each row's calculation can see. With ORDER BY inside OVER, the default frame is RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, where 'current row' means its whole peer group — rows tied on the ordering key enter the calculation together. ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW counts positions one by one instead. Running totals, moving averages, and peer-sensitive rankings differ exactly here, so a serious window query states its frame instead of inheriting a default whose peer semantics the author never chose."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- Every sale kept, ranked and running-totalled within its region.\nSELECT sale_id, region, amount,\n       RANK() OVER (PARTITION BY region ORDER BY amount DESC) AS rnk,\n       SUM(amount) OVER (PARTITION BY region ORDER BY sale_date, sale_id\n                         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_total\nFROM sales;"
+      },
+      "pitfalls": [
+        "Selecting a bare non-grouped column in a grouped query and accepting whichever value an engine happens to return.",
+        "Assuming AVG counts NULLs as zeros — or as rows — when its denominator is non-NULL values only.",
+        "Inheriting the default RANGE frame for a running total and being surprised when tied rows jump together."
+      ],
+      "try_it": "From a sales table, produce (1) revenue per region with HAVING keeping only regions above a threshold, (2) the same table with every sale annotated by its revenue rank in its region, and (3) a running daily total with an explicit ROWS frame. Write one sentence on why query 1 has fewer rows than query 2."
+    },
+    {
+      "domain_id": "sql-language-subqueries",
+      "title": "Queries Inside Queries: Subqueries, CTEs, and Views",
+      "concepts": [
+        "A subquery is a query used as a value, a row source, or an existence test, and each context imposes its own contract. Scalar contexts demand at most one row of one column — violate it and the statement errors, by design, because no honest single value exists. Table subqueries in FROM behave as inline relations the outer query can filter and join. Correlated subqueries reference outer columns and are evaluated conceptually per outer row, which makes them expressive for row-by-row questions and worth rewriting as joins or windows when the per-row cost matters.",
+        "The membership predicates carry a famous asymmetry. IN asks whether a value equals any list member; NOT IN asks whether it differs from every member — and a single NULL in the list makes that second question unanswerable, because differing from an unknown value is UNKNOWN, so NOT IN returns no rows at all. NOT EXISTS asks the null-safe question directly — 'is there no matching row?' — which is why experienced SQL authors treat NOT EXISTS (or a LEFT JOIN anti-join) as the default spelling for absence, reserving NOT IN for lists proven NULL-free.",
+        "Common table expressions name intermediate results for one statement. A non-recursive CTE is structure and readability: staged transformations, each named for the step it performs, readable top to bottom like a program. A recursive CTE adds genuine computation: an anchor member seeds the set, a recursive member extends it from its own previous output, and UNION ALL accumulates until an iteration adds nothing — the standard mechanism for hierarchies, bill-of-materials explosions, and path walking, where the depth is a property of the data rather than of the query text.",
+        "Views package a query as a named relation. An ordinary view stores only its definition: selecting from it is selecting from the query, evaluated against today's tables, so freshness is automatic and there is nothing to refresh. The costs are also honest ones — the underlying query runs every time, callers cannot assume an index 'on the view', and a view that hides a heavy join makes the heavy join easy to invoke unknowingly. Materialized variants, where an engine offers them, are a different trade: stored results, explicit refresh, staleness by design."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- Everyone under a manager, at any depth, via a recursive CTE.\nWITH RECURSIVE chain (employee_id, manager_id, depth) AS (\n  SELECT employee_id, manager_id, 1\n  FROM employees WHERE manager_id = 42\n  UNION ALL\n  SELECT e.employee_id, e.manager_id, c.depth + 1\n  FROM employees e JOIN chain c ON e.manager_id = c.employee_id\n)\nSELECT employee_id, depth FROM chain ORDER BY depth, employee_id;"
+      },
+      "pitfalls": [
+        "Using NOT IN against a nullable subquery column and shipping an absence report that is empty for the wrong reason.",
+        "Expecting a scalar subquery to 'pick the first' of several rows instead of stating which row is authoritative.",
+        "Treating a view as stored data — or avoiding one for fear of staleness it cannot have."
+      ],
+      "try_it": "Write the same 'products never ordered' query three ways — NOT IN, NOT EXISTS, and LEFT JOIN anti-join — then insert one order_lines row with a NULL product_id on paper and trace, row by row, what each version returns. Finish by naming which version you would ship and why."
+    },
+    {
+      "domain_id": "sql-language-definition",
+      "title": "Schema as Enforcement: Types, Keys, and Safe DML",
+      "concepts": [
+        "A schema is a set of promises the database keeps on behalf of every present and future client. PRIMARY KEY promises identity: uniqueness plus NOT NULL over one or more columns. UNIQUE promises no duplicated value combination, with the standard's treatment of NULLs in unique columns being a portability detail to check per engine. FOREIGN KEY promises referential integrity — no child may name a nonexistent parent — and its referential actions (NO ACTION, CASCADE, SET NULL, SET DEFAULT) are policy decisions about deletion that belong in the schema where they cannot be bypassed, not conventions in application code that every new service must remember.",
+        "CHECK constraints promise row-local truth, with one subtlety that governs their design: a check fails only on FALSE. A condition touching a NULL evaluates UNKNOWN and passes, which is correct composition with nullability — NOT NULL decides whether a value must exist, CHECK decides whether an existing value is acceptable. Types are promises too, and choosing them is choosing the arithmetic: exact numerics (DECIMAL with declared precision and scale) represent decimal fractions exactly and are the only defensible home for money; approximate floats trade exactness for range; DATE, TIME, and TIMESTAMP keep temporal values in a domain where comparisons and intervals mean something, instead of text that sorts wrong twice a year.",
+        "DML statements are bulk operations with predicate-defined scope. INSERT adds rows (from VALUES, from a SELECT, or both); UPDATE rewrites every row its WHERE admits — all of them, when WHERE is absent, which is defined behaviour and a recurring production incident; DELETE removes on the same terms. The professional habits are mechanical: draft the predicate as a SELECT and read its rows before running the UPDATE or DELETE with the same WHERE; check the affected-row count against expectation; and wrap multi-statement changes in one transaction so a surprise anywhere is a rollback, not a partial state.",
+        "ALTER TABLE evolves promises, and evolution needs the same care as creation: adding a NOT NULL column to a populated table requires a default or a backfill plan; tightening a CHECK first requires finding the rows that already violate it; dropping a column destroys data no view can resurrect. In mature systems the schema change, the data migration, and the rollback are planned as one unit — the DDL is the easy line in the middle of it."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "CREATE TABLE products (\n  product_id   INTEGER PRIMARY KEY,\n  supplier_id  INTEGER NOT NULL REFERENCES suppliers(supplier_id)\n                 ON DELETE NO ACTION,\n  price        DECIMAL(12,2) NOT NULL CHECK (price >= 0),\n  sku          VARCHAR(40) NOT NULL UNIQUE\n);\n-- Preview, then apply, the same predicate:\n-- SELECT product_id, price FROM products WHERE supplier_id = 7;\nUPDATE products SET price = price * 1.10 WHERE supplier_id = 7;"
+      },
+      "pitfalls": [
+        "Storing money in a floating-point column and chasing cent-level drift that the type guarantees will occur.",
+        "Relying on application code to enforce a relationship the schema never declared as a foreign key.",
+        "Running UPDATE or DELETE with the WHERE clause left as an afterthought — or commented out."
+      ],
+      "try_it": "Design a small enrolment schema (students, courses, enrolments) with a composite key on the enrolment pair, one foreign key with a deliberate ON DELETE action, and one CHECK with a NOT NULL partner column. Then write the preview-SELECT and the UPDATE for a fee change, and state the row count you expect before 'running' it."
+    },
+    {
+      "domain_id": "sql-language-transactions",
+      "title": "All or Nothing: Transactions, Isolation, and Reading Plans",
+      "concepts": [
+        "A transaction groups statements into one unit with four guarantees, remembered as ACID: atomicity (all changes or none), consistency (the result obeys every declared constraint), isolation (concurrent transactions do not see each other's intermediate states beyond the agreed level), and durability (a committed change survives a crash). BEGIN opens the unit, COMMIT seals it, ROLLBACK abandons it — and the transfer that debits one account and credits another is only a transfer at all because atomicity makes the intermediate state, money briefly nowhere, unobservable and unrecoverable-as-fact. Savepoints refine the unit from inside: ROLLBACK TO SAVEPOINT retracts one segment while the transaction, and everything before the savepoint, continues.",
+        "Isolation is specified by the phenomena each level forbids. A dirty read sees uncommitted data; a non-repeatable read sees the same row change between two reads in one transaction; a phantom sees new rows enter a predicate's range. READ COMMITTED forbids dirty reads, REPEATABLE READ additionally stabilizes rows already read, and SERIALIZABLE forbids phantoms too, making concurrent execution equivalent to some serial order. Naming the phenomenon you fear is the skill: dashboards tolerate phantoms, financial range reports often cannot, and paying SERIALIZABLE's concurrency price for a workload with no phantom-sensitive predicate is its own kind of error.",
+        "Indexes are sorted, maintained copies of chosen columns that let the engine seek instead of scan. A composite index sorts by its first column, then the next within it — hence the leftmost-prefix rule: it serves predicates on (a), or (a, b), but not on (b) alone. An index can also deliver rows already in its key order, sparing a sort for a matching ORDER BY. Every benefit is rented, not owned: each INSERT, UPDATE, and DELETE maintains every index on the table, so the design question is always which queries earn which indexes, not how many indexes can be added.",
+        "EXPLAIN is where design meets evidence. The plan shows the access method per table (sequential scan versus index scan), the join order and strategy, and the optimizer's row estimates beside the costs that drove its choices. Reading it well means resisting superstition: a sequential scan over a small table, or for a predicate matching half a large one, is often the cheapest honest plan, while an index scan estimating one row and finding a million exposes stale statistics or a skewed column. The workflow is hypothesis, plan, measurement — change the index, the predicate form, or the statistics, then read the new plan and the new timing before claiming a fix."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "BEGIN;\nUPDATE accounts SET balance = balance - 500 WHERE account_id = 101;\nSAVEPOINT after_debit;\nUPDATE accounts SET balance = balance + 500 WHERE account_id = 202;\nCOMMIT;\n\n-- Reading the plan for a selective lookup:\n-- EXPLAIN SELECT order_id FROM orders\n-- WHERE customer_id = 42 AND placed_at >= DATE '2026-10-01';\n-- Index on (customer_id, placed_at): leftmost prefix serves both keys."
+      },
+      "pitfalls": [
+        "Choosing an isolation level by name without naming the phenomenon the workload must exclude.",
+        "Adding indexes per slow query until write performance and storage pay for reads that never recur.",
+        "Reading 'sequential scan' in a plan as proof of a problem without checking the table size and the predicate's selectivity."
+      ],
+      "try_it": "Write a two-account transfer as a single transaction with a savepoint, and state which step a rollback must never leave half-applied. Then take a slow query pattern of your choosing, sketch the index you would add (columns in order), and write the EXPLAIN evidence — estimated rows and access method — that would prove the index helped."
+    }
+  ],
+  "labs": [
+    {
+      "id": "sql-language-lab1",
+      "domain_id": "sql-language-querying",
+      "title": "The Report That Must Not Lose Rows",
+      "objective": "Build a filtered, paginated customer report whose NULL handling and ordering are provably correct.",
+      "steps": [
+        "Create small customers and orders tables on paper or in any SQL sandbox, including customers with NULL region and NULL status.",
+        "Write the report query: active customers in two named regions plus customers whose region is unset, using IN and IS NULL explicitly.",
+        "Add ORDER BY created_at DESC with a unique tiebreaker, then FETCH FIRST 10 ROWS ONLY for page one and an OFFSET variant for page two.",
+        "Write a predicate for 'not closed' orders using IS DISTINCT FROM, and compare its row count against the naive <> version.",
+        "For each version, list which NULL-bearing rows appear and which vanish, and explain each difference by three-valued logic."
+      ],
+      "checks": [
+        "Page one and page two share no customer, and together they equal the unpaginated ordered result.",
+        "The IS DISTINCT FROM count exceeds the <> count exactly by the number of NULL-status orders.",
+        "Every predicate in the final query is parenthesized so its grouping matches the stated business rule."
+      ]
+    },
+    {
+      "id": "sql-language-lab2",
+      "domain_id": "sql-language-aggregation",
+      "title": "Collapse, Then Annotate: Regional Sales Two Ways",
+      "objective": "Produce a regional summary with GROUP BY and a row-preserving window version, and reconcile the two.",
+      "steps": [
+        "Assemble a sales table with region, sale_date, amount, including some NULL amounts marked as cancelled.",
+        "Write the summary: total and average amount per region, keeping only regions whose total exceeds a threshold, with NULL amounts consciously handled.",
+        "Write the detail version: every sale annotated with RANK within region and a running total using an explicit ROWS frame.",
+        "Add a per-region row_number deduplication that keeps the earliest sale per (customer, day).",
+        "Reconcile: sum the detail version's amounts per region and prove they match the summary version."
+      ],
+      "checks": [
+        "Summary row count equals the number of regions passing HAVING; detail row count equals the sales row count.",
+        "AVG denominators are the counts of non-NULL amounts, stated explicitly in the lab notes.",
+        "The two versions' regional totals agree to the cent."
+      ]
+    },
+    {
+      "id": "sql-language-lab3",
+      "domain_id": "sql-language-transactions",
+      "title": "Transfer, Savepoint, and a Plan You Can Defend",
+      "objective": "Implement an atomic transfer with a recoverable segment, then justify an index from an execution plan.",
+      "steps": [
+        "Write the transfer as one transaction: debit, savepoint, credit, commit — with balance CHECK constraints declared in the schema.",
+        "Simulate a failure after the debit and write the ROLLBACK (and ROLLBACK TO SAVEPOINT variant) that each failure mode requires.",
+        "State which isolation phenomenon a concurrent balance-range report could suffer at READ COMMITTED and at REPEATABLE READ, and choose a level with a reason.",
+        "Sketch a 50-million-row orders table, a selective customer-plus-date query, and the composite index you propose, columns in order.",
+        "Write the EXPLAIN output you expect before and after the index, naming access method and estimated rows for both."
+      ],
+      "checks": [
+        "No execution path leaves the debit committed without the credit.",
+        "The isolation choice names the phenomenon it excludes, not just the level's name.",
+        "Index column order follows the leftmost-prefix rule for the stated query, and the plan comparison cites estimated rows."
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "sql-language-sim-1",
+      "title": "The vanishing open orders",
+      "kind": "troubleshoot",
+      "domain_id": "sql-language-querying",
+      "difficulty": 1,
+      "brief": "Querying & Filtering in practice. A report counts orders with WHERE status <> 'closed'. Orders whose status was never set disappear from the count entirely, even though nobody closed them. The team expected every non-closed order, set or unset, to appear.",
+      "steps": [
+        {
+          "symptom": "A report counts orders with WHERE status <> 'closed'. Orders whose status was never set disappear from the count entirely, even though nobody closed them. The team expected every non-closed order, set or unset, to appear.",
+          "evidence": [
+            [
+              "The vanishing open orders",
+              "What explains the missing rows, and what is the correct predicate?"
+            ],
+            [
+              "hint",
+              "What does a comparison with an unknown value evaluate to?"
+            ]
+          ],
+          "options": [
+            "status is NULL for unset orders, status <> 'closed' evaluates to UNKNOWN for them, and WHERE discards UNKNOWN — use WHERE status IS DISTINCT FROM 'closed' or add OR status IS NULL",
+            "The <> operator ignores rows at random when the table grows, so adding an index restores them",
+            "The unset orders were deleted by a cascade, and only restoring them fixes the count",
+            "COUNT skips rows with any NULL column, so the report must use COUNT(*) on a view without NULLs"
+          ],
+          "correct": 0,
+          "explain": "Three-valued logic is the whole story: a comparison against NULL cannot be TRUE, so the row fails the WHERE test exactly as a FALSE row does. IS DISTINCT FROM treats NULL as comparable and keeps unset rows; <> never will. Nothing was deleted, and indexes do not change predicate semantics."
+        },
+        {
+          "symptom": "A query filters WHERE region = 'NE' OR region = 'NW' AND active = TRUE to list active customers in two regions. Inactive northwestern customers appear in the output, to the team's surprise.",
+          "evidence": [
+            [
+              "Parentheses change the answer",
+              "Why do inactive NW customers appear?"
+            ],
+            [
+              "hint",
+              "Which operator groups first when parentheses are absent?"
+            ]
+          ],
+          "options": [
+            "OR has higher precedence, so active=TRUE applies only to the NE branch",
+            "AND has higher precedence than OR, so the predicate reads region='NE' OR (region='NW' AND active) — parenthesize (region='NE' OR region='NW') AND active = TRUE, or use region IN ('NE','NW')",
+            "The active column must be stored as text for the comparison to apply to both branches",
+            "SQL evaluates predicates strictly left to right, so reordering the terms fixes it"
+          ],
+          "correct": 1,
+          "explain": "Standard precedence puts AND above OR, so the active test attaches only to the NW side and every NE row passes regardless of active. IN expresses the intended set membership in one predicate and cannot be mis-parenthesized. Left-to-right evaluation is not how SQL precedence works."
+        },
+        {
+          "symptom": "Support searches for customers whose notes contain '10% off' using WHERE notes LIKE '%10% off%'. The query returns nothing, although matching notes visibly exist. The notes column holds ordinary text with literal percent signs.",
+          "evidence": [
+            [
+              "LIKE finds too little",
+              "What is wrong with the pattern?"
+            ],
+            [
+              "hint",
+              "Which characters in a LIKE pattern are not literal?"
+            ]
+          ],
+          "options": [
+            "LIKE only matches at the start of a string, so the leading % must be removed",
+            "Percent signs cannot be stored in text columns, so the notes must be re-entered without them",
+            "The % inside the search text is itself a wildcard, so the pattern does not mean a literal percent — escape it, e.g. LIKE '%10\\% off%' ESCAPE '\\', so the literal character is matched",
+            "The search needs UPPER(notes) because LIKE is always case-sensitive in the standard"
+          ],
+          "correct": 2,
+          "explain": "In LIKE, % matches any sequence and _ matches one character — including inside what the author meant as literal text. The ESCAPE clause designates a character that turns the following wildcard back into a literal. LIKE does match substrings when the pattern is anchored with wildcards at both ends, which the original already had."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Three-valued logic is the whole story: a comparison against NULL cannot be TRUE, so the row fails the WHERE test exactly as a FALSE row does.",
+      "points": 30
+    },
+    {
+      "id": "sql-language-sim-2",
+      "title": "Customers who never ordered",
+      "kind": "troubleshoot",
+      "domain_id": "sql-language-joins",
+      "difficulty": 2,
+      "brief": "Joins & Set Operations in practice. The business asks for customers with no orders at all. A first attempt joins customers to orders and filters WHERE orders.id IS NULL — without specifying the join kind, nothing at all returns, even though orderless customers exist.",
+      "steps": [
+        {
+          "symptom": "The business asks for customers with no orders at all. A first attempt joins customers to orders and filters WHERE orders.id IS NULL — without specifying the join kind, nothing at all returns, even though orderless customers exist.",
+          "evidence": [
+            [
+              "Customers who never ordered",
+              "Which formulation is correct?"
+            ],
+            [
+              "hint",
+              "Must an unmatched row survive the join for an IS NULL filter to detect it?"
+            ]
+          ],
+          "options": [
+            "Use an inner join and filter WHERE orders.id IS NULL; inner joins surface unmatched rows as NULLs",
+            "Use a LEFT OUTER JOIN from customers to orders and keep rows WHERE orders.id IS NULL — the outer join preserves orderless customers with NULL-extended order columns for the filter to find",
+            "Use a FULL OUTER JOIN and filter on customers.id IS NULL to find the orderless side",
+            "Rewrite as a cross join with a HAVING clause, which is how absence is expressed"
+          ],
+          "correct": 1,
+          "explain": "Absence can only be seen if the row survives the join: an inner join deletes unmatched customers before WHERE ever runs, so the IS NULL test has nothing to find. The LEFT JOIN + IS NULL anti-join pattern (or NOT EXISTS) preserves the customer and marks the absence with NULLs. FULL JOIN filtered the other way finds orders with no customer instead."
+        },
+        {
+          "symptom": "A query LEFT JOINs departments to employees to list all departments, then adds WHERE employees.salary > 100000 to focus on well-staffed departments. Departments with no such employees vanish from the result, which the author did not intend.",
+          "evidence": [
+            [
+              "The outer join that wasn't",
+              "Why did departments disappear, and where does the salary condition belong?"
+            ],
+            [
+              "hint",
+              "At which stage — join or filter — is a NULL-extended row removed?"
+            ]
+          ],
+          "options": [
+            "LEFT JOIN ignores WHERE clauses, so the filter must be duplicated in a HAVING clause",
+            "The query needs DISTINCT, because duplicate departments are collapsing the result",
+            "The WHERE filter discards the NULL-extended rows the outer join produced, undoing it — move the salary predicate into the join condition (ON departments.id = employees.dept_id AND employees.salary > 100000) so unmatched departments survive",
+            "Salary comparisons fail on NULL, so wrapping salary in COALESCE in WHERE preserves the departments with their real rows"
+          ],
+          "correct": 2,
+          "explain": "An outer join's promise ends at the join: afterwards, a WHERE predicate that is UNKNOWN on NULL-extended rows (salary > 100000 against NULL) filters those rows out, degenerating the join to an inner one. Putting the extra predicate in ON keeps it part of matching, so departments without qualifying employees still appear, NULL-extended."
+        },
+        {
+          "symptom": "Joining shipments to shipment_events on shipment_id was expected to return about one row per shipment, but returns nine times as many. Both tables contain the key; nobody checked whether either side is unique on it.",
+          "evidence": [
+            [
+              "Row count explosion",
+              "What is the most likely cause and the diagnostic?"
+            ],
+            [
+              "hint",
+              "If a key appears m times on the left and n times on the right, how many rows result?"
+            ]
+          ],
+          "options": [
+            "The join is missing an index, so the engine repeats rows until the index is built",
+            "Nine times means the engine performed a cross join because the ON clause names the same column on both sides",
+            "Duplicate rows appear because UNION semantics apply inside joins unless DISTINCT is added",
+            "The key duplicates on both sides (many shipments rows per id after a bad load, and many events per shipment), so matching groups cross-multiply — verify with GROUP BY shipment_id HAVING COUNT(*) > 1 on each side before joining"
+          ],
+          "correct": 3,
+          "explain": "A join pairs every left match with every right match: m left rows times n right rows for the same key. Duplication on both sides is the classic silent multiplier, and only a uniqueness check per side identifies which side broke the one-row-per-shipment assumption. Indexes affect speed, never logical row counts."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Absence can only be seen if the row survives the join: an inner join deletes unmatched customers before WHERE ever runs, so the IS NULL test has nothing to find.",
+      "points": 30
+    },
+    {
+      "id": "sql-language-sim-3",
+      "title": "HAVING versus WHERE",
+      "kind": "troubleshoot",
+      "domain_id": "sql-language-aggregation",
+      "difficulty": 2,
+      "brief": "Grouping, Aggregation & Window Functions in practice. A report needs departments whose average salary exceeds 90000, considering only employees hired after 2020. A draft puts both conditions in HAVING and the engine rejects the hire-date test; another draft puts the average test in WHERE and is also rejected.",
+      "steps": [
+        {
+          "symptom": "A report needs departments whose average salary exceeds 90000, considering only employees hired after 2020. A draft puts both conditions in HAVING and the engine rejects the hire-date test; another draft puts the average test in WHERE and is also rejected.",
+          "evidence": [
+            [
+              "HAVING versus WHERE",
+              "Where does each condition belong, and why?"
+            ],
+            [
+              "hint",
+              "Does the condition describe a row, or a finished group?"
+            ]
+          ],
+          "options": [
+            "Both belong in WHERE, because HAVING only works on the grouping columns themselves",
+            "Both belong in HAVING, because WHERE cannot reference dates in a grouped query",
+            "hire_date > 2020 is a row filter and belongs in WHERE (applied before grouping); AVG(salary) > 90000 is a group property and belongs in HAVING (applied after aggregation)",
+            "The average test belongs in the SELECT list as a boolean column, and the engine filters on it automatically"
+          ],
+          "correct": 2,
+          "explain": "The logical pipeline settles it: WHERE runs on raw rows before any group exists, so it cannot see AVG; HAVING runs on formed groups, so it is the stage that can test an aggregate — but testing a per-row hire date there is meaningless because a group has many hire dates. Order of operations, not preference, assigns each predicate."
+        },
+        {
+          "symptom": "A satisfaction survey averages scores with AVG(score). Scores are missing (NULL) for customers who skipped the question. Management claims the average is 'too high' because skipped surveys should count as zeros.",
+          "evidence": [
+            [
+              "The average that ignored the gaps",
+              "Who is right under standard semantics, and how is each figure produced?"
+            ],
+            [
+              "hint",
+              "Does AVG's denominator count rows, or non-NULL values?"
+            ]
+          ],
+          "options": [
+            "AVG treats NULL as zero in the standard, so the reported figure already counts skips as zero and management is wrong about the direction",
+            "AVG fails on any NULL input, so the query must have silently returned the maximum instead",
+            "Skipped surveys are excluded from the table scan entirely, so even COUNT(*) misses them",
+            "AVG ignores NULLs, so the reported figure is the average of answered surveys — that is the standard behaviour; a zero-counted average is a different business rule, written explicitly as AVG(COALESCE(score, 0))"
+          ],
+          "correct": 3,
+          "explain": "Aggregate functions discard NULL inputs before computing (COUNT(*) is the exception), so AVG divides the sum of real scores by the number of real scores. Counting abstentions as zero is a legitimate policy choice, but it must be written into the query with COALESCE — it is not what bare AVG means, and silently redefining it corrupts comparisons with other reports."
+        },
+        {
+          "symptom": "A leaderboard must show every sale with its rank within its region by amount, keeping all rows so the detail can be exported. GROUP BY region collapses the sales into one row per region, which loses the export.",
+          "evidence": [
+            [
+              "Rank without removing rows",
+              "What answers the requirement?"
+            ],
+            [
+              "hint",
+              "Should the output have one row per group, or one row per original row?"
+            ]
+          ],
+          "options": [
+            "A window function: RANK() OVER (PARTITION BY region ORDER BY amount DESC) — it ranks rows inside each region while the result keeps one row per sale",
+            "GROUP BY region with a self-join back to the sales table on every column to restore the lost rows",
+            "ORDER BY region, amount DESC plus a row counter in the presentation layer, since ranking cannot be expressed in SQL",
+            "A correlated subquery in HAVING that ranks each group after aggregation"
+          ],
+          "correct": 0,
+          "explain": "Windows exist for exactly this split: PARTITION BY defines the comparison set like GROUP BY, but the function annotates each input row instead of collapsing it. Any GROUP BY approach must then re-join detail back, reintroducing the cardinality risks the window avoids entirely."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: The logical pipeline settles it: WHERE runs on raw rows before any group exists, so it cannot see AVG; HAVING runs on formed groups, so it is the stage that can test an aggregate — but testing a per-row hire date there is meaningless because a group has many hire dates.",
+      "points": 30
+    },
+    {
+      "id": "sql-language-sim-4",
+      "title": "NOT IN returns nothing",
+      "kind": "troubleshoot",
+      "domain_id": "sql-language-subqueries",
+      "difficulty": 3,
+      "brief": "Subqueries, CTEs & Views in practice. A query lists products never ordered: WHERE product_id NOT IN (SELECT product_id FROM order_lines). It returns zero rows, yet unordered products demonstrably exist. The order_lines table allows NULL product_id for free-text lines.",
+      "steps": [
+        {
+          "symptom": "A query lists products never ordered: WHERE product_id NOT IN (SELECT product_id FROM order_lines). It returns zero rows, yet unordered products demonstrably exist. The order_lines table allows NULL product_id for free-text lines.",
+          "evidence": [
+            [
+              "NOT IN returns nothing",
+              "What went wrong?"
+            ],
+            [
+              "hint",
+              "If the list might contain NULL, can any row be proven NOT IN it?"
+            ]
+          ],
+          "options": [
+            "NOT IN requires the subquery to be sorted, so adding ORDER BY inside it restores the rows",
+            "The products exist but are filtered by an implied DISTINCT in the outer query",
+            "order_lines must be inner joined first so the NULL rows become visible to NOT IN",
+            "The subquery's result contains NULL, and x NOT IN (a, b, NULL) can never be TRUE — every comparison chain ends UNKNOWN — so NOT EXISTS with a correlated equality is the correct rewrite"
+          ],
+          "correct": 3,
+          "explain": "NOT IN expands to a chain of <> tests ANDed together; one NULL in the list makes the chain UNKNOWN for every candidate, and WHERE keeps only TRUE. NOT EXISTS asks a different, NULL-safe question — 'is there a matching line?' — and is the standard idiom for absence tests against nullable columns."
+        },
+        {
+          "symptom": "An UPDATE sets each department's budget from a scalar subquery (SELECT budget FROM budgets WHERE dept = departments.id). It aborts with an error that the subquery returned more than one row, though the author expected 'the first budget'.",
+          "evidence": [
+            [
+              "Scalar subquery explodes",
+              "What is the correct diagnosis and fix?"
+            ],
+            [
+              "hint",
+              "How many values may a scalar subquery legitimately produce?"
+            ]
+          ],
+          "options": [
+            "A scalar subquery is contractually single-row: budgets contains several rows per department, so the query must say which one — aggregate it (MAX/SUM as the business means) or add a predicate that makes it unique",
+            "Scalar subqueries return the first row in storage order, so the error means the table is corrupt",
+            "Adding FETCH FIRST 1 ROW ONLY inside the subquery is always the right fix because any budget is acceptable",
+            "The UPDATE must be run row by row in a loop so the subquery sees one department at a time"
+          ],
+          "correct": 0,
+          "explain": "The error is the contract working: a scalar context demands at most one value and the data offers many, with no defined 'first'. The honest fix expresses the business rule — which budget row is authoritative (latest? approved? summed?) — rather than grabbing an arbitrary row via FETCH FIRST, which would silently budget departments at random."
+        },
+        {
+          "symptom": "HR needs every employee under a VP, at any depth, from a table of (id, manager_id). Writing one self-join per level breaks as soon as the hierarchy deepens past the joins the author wrote.",
+          "evidence": [
+            [
+              "Walking an org chart",
+              "Which standard construct handles arbitrary depth?"
+            ],
+            [
+              "hint",
+              "Is the depth known when the query is written?"
+            ]
+          ],
+          "options": [
+            "A single self-join with a FULL OUTER JOIN, which transitively closes the hierarchy automatically",
+            "A recursive CTE: WITH RECURSIVE chain AS (anchor: the VP's direct reports UNION ALL recursive member: employees whose manager_id is in chain) — depth emerges from repeated application until no new rows appear",
+            "GROUP BY manager_id with a window function that follows manager links",
+            "A view, because views re-evaluate and therefore recurse on their own"
+          ],
+          "correct": 1,
+          "explain": "Recursion is the construct designed for transitive closure over a self-referencing table: the anchor seeds the set, the recursive member extends it one level per iteration, and termination is built in when an iteration adds nothing. Fixed numbers of joins encode a fixed maximum depth the data will eventually exceed."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: NOT IN expands to a chain of <> tests ANDed together; one NULL in the list makes the chain UNKNOWN for every candidate, and WHERE keeps only TRUE.",
+      "points": 30
+    },
+    {
+      "id": "sql-language-sim-5",
+      "title": "Money in a FLOAT column",
+      "kind": "troubleshoot",
+      "domain_id": "sql-language-definition",
+      "difficulty": 2,
+      "brief": "Data Definition & Modification in practice. A ledger stores amounts as DOUBLE PRECISION. Year-end, the sum of a million small postings is a few cents off the independently kept total, and equality checks like amount = 19.99 intermittently fail on stored values.",
+      "steps": [
+        {
+          "symptom": "A ledger stores amounts as DOUBLE PRECISION. Year-end, the sum of a million small postings is a few cents off the independently kept total, and equality checks like amount = 19.99 intermittently fail on stored values.",
+          "evidence": [
+            [
+              "Money in a FLOAT column",
+              "What is the standard-conforming remedy?"
+            ],
+            [
+              "hint",
+              "Is the stored type exact or approximate in base 10?"
+            ]
+          ],
+          "options": [
+            "Store money in an exact numeric type — DECIMAL(19,4) (or integer minor units): binary floating point cannot represent most decimal fractions exactly, so rounding error is inherent to the type, not the data",
+            "Round every amount to two decimals on insert; FLOAT then stores them exactly",
+            "Increase precision to a wider float so the representation error disappears",
+            "Store amounts as VARCHAR and cast for arithmetic, which preserves the typed digits"
+          ],
+          "correct": 0,
+          "explain": "Values like 19.99 have no finite binary representation, so approximate numerics store a near neighbour and errors accumulate across a million additions. DECIMAL stores base-10 digits exactly within its declared precision and scale — that is why the standard provides exact numerics. Rounding on insert hides single-row symptoms but arithmetic still drifts, and text storage abandons type checking."
+        },
+        {
+          "symptom": "Deleting a discontinued supplier succeeds, leaving thousands of product rows pointing at a supplier that no longer exists. The products table was created with a plain column supplier_id and an index, but the team believed the relationship was 'enforced by the application'.",
+          "evidence": [
+            [
+              "Orphans after a parent delete",
+              "What should the schema itself have declared?"
+            ],
+            [
+              "hint",
+              "Which constraint type exists specifically to police cross-table references?"
+            ]
+          ],
+          "options": [
+            "A CHECK constraint comparing supplier_id against the suppliers table, which validates each insert",
+            "A FOREIGN KEY constraint from products.supplier_id to suppliers — with a chosen referential action (e.g. ON DELETE NO ACTION to forbid the delete, or CASCADE/SET NULL if that is the business rule) so the database, not each client, enforces the relationship",
+            "A trigger is the only mechanism that can react to parent deletes in standard SQL",
+            "NOT NULL on supplier_id, which prevents products from referencing missing suppliers"
+          ],
+          "correct": 1,
+          "explain": "Referential integrity is the foreign key's entire job: it rejects child rows naming no parent and governs parent deletes through its referential action. CHECK constraints cannot contain subqueries in the standard, so they cannot look across tables; NOT NULL only forbids absence, not dangling references; and 'the application enforces it' failed the moment another path deleted the parent."
+        },
+        {
+          "symptom": "A table declares CHECK (discount_pct >= 0 AND discount_pct <= 50) intending to cap discounts. Rows with NULL discount_pct sail through, and a manager claims the constraint is broken.",
+          "evidence": [
+            [
+              "The CHECK that lets everything through",
+              "Is the constraint broken?"
+            ],
+            [
+              "hint",
+              "Does a constraint reject UNKNOWN, or only FALSE?"
+            ]
+          ],
+          "options": [
+            "Yes: CHECK constraints treat UNKNOWN as FALSE, so NULL rows passing proves the constraint was disabled",
+            "Yes: the AND must be rewritten as two separate CHECKs before NULLs are tested",
+            "No: a CHECK is violated only when its condition is FALSE; UNKNOWN (from the NULL comparison) passes — if NULL discounts must be forbidden, declare the column NOT NULL as well",
+            "No, but only because constraints are checked at commit time and the NULL rows are not yet committed"
+          ],
+          "correct": 2,
+          "explain": "The standard's rule is deliberate: a constraint is satisfied unless it evaluates FALSE, so missing values are governed by nullability, not by CHECK arithmetic. The pairing NOT NULL + CHECK expresses 'a discount is required, and when present must be in range'. Treating UNKNOWN as failure would make every optional-column CHECK unusable."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Values like 19.99 have no finite binary representation, so approximate numerics store a near neighbour and errors accumulate across a million additions.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "sql-language-csim-1",
+      "title": "Run the count check",
+      "console": "sql-studio",
+      "domain_id": "sql-language-joins",
+      "difficulty": 1,
+      "brief": "Before any total from this join is believed, run the check the incident taught. In SQL Studio, run a SELECT that counts rows in the orders table to anchor the join's expected scale.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Run a SELECT query that counts the rows of the orders table.",
+          "validate": {
+            "action": "run-query",
+            "params": {
+              "match": "SELECT"
+            }
+          },
+          "hint": "Type a query containing SELECT, e.g. SELECT COUNT(*) FROM orders."
+        }
+      ],
+      "debrief": "A base-table count is the join's reality anchor: any joined result wildly larger than it is a cardinality confession, not a business result."
+    },
+    {
+      "id": "sql-language-csim-t2ticketing1",
+      "title": "Track the Joins & Set Operations review",
+      "console": "ticketing",
+      "domain_id": "sql-language-joins",
+      "difficulty": 1,
+      "brief": "Work on Joins & Set Operations starts as tracked work. Raise the review ticket, take ownership of the seeded ticket INC-9001, and log the evidence pass.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a ticket titled 'Joins & Set Operations - review and remediation' with priority P2.",
+          "validate": {
+            "action": "create-ticket",
+            "params": {
+              "title": "Joins & Set Operations - review and remediation",
+              "priority": "P2"
+            }
+          },
+          "hint": "Open New ticket: TITLE='Joins & Set Operations - review and remediation', PRIORITY=P2."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign ticket INC-9001 to candidate.",
+          "validate": {
+            "action": "assign-ticket",
+            "params": {
+              "id": "INC-9001",
+              "assignee": "candidate"
+            }
+          },
+          "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+        },
+        {
+          "id": "t3",
+          "instruction": "Add a note to INC-9001: 'Joins & Set Operations: evidence reviewed and logged.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "Joins & Set Operations: evidence reviewed and logged."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        }
+      ],
+      "debrief": "The Joins & Set Operations review is now tracked, owned and evidenced - not a hallway conversation."
+    },
+    {
+      "id": "sql-language-csim-t2codeeditor2",
+      "title": "Debug the Grouping, Aggregation & Window Functions exercise",
+      "console": "code-editor",
+      "domain_id": "sql-language-aggregation",
+      "difficulty": 2,
+      "brief": "The Grouping, Aggregation & Window Functions exercise file misbehaves. Open app.py in the editor, breakpoint the fault line, and apply the correction the lesson notes describe.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file app.py.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "app.py"
+            }
+          },
+          "hint": "Open app.py in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set a breakpoint on line 4 of app.py - the line at fault.",
+          "validate": {
+            "action": "toggle-breakpoint",
+            "params": {
+              "file": "app.py",
+              "line": 4
+            }
+          },
+          "hint": "Toggle a breakpoint: FILE=app.py, LINE=4."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 4 in app.py: apply the Grouping, Aggregation & Window Functions correction described in the lesson notes.",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "app.py",
+              "line": 4
+            }
+          },
+          "hint": "Fix the line: FILE=app.py, LINE=4."
+        }
+      ],
+      "debrief": "The fault line was found by inspection, not by guessing - breakpoint first, then the fix."
+    },
+    {
+      "id": "sql-language-csim-t2cicdpipeline3",
+      "title": "Ship the Subqueries, CTEs & Views change",
+      "console": "cicd-pipeline",
+      "domain_id": "sql-language-subqueries",
+      "difficulty": 2,
+      "brief": "The Subqueries, CTEs & Views material ships through the pipeline. Trigger a build, record which domain this run covers, and retry the test stage if it flakes.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Trigger a build.",
+          "validate": {
+            "action": "trigger-build",
+            "params": {}
+          },
+          "hint": "Click Trigger build / Run pipeline."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the pipeline variable SQL_LANGUAGE_SUBQUERIES_REVIEW to 'sql-language-subqueries'.",
+          "validate": {
+            "action": "set-variable",
+            "params": {
+              "key": "SQL_LANGUAGE_SUBQUERIES_REVIEW",
+              "value": "sql-language-subqueries"
+            }
+          },
+          "hint": "Set variable: KEY=SQL_LANGUAGE_SUBQUERIES_REVIEW, VALUE=sql-language-subqueries."
+        },
+        {
+          "id": "t3",
+          "instruction": "Retry the test stage.",
+          "validate": {
+            "action": "retry-stage",
+            "params": {
+              "stage": "test"
+            }
+          },
+          "hint": "Retry stage: STAGE=test."
+        }
+      ],
+      "debrief": "Build triggered, scope recorded in SQL_LANGUAGE_SUBQUERIES_REVIEW, test stage retried - the pipeline tells the story of the release."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "sql-language-mission-1",
+      "title": "The join that manufactured a thousand orders",
+      "domain_id": "sql-language-joins",
+      "difficulty": 1,
+      "brief": "A revenue query returned more orders than exist. The join keys duplicate on both sides, so the result rows are the cross product of the matching groups — joins multiply, and the count was never checked against key uniqueness. Log that diagnosis, then declare the second rule for the corrected report: a WHERE filter on a right-side column silently converts a LEFT OUTER JOIN back into an inner join, so the outer join's preserved rows must be protected from exactly that edit.",
+      "objectives": [
+        "Log the multiplication diagnosis: keys duplicated on both sides made the join return the cross product of matching groups, inflating the count.",
+        "Declare the outer-join guard: no WHERE filter on right-side columns, because it silently converts the LEFT OUTER JOIN back to an inner join."
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \"JOIN\\-COUNT\\ keys=duplicated\\-both\\-sides\\ rows=cross\\-product\\-of\\-groups\\ :\\ COUNT\\-CHECKED",
+          "expect_contains": "COUNT-CHECKED",
+          "hint": "Type exactly: echo \"JOIN-COUNT keys=duplicated-both-sides rows=cross-product-of-groups : COUNT-CHECKED $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \"LEFT\\-JOIN\\ where\\-on\\-right=converts\\-to\\-inner\\ preserve=left\\-rows\\ :\\ OUTER\\-PRESERVED",
+          "expect_contains": "OUTER-PRESERVED",
+          "hint": "Type exactly: echo \"LEFT-JOIN where-on-right=converts-to-inner preserve=left-rows : OUTER-PRESERVED $(date +%F)\""
+        }
+      ],
+      "success_message": "Query corrected with its two traps named: join cardinality checked before trusting a count, and the outer join's preserved rows defended against the filter that would quietly undo it."
+    },
+    {
+      "id": "sql-language-mission-2",
+      "title": "NOT IN returns nothing",
+      "domain_id": "sql-language-subqueries",
+      "difficulty": 2,
+      "brief": "A query lists products never ordered: WHERE product_id NOT IN (SELECT product_id FROM order_lines). It returns zero rows, yet unordered products demonstrably exist. The order_lines table allows NULL product_id for free-text lines.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: NOT IN returns nothing (SQL-LANGUAGE-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*SQL\\-LANGUAGE\\-SC16.*$",
+          "expect_contains": "SQL-LANGUAGE-SC16",
+          "hint": "Type exactly: echo \"NOT IN returns nothing logged : SQL-LANGUAGE-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: NOT IN returns nothing - the case record is filed under SQL-LANGUAGE-SC16."
+    },
+    {
+      "id": "sql-language-mission-3",
+      "title": "Walking an org chart",
+      "domain_id": "sql-language-subqueries",
+      "difficulty": 2,
+      "brief": "HR needs every employee under a VP, at any depth, from a table of (id, manager_id). Writing one self-join per level breaks as soon as the hierarchy deepens past the joins the author wrote.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: Walking an org chart (SQL-LANGUAGE-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*SQL\\-LANGUAGE\\-SC18.*$",
+          "expect_contains": "SQL-LANGUAGE-SC18",
+          "hint": "Type exactly: echo \"Walking an org chart logged : SQL-LANGUAGE-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: Walking an org chart - the case record is filed under SQL-LANGUAGE-SC18."
+    },
+    {
+      "id": "sql-language-mission-4",
+      "title": "EXISTS and the phantom column",
+      "domain_id": "sql-language-subqueries",
+      "difficulty": 3,
+      "brief": "A reviewer flags SELECT * inside an EXISTS subquery as wasteful, insisting it forces the engine to build every column for every order row when testing whether a customer has orders.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: EXISTS and the phantom column (SQL-LANGUAGE-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*SQL\\-LANGUAGE\\-SC20.*$",
+          "expect_contains": "SQL-LANGUAGE-SC20",
+          "hint": "Type exactly: echo \"EXISTS and the phantom column logged : SQL-LANGUAGE-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: EXISTS and the phantom column - the case record is filed under SQL-LANGUAGE-SC20."
+    },
+    {
+      "id": "sql-language-mission-5",
+      "title": "Orphans after a parent delete",
+      "domain_id": "sql-language-definition",
+      "difficulty": 2,
+      "brief": "Deleting a discontinued supplier succeeds, leaving thousands of product rows pointing at a supplier that no longer exists. The products table was created with a plain column supplier_id and an index, but the team believed the relationship was 'enforced by the application'.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: Orphans after a parent delete (SQL-LANGUAGE-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*SQL\\-LANGUAGE\\-SC22.*$",
+          "expect_contains": "SQL-LANGUAGE-SC22",
+          "hint": "Type exactly: echo \"Orphans after a parent delete logged : SQL-LANGUAGE-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: Orphans after a parent delete - the case record is filed under SQL-LANGUAGE-SC22."
+    },
+    {
+      "id": "sql-language-mission-6",
+      "title": "UPDATE with no seatbelt",
+      "domain_id": "sql-language-definition",
+      "difficulty": 3,
+      "brief": "A price correction meant for one product line runs as UPDATE products SET price = price * 1.1; with the WHERE clause accidentally commented out. Every product in the catalogue is repriced before anyone notices.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: UPDATE with no seatbelt (SQL-LANGUAGE-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*SQL\\-LANGUAGE\\-SC24.*$",
+          "expect_contains": "SQL-LANGUAGE-SC24",
+          "hint": "Type exactly: echo \"UPDATE with no seatbelt logged : SQL-LANGUAGE-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: UPDATE with no seatbelt - the case record is filed under SQL-LANGUAGE-SC24."
+    },
+    {
+      "id": "sql-language-mission-7",
+      "title": "Phantom in the range report",
+      "domain_id": "sql-language-transactions",
+      "difficulty": 2,
+      "brief": "Inside one transaction at REPEATABLE READ, an analyst counts accounts with balance > 100000 twice. The second count is higher because another transaction inserted a new qualifying account and committed between the reads. The analyst insists REPEATABLE READ promised identical results.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: Phantom in the range report (SQL-LANGUAGE-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*SQL\\-LANGUAGE\\-SC26.*$",
+          "expect_contains": "SQL-LANGUAGE-SC26",
+          "hint": "Type exactly: echo \"Phantom in the range report logged : SQL-LANGUAGE-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: Phantom in the range report - the case record is filed under SQL-LANGUAGE-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "sql-language-sec",
+      "title": "SQL — core path",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "sql-language-lab1",
+        "sql-language-lab2",
+        "sql-language-lab3"
+      ],
+      "drill_domain_ids": [
+        "sql-language-querying",
+        "sql-language-joins",
+        "sql-language-aggregation",
+        "sql-language-subqueries",
+        "sql-language-definition",
+        "sql-language-transactions"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a query you wrote that returned plausible but wrong results. How did you catch it?",
+      "framework": "STAR",
+      "points": [
+        "The exact semantic trap (NULL, join multiplication, precedence) and the wrong number it produced",
+        "The check that exposed it — a reconciled total, a hand-counted case, a row-count audit",
+        "The rewritten query and the guard (test, constraint, review rule) you left behind"
+      ]
+    },
+    {
+      "prompt": "Describe a time a missing constraint let bad data into a database you worked with.",
+      "framework": "STAR",
+      "points": [
+        "How the bad rows were discovered and their blast radius",
+        "The constraint or key you added and the existing-data cleanup it required",
+        "Why the rule belonged in the schema rather than in application code"
+      ]
+    },
+    {
+      "prompt": "Walk me through diagnosing a slow query from its execution plan.",
+      "framework": "STAR",
+      "points": [
+        "The plan evidence you read first — access method, estimated versus actual rows",
+        "The change you chose (index, predicate rewrite, statistics) and the alternative you rejected",
+        "The before/after timing and plan that proved the fix"
+      ]
+    },
+    {
+      "prompt": "Tell me about a concurrency bug or anomaly you reasoned through in a database system.",
+      "framework": "STAR",
+      "points": [
+        "The phenomenon named precisely — dirty read, non-repeatable read, or phantom",
+        "The isolation level in effect and the one the workload actually needed",
+        "The trade-off your fix accepted in concurrency or complexity"
+      ]
+    },
+    {
+      "prompt": "Describe a schema design decision you would defend in review — a key, a type, or a referential action.",
+      "framework": "STAR",
+      "points": [
+        "The business rule the design encodes, stated in one sentence",
+        "Why the alternatives (surrogate-only key, float for money, application enforcement) fail",
+        "How the schema behaves when a client tries to violate the rule"
+      ]
+    },
+    {
+      "prompt": "Tell me about learning a SQL construct — window functions, recursive CTEs — well enough to use it in production work.",
+      "framework": "STAR",
+      "points": [
+        "What you misunderstood at first, honestly stated",
+        "The small experiments that made the semantics click",
+        "The first real query where the construct replaced something clumsier"
+      ]
+    },
+    {
+      "prompt": "Describe a report whose numbers two teams computed differently. How was the discrepancy resolved?",
+      "framework": "STAR",
+      "points": [
+        "The definitional difference underneath (NULL handling, dedup, range boundaries)",
+        "The single agreed definition and where it was written down",
+        "The reconciled figure and the check that now keeps both teams honest"
+      ]
+    },
+    {
+      "prompt": "Tell me about a destructive statement — an UPDATE or DELETE — that went wider than intended, or nearly did.",
+      "framework": "STAR",
+      "points": [
+        "How the scope was discovered and contained",
+        "The preview-and-transaction discipline adopted afterwards",
+        "What verification (row counts, backups, rollback plan) is now non-negotiable"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Logical order: FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → FETCH — each clause sees only earlier stages.",
+            "WHERE keeps only TRUE: comparisons with NULL are UNKNOWN, so test presence with IS NULL and compare null-safely with IS DISTINCT FROM.",
+            "AND binds tighter than OR — parenthesize mixed predicates or use IN for set membership.",
+            "BETWEEN includes both ends; for time ranges use half-open: >= start AND < next start.",
+            "LEFT JOIN + IS NULL on the right key is the anti-join; extra right-side filters belong in ON, not WHERE.",
+            "UNION deduplicates, UNION ALL keeps every row; EXCEPT and INTERSECT compare whole rows, NULLs equal.",
+            "Aggregates ignore NULLs except COUNT(*); AVG divides by the count of non-NULL values.",
+            "Windows annotate, groups collapse: OVER (PARTITION BY ... ORDER BY ... ROWS BETWEEN ...) keeps every row.",
+            "NOT IN collapses if the list can contain NULL — use NOT EXISTS for absence tests.",
+            "Money is DECIMAL, never FLOAT; a CHECK fails only on FALSE, so pair it with NOT NULL when presence is required.",
+            "Isolation by phenomenon: READ COMMITTED stops dirty reads, REPEATABLE READ stops changed re-reads, SERIALIZABLE stops phantoms.",
+            "Composite indexes sort left-column first — (a, b) serves a and (a, b), never b alone."
+          ]
+        }
+      ]
+    },
+    "links": [
+      {
+        "label": "ISO/IEC 9075 (SQL standard) — www.iso.org",
+        "url": "https://www.iso.org/standard/76583.html"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Querying & Filtering",
+        "def": "The SELECT statement as the standard defines it: choosing columns, filtering rows with WHERE, and reasoning correctly about three-valued logic, predicates, ordering, and row limiting. Most SQL bugs are not syntax errors — they are logic errors about NULL, precedence, and what a predicate actually admits."
+      },
+      {
+        "term": "Joins & Set Operations",
+        "def": "Combining relations is the heart of SQL: inner and outer joins, the NULL-extended rows outer joins produce, and the set operations UNION, INTERSECT, and EXCEPT. This domain stresses join conditions versus filters, cardinality surprises from duplicate keys, and when a set operation — not a join — is the honest expression of the question."
+      },
+      {
+        "term": "Grouping, Aggregation & Window Functions",
+        "def": "Collapsing rows into groups with GROUP BY and aggregate functions, filtering groups with HAVING, and computing over rows without collapsing them with window functions. The dividing line of this domain: aggregates reduce, windows annotate — and confusing the two, or mishandling NULLs inside aggregates, produces quietly wrong numbers."
+      },
+      {
+        "term": "Subqueries, CTEs & Views",
+        "def": "Queries inside queries: scalar, row, and table subqueries; correlated versus uncorrelated evaluation; EXISTS and IN with their different NULL behaviour; common table expressions including recursive ones; and views as named, reusable queries. This domain is about choosing the construct whose semantics match the question."
+      },
+      {
+        "term": "Data Definition & Modification",
+        "def": "Defining structure and changing data: CREATE TABLE with types and constraints, ALTER and DROP, and the DML statements INSERT, UPDATE, and DELETE. Constraints are the domain's theme — a database that enforces its rules (keys, checks, foreign keys with referential actions) cannot be corrupted by any single bad statement from any client."
+      },
+      {
+        "term": "Transactions, Integrity & Query Plans",
+        "def": "The guarantees around statements: transactions and their ACID properties, the standard isolation levels and the read phenomena each permits, savepoints, and reading execution plans to reason about indexes and join strategies. This domain connects correctness under concurrency with the literacy to explain why a query is slow."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Querying & Filtering: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Joins & Set Operations lab from scratch without looking at the steps.",
+      "Recite the key Grouping, Aggregation & Window Functions terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a precise, vendor-neutral SQL coach preparing the learner for professional database work against SQL:2023 (ISO/IEC 9075). Ask one focused question at a time and probe the reasoning: which rows survive this predicate, what does NULL do here, does this collapse rows or annotate them? Correct misconceptions with a minimal contrasting example, keep queries original and standard-conforming, note where engines diverge, and stay on standard SQL.",
+    "topics": [
+      {
+        "id": "sql-language-querying",
+        "name": "Querying & Filtering",
+        "key_points": [
+          "SELECT is declarative: you state the result you want; FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY evaluate in that logical order, not the written order.",
+          "NULL is not a value but a marker for missing/unknown: any ordinary comparison with NULL yields UNKNOWN, and WHERE keeps only rows where the predicate is TRUE.",
+          "AND binds tighter than OR — parenthesize mixed predicates explicitly; BETWEEN, IN, LIKE, and IS NULL are distinct predicate forms with distinct NULL behaviour.",
+          "ORDER BY is the only guarantee of row order; without it a result's order is implementation-defined, and LIMIT/FETCH without ORDER BY returns an arbitrary subset.",
+          "DISTINCT removes duplicate result rows after projection; it is a whole-row operation, not a per-column keyword."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "sql-language-joins",
+        "name": "Joins & Set Operations",
+        "key_points": [
+          "An inner join keeps only rows whose join predicate is TRUE for some pairing; unmatched rows from both sides disappear entirely.",
+          "LEFT OUTER JOIN preserves every left row, extending unmatched ones with NULLs in the right-side columns; a WHERE filter on a right column silently converts it back to an inner join.",
+          "Joins multiply: if keys duplicate on both sides, result rows are the cross product of the matching groups — check key uniqueness before trusting a join's row count.",
+          "UNION removes duplicates (like DISTINCT), UNION ALL keeps them and is cheaper; EXCEPT and INTERSECT compare whole rows and treat NULLs as equal for matching.",
+          "Set operations require union-compatible inputs: same number of columns and pairwise compatible types, with column names taken from the first branch."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "sql-language-aggregation",
+        "name": "Grouping, Aggregation & Window Functions",
+        "key_points": [
+          "GROUP BY partitions rows into groups sharing key values; the SELECT list may then contain only grouping keys and aggregates — anything else is indeterminate.",
+          "WHERE filters rows before grouping; HAVING filters groups after aggregation — a condition on an aggregate belongs in HAVING, a condition on raw rows in WHERE.",
+          "Aggregates ignore NULL inputs (except COUNT(*), which counts rows): AVG divides by the count of non-NULL values, and SUM over an all-NULL set returns NULL, not zero.",
+          "Window functions (OVER with PARTITION BY / ORDER BY) compute ranks, running totals, and row comparisons while keeping every row — the result has as many rows as the input.",
+          "A window frame (ROWS BETWEEN ... ) decides which partition rows a calculation sees; the default frame with ORDER BY stops at the current row's peer group, which surprises running-total authors."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "sql-language-subqueries",
+        "name": "Subqueries, CTEs & Views",
+        "key_points": [
+          "A scalar subquery must return at most one row and one column; returning more is a runtime error, not an implicit first-row pick.",
+          "IN with a subquery that yields a NULL makes NOT IN collapse: if the list contains NULL, no row can be proven not-in, so NOT IN returns nothing — NOT EXISTS is immune.",
+          "EXISTS tests presence only and stops at the first match; it never evaluates the subquery's SELECT list, so EXISTS (SELECT 1 ...) and EXISTS (SELECT * ...) are equivalent.",
+          "A CTE (WITH clause) names a query result for the statement; a recursive CTE pairs an anchor member with a recursive member joined by UNION ALL and terminates when the recursive member adds nothing.",
+          "A view is a stored query definition, not stored data: selecting from it evaluates the underlying query against current data (ordinary views are not materialized)."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "sql-language-definition",
+        "name": "Data Definition & Modification",
+        "key_points": [
+          "A PRIMARY KEY is UNIQUE plus NOT NULL and identifies the row; a table has at most one, though it may span several columns as a composite key.",
+          "FOREIGN KEY constraints enforce referential integrity, with referential actions (NO ACTION, CASCADE, SET NULL, SET DEFAULT) deciding what happens to dependent rows on delete/update of the parent.",
+          "CHECK constraints reject rows violating a boolean rule; the rule passes when it is TRUE or UNKNOWN — a CHECK that can evaluate UNKNOWN does not forbid the row.",
+          "Types carry semantics: exact numerics (DECIMAL) for money, not approximate FLOAT; DATE/TIMESTAMP for time; VARCHAR(n) bounds text length, CHAR(n) pads.",
+          "UPDATE and DELETE without WHERE act on every row in the table — the predicate is the safety mechanism, and UPDATE ... FROM / DELETE ... USING-style joins target rows by relationship in dialects that support them."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "sql-language-transactions",
+        "name": "Transactions, Integrity & Query Plans",
+        "key_points": [
+          "A transaction is atomic: COMMIT makes all its changes durable together; ROLLBACK undoes them all; a statement failing inside does not by itself end the transaction.",
+          "Isolation levels trade concurrency for guarantees by phenomena: READ UNCOMMITTED permits dirty reads, READ COMMITTED forbids them, REPEATABLE READ also forbids non-repeatable reads, SERIALIZABLE also forbids phantoms — the standard defines levels by the phenomena they exclude.",
+          "A phantom is a new row appearing in a repeated predicate-based read; a non-repeatable read is a changed value for a row already read — they are different phenomena addressed at different levels.",
+          "An index accelerates lookups on its key columns (leftmost-prefix in composite indexes) and can satisfy ORDER BY, but every index is maintained on every write — indexing is a read/write trade-off, not a free win.",
+          "EXPLAIN shows the plan the optimizer chose — scan types, join order and method, estimated rows: a sequential scan of a large table for a selective predicate is the classic signal of a missing or unusable index."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 12,
+    "minutes": 90,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "Relational model basics (tables, rows, keys)",
+      "why_needed": "SQL is the relational model in operation; knowing what a key promises makes joins, constraints, and grouping intelligible rather than memorized."
+    },
+    {
+      "track": "Set logic and boolean reasoning",
+      "why_needed": "Predicates, set operations, and three-valued logic are applied set theory — comfort with AND/OR/NOT and membership prevents the commonest query bugs."
+    },
+    {
+      "track": "Any first programming language",
+      "why_needed": "Reading staged transformations (filter, group, project) and debugging by hypothesis transfers directly from programming to query writing."
+    }
+  ],
+  "math": [],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "sql-language-querying",
+        "lesson_title": "Ask Precisely: SELECT, Predicates, and NULL",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "7f568392360c680cdf8520122981e72d3f1741dfc9cd448b4ee5ee86fde19519",
+        "words": 188,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 79.811,
+        "rms_db": -24.35,
+        "audio_sha256": "5c39023750aaf0827a1a129f8d4f372b0c01e88b837cd271390f56e4c5c5dd40"
+      },
+      {
+        "lesson_ref": "sql-language-joins",
+        "lesson_title": "Combining Relations Without Lying About the Count",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "eef2fab612af0f4d3a0df6b96985818c5d68adf84a5a357d06e50634f238da9b",
+        "words": 185,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 74.847,
+        "rms_db": -24.45,
+        "audio_sha256": "d5562069fed0a6ecd8d87095b33a1accdb943fd27467209488d2c4220f73f5b9"
+      },
+      {
+        "lesson_ref": "sql-language-aggregation",
+        "lesson_title": "Collapse or Annotate: Aggregates and Window Functions",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "5f9e52be7db97dc0d407ab4154d76495caed211d1ceeffaf0a5913e545d18365",
+        "words": 181,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 75.487,
+        "rms_db": -24.34,
+        "audio_sha256": "941a5a12a89a1dece6e3cf2fc9cee7302ca625ffe8d3d9c54226564c1f197e7a"
+      },
+      {
+        "lesson_ref": "sql-language-subqueries",
+        "lesson_title": "Queries Inside Queries: Subqueries, CTEs, and Views",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "4d170992c81d4de8f11902d8f43e5da7a90c46c3fe086d542a6483b03e9ac28d",
+        "words": 183,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 74.612,
+        "rms_db": -24.42,
+        "audio_sha256": "156e42d7a61c2f955849065c00a63c83733faed606101b7cc79ba7a1cddc1e06"
+      },
+      {
+        "lesson_ref": "sql-language-definition",
+        "lesson_title": "Schema as Enforcement: Types, Keys, and Safe DML",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "309c8d18b39445c67eb81fb5e555da7f4c1bb4dfce20d714fa101bcfbdcf9751",
+        "words": 179,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 75.487,
+        "rms_db": -24.42,
+        "audio_sha256": "3c961c395973c7e85dafe2c8b6530b9de7c4628dc02cc8900533b2470c9c4b4b"
+      },
+      {
+        "lesson_ref": "sql-language-transactions",
+        "lesson_title": "All or Nothing: Transactions, Isolation, and Reading Plans",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "603a4ad24d8599bb5ae99ae92e5f0802e7a0311f65a41f833f8115a1f9409816",
+        "words": 186,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 84.867,
+        "rms_db": -24.33,
+        "audio_sha256": "0a779c585ade57be4b1be0766fe8ec5af97d4009ad6deeb113a9443bfcab49d1"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Ask Precisely, Respect NULL",
+      "url": "/assets/videos/bc-fireship-b55-sql-precise.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Querying and filtering from the program record (SQL:2023, ISO/IEC 9075, vendor-neutral): the SELECT statement, WHERE predicates, three-valued logic and NULL, ordering and row limiting, against the vanishing-open-orders simulation. (Build-to-baseline Batch B55 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-fireship-b55-sql-precise.vtt",
+      "narrationUrl": "/assets/videos/bc-fireship-b55-sql-precise.narration.md",
+      "verifiedUtc": "2026-10-25T22:11:11Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Collapse or Annotate",
+      "url": "/assets/videos/bc-3b1b-b55-sql-collapse.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Joins, set operations, grouping and window functions from the program record: inner and outer joins with NULL-extended rows, UNION, INTERSECT and EXCEPT, GROUP BY with HAVING, and window functions - with the Collapse, Then Annotate: Regional Sales Two Ways lab and the HAVING-versus-WHERE simulation. (Build-to-baseline Batch B55 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-3b1b-b55-sql-collapse.vtt",
+      "narrationUrl": "/assets/videos/bc-3b1b-b55-sql-collapse.narration.md",
+      "verifiedUtc": "2026-10-25T22:11:11Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Schema Enforces, Transactions Commit",
+      "url": "/assets/videos/bc-story-b55-sql-commit.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Subqueries, CTEs, schema enforcement and transactions from the program record: correlated subqueries, EXISTS versus IN under NULL, recursive CTEs and views, types and constraints as enforcement, DML safety, ACID transactions, isolation levels and savepoints, and reading execution plans - with the Transfer, Savepoint, and a Plan You Can Defend lab. (Build-to-baseline Batch B55 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-b55-sql-commit.vtt",
+      "narrationUrl": "/assets/videos/bc-story-b55-sql-commit.narration.md",
+      "verifiedUtc": "2026-10-25T22:11:11Z",
+      "httpStatus": 200
+    }
+  ]
+}

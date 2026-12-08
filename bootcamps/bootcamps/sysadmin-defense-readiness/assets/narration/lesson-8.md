@@ -1,0 +1,3 @@
+# PowerShell & Automation — narration script (Kokoro am_michael, staged)
+
+PowerShell is the difference between administering servers and visiting them. The grammar is simple: Verb-Noun cmdlets, objects flowing down a pipeline, and three discovery commands — Get-Command, Get-Help, Get-Member — that make the shell teach you itself. The professional habits matter more. Bulk-provision from CSV. Run everything destructive with WhatIf first. Log what the script did and attach it to the ticket. And because a CSO is listening: scripts are signed, execution is logged, and there is never a plaintext password sitting in a script on a file share. Automate like someone is auditing you — because here, someone is.

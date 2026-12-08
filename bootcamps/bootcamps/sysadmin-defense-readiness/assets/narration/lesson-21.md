@@ -1,0 +1,3 @@
+# Incident Response — The Sysadmin's Role — narration script (Kokoro am_michael, staged)
+
+When the incident comes, you are the hands and the memory of the response. Hands: isolate the host, disable the account if directed, pull the logs before they roll. Memory: a timestamped record of what you saw and did, in order, because investigators and contracting officers will rebuild the story from your notes. Two rules never bend. Never wipe evidence — no reimaging, no cleaning tools, no deleted logs. And escalate immediately, because the DFARS reporting clock starts at discovery, not at convenience. The tabletop lab rehearses the ransomware call minute by minute. Run it before Wednesday and this module becomes reflex.

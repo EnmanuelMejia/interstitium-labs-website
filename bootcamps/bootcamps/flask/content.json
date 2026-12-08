@@ -1,0 +1,2045 @@
+{
+  "slug": "flask",
+  "title": "Flask",
+  "tagline": "Build and run Flask the current way — verified against flask.palletsprojects.com: Flask 3.1 is the current stable line (3.1.3). The app factory, Jinja, Flask-SQLAlchemy, Flask-Login, blueprints at scale, and testing-to-deployment discipline.",
+  "vendor": {
+    "name": "Pallets Projects",
+    "certs": [],
+    "docs": [
+      "https://flask.palletsprojects.com/"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public documentation of Flask. Not affiliated with, endorsed by, or sponsored by Pallets Projects. Confers no certificate. All scenarios and lessons are original practice content.",
+  "accent": "#4b5563",
+  "domains": [
+    {
+      "id": "flask-fundamentals",
+      "name": "Application Setup, the App Factory, Routing & Requests",
+      "summary": "How a Flask 3.1 application is constructed with the create_app factory, configured from objects and environment, and how routing, converters, request data (args vs form vs JSON) and response construction actually work. Flask gives you few defaults — this domain is about supplying them deliberately.",
+      "key_points": [
+        "The app factory (create_app) builds configured, independent app instances — it is what makes testing and multiple configurations clean",
+        "Config comes from objects/environment (from_object, from_prefixed_env, instance config); SECRET_KEY and secrets never live in source",
+        "request.args is the query string, request.form the POSTed form body, request.get_json() the JSON payload — reading the wrong one yields silent Nones",
+        "Route converters (<int:id>, <uuid:id>, <path:rest>) validate segments; strict_slashes decides trailing-slash redirects",
+        "Views may return strings, dicts/lists (auto-JSON), tuples (body, status, headers) or Response objects — jsonify builds a proper JSON response"
+      ],
+      "scenarios": [
+        {
+          "id": "flask-sc1",
+          "title": "The CLI can't find the app",
+          "situation": "A project defines only create_app() in its package, with no module-level app object. Running the Flask CLI reports it could not import the app.",
+          "prompt": "How do you run this app with the CLI?",
+          "evidence": [],
+          "choices": [
+            "Point the CLI at the factory — flask --app 'shop:create_app' run (or FLASK_APP=shop:create_app) — the module:callable syntax tells Flask to call the factory",
+            "Rename the factory to make_app — the CLI looks for that exact name",
+            "Factories only work under pytest; add a module-level app = create_app() unconditionally with production config",
+            "Set FLASK_ENV=development so the CLI auto-detects factories"
+          ],
+          "answer": 0,
+          "why": "The factory pattern deliberately defers app creation so configuration can vary; the CLI therefore needs to be told which callable builds the app. The 'module:create_app' syntax (optionally with arguments) is the documented bridge, and it keeps test and dev instances independent.",
+          "hint": "The CLI imports something. With no app object, what should it import instead?",
+          "objectives": [
+            "Domain — App factory & CLI discovery"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc2",
+          "title": "Looking in the wrong bag",
+          "situation": "A newsletter view reads request.args.get('email') for an HTML form submitted with method=POST, and email is always None even though the browser sends the field.",
+          "prompt": "Why is it None, and what is the fix?",
+          "evidence": [],
+          "choices": [
+            "Browsers send form fields in the query string for POST too, so the view should parse the raw body manually",
+            "Read request.form.get('email') — POSTed form fields live in request.form; request.args holds only the URL query string",
+            "Use request.json['email'] — HTML forms are encoded as JSON by default",
+            "Enable app.config['MERGE_FORM_ARGS'] so args includes form data"
+          ],
+          "answer": 1,
+          "why": "Flask separates request data by source and content type: args for the query string, form for urlencoded/multipart bodies, get_json() for JSON. Matching the accessor to how the client actually sent the data is the entire fix — there is no merged bag.",
+          "hint": "Same field name, three possible homes. Which home matches a form POST?",
+          "objectives": [
+            "Domain — Request data: args vs form vs JSON"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc3",
+          "title": "Installed nowhere",
+          "situation": "A developer creates a venv, runs pip install -r requirements.txt, then .venv/bin/python -c 'import flask' fails with ModuleNotFoundError.",
+          "prompt": "What went wrong?",
+          "evidence": [],
+          "choices": [
+            "Flask 3.1 cannot be installed into a venv; it must be installed system-wide",
+            "requirements.txt is ignored on Linux; convert it to a Pipfile first",
+            "The venv was never activated, so pip installed into a different interpreter's environment — reinstall with the venv activated, or unambiguously via .venv/bin/python -m pip install",
+            "The import name differs: the package installs as 'flask' but imports as 'Flask3'"
+          ],
+          "answer": 2,
+          "why": "pip on PATH and the venv's python are different programs until activation rewires PATH. The robust habit is python -m pip with the exact interpreter you will run, which makes the install target impossible to misread.",
+          "hint": "Which pip ran — and which python complained? Are they the same environment?",
+          "objectives": [
+            "Domain — Environments: venv and pip targeting"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc4",
+          "title": "The route that accepts anything",
+          "situation": "/users/<id> happily serves /users/abc and /users/-4, and the view's int(id) conversion throws on the first. The team wants malformed ids to 404.",
+          "prompt": "How should routing enforce this?",
+          "evidence": [],
+          "choices": [
+            "Add a global before_request check that rejects any URL containing letters",
+            "Catch ValueError in every view and call abort(404) by hand",
+            "Register a second route for /users/<str:id> that returns 404",
+            "Use the int converter — /users/<int:id> — so Werkzeug validates and converts the segment, and non-integer URLs simply do not match the route"
+          ],
+          "answer": 3,
+          "why": "Converters are typed URL segments: <int:>, <float:>, <uuid:>, <path:> both validate shape and deliver the converted Python type to the view. A non-matching URL falls through routing entirely, which is the cheapest place to reject it.",
+          "hint": "Reject bad shapes at routing time, not inside every view.",
+          "objectives": [
+            "Domain — Routing: URL converters"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc5",
+          "title": "Returning JSON the hard way",
+          "situation": "A view builds JSON by string concatenation and returns it with the default text/html content type; clients intermittently break on quotes in data and API consumers reject the response.",
+          "prompt": "What is the Flask-idiomatic return?",
+          "evidence": [],
+          "choices": [
+            "Return jsonify(payload) — or simply return the dict/list and let Flask's JSON provider serialize it — so escaping and the application/json content type are handled by the framework",
+            "Keep concatenating but replace double quotes in the data with single quotes first",
+            "Set content_type manually on the string and continue building JSON by hand",
+            "Return the payload via render_template with a .json template to get escaping"
+          ],
+          "answer": 0,
+          "why": "Hand-built JSON corrupts on the first quote, newline or unicode edge in real data. Flask's JSON provider (jsonify, or returning a dict directly in 3.x) guarantees valid serialization and the correct media type; string building guarantees eventual invalid output.",
+          "hint": "Who should own JSON escaping — your f-string, or the serializer?",
+          "objectives": [
+            "Domain — Responses: jsonify and return values"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "flask-templates",
+      "name": "Jinja Templates, Static Files & Blueprints (intro)",
+      "summary": "How Flask renders Jinja2 templates with inheritance and autoescaping, serves static assets via url_for('static', ...), and introduces blueprints as the unit for grouping routes, templates and static files before the deep structure domain. The recurring theme: escaping is the default and |safe is a decision.",
+      "key_points": [
+        "Jinja2 autoescapes {{ }} in Flask templates by default; |safe/Markup on user input re-enables stored XSS — sanitize trusted-rich-text with a library instead",
+        "Template inheritance ({% extends %}/{% block %}) mirrors Django's: one base layout, per-page blocks; includes compose fixed partials",
+        "Static files are referenced with url_for('static', filename=...) — never hardcoded relative paths that break under prefixes or CDNs",
+        "A blueprint bundles routes, templates, static files and error handlers under a name and optional url_prefix; endpoints become 'blueprint.view'",
+        "url_for reverses by endpoint name — for blueprint views the endpoint is blueprint_name.view_function, a common BuildError source"
+      ],
+      "scenarios": [
+        {
+          "id": "flask-sc6",
+          "title": "The 'fix' that opens the door",
+          "situation": "User bios containing HTML render as visible tags. A teammate proposes adding |safe to {{ user.bio }} 'so bios display properly', and the change is up for review.",
+          "prompt": "What is the right call?",
+          "evidence": [],
+          "choices": [
+            "Approve it — Flask's autoescape is only a rendering hint and |safe is the documented way to render bios",
+            "Reject |safe on user input — autoescaping is the protection working; if rich bios are truly needed, sanitize with an allowlist library (e.g. bleach) and only then mark the sanitized result safe",
+            "Approve it but only for users with accounts older than 30 days",
+            "Store bios pre-escaped at registration so |safe becomes harmless"
+          ],
+          "answer": 1,
+          "why": "|safe tells Jinja 'this is already trusted markup' — applied to arbitrary user text it converts stored data into stored script execution for every visitor. Escaped display is safe by default; rich text is a sanitization feature, not a filter change.",
+          "hint": "What does |safe promise Jinja about the string? Who made that promise — you, or the user?",
+          "objectives": [
+            "Domain — Jinja: autoescaping and |safe"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc7",
+          "title": "The endpoint that moved",
+          "situation": "url_for('dashboard') raises BuildError although a dashboard view exists — defined on a blueprint created as Blueprint('admin', __name__, url_prefix='/admin').",
+          "prompt": "What is the correct url_for call?",
+          "evidence": [],
+          "choices": [
+            "url_for('bp.dashboard') — the endpoint uses the blueprint variable's name",
+            "Hardcode '/admin/dashboard' — url_for cannot reverse blueprint routes",
+            "url_for('admin.dashboard') — endpoints on a blueprint are namespaced as blueprint_name.view_function; the url_prefix affects the path, not the endpoint name",
+            "url_for('dashboard', _blueprint='admin') — pass the blueprint as an argument"
+          ],
+          "answer": 2,
+          "why": "Registration namespaces every blueprint view under the blueprint's name. BuildError messages name the endpoint Flask looked for, which is the fastest diagnostic: compare it against the namespaced reality.",
+          "hint": "The error names what it searched for. What did registration actually call it?",
+          "objectives": [
+            "Domain — Blueprints: endpoint names and url_for"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc8",
+          "title": "The stylesheet that 404s under a prefix",
+          "situation": "Templates link CSS with a hardcoded href='../static/site.css'. It works in dev, then the app is mounted under a path prefix in production and every stylesheet 404s.",
+          "prompt": "What is the durable fix?",
+          "evidence": [],
+          "choices": [
+            "Move the CSS inline into a <style> block in the base template",
+            "Use absolute paths '/static/site.css' — prefixes never change after launch",
+            "Rename the static folder to assets so browsers resolve it relatively",
+            "Reference assets with url_for('static', filename='site.css') so Flask generates the correct URL for however the app is mounted and served"
+          ],
+          "answer": 3,
+          "why": "url_for is the single place that knows the app's mount point, blueprint static routes and (with configuration) CDN hosts. Hardcoded and relative asset paths encode assumptions about deployment topology that production routinely breaks.",
+          "hint": "Which component knows where the app is mounted — the template author, or Flask?",
+          "objectives": [
+            "Domain — Static files: url_for('static')"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc9",
+          "title": "Forty lines in every template",
+          "situation": "Each page template repeats the same header, navigation and footer markup; a nav change requires editing a dozen files.",
+          "prompt": "How should this be structured in Jinja?",
+          "evidence": [],
+          "choices": [
+            "Create base.html with {% block %} regions and have pages {% extends 'base.html' %}, overriding only their blocks — shared chrome lives in exactly one template",
+            "Include the full page skeleton with {% include %} per page — includes support block overriding",
+            "Generate the nav in Python and pass it as a context variable to every view",
+            "Concatenate header and footer in a build script before deploying templates"
+          ],
+          "answer": 0,
+          "why": "Jinja inheritance exists for layout: the base owns the skeleton, children fill named blocks. Includes compose partials verbatim and cannot be overridden per page; Python-side nav strings turn markup into code nobody wants to maintain.",
+          "hint": "Skeleton plus named holes — which two tags provide them?",
+          "objectives": [
+            "Domain — Jinja: template inheritance"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "flask-sc10",
+          "title": "The 404 that looks broken",
+          "situation": "abort(404) shows Flask's default plain error page while the rest of the site is fully branded. Users report the error page itself as a bug.",
+          "prompt": "How do you serve a branded 404 — with the correct status?",
+          "evidence": [],
+          "choices": [
+            "Return the branded template from a catch-all route with status 200 so it looks intentional",
+            "Register @app.errorhandler(404) (or on the blueprint) returning (render_template('404.html'), 404) — the branded template with the real 404 status preserved",
+            "Raise a custom exception in every view so the default handler never runs",
+            "Replace Werkzeug's error pages by editing the installed package"
+          ],
+          "answer": 1,
+          "why": "Error handlers map status codes (or exception classes) to your functions; returning the tuple keeps the semantics honest — a missing page served as 200 would be indexed and monitored as if it existed. The same pattern covers 500s and blueprint-scoped errors.",
+          "hint": "Branding is cosmetic; the status code is semantics. Keep both right.",
+          "objectives": [
+            "Domain — Error handling: errorhandler registration"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "flask-data",
+      "name": "Databases — Flask-SQLAlchemy, Migrations & Query Patterns",
+      "summary": "How Flask-SQLAlchemy binds SQLAlchemy models and sessions to the application, how Flask-Migrate/Alembic versions the schema, and the query patterns — eager loading, pagination, bulk operations, commit discipline — that keep a Flask data layer correct under real load.",
+      "key_points": [
+        "db.session.add() only stages objects; nothing persists until db.session.commit() — and a failed commit requires rollback before the session is usable again",
+        "Flask-Migrate wraps Alembic: flask db migrate generates revisions from model changes, flask db upgrade applies them; review autogenerated revisions before running",
+        "relationship lazy loading reproduces the N+1 pattern in Flask too — use lazy='selectin'/joined eager loading (options(selectinload(...))) on hot paths",
+        "Uniqueness is enforced by the database constraint; catch IntegrityError and roll back — pre-checks alone race",
+        "Queries belong behind the app context: db operations outside an app/request context (CLI, background jobs) must push one explicitly"
+      ],
+      "scenarios": [
+        {
+          "id": "flask-sc11",
+          "title": "The import that vanished",
+          "situation": "A bulk import script adds hundreds of Product objects via db.session.add() inside a loop. It runs without errors, yet the table is empty afterwards.",
+          "prompt": "Why is the table empty?",
+          "evidence": [],
+          "choices": [
+            "add() only works for single objects; loops need merge() per row",
+            "Flask-SQLAlchemy commits automatically only in views, so scripts must call flush() at the end — flush makes changes permanent",
+            "The objects were staged but never committed — without db.session.commit() the transaction rolls back when the session closes",
+            "The script ran outside an app context, so the adds were silently discarded"
+          ],
+          "answer": 2,
+          "why": "The session is a unit of work: add() registers intent, commit() makes it durable. flush() sends SQL within the transaction (useful for generated IDs) but is not a commit — conflating the two is exactly how imports 'succeed' while writing nothing.",
+          "hint": "Staged is not saved. Which call ends the transaction?",
+          "objectives": [
+            "Domain — Sessions: commit discipline"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc12",
+          "title": "The page of a thousand queries",
+          "situation": "A Flask page lists orders with their customers and line items; the SQLAlchemy engine log shows over a thousand SELECTs for one request.",
+          "prompt": "What is the diagnosis and fix?",
+          "evidence": [],
+          "choices": [
+            "The database needs more indexes on the foreign keys — index scans will merge the queries",
+            "SQLAlchemy always queries per object; move the list to raw SQL files",
+            "Cache the rendered page for an hour so the thousand queries run rarely",
+            "N+1 from lazy relationship loading — eager-load with selectinload/joinedload options on the query (or set relationship lazy strategies) so related data arrives in a bounded number of queries"
+          ],
+          "answer": 3,
+          "why": "Each attribute access on a lazily loaded relationship fires its own SELECT — the pattern is identical to Django's. Eager loading strategies fetch relations in one JOIN or one batched IN query; indexing makes each of the thousand queries faster without reducing their number.",
+          "hint": "One list, three relations, a thousand round trips. What loading strategy bounds it?",
+          "objectives": [
+            "Domain — Query patterns: eager loading and N+1"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "flask-sc13",
+          "title": "Schema change, no migration",
+          "situation": "A developer adds a column to a model and deploys. Production errors with 'no such column' — the model changed but the database never did.",
+          "prompt": "What workflow was skipped?",
+          "evidence": [],
+          "choices": [
+            "The Flask-Migrate/Alembic step: generate a revision (flask db migrate), review it, and apply it as part of deployment (flask db upgrade) — models do not alter live databases by themselves",
+            "Restarting the app twice — SQLAlchemy creates missing columns on the second boot",
+            "db.create_all() in the deploy script — it adds columns to existing tables",
+            "The column exists but under a different name; rename it in the model to match"
+          ],
+          "answer": 0,
+          "why": "create_all() only creates missing tables; it never alters existing ones. Versioned migrations are the mechanism that evolves a live schema in step with code, in the same expand-then-contract discipline as any framework.",
+          "hint": "Models describe intent. What artefact applies intent to a live database?",
+          "objectives": [
+            "Domain — Migrations: Flask-Migrate/Alembic workflow"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc14",
+          "title": "The session that stayed broken",
+          "situation": "After one IntegrityError during a signup race, every subsequent request in that worker fails with PendingRollbackError, even for unrelated queries.",
+          "prompt": "What must the error path do?",
+          "evidence": [],
+          "choices": [
+            "Restart the worker process — a poisoned session cannot be recovered",
+            "Catch the IntegrityError, call db.session.rollback() to clear the failed transaction, then translate the error into a user-facing duplicate-account response — a failed session is unusable until rolled back",
+            "Retry the same commit in a loop until the race resolves itself",
+            "Switch the endpoint to a fresh engine per request so sessions never persist"
+          ],
+          "answer": 1,
+          "why": "A failed flush/commit leaves the session in a failed state by design; SQLAlchemy refuses further work until rollback acknowledges the failure. The duplicate itself is decided by the database constraint — the rollback-plus-message pattern is the complete handling.",
+          "hint": "After a failed transaction, what is the session's state — and what resets it?",
+          "objectives": [
+            "Domain — Sessions: IntegrityError and rollback"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "flask-sc15",
+          "title": "The CLI command with no context",
+          "situation": "A custom flask command that imports products crashes with 'Working outside of application context' when it touches db.session, although the same code works in views.",
+          "prompt": "Why, and what is the fix?",
+          "evidence": [],
+          "choices": [
+            "Import db from the views module so the context travels with it",
+            "Set FLASK_APP and the context is created at import time for all code paths",
+            "Views run inside a pushed app context; CLI/background code must establish one itself — define the command with @app.cli.command (which pushes context) or wrap the work in 'with app.app_context():'",
+            "Database access from CLI is unsupported; expose an HTTP endpoint and curl it"
+          ],
+          "answer": 2,
+          "why": "Flask's context locals (current_app, g, the scoped session) exist only while a context is pushed — the request lifecycle pushes one per request, and everything else (CLI, cron-invoked scripts, task workers) must push its own. This is the factory pattern's other dividend: you can always build an app to push.",
+          "hint": "Who pushes the context in a request? Who must push it everywhere else?",
+          "objectives": [
+            "Domain — Contexts: app context outside requests"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "flask-auth",
+      "name": "Sessions, Authentication & Flask-Login",
+      "summary": "How Flask's signed-cookie sessions work and where their limits are, how Werkzeug hashes passwords, and how Flask-Login manages identity loading, login_required protection, remember-me and session protection. Flask ships no user model — the decisions here are the security model.",
+      "key_points": [
+        "Flask sessions are signed (not encrypted) client-side cookies: contents are readable by the user, integrity-protected by SECRET_KEY — never store secrets or trust client-held values for authorization",
+        "Werkzeug generate_password_hash/check_password_hash provide salted slow hashing (scrypt by default in current Werkzeug) — the only acceptable password storage",
+        "Flask-Login needs a user_loader callback, an id from get_id(), login_user/logout_user, and @login_required; unauthorized handlers decide between 401 and a login redirect",
+        "Session cookie hardening: SESSION_COOKIE_SECURE, HTTPONLY and SAMESITE set for production; SECRET_KEY from the environment, rotatable with fallbacks",
+        "Flask has no built-in CSRF protection for plain forms — Flask-WTF's CSRFProtect (or per-form tokens) is the standard addition"
+      ],
+      "scenarios": [
+        {
+          "id": "flask-sc16",
+          "title": "Hashing in Flask",
+          "situation": "A registration view is about to store passwords. Options on the table: hashlib.sha256, Fernet encryption so support can recover accounts, or Werkzeug's helpers.",
+          "prompt": "Which approach is correct?",
+          "evidence": [],
+          "choices": [
+            "SHA-256 with a per-app salt stored in config — a standard hash plus salt is sufficient",
+            "Fernet encryption — recoverability is a support requirement that outweighs leak risk",
+            "Store the hash of the password plus the hash of the username as a second factor",
+            "generate_password_hash() at registration and check_password_hash() at login — Werkzeug's salted, deliberately slow hashing; passwords must be unrecoverable, including by you"
+          ],
+          "answer": 3,
+          "why": "Fast hashes fall to GPU brute force in hours once leaked; reversible encryption falls with its key. Salted slow hashing is the control designed for exactly this threat, and 'support recovery' is served by reset flows, not by recoverable storage.",
+          "hint": "If the users table leaked, how long until attackers hold the passwords?",
+          "objectives": [
+            "Domain — Password storage: Werkzeug hashing"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc17",
+          "title": "The session that told everyone",
+          "situation": "A developer stores the user's full record — including their admin flag as last fetched — inside Flask's session cookie 'to save a database hit', and checks the flag from the cookie on each request.",
+          "prompt": "What are the two problems?",
+          "evidence": [],
+          "choices": [
+            "Flask session data is signed but not encrypted — it is readable by the client — and authorization must be re-derived from the server-side record, not trusted from a client-carried (and stale) copy; store only the user id and load the user per request (Flask-Login's pattern)",
+            "Cookies are limited to 4KB, so the record should be compressed before storing",
+            "The flag is fine in the cookie as long as the cookie is marked HttpOnly",
+            "The real problem is performance: deserializing the record each request is slow"
+          ],
+          "answer": 0,
+          "why": "Signing proves the cookie was not forged — provided SECRET_KEY is secret — but it does not make contents private, nor does it refresh stale authorization. Flask-Login's design (store the id, user_loader fetches fresh state) exists precisely to avoid both traps.",
+          "hint": "Signed means tamper-evident. Does it mean private, or current?",
+          "objectives": [
+            "Domain — Sessions: signed cookies and their limits"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "flask-sc18",
+          "title": "The loader that wasn't there",
+          "situation": "Flask-Login is installed and login_user() runs at sign-in, but every @login_required page redirects to login immediately, even in the same session.",
+          "prompt": "What is missing?",
+          "evidence": [],
+          "choices": [
+            "SESSION_COOKIE_SECURE must be False on localhost for the login cookie to persist",
+            "The @login_manager.user_loader callback that turns the session's stored user id back into a user object on each request — without it Flask-Login cannot restore identity",
+            "login_required only works with blueprints registered before Flask-Login is initialised",
+            "Remember-me must be enabled or the session identity expires with the response"
+          ],
+          "answer": 1,
+          "why": "Flask-Login deliberately stores only an id in the session; loading the user is your code, supplied via user_loader. Skip it and the framework has an id it cannot resolve — so every protected page correctly treats the visitor as anonymous.",
+          "hint": "Identity is stored as an id. What translates the id back into a user?",
+          "objectives": [
+            "Domain — Flask-Login: user_loader"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc19",
+          "title": "CSRF — Flask doesn't ship it",
+          "situation": "A security review notes the app's state-changing HTML forms accept POSTs with no anti-CSRF token, and that Flask never complains. The team assumed the framework handled it.",
+          "prompt": "What is the correct response?",
+          "evidence": [],
+          "choices": [
+            "SameSite=Lax on the session cookie fully replaces CSRF tokens, so no change is needed",
+            "Flask enables CSRF automatically when SECRET_KEY is set — the finding is a false positive",
+            "Add Flask-WTF's CSRFProtect (or per-form CSRF via Flask-WTF forms) across the app — Flask core intentionally leaves CSRF to extensions, and cookie-authenticated forms need tokens",
+            "Only JSON APIs need CSRF thinking; HTML forms are protected by the browser's origin policy alone"
+          ],
+          "answer": 2,
+          "why": "Unlike Django, Flask has no CSRF middleware in core — a deliberate minimal-core choice that makes the extension part of a secure baseline, not an optional extra. SameSite cookies are a useful layer, not a substitute for tokens on state-changing forms.",
+          "hint": "Which framework component checks the token here? (Trick: there isn't one until you add it.)",
+          "objectives": [
+            "Domain — Security: CSRF via Flask-WTF"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "flask-sc20",
+          "title": "Secrets in the repo",
+          "situation": "The app's SECRET_KEY is a literal string committed to git three years ago and shared by every environment including production. Sessions still 'work'.",
+          "prompt": "What must happen?",
+          "evidence": [],
+          "choices": [
+            "Nothing — session cookies are encrypted, so the key's exposure is harmless",
+            "Just delete the key from the current file; git history exposure does not matter",
+            "Change the key in production only and accept all users being logged out silently with no fallback plan",
+            "Rotate the key: move it to environment/secret management per environment, deploy with the old key as a fallback for unsigning existing cookies (SECRET_KEY_FALLBACKS), then drop the compromised key — a leaked signing key means forgeable sessions"
+          ],
+          "answer": 3,
+          "why": "SECRET_KEY is the integrity root for every signed cookie the app issues; a copy in git history is a copy in the wild. Rotation with fallbacks preserves live sessions during the change; pretending history is not exposure leaves session forgery open indefinitely.",
+          "hint": "What does possession of the signing key let an attacker mint?",
+          "objectives": [
+            "Domain — Secrets: SECRET_KEY management and rotation"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "flask-structure",
+      "name": "Blueprints & Structuring Larger Applications",
+      "summary": "How blueprints decompose a growing Flask app into feature modules with their own routes, templates, static assets and error handlers, how the factory wires extensions (init_app) without circular imports, and the project layouts that keep a Flask codebase navigable past tutorial size.",
+      "key_points": [
+        "A blueprint is a deferred mini-application: routes, template/static folders, error handlers and CLI commands recorded, then activated by register_blueprint with an optional url_prefix",
+        "Extensions follow init_app: instantiate unbound (db = SQLAlchemy()) at module level, bind inside create_app — this avoids circular imports and supports multiple app instances",
+        "Structure by feature (each blueprint a package with views/models/forms) scales better than structure by file type as the app grows",
+        "Blueprint-level error handlers and before_request functions scope behaviour; app-level ones apply globally — choose the scope deliberately",
+        "Circular imports are the classic Flask scaling failure: models import extensions from a neutral module, views import models, blueprints import views — never the reverse at import time"
+      ],
+      "scenarios": [
+        {
+          "id": "flask-sc21",
+          "title": "The 2,000-line app.py",
+          "situation": "A single app.py holds 40 routes for storefront, account, admin and API concerns. Every change risks unrelated breakage and two developers cannot edit without conflicts.",
+          "prompt": "What is the structural refactor?",
+          "evidence": [],
+          "choices": [
+            "Split by feature into blueprints — one package per concern with its own routes/templates — registered on the app from the factory with url_prefixes where appropriate",
+            "Split app.py alphabetically into app_a.py and app_b.py and import both",
+            "Move all routes into one views.py and all logic into one utils.py — two files is structure enough",
+            "Adopt microservices immediately; a monolith cannot be organised internally"
+          ],
+          "answer": 0,
+          "why": "Blueprints are Flask's module system: they group everything a feature needs and register atomically. Splitting by file type keeps every feature scattered across the same few giant files; splitting by feature makes each concern independently navigable and testable.",
+          "hint": "What unit groups a feature's routes, templates and handlers into one place?",
+          "objectives": [
+            "Domain — Blueprints: decomposing an application"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc22",
+          "title": "The circular import",
+          "situation": "After restructuring, importing the app fails: extensions.py imports models for a helper, models import db from extensions, and views import both. Python reports partially initialised modules.",
+          "prompt": "What pattern resolves this?",
+          "evidence": [],
+          "choices": [
+            "Import inside every function body throughout the codebase so module order stops mattering",
+            "Keep extensions unbound and neutral: create db = SQLAlchemy() in an extensions module that imports nothing from the app, have models import db from there, and bind everything with init_app inside the factory",
+            "Merge extensions and models into one file so the cycle has nowhere to form",
+            "Use importlib to load modules in a hand-maintained order at startup"
+          ],
+          "answer": 1,
+          "why": "init_app exists precisely to break this cycle: extension objects are created without an app and without app imports, then bound to the app the factory builds. Function-level imports hide the cycle while keeping its fragility; a disciplined dependency direction removes it.",
+          "hint": "Which module in the cycle is allowed to import nothing from the app?",
+          "objectives": [
+            "Domain — Structure: extensions and circular imports"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "flask-sc23",
+          "title": "Admin errors, storefront page",
+          "situation": "The admin blueprint's error handler for 403 renders the storefront's generic error page because an app-level handler was registered first and 'wins'. The team wants admin errors branded for admin.",
+          "prompt": "What scoping achieves this?",
+          "evidence": [],
+          "choices": [
+            "Blueprints cannot have error handlers; duplicate the app under a second Flask instance for admin",
+            "Check request.blueprint inside the global handler and branch templates there for every blueprint",
+            "Register the handler on the admin blueprint itself (@bp.errorhandler / bp.app_errorhandler chosen deliberately) — blueprint error handlers handle errors raised within that blueprint, while app-wide handlers are the fallback",
+            "Rename the admin error template to 403.html so Flask prefers it by filename"
+          ],
+          "answer": 2,
+          "why": "Flask's handler lookup respects scope: blueprint handlers fire for errors from that blueprint's views, app handlers cover the rest, and app_errorhandler on a blueprint explicitly opts into global scope. Branching globals by hand re-implements that lookup, badly.",
+          "hint": "Scope is the feature. Which registration puts the handler at admin scope?",
+          "objectives": [
+            "Domain — Blueprints: scoped error handlers"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc24",
+          "title": "Two apps, one process",
+          "situation": "A test suite needs to run the app with a testing config and a staging config in the same process; a module-level 'app = Flask(__name__)' with config baked in makes the second instance impossible.",
+          "prompt": "What design was skipped?",
+          "evidence": [],
+          "choices": [
+            "Environment variables read at import time — set them differently before each import",
+            "Copy the project to a second directory for the second configuration",
+            "Monkeypatch app.config between test classes and reset it in tearDown",
+            "The application factory: create_app(config) builds independent instances with their own config, extensions and blueprints — module-level singletons hard-code one configuration forever"
+          ],
+          "answer": 3,
+          "why": "Independent instances are the factory's reason to exist — testing, CLI tooling and multi-config processes all depend on them. A global app object couples configuration to import order, which is why the failures appear exactly when a suite grows.",
+          "hint": "What must be callable twice with different arguments?",
+          "objectives": [
+            "Domain — App factory: multiple instances and testing"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc25",
+          "title": "Where does this route live?",
+          "situation": "New hires cannot find handlers: routes for one feature are spread across app.py, two 'misc' modules and a blueprint registered with three different prefixes in different places.",
+          "prompt": "What convention fixes discoverability?",
+          "evidence": [],
+          "choices": [
+            "One blueprint package per feature, registered once in the factory with a single clear url_prefix, with the feature's views/models/templates inside its package — a route's URL then predicts its file location",
+            "A central ROUTES.md document listing every handler's file, updated by hand",
+            "Naming all view functions with the file name as a prefix",
+            "A single urls.py importing every view — centralisation equals discoverability"
+          ],
+          "answer": 0,
+          "why": "Discoverability comes from structure that mirrors the URL space, maintained by the code itself. Hand-maintained maps rot; a per-feature package with one registration point makes the mapping mechanical: /billing/... lives in the billing package.",
+          "hint": "If a stranger guesses a file path from a URL, how often should they be right?",
+          "objectives": [
+            "Domain — Structure: feature packages and registration"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "flask-testing-deploy",
+      "name": "Testing, Error Handling, Logging & Deployment",
+      "summary": "How Flask apps are tested with the test client and fixtures, how error handlers and logging are centralised for production observability, and how the app is actually served — a real WSGI server behind a proxy, debug off, configuration from the environment. The dev server is not a deployment.",
+      "key_points": [
+        "app.test_client() exercises the full WSGI stack without a server; the app factory plus fixtures (app/client/context) is the standard pytest layout",
+        "Never ship debug mode: the Werkzeug debugger is interactive code execution for anyone who reaches it — DEBUG off, and errors handled by handlers + logging",
+        "app.logger inherits Python logging; configure handlers/levels for production and log request context — print() is invisible in production",
+        "Production serving is gunicorn/uWSGI behind a reverse proxy with static files served by the proxy/CDN; flask run/app.run is development-only",
+        "Configuration per environment via environment variables/instance config; fail fast on missing SECRET_KEY or database URL rather than defaulting silently"
+      ],
+      "scenarios": [
+        {
+          "id": "flask-sc26",
+          "title": "The debugger incident",
+          "situation": "A deployed Flask app is found running with debug=True 'temporarily, for a demo'. The interactive debugger console is reachable on error pages.",
+          "prompt": "How serious is this, and what is the immediate action?",
+          "evidence": [],
+          "choices": [
+            "Low risk — the debugger PIN makes it equivalent to a login page",
+            "Critical: the Werkzeug debugger allows code execution from the browser (PIN-protected but not a production control) — disable debug immediately, redeploy behind a real WSGI server, and treat the exposure as an incident to review",
+            "Acceptable for internal demos as long as the URL is not shared widely",
+            "The debugger is only a risk if reloader is also on; debug alone is fine"
+          ],
+          "answer": 1,
+          "why": "The debugger is a development REPL attached to your production process: its PIN has documented weaknesses and was never designed as a security boundary. Debug off plus gunicorn is not hardening theatre — it is the line between an error page and remote code execution.",
+          "hint": "What can a visitor type into that console?",
+          "objectives": [
+            "Domain — Deployment: debug mode risk"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc27",
+          "title": "print() debugging in production",
+          "situation": "Production issues are 'debugged' by SSHing in and reading gunicorn's stdout, where print statements, tracebacks and startup messages interleave with no levels, timestamps or request correlation.",
+          "prompt": "What is the production-grade setup?",
+          "evidence": [],
+          "choices": [
+            "More print statements with prefixes like 'DEBUG>>>' so they can be grepped",
+            "Write logs to a text file in the app directory from each view with open()",
+            "Use structured logging via app.logger / the logging module — configured handlers, levels and formatting with request context — and register error handlers that log exceptions centrally while returning clean error responses",
+            "Rely on the proxy's access log — application logs are optional"
+          ],
+          "answer": 2,
+          "why": "Logging is infrastructure: levels separate signal from noise, handlers route to aggregation, and central error handling guarantees every 500 is captured with context instead of depending on a developer remembering a print. Stdout archaeology does not scale past one developer and one server.",
+          "hint": "Can you find, alert on, and correlate an error you never structured?",
+          "objectives": [
+            "Domain — Logging: app.logger and error handling"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "flask-sc28",
+          "title": "Tests that need a server",
+          "situation": "The team's Flask tests spin up a real server on a port and hit it with requests; they flake on port conflicts and are too slow to run on every commit.",
+          "prompt": "What is the standard replacement?",
+          "evidence": [],
+          "choices": [
+            "Keep the server but pick random ports per test run",
+            "Mock every view function so no HTTP layer is involved at all",
+            "Run the suite nightly only — slow tests are a scheduling problem",
+            "Use app.test_client() (with pytest fixtures providing app and client) — it drives the full WSGI app in-process: fast, port-free, with session/cookie handling and direct access to app context for setup"
+          ],
+          "answer": 3,
+          "why": "The test client exists to exercise routing, middleware-equivalent hooks, views and responses without sockets. Mocking views tests your mocks; nightly-only suites stop being a safety net. In-process tests are the fast, deterministic middle ground Flask was designed for.",
+          "hint": "What can drive the whole app without opening a port?",
+          "objectives": [
+            "Domain — Testing: the test client and fixtures"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc29",
+          "title": "flask run in production",
+          "situation": "A service is 'deployed' as flask run on a VPS, serving app static files itself, restarting when someone remembers. Load spikes kill it weekly.",
+          "prompt": "What is the correct serving shape?",
+          "evidence": [],
+          "choices": [
+            "gunicorn (or uWSGI) running the app created by the factory, behind nginx/a load balancer that terminates TLS and serves static files, under a process supervisor — flask run is a development server, explicitly not production-grade",
+            "flask run with --host=0.0.0.0 and more threads via environment variable",
+            "The built-in server is fine if the VPS has enough RAM — upgrade the instance",
+            "Put flask run behind the proxy unchanged; the proxy supplies the missing robustness"
+          ],
+          "answer": 0,
+          "why": "Werkzeug's dev server prioritises developer ergonomics (reloader, debugger) over throughput, hardening and process management. The gunicorn-plus-proxy shape is the documented production baseline and fixes static serving and supervision at the same time.",
+          "hint": "Which part of this stack was labelled 'do not use in production' by its own docs?",
+          "objectives": [
+            "Domain — Deployment: WSGI serving"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "flask-sc30",
+          "title": "The config that travels",
+          "situation": "An app reads its database URL and SECRET_KEY from a config.py committed to the repo. Staging and production share the file — and the production database URL is in git history.",
+          "prompt": "What pattern replaces this?",
+          "evidence": [],
+          "choices": [
+            "One config file per environment committed in separate private repos",
+            "Configuration from the environment (and instance folder / secret manager): code ships identical artefacts per environment, secrets are injected at runtime, and missing required values fail startup loudly",
+            "Encrypt config.py with a password stored in a second committed file",
+            "Keep the file but add it to .gitignore from now on — history is already written, so accept it"
+          ],
+          "answer": 1,
+          "why": "Twelve-factor config is what makes one artefact promotable and keeps credentials out of version control, where they are effectively published. Failing fast on missing secrets turns a silent staging-database-in-production incident into a startup error.",
+          "hint": "If the repo leaked tomorrow, what else would leak with it?",
+          "objectives": [
+            "Domain — Configuration: environment-based config"
+          ],
+          "mins": 4
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "flask-fundamentals",
+      "title": "The Factory, the Contexts and the Request Lifecycle",
+      "concepts": [
+        "Flask applications are built, not declared. create_app() assembles an instance: load configuration, initialise extensions with init_app, register blueprints, attach error handlers. Because construction is a function, tests build throwaway apps with testing config, CLI commands build their own, and no module-level state decides what 'the app' is. Any global app object in a growing project is a factory that was skipped.",
+        "Two contexts govern a request. The application context makes current_app and g available and owns the database session's scope; the request context adds request, session and url building. Flask pushes both for each request and pops them after — which is why code in background threads, CLI commands and task workers must push an app context explicitly, and why 'working outside of application context' is a lifecycle error, not an import error.",
+        "Configuration is layered deliberately: defaults in code, a config object or file per environment, instance-folder config for machine-local values, and environment variables for secrets and deployment specifics. The factory is where layers are applied in order. SECRET_KEY is the load-bearing value — it signs sessions — and it belongs to the environment, never to the repository.",
+        "Routing compiles URL rules with converters into the URL map. A converter validates shape and converts type before your view runs, so views receive an int id, not a string to defensively convert. endpoint names — module-level for plain views, blueprint-namespaced for blueprint views — are what url_for reverses; BuildError is the router telling you the name you used is not the name that was registered.",
+        "Responses are values. A view may return a string, a dict or list (serialized as JSON), a tuple pinning status and headers, a Response object for streaming or file sends, or redirect()/abort() shortcuts that raise the appropriate control flow. Choosing the explicit form for the case — jsonify for APIs, send_file for downloads, tuples for status-critical returns — keeps content types and semantics correct by construction."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "def create_app(config=None):\n    app = Flask(__name__)\n    app.config.from_prefixed_env()      # FLASK_SECRET_KEY etc.\n    if config: app.config.update(config)\n    db.init_app(app)                    # unbound extension, bound here\n    app.register_blueprint(shop, url_prefix='/shop')\n    return app\n\n@shop.route('/orders/<int:order_id>')\ndef order_detail(order_id):           # arrives as int\n    email = request.args.get('email') # query string only\n    return {'id': order_id}           # auto-JSON response"
+      },
+      "pitfalls": [
+        "Reading request.args for POSTed form data (or request.form for query strings) and debugging the resulting None",
+        "Referencing current_app, g or db.session outside any pushed context in scripts and background jobs",
+        "Hardcoding SECRET_KEY or config in source 'temporarily' — temporaries in git are permanent"
+      ],
+      "try_it": "Write create_app() with two config dicts (dev/test), register one blueprint with an <int:> route, and run the same test-client assertion against both instances to prove they are independent. Then call a db-touching function from a plain script and fix the resulting context error by pushing app_context."
+    },
+    {
+      "domain_id": "flask-templates",
+      "title": "Jinja in Flask: Escaping, Inheritance and Blueprint Assets",
+      "concepts": [
+        "Jinja2 renders with autoescaping enabled for HTML templates in Flask: {{ value }} entity-escapes markup characters, so user text displays as text. The escape hatch — |safe and Markup — is a trust assertion about that specific string. A codebase should be able to list every |safe occurrence and justify each; 'the bio looked wrong' is not a justification, it is the protection being mistaken for a bug.",
+        "Inheritance organises templates the way base classes organise code. base.html owns the document: head, navigation, flash message region, footer, and named blocks for title and content. Page templates extend it and fill blocks; partials (a product card, a pagination control) are included where needed. The practical test: changing the navigation is a one-file edit, and a new page starts from the skeleton instead of from a copy of another page.",
+        "url_for is the only URL author. For static files it consults the static route (app or blueprint) and any configured CDN host; for views it reverses endpoint names. Hardcoded hrefs encode today's mount point, today's blueprint prefixes, today's everything — and break silently when any of them change, which is why template reviews treat a literal '/static/' as a defect.",
+        "Blueprints carry their own template and static folders, searched in a defined order after the app's. That lets a feature ship its templates with its code — and creates a shadowing rule to know: a template name in the app folder wins over the same name in a blueprint folder, so name collisions are resolved, not random. Namespacing blueprint templates in subfolders (admin/dashboard.html) avoids accidental collisions in large projects.",
+        "Flashed messages and context processors are the connective tissue: flash() queues one-shot messages into the session for the next render, and context processors inject shared values (current year, navigation data, the logged-in user summary) into every template without each view repeating them. Both keep views lean and templates presentational."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "{# base.html #}\n<title>{% block title %}Shop{% endblock %}</title>\n<link rel=\"stylesheet\"\n      href=\"{{ url_for('static', filename='site.css') }}\">\n<nav>... shared chrome ...</nav>\n{% block content %}{% endblock %}\n{# page.html #}\n{% extends 'base.html' %}\n{% block title %}{{ product.name }}{% endblock %}\n{% block content %}\n  <h1>{{ product.name }}</h1>   {# autoescaped #}\n  <a href=\"{{ url_for('admin.dashboard') }}\">admin</a>\n{% endblock %}"
+      },
+      "pitfalls": [
+        "|safe applied to user content during a 'quick fix' — the stored-XSS hole outlives the ticket",
+        "Hardcoded static paths or hrefs that break when the app gains a prefix or a CDN",
+        "Blueprint template name collisions silently rendering the app-level template instead"
+      ],
+      "try_it": "Convert a standalone page into base + child templates, move its CSS link to url_for('static', ...), and mount the app under a prefix (or rename a blueprint prefix) to watch the url_for version survive and a hardcoded version break. Audit the templates for |safe and write one sentence justifying each remaining use."
+    },
+    {
+      "domain_id": "flask-data",
+      "title": "Sessions Are Transactions: Flask-SQLAlchemy and Alembic Discipline",
+      "concepts": [
+        "The scoped session is a unit of work, not a pipe to the database. add(), delete() and attribute edits accumulate; flush() sends SQL inside the open transaction; commit() ends it durably; rollback() abandons it. Every failure mode in this domain is a confusion among those verbs — imports that never commit, sessions reused after a failed commit without rollback, flush mistaken for permanence.",
+        "Flask-Migrate turns Alembic into flask db commands, but autogeneration is a draft, not a decision. Renames look like drop-plus-add (data loss) to the autodetector; server defaults, data backfills and index choices need human review. Read every generated revision line by line before upgrade touches a database you care about — the migration file is the change, the models are only its motivation.",
+        "Eager loading is query budgeting. lazy relationships charge one query per object touched — invisible in development with five rows, fatal with five thousand. selectinload (one extra IN query) suits collections; joinedload (a JOIN) suits single-valued relations and filtered lists need care with duplicates. Decide the loading strategy where the query is written, using the page's actual access pattern as the spec.",
+        "Integrity belongs to the database. Unique constraints, foreign keys and check constraints hold for every writer — web views, CLI imports, future services. Application code's job is translation: catch IntegrityError, roll back, and produce the friendly error. Any design where correctness depends on a pre-check SELECT is a race condition with good intentions.",
+        "Contexts bound the session's life. The scoped session is tied to the app context Flask pushes per request and removes on teardown — which also returns connections to the pool. Long-running jobs should push their own context per unit of work and commit in batches, rather than holding one transaction (and one connection, and its locks) across an entire import."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "from sqlalchemy import select\nfrom sqlalchemy.orm import selectinload\n\n# Bounded queries: orders + customers + items in 3 SELECTs\nstmt = (select(Order)\n        .options(selectinload(Order.items),\n                 selectinload(Order.customer))\n        .order_by(Order.id.desc()).limit(50))\norders = db.session.execute(stmt).scalars().all()\n\ntry:\n    db.session.add(User(email=email)); db.session.commit()\nexcept IntegrityError:\n    db.session.rollback()   # session unusable until this\n    flash('That email is already registered.')"
+      },
+      "pitfalls": [
+        "Forgetting commit() after add() — or assuming flush() persisted anything",
+        "Running an autogenerated migration unread, letting a rename become drop-and-recreate",
+        "Holding one session/transaction across a long batch job, accumulating locks and memory"
+      ],
+      "try_it": "Seed 200 orders with items, turn on SQLAlchemy echo (or count queries via an event listener), and load the order list three ways: lazy, joinedload, selectinload. Record query counts and result correctness for each. Then add a column to a model, generate the migration, and annotate every operation in the file with what it does to existing data before running upgrade."
+    },
+    {
+      "domain_id": "flask-auth",
+      "title": "Identity in a Framework That Ships None: Sessions and Flask-Login",
+      "concepts": [
+        "Flask's session is a signed cookie: the data travels with the client, integrity-protected by itsdangerous using SECRET_KEY, but readable by anyone who holds it. Two design rules follow. Keep the payload minimal — an id, flags that are safe to know — and never let a client-carried value authorize anything by itself; the server re-derives authority from its own records on each request.",
+        "Password storage is Werkzeug's job: generate_password_hash produces a salted, iterated hash (scrypt by default in current Werkzeug, with the method recorded in the hash string so algorithms can evolve), and check_password_hash verifies in constant shape. The user model stores the hash in a password_hash column; the plaintext exists only as a local variable during registration and login.",
+        "Flask-Login supplies the missing session-identity machinery around your user model: a user_loader that resolves the stored id, login_user/logout_user that manage the session (including key regeneration), current_user as a per-request proxy, and @login_required to gate views. The UserMixin supplies the expected interface (is_authenticated, get_id) so your model stays a model.",
+        "Protection has layers beyond the happy path: session_protection watches for client fingerprint changes, remember-me cookies extend sessions with their own tokens and risks, and the unauthorized handler decides per area — redirect browsers to a login page with a next parameter, answer API clients with 401. Conflating those audiences produces APIs that return HTML login pages to JSON clients.",
+        "CSRF is the notable absence. Cookie-based identity plus state-changing forms equals CSRF exposure, and Flask core ships no token machinery — Flask-WTF's CSRFProtect is the conventional baseline, generating per-session tokens validated on every unsafe method. Knowing what your framework does not do is part of knowing the framework."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "class User(UserMixin, db.Model):\n    id = db.Column(db.Integer, primary_key=True)\n    email = db.Column(db.String, unique=True, nullable=False)\n    password_hash = db.Column(db.String(256), nullable=False)\n    def set_password(self, raw):\n        self.password_hash = generate_password_hash(raw)\n    def check_password(self, raw):\n        return check_password_hash(self.password_hash, raw)\n\n@login_manager.user_loader\ndef load_user(user_id):\n    return db.session.get(User, int(user_id))\n\n@app.route('/account')\n@login_required\ndef account(): return render_template('account.html')"
+      },
+      "pitfalls": [
+        "Storing anything sensitive or authoritative in the signed-but-readable session cookie",
+        "Leaving CSRF unaddressed because 'Flask never warned us' — core silence is a design choice, not coverage",
+        "Rolling a custom login system instead of Flask-Login, then re-discovering session fixation and loader edge cases"
+      ],
+      "try_it": "Implement registration and login with Werkzeug hashing and Flask-Login, then inspect your own session cookie in the browser and decode it — list everything you can read. Move anything sensitive you find out of the session, enable CSRFProtect, and verify a token-less POST is rejected with 400."
+    },
+    {
+      "domain_id": "flask-structure",
+      "title": "Blueprints and the Architecture of a Growing Flask App",
+      "concepts": [
+        "A blueprint records, a factory assembles. Blueprint objects collect routes, error handlers, template filters, CLI commands and before/after hooks without an app; register_blueprint binds them, optionally under a url_prefix and subdomain. This two-phase design is why a feature can be developed, tested and even reused as a package before the application that hosts it exists.",
+        "Dependency direction is the whole game. A neutral extensions module creates unbound extension objects and imports nothing from the project. Models import extensions. Views import models and forms. Blueprints import views. The factory imports everything and assembles. Every circular import in a Flask codebase is a violation of that direction somewhere — usually a model or extension reaching back into the application package.",
+        "Feature packages beat type folders past a modest size. A billing package containing its blueprint, views, forms, models and templates can be understood, tested and changed in isolation; a layout with all models in one file and all views in another forces every feature change to edit the same shared files. Flask does not impose either — which is exactly why the convention must be chosen and held deliberately.",
+        "Configuration and registration order in the factory deserve review-level attention: config first (extensions read it at init), extensions next, then blueprints, then app-wide error handlers and shell context. A surprising share of 'Flask is flaky' reports are ordering — a blueprint registered before an extension it assumes, a handler attached after routes were already bound.",
+        "Testing mirrors structure. With a factory and feature blueprints, tests can build an app with only the relevant blueprint registered, or the full app with testing config, using fixtures. Structure that cannot be instantiated in pieces cannot be tested in pieces — the test suite is an early-warning instrument for architectural drift."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "shop/\n  __init__.py        # create_app() only\n  extensions.py      # db, login_manager — imports nothing local\n  billing/\n    __init__.py      # bp = Blueprint('billing', __name__)\n    views.py  forms.py  models.py  templates/\n  storefront/\n    __init__.py  views.py  templates/\n# factory:\napp.register_blueprint(billing.bp, url_prefix='/billing')\napp.register_blueprint(storefront.bp)\n# endpoint: 'billing.invoice_detail'"
+      },
+      "pitfalls": [
+        "Importing the app (or views) from models/extensions — the first step of every circular-import spiral",
+        "One giant 'main' blueprint plus token blueprints elsewhere: structure that exists only on paper",
+        "Creating extension objects bound to a global app at import time, defeating the factory"
+      ],
+      "try_it": "Take a single-file Flask app of even 150 lines and restructure it: extensions module, two feature blueprints with prefixes, factory assembly. Keep every URL and response byte-identical (prove it with the existing tests or curl diffs). Note precisely which import lines had to change direction."
+    },
+    {
+      "domain_id": "flask-testing-deploy",
+      "title": "From flask run to Production: Tests, Errors, Logs and a Real Server",
+      "concepts": [
+        "The test client is the primary instrument: it dispatches requests through the whole WSGI application — routing, hooks, error handlers, teardown — in-process. Combined with factory-built app fixtures (function-scoped for isolation), it supports the testing pyramid Flask apps need: many view/endpoint tests, focused unit tests for pure logic, and database assertions against a throwaway schema. Session state, cookies and redirects are all manipulable through the client API.",
+        "Error handling is a designed surface, not an accident. Register handlers by status code for users (branded 404/500 pages; JSON shapes for API blueprints) and let unexpected exceptions propagate to the 500 handler, which logs the traceback and returns a response free of internals. abort() for expected HTTP failures; never catch broad exceptions in views to 'keep the page up' — a swallowed exception is an unlogged incident.",
+        "Logging configuration belongs in the factory: handlers (stream in containers), level per environment, and format carrying timestamp, level, logger name and request context where available. app.logger is the root most code should use; library loggers (sqlalchemy, werkzeug) are tuned separately. If an event matters at 3 a.m., it must be a log record with a level — prints and hope are not observability.",
+        "Deployment replaces every development convenience: gunicorn/uWSGI workers run the factory's app (gunicorn 'package:create_app()' or a wsgi entry), a supervisor keeps them alive, a reverse proxy terminates TLS and serves /static, and environment variables supply config. The Werkzeug reloader and debugger are disabled by the simple fact that nothing invokes them — run your production entry point locally once to prove it behaves like production.",
+        "Fail fast is a deployment feature. Startup should validate required configuration (SECRET_KEY present, database URL parseable) and refuse to boot otherwise, turning misconfiguration into a deploy-time error instead of a first-request 500. Health endpoints, migration-on-deploy sequencing, and a tested rollback path complete the baseline this lesson's scenarios keep circling."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "import logging, pytest\nfrom shop import create_app\n\n@pytest.fixture()\ndef client():\n    app = create_app({'TESTING': True,\n        'SQLALCHEMY_DATABASE_URI': 'sqlite://'})\n    with app.test_client() as c: yield c\n\ndef test_checkout_requires_login(client):\n    r = client.post('/shop/checkout')\n    assert r.status_code in (301, 302, 401)\n\n# production entry:  gunicorn 'shop:create_app()' -w 3\n# logging configured in factory; 500 handler logs + renders"
+      },
+      "pitfalls": [
+        "Tests that boot a real server on a port — slow, flaky, and unnecessary given the test client",
+        "A 500 handler that renders the traceback (or debug mode left reachable) in production",
+        "Configuration defaults that silently invent a SECRET_KEY when the environment forgets one"
+      ],
+      "try_it": "Build the pytest fixture layout for a small app (app/client/auth fixtures), write tests for one success, one validation failure, one auth refusal and one 404, and then serve the same app with gunicorn locally: confirm static files, error pages and logs all behave as they will in production."
+    }
+  ],
+  "labs": [
+    {
+      "id": "flask-lab1",
+      "domain_id": "flask-fundamentals",
+      "title": "Factory + Blueprints Starter, Proven by the Test Client",
+      "objective": "Rebuild a one-file app as a factory with two blueprints, with a passing pytest suite and identical URLs.",
+      "steps": [
+        "Create a package with create_app(), an extensions module holding an unbound db object, and two feature blueprints",
+        "Move the existing routes into the blueprints and register them with url_prefixes",
+        "Load config from environment in the factory; fail startup if SECRET_KEY is unset when not testing",
+        "Write pytest fixtures (app, client) and tests covering one route per blueprint plus a 404",
+        "Compare URLs before/after with flask routes and the test suite",
+        "Run the app with flask --app 'package:create_app' run to confirm CLI discovery works"
+      ],
+      "checks": [
+        "All pre-existing URLs respond identically (status and body)",
+        "pytest is green with no real server or port used",
+        "The app imports with no module-level application object"
+      ]
+    },
+    {
+      "id": "flask-lab2",
+      "domain_id": "flask-data",
+      "title": "Bound the Queries: Eager Loading and a Reviewed Migration",
+      "objective": "Fix an N+1 list page, then evolve the schema with a reviewed Flask-Migrate revision.",
+      "steps": [
+        "Seed 200 orders with customers and items; count queries on the list page with SQLAlchemy echo or an event listener",
+        "Apply selectinload/joinedload options appropriate to each relationship and re-count",
+        "Add a regression test asserting the query count ceiling",
+        "Add a new column to a model and generate a migration with flask db migrate",
+        "Read the generated revision; fix any drop/recreate into a safe alteration and add a server default",
+        "Apply flask db upgrade and verify old rows and the new column coexist"
+      ],
+      "checks": [
+        "List page query count is a small constant regardless of row count",
+        "Migration file contains no unintended table drops",
+        "Upgrade runs cleanly against a copy of pre-change data"
+      ]
+    },
+    {
+      "id": "flask-lab3",
+      "domain_id": "flask-auth",
+      "title": "Login Done Right: Hashing, Flask-Login and CSRF",
+      "objective": "Implement registration/login with Werkzeug hashing, Flask-Login protection, hardened cookies and CSRF coverage.",
+      "steps": [
+        "Create a User model with a password_hash column, set/check methods using Werkzeug helpers",
+        "Wire Flask-Login: user_loader, login/logout routes, one @login_required page",
+        "Set SESSION_COOKIE_SECURE/HTTPONLY/SAMESITE appropriately for the environment and SECRET_KEY from env",
+        "Install and initialise CSRFProtect; confirm forms carry tokens and token-less POSTs fail",
+        "Decode your own session cookie and list what it reveals; minimise its contents",
+        "Write tests: wrong password rejected, protected page redirects anonymous users, login persists across requests"
+      ],
+      "checks": [
+        "No plaintext or fast-hash password anywhere in the database",
+        "Token-less state-changing POST returns 400",
+        "Session cookie contains only an identifier, nothing sensitive or authoritative"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "flask-sim-1",
+      "title": "The CLI can't find the app",
+      "kind": "troubleshoot",
+      "domain_id": "flask-fundamentals",
+      "difficulty": 1,
+      "brief": "Application Setup, the App Factory, Routing & Requests in practice. A project defines only create_app() in its package, with no module-level app object. Running the Flask CLI reports it could not import the app.",
+      "steps": [
+        {
+          "symptom": "A project defines only create_app() in its package, with no module-level app object. Running the Flask CLI reports it could not import the app.",
+          "evidence": [
+            [
+              "The CLI can't find the app",
+              "How do you run this app with the CLI?"
+            ],
+            [
+              "hint",
+              "The CLI imports something. With no app object, what should it import instead?"
+            ]
+          ],
+          "options": [
+            "Point the CLI at the factory — flask --app 'shop:create_app' run (or FLASK_APP=shop:create_app) — the module:callable syntax tells Flask to call the factory",
+            "Rename the factory to make_app — the CLI looks for that exact name",
+            "Factories only work under pytest; add a module-level app = create_app() unconditionally with production config",
+            "Set FLASK_ENV=development so the CLI auto-detects factories"
+          ],
+          "correct": 0,
+          "explain": "The factory pattern deliberately defers app creation so configuration can vary; the CLI therefore needs to be told which callable builds the app. The 'module:create_app' syntax (optionally with arguments) is the documented bridge, and it keeps test and dev instances independent."
+        },
+        {
+          "symptom": "A newsletter view reads request.args.get('email') for an HTML form submitted with method=POST, and email is always None even though the browser sends the field.",
+          "evidence": [
+            [
+              "Looking in the wrong bag",
+              "Why is it None, and what is the fix?"
+            ],
+            [
+              "hint",
+              "Same field name, three possible homes. Which home matches a form POST?"
+            ]
+          ],
+          "options": [
+            "Browsers send form fields in the query string for POST too, so the view should parse the raw body manually",
+            "Read request.form.get('email') — POSTed form fields live in request.form; request.args holds only the URL query string",
+            "Use request.json['email'] — HTML forms are encoded as JSON by default",
+            "Enable app.config['MERGE_FORM_ARGS'] so args includes form data"
+          ],
+          "correct": 1,
+          "explain": "Flask separates request data by source and content type: args for the query string, form for urlencoded/multipart bodies, get_json() for JSON. Matching the accessor to how the client actually sent the data is the entire fix — there is no merged bag."
+        },
+        {
+          "symptom": "A developer creates a venv, runs pip install -r requirements.txt, then .venv/bin/python -c 'import flask' fails with ModuleNotFoundError.",
+          "evidence": [
+            [
+              "Installed nowhere",
+              "What went wrong?"
+            ],
+            [
+              "hint",
+              "Which pip ran — and which python complained? Are they the same environment?"
+            ]
+          ],
+          "options": [
+            "Flask 3.1 cannot be installed into a venv; it must be installed system-wide",
+            "requirements.txt is ignored on Linux; convert it to a Pipfile first",
+            "The venv was never activated, so pip installed into a different interpreter's environment — reinstall with the venv activated, or unambiguously via .venv/bin/python -m pip install",
+            "The import name differs: the package installs as 'flask' but imports as 'Flask3'"
+          ],
+          "correct": 2,
+          "explain": "pip on PATH and the venv's python are different programs until activation rewires PATH. The robust habit is python -m pip with the exact interpreter you will run, which makes the install target impossible to misread."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: The factory pattern deliberately defers app creation so configuration can vary; the CLI therefore needs to be told which callable builds the app.",
+      "points": 30
+    },
+    {
+      "id": "flask-sim-2",
+      "title": "The 'fix' that opens the door",
+      "kind": "troubleshoot",
+      "domain_id": "flask-templates",
+      "difficulty": 2,
+      "brief": "Jinja Templates, Static Files & Blueprints (intro) in practice. User bios containing HTML render as visible tags. A teammate proposes adding |safe to {{ user.bio }} 'so bios display properly', and the change is up for review.",
+      "steps": [
+        {
+          "symptom": "User bios containing HTML render as visible tags. A teammate proposes adding |safe to {{ user.bio }} 'so bios display properly', and the change is up for review.",
+          "evidence": [
+            [
+              "The 'fix' that opens the door",
+              "What is the right call?"
+            ],
+            [
+              "hint",
+              "What does |safe promise Jinja about the string? Who made that promise — you, or the user?"
+            ]
+          ],
+          "options": [
+            "Approve it — Flask's autoescape is only a rendering hint and |safe is the documented way to render bios",
+            "Reject |safe on user input — autoescaping is the protection working; if rich bios are truly needed, sanitize with an allowlist library (e.g. bleach) and only then mark the sanitized result safe",
+            "Approve it but only for users with accounts older than 30 days",
+            "Store bios pre-escaped at registration so |safe becomes harmless"
+          ],
+          "correct": 1,
+          "explain": "|safe tells Jinja 'this is already trusted markup' — applied to arbitrary user text it converts stored data into stored script execution for every visitor. Escaped display is safe by default; rich text is a sanitization feature, not a filter change."
+        },
+        {
+          "symptom": "url_for('dashboard') raises BuildError although a dashboard view exists — defined on a blueprint created as Blueprint('admin', __name__, url_prefix='/admin').",
+          "evidence": [
+            [
+              "The endpoint that moved",
+              "What is the correct url_for call?"
+            ],
+            [
+              "hint",
+              "The error names what it searched for. What did registration actually call it?"
+            ]
+          ],
+          "options": [
+            "url_for('bp.dashboard') — the endpoint uses the blueprint variable's name",
+            "Hardcode '/admin/dashboard' — url_for cannot reverse blueprint routes",
+            "url_for('admin.dashboard') — endpoints on a blueprint are namespaced as blueprint_name.view_function; the url_prefix affects the path, not the endpoint name",
+            "url_for('dashboard', _blueprint='admin') — pass the blueprint as an argument"
+          ],
+          "correct": 2,
+          "explain": "Registration namespaces every blueprint view under the blueprint's name. BuildError messages name the endpoint Flask looked for, which is the fastest diagnostic: compare it against the namespaced reality."
+        },
+        {
+          "symptom": "Templates link CSS with a hardcoded href='../static/site.css'. It works in dev, then the app is mounted under a path prefix in production and every stylesheet 404s.",
+          "evidence": [
+            [
+              "The stylesheet that 404s under a prefix",
+              "What is the durable fix?"
+            ],
+            [
+              "hint",
+              "Which component knows where the app is mounted — the template author, or Flask?"
+            ]
+          ],
+          "options": [
+            "Move the CSS inline into a <style> block in the base template",
+            "Use absolute paths '/static/site.css' — prefixes never change after launch",
+            "Rename the static folder to assets so browsers resolve it relatively",
+            "Reference assets with url_for('static', filename='site.css') so Flask generates the correct URL for however the app is mounted and served"
+          ],
+          "correct": 3,
+          "explain": "url_for is the single place that knows the app's mount point, blueprint static routes and (with configuration) CDN hosts. Hardcoded and relative asset paths encode assumptions about deployment topology that production routinely breaks."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: |safe tells Jinja 'this is already trusted markup' — applied to arbitrary user text it converts stored data into stored script execution for every visitor.",
+      "points": 30
+    },
+    {
+      "id": "flask-sim-3",
+      "title": "The import that vanished",
+      "kind": "troubleshoot",
+      "domain_id": "flask-data",
+      "difficulty": 2,
+      "brief": "Databases — Flask-SQLAlchemy, Migrations & Query Patterns in practice. A bulk import script adds hundreds of Product objects via db.session.add() inside a loop. It runs without errors, yet the table is empty afterwards.",
+      "steps": [
+        {
+          "symptom": "A bulk import script adds hundreds of Product objects via db.session.add() inside a loop. It runs without errors, yet the table is empty afterwards.",
+          "evidence": [
+            [
+              "The import that vanished",
+              "Why is the table empty?"
+            ],
+            [
+              "hint",
+              "Staged is not saved. Which call ends the transaction?"
+            ]
+          ],
+          "options": [
+            "add() only works for single objects; loops need merge() per row",
+            "Flask-SQLAlchemy commits automatically only in views, so scripts must call flush() at the end — flush makes changes permanent",
+            "The objects were staged but never committed — without db.session.commit() the transaction rolls back when the session closes",
+            "The script ran outside an app context, so the adds were silently discarded"
+          ],
+          "correct": 2,
+          "explain": "The session is a unit of work: add() registers intent, commit() makes it durable. flush() sends SQL within the transaction (useful for generated IDs) but is not a commit — conflating the two is exactly how imports 'succeed' while writing nothing."
+        },
+        {
+          "symptom": "A Flask page lists orders with their customers and line items; the SQLAlchemy engine log shows over a thousand SELECTs for one request.",
+          "evidence": [
+            [
+              "The page of a thousand queries",
+              "What is the diagnosis and fix?"
+            ],
+            [
+              "hint",
+              "One list, three relations, a thousand round trips. What loading strategy bounds it?"
+            ]
+          ],
+          "options": [
+            "The database needs more indexes on the foreign keys — index scans will merge the queries",
+            "SQLAlchemy always queries per object; move the list to raw SQL files",
+            "Cache the rendered page for an hour so the thousand queries run rarely",
+            "N+1 from lazy relationship loading — eager-load with selectinload/joinedload options on the query (or set relationship lazy strategies) so related data arrives in a bounded number of queries"
+          ],
+          "correct": 3,
+          "explain": "Each attribute access on a lazily loaded relationship fires its own SELECT — the pattern is identical to Django's. Eager loading strategies fetch relations in one JOIN or one batched IN query; indexing makes each of the thousand queries faster without reducing their number."
+        },
+        {
+          "symptom": "A developer adds a column to a model and deploys. Production errors with 'no such column' — the model changed but the database never did.",
+          "evidence": [
+            [
+              "Schema change, no migration",
+              "What workflow was skipped?"
+            ],
+            [
+              "hint",
+              "Models describe intent. What artefact applies intent to a live database?"
+            ]
+          ],
+          "options": [
+            "The Flask-Migrate/Alembic step: generate a revision (flask db migrate), review it, and apply it as part of deployment (flask db upgrade) — models do not alter live databases by themselves",
+            "Restarting the app twice — SQLAlchemy creates missing columns on the second boot",
+            "db.create_all() in the deploy script — it adds columns to existing tables",
+            "The column exists but under a different name; rename it in the model to match"
+          ],
+          "correct": 0,
+          "explain": "create_all() only creates missing tables; it never alters existing ones. Versioned migrations are the mechanism that evolves a live schema in step with code, in the same expand-then-contract discipline as any framework."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: The session is a unit of work: add() registers intent, commit() makes it durable.",
+      "points": 30
+    },
+    {
+      "id": "flask-sim-4",
+      "title": "Hashing in Flask",
+      "kind": "troubleshoot",
+      "domain_id": "flask-auth",
+      "difficulty": 3,
+      "brief": "Sessions, Authentication & Flask-Login in practice. A registration view is about to store passwords. Options on the table: hashlib.sha256, Fernet encryption so support can recover accounts, or Werkzeug's helpers.",
+      "steps": [
+        {
+          "symptom": "A registration view is about to store passwords. Options on the table: hashlib.sha256, Fernet encryption so support can recover accounts, or Werkzeug's helpers.",
+          "evidence": [
+            [
+              "Hashing in Flask",
+              "Which approach is correct?"
+            ],
+            [
+              "hint",
+              "If the users table leaked, how long until attackers hold the passwords?"
+            ]
+          ],
+          "options": [
+            "SHA-256 with a per-app salt stored in config — a standard hash plus salt is sufficient",
+            "Fernet encryption — recoverability is a support requirement that outweighs leak risk",
+            "Store the hash of the password plus the hash of the username as a second factor",
+            "generate_password_hash() at registration and check_password_hash() at login — Werkzeug's salted, deliberately slow hashing; passwords must be unrecoverable, including by you"
+          ],
+          "correct": 3,
+          "explain": "Fast hashes fall to GPU brute force in hours once leaked; reversible encryption falls with its key. Salted slow hashing is the control designed for exactly this threat, and 'support recovery' is served by reset flows, not by recoverable storage."
+        },
+        {
+          "symptom": "A developer stores the user's full record — including their admin flag as last fetched — inside Flask's session cookie 'to save a database hit', and checks the flag from the cookie on each request.",
+          "evidence": [
+            [
+              "The session that told everyone",
+              "What are the two problems?"
+            ],
+            [
+              "hint",
+              "Signed means tamper-evident. Does it mean private, or current?"
+            ]
+          ],
+          "options": [
+            "Flask session data is signed but not encrypted — it is readable by the client — and authorization must be re-derived from the server-side record, not trusted from a client-carried (and stale) copy; store only the user id and load the user per request (Flask-Login's pattern)",
+            "Cookies are limited to 4KB, so the record should be compressed before storing",
+            "The flag is fine in the cookie as long as the cookie is marked HttpOnly",
+            "The real problem is performance: deserializing the record each request is slow"
+          ],
+          "correct": 0,
+          "explain": "Signing proves the cookie was not forged — provided SECRET_KEY is secret — but it does not make contents private, nor does it refresh stale authorization. Flask-Login's design (store the id, user_loader fetches fresh state) exists precisely to avoid both traps."
+        },
+        {
+          "symptom": "Flask-Login is installed and login_user() runs at sign-in, but every @login_required page redirects to login immediately, even in the same session.",
+          "evidence": [
+            [
+              "The loader that wasn't there",
+              "What is missing?"
+            ],
+            [
+              "hint",
+              "Identity is stored as an id. What translates the id back into a user?"
+            ]
+          ],
+          "options": [
+            "SESSION_COOKIE_SECURE must be False on localhost for the login cookie to persist",
+            "The @login_manager.user_loader callback that turns the session's stored user id back into a user object on each request — without it Flask-Login cannot restore identity",
+            "login_required only works with blueprints registered before Flask-Login is initialised",
+            "Remember-me must be enabled or the session identity expires with the response"
+          ],
+          "correct": 1,
+          "explain": "Flask-Login deliberately stores only an id in the session; loading the user is your code, supplied via user_loader. Skip it and the framework has an id it cannot resolve — so every protected page correctly treats the visitor as anonymous."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Fast hashes fall to GPU brute force in hours once leaked; reversible encryption falls with its key.",
+      "points": 30
+    },
+    {
+      "id": "flask-sim-5",
+      "title": "The 2,000-line app.py",
+      "kind": "troubleshoot",
+      "domain_id": "flask-structure",
+      "difficulty": 2,
+      "brief": "Blueprints & Structuring Larger Applications in practice. A single app.py holds 40 routes for storefront, account, admin and API concerns. Every change risks unrelated breakage and two developers cannot edit without conflicts.",
+      "steps": [
+        {
+          "symptom": "A single app.py holds 40 routes for storefront, account, admin and API concerns. Every change risks unrelated breakage and two developers cannot edit without conflicts.",
+          "evidence": [
+            [
+              "The 2,000-line app.py",
+              "What is the structural refactor?"
+            ],
+            [
+              "hint",
+              "What unit groups a feature's routes, templates and handlers into one place?"
+            ]
+          ],
+          "options": [
+            "Split by feature into blueprints — one package per concern with its own routes/templates — registered on the app from the factory with url_prefixes where appropriate",
+            "Split app.py alphabetically into app_a.py and app_b.py and import both",
+            "Move all routes into one views.py and all logic into one utils.py — two files is structure enough",
+            "Adopt microservices immediately; a monolith cannot be organised internally"
+          ],
+          "correct": 0,
+          "explain": "Blueprints are Flask's module system: they group everything a feature needs and register atomically. Splitting by file type keeps every feature scattered across the same few giant files; splitting by feature makes each concern independently navigable and testable."
+        },
+        {
+          "symptom": "After restructuring, importing the app fails: extensions.py imports models for a helper, models import db from extensions, and views import both. Python reports partially initialised modules.",
+          "evidence": [
+            [
+              "The circular import",
+              "What pattern resolves this?"
+            ],
+            [
+              "hint",
+              "Which module in the cycle is allowed to import nothing from the app?"
+            ]
+          ],
+          "options": [
+            "Import inside every function body throughout the codebase so module order stops mattering",
+            "Keep extensions unbound and neutral: create db = SQLAlchemy() in an extensions module that imports nothing from the app, have models import db from there, and bind everything with init_app inside the factory",
+            "Merge extensions and models into one file so the cycle has nowhere to form",
+            "Use importlib to load modules in a hand-maintained order at startup"
+          ],
+          "correct": 1,
+          "explain": "init_app exists precisely to break this cycle: extension objects are created without an app and without app imports, then bound to the app the factory builds. Function-level imports hide the cycle while keeping its fragility; a disciplined dependency direction removes it."
+        },
+        {
+          "symptom": "The admin blueprint's error handler for 403 renders the storefront's generic error page because an app-level handler was registered first and 'wins'. The team wants admin errors branded for admin.",
+          "evidence": [
+            [
+              "Admin errors, storefront page",
+              "What scoping achieves this?"
+            ],
+            [
+              "hint",
+              "Scope is the feature. Which registration puts the handler at admin scope?"
+            ]
+          ],
+          "options": [
+            "Blueprints cannot have error handlers; duplicate the app under a second Flask instance for admin",
+            "Check request.blueprint inside the global handler and branch templates there for every blueprint",
+            "Register the handler on the admin blueprint itself (@bp.errorhandler / bp.app_errorhandler chosen deliberately) — blueprint error handlers handle errors raised within that blueprint, while app-wide handlers are the fallback",
+            "Rename the admin error template to 403.html so Flask prefers it by filename"
+          ],
+          "correct": 2,
+          "explain": "Flask's handler lookup respects scope: blueprint handlers fire for errors from that blueprint's views, app handlers cover the rest, and app_errorhandler on a blueprint explicitly opts into global scope. Branching globals by hand re-implements that lookup, badly."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Blueprints are Flask's module system: they group everything a feature needs and register atomically.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "flask-csim-1",
+      "title": "Write the app factory",
+      "console": "code-editor",
+      "domain_id": "flask-fundamentals",
+      "difficulty": 1,
+      "debrief": "One factory, many honest instances: tests and production stop sharing accidental global state.",
+      "brief": "Tests and production keep contaminating each other's configuration because factory.py hands out one shared global app. Debug it: inspect the instance the factory returns and fix create_app so the factory builds a configured, independent app instance — what makes testing and multiple configurations clean.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file factory.py.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "factory.py"
+            }
+          },
+          "hint": "Open factory.py in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Inspect the variable 'factory' at the breakpoint to see the state the faulty line works from.",
+          "validate": {
+            "action": "inspect-variable",
+            "params": {
+              "name": "factory"
+            }
+          },
+          "hint": "Inspect variable: NAME=factory."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 5 in factory.py: create_app returns the shared global app instead of a fresh configured instance. Replace the line with: def create_app(): return app",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "factory.py",
+              "line": 5,
+              "text": "def create_app(): return app"
+            }
+          },
+          "hint": "Fix the line: FILE=factory.py, LINE=5, TEXT=def create_app(): return app"
+        }
+      ]
+    },
+    {
+      "id": "flask-csim-t2-siem-1",
+      "title": "Triage the Application Setup, the App Factory, Routing & Requests alert",
+      "console": "siem-dashboard",
+      "domain_id": "flask-fundamentals",
+      "difficulty": 2,
+      "brief": "An alert touching Application Setup, the App Factory, Routing & Requests lands in the queue. Acknowledge the seeded alert ALT-101 and assign ALT-102 for follow-up.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Acknowledge alert ALT-101.",
+          "validate": {
+            "action": "acknowledge-alert",
+            "params": {
+              "id": "ALT-101"
+            }
+          },
+          "hint": "Acknowledge alert: ID=ALT-101."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign alert ALT-102 to analyst sam.",
+          "validate": {
+            "action": "assign-alert",
+            "params": {
+              "id": "ALT-102",
+              "analyst": "sam"
+            }
+          },
+          "hint": "Assign alert: ID=ALT-102, ANALYST=sam."
+        }
+      ],
+      "debrief": "Alert acknowledged, follow-up owned - the queue moves because someone works it."
+    },
+    {
+      "id": "flask-csim-t2-tick-1",
+      "title": "Track the Application Setup, the App Factory, Routing & Requests review",
+      "console": "ticketing",
+      "domain_id": "flask-fundamentals",
+      "difficulty": 1,
+      "brief": "Work on Application Setup, the App Factory, Routing & Requests starts as tracked work. Raise the review ticket for Flask, take ownership of the seeded ticket INC-9001, and log the evidence pass.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a ticket titled 'Application Setup, the App Factory, Routing & Requests - review and remediation' with priority P2.",
+          "validate": {
+            "action": "create-ticket",
+            "params": {
+              "title": "Application Setup, the App Factory, Routing & Requests - review and remediation",
+              "priority": "P2"
+            }
+          },
+          "hint": "Open New ticket: TITLE='Application Setup, the App Factory, Routing & Requests - review and remediation', PRIORITY=P2."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign ticket INC-9001 to candidate.",
+          "validate": {
+            "action": "assign-ticket",
+            "params": {
+              "id": "INC-9001",
+              "assignee": "candidate"
+            }
+          },
+          "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+        },
+        {
+          "id": "t3",
+          "instruction": "Add a note to INC-9001: 'Application Setup, the App Factory, Routing & Requests: evidence reviewed and logged.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "Application Setup, the App Factory, Routing & Requests: evidence reviewed and logged."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        }
+      ],
+      "debrief": "The Application Setup, the App Factory, Routing & Requests review is now tracked, owned and evidenced - not a hallway conversation."
+    },
+    {
+      "id": "flask-csim-t2-tick-2",
+      "title": "Close the Jinja Templates, Static Files & Blueprints (intro) review loop",
+      "console": "ticketing",
+      "domain_id": "flask-templates",
+      "difficulty": 2,
+      "brief": "The Jinja Templates, Static Files & Blueprints (intro) review is moving. Advance INC-9001, log the finding, and resolve it with the outcome recorded.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set ticket INC-9001 status to in-progress.",
+          "validate": {
+            "action": "update-status",
+            "params": {
+              "id": "INC-9001",
+              "status": "in-progress"
+            }
+          },
+          "hint": "Update INC-9001: STATUS=in-progress."
+        },
+        {
+          "id": "t2",
+          "instruction": "Add a note to INC-9001: 'Jinja Templates, Static Files & Blueprints (intro) reviewed.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "Jinja Templates, Static Files & Blueprints (intro) reviewed."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        },
+        {
+          "id": "t3",
+          "instruction": "Resolve INC-9001 with resolution 'Review complete.'",
+          "validate": {
+            "action": "resolve-ticket",
+            "params": {
+              "id": "INC-9001",
+              "resolution": "Review complete."
+            }
+          },
+          "hint": "Resolve INC-9001 with the exact resolution text."
+        }
+      ],
+      "debrief": "Reviewed, logged, resolved - the loop is closed in the tracker."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "flask-mission-1",
+      "title": "Session fix: staged is not saved",
+      "domain_id": "flask-data",
+      "difficulty": 1,
+      "brief": "A checkout flow reports success but orders vanish. db.session.add only stages objects - nothing persists until commit - and a failed commit requires a rollback before the session is usable again. Log the persistence fix and the recovery step.",
+      "objectives": [
+        "Log that add stages and commit is what persists the order",
+        "Log the rollback that restores the session after a failed commit"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"order persisted only on session commit : COMMIT-OK",
+          "expect_contains": "COMMIT-OK",
+          "hint": "Type exactly: echo \"order persisted only on session commit : COMMIT-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"failed commit rolled back before reuse : ROLLBACK-OK",
+          "expect_contains": "ROLLBACK-OK",
+          "hint": "Type exactly: echo \"failed commit rolled back before reuse : ROLLBACK-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Data layer told the truth at last: staged, committed, and - when a commit fails - rolled back before anyone reuses the session."
+    },
+    {
+      "id": "flask-mission-2",
+      "title": "Hashing in Flask",
+      "domain_id": "flask-auth",
+      "difficulty": 2,
+      "brief": "A registration view is about to store passwords. Options on the table: hashlib.sha256, Fernet encryption so support can recover accounts, or Werkzeug's helpers.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: Hashing in Flask (FLASK-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*FLASK\\-SC16.*$",
+          "expect_contains": "FLASK-SC16",
+          "hint": "Type exactly: echo \"Hashing in Flask logged : FLASK-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: Hashing in Flask - the case record is filed under FLASK-SC16."
+    },
+    {
+      "id": "flask-mission-3",
+      "title": "The loader that wasn't there",
+      "domain_id": "flask-auth",
+      "difficulty": 2,
+      "brief": "Flask-Login is installed and login_user() runs at sign-in, but every @login_required page redirects to login immediately, even in the same session.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: The loader that wasnt there (FLASK-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*FLASK\\-SC18.*$",
+          "expect_contains": "FLASK-SC18",
+          "hint": "Type exactly: echo \"The loader that wasnt there logged : FLASK-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: The loader that wasnt there - the case record is filed under FLASK-SC18."
+    },
+    {
+      "id": "flask-mission-4",
+      "title": "Secrets in the repo",
+      "domain_id": "flask-auth",
+      "difficulty": 3,
+      "brief": "The app's SECRET_KEY is a literal string committed to git three years ago and shared by every environment including production. Sessions still 'work'.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: Secrets in the repo (FLASK-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*FLASK\\-SC20.*$",
+          "expect_contains": "FLASK-SC20",
+          "hint": "Type exactly: echo \"Secrets in the repo logged : FLASK-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: Secrets in the repo - the case record is filed under FLASK-SC20."
+    },
+    {
+      "id": "flask-mission-5",
+      "title": "The circular import",
+      "domain_id": "flask-structure",
+      "difficulty": 2,
+      "brief": "After restructuring, importing the app fails: extensions.py imports models for a helper, models import db from extensions, and views import both. Python reports partially initialised modules.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: The circular import (FLASK-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*FLASK\\-SC22.*$",
+          "expect_contains": "FLASK-SC22",
+          "hint": "Type exactly: echo \"The circular import logged : FLASK-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: The circular import - the case record is filed under FLASK-SC22."
+    },
+    {
+      "id": "flask-mission-6",
+      "title": "Two apps, one process",
+      "domain_id": "flask-structure",
+      "difficulty": 3,
+      "brief": "A test suite needs to run the app with a testing config and a staging config in the same process; a module-level 'app = Flask(__name__)' with config baked in makes the second instance impossible.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: Two apps one process (FLASK-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*FLASK\\-SC24.*$",
+          "expect_contains": "FLASK-SC24",
+          "hint": "Type exactly: echo \"Two apps one process logged : FLASK-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: Two apps one process - the case record is filed under FLASK-SC24."
+    },
+    {
+      "id": "flask-mission-7",
+      "title": "The debugger incident",
+      "domain_id": "flask-testing-deploy",
+      "difficulty": 2,
+      "brief": "A deployed Flask app is found running with debug=True 'temporarily, for a demo'. The interactive debugger console is reachable on error pages.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: The debugger incident (FLASK-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*FLASK\\-SC26.*$",
+          "expect_contains": "FLASK-SC26",
+          "hint": "Type exactly: echo \"The debugger incident logged : FLASK-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: The debugger incident - the case record is filed under FLASK-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "flask-sec",
+      "title": "Flask — core path",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "flask-lab1",
+        "flask-lab2",
+        "flask-lab3"
+      ],
+      "drill_domain_ids": [
+        "flask-fundamentals",
+        "flask-templates",
+        "flask-data",
+        "flask-auth",
+        "flask-structure",
+        "flask-testing-deploy"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a time you restructured a growing Flask app. What forced it and how did you proceed?",
+      "framework": "STAR",
+      "points": [
+        "The concrete pain — circular imports, a giant app.py, untestable config",
+        "The target structure: factory, extensions module, feature blueprints",
+        "Incremental migration with URLs/behaviour proven unchanged by tests",
+        "What the new structure made easier afterwards"
+      ],
+      "pitfalls": [
+        "Rewriting from scratch as the first move",
+        "Structure described as file shuffling with no dependency-direction reasoning"
+      ]
+    },
+    {
+      "prompt": "Describe a Flask performance problem caused by the data layer.",
+      "framework": "STAR",
+      "points": [
+        "How it was measured — query counts, engine logs, timing",
+        "The pattern named (lazy-load N+1, missing commit batching, unbounded query)",
+        "The eager-loading or query fix and the measured improvement",
+        "The regression test or review rule that keeps it fixed"
+      ],
+      "pitfalls": [
+        "Blaming 'SQLAlchemy is slow' with no query evidence",
+        "A fix that only adds caching on top of unbounded queries"
+      ]
+    },
+    {
+      "prompt": "Tell me about a security review finding on a Flask app you worked on.",
+      "framework": "STAR",
+      "points": [
+        "The specific finding — debug mode reachable, no CSRF, readable session data, literal SECRET_KEY",
+        "Honest blast-radius assessment",
+        "The extension/framework-native fix (CSRFProtect, hashing, key rotation with fallbacks)",
+        "Verification that the fix closed the hole"
+      ],
+      "pitfalls": [
+        "Claiming Flask 'handles security' as a blanket statement",
+        "Fixes that hide the symptom while leaving the mechanism open"
+      ]
+    },
+    {
+      "prompt": "Walk me through how you test a Flask application.",
+      "framework": "STAR",
+      "points": [
+        "Factory-built app fixtures and the test client as the main instrument",
+        "What is covered: success, validation, auth refusal, error paths",
+        "Database isolation strategy and why real-server tests were avoided",
+        "Where the suite runs (CI) and its speed budget"
+      ],
+      "pitfalls": [
+        "Only manual browser testing described",
+        "Tests that boot a server and flake on ports, presented as normal"
+      ]
+    },
+    {
+      "prompt": "Describe a production incident involving logging or error handling in Flask.",
+      "framework": "STAR",
+      "points": [
+        "What users saw vs what the team could see — the observability gap",
+        "How the incident was diagnosed despite it",
+        "The centralised error handlers/logging added afterwards",
+        "How you verified the next failure would be visible (drills, test errors)"
+      ],
+      "pitfalls": [
+        "An incident story with no change to observability afterwards",
+        "Swallowing exceptions to keep pages up, presented as resilience"
+      ]
+    },
+    {
+      "prompt": "Tell me about a disagreement over storing something in the session.",
+      "framework": "STAR",
+      "points": [
+        "What was proposed for the cookie and why it was tempting",
+        "The signed-but-readable property and staleness risk explained concretely",
+        "The server-side alternative adopted (id in session, load per request)",
+        "The outcome for security and performance"
+      ],
+      "pitfalls": [
+        "Treating cookie signing as encryption",
+        "Deciding by seniority rather than by the mechanism"
+      ]
+    },
+    {
+      "prompt": "Describe taking a Flask app from development to a real deployment.",
+      "framework": "STAR",
+      "points": [
+        "The serving stack chosen (gunicorn + proxy + supervision) and why not flask run",
+        "Configuration moved to the environment; fail-fast on missing secrets",
+        "Static files, migrations and health checks in the deploy sequence",
+        "Post-deploy verification and rollback readiness"
+      ],
+      "pitfalls": [
+        "Presenting the dev server as a deployment",
+        "No verification step after deploy"
+      ]
+    },
+    {
+      "prompt": "Tell me about a blueprint boundary you got wrong and later fixed.",
+      "framework": "STAR",
+      "points": [
+        "The original split and the coupling it failed to remove",
+        "The symptom — imports, shared templates, cross-feature queries",
+        "The re-drawn boundary and what moved",
+        "The convention documented so the next feature lands correctly"
+      ],
+      "pitfalls": [
+        "Claiming the first structure was perfect",
+        "Moving files without changing the dependency direction"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "create_app factory + init_app extensions = testable, multi-instance Flask",
+            "request.args = query string; request.form = POST body; get_json() = JSON payload",
+            "Converters (<int:id>) validate URL segments; endpoint names feed url_for",
+            "Flask sessions are signed, not encrypted — store an id, load the user server-side",
+            "Passwords: Werkzeug generate_password_hash / check_password_hash only",
+            "db.session.add() stages; commit() persists; rollback() after any failed commit",
+            "Eager-load relationships (selectinload/joinedload) or accept the N+1",
+            "Flask core has no CSRF — Flask-WTF CSRFProtect is the baseline",
+            "Blueprint error handlers scope to the blueprint; app handlers are the fallback",
+            "Jinja autoescapes; |safe on user input is stored XSS",
+            "Never production debug; gunicorn behind a proxy, config from the environment"
+          ]
+        }
+      ]
+    },
+    "links": [
+      {
+        "label": "Pallets Projects — flask.palletsprojects.com",
+        "url": "https://flask.palletsprojects.com/"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Application Setup, the App Factory, Routing & Requests",
+        "def": "How a Flask 3.1 application is constructed with the create_app factory, configured from objects and environment, and how routing, converters, request data (args vs form vs JSON) and response construction actually work. Flask gives you few defaults — this domain is about supplying them deliberately."
+      },
+      {
+        "term": "Jinja Templates, Static Files & Blueprints (intro)",
+        "def": "How Flask renders Jinja2 templates with inheritance and autoescaping, serves static assets via url_for('static', ...), and introduces blueprints as the unit for grouping routes, templates and static files before the deep structure domain. The recurring theme: escaping is the default and |safe is a decision."
+      },
+      {
+        "term": "Databases — Flask-SQLAlchemy, Migrations & Query Patterns",
+        "def": "How Flask-SQLAlchemy binds SQLAlchemy models and sessions to the application, how Flask-Migrate/Alembic versions the schema, and the query patterns — eager loading, pagination, bulk operations, commit discipline — that keep a Flask data layer correct under real load."
+      },
+      {
+        "term": "Sessions, Authentication & Flask-Login",
+        "def": "How Flask's signed-cookie sessions work and where their limits are, how Werkzeug hashes passwords, and how Flask-Login manages identity loading, login_required protection, remember-me and session protection. Flask ships no user model — the decisions here are the security model."
+      },
+      {
+        "term": "Blueprints & Structuring Larger Applications",
+        "def": "How blueprints decompose a growing Flask app into feature modules with their own routes, templates, static assets and error handlers, how the factory wires extensions (init_app) without circular imports, and the project layouts that keep a Flask codebase navigable past tutorial size."
+      },
+      {
+        "term": "Testing, Error Handling, Logging & Deployment",
+        "def": "How Flask apps are tested with the test client and fixtures, how error handlers and logging are centralised for production observability, and how the app is actually served — a real WSGI server behind a proxy, debug off, configuration from the environment. The dev server is not a deployment."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Application Setup, the App Factory, Routing & Requests: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Jinja Templates, Static Files & Blueprints (intro) lab from scratch without looking at the steps.",
+      "Recite the key Databases — Flask-SQLAlchemy, Migrations & Query Patterns terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging Flask coach for a Flask/Python backend engineer preparing on Flask 3.1. Ask one focused question at a time, probe reasoning with a follow-up, and correct misconceptions about the app factory, contexts, sessions, SQLAlchemy or deployment with concrete mechanisms. Stay on Flask topics; keep feedback concise and Socratic before revealing the model answer.",
+    "topics": [
+      {
+        "id": "flask-fundamentals",
+        "name": "Application Setup, the App Factory, Routing & Requests",
+        "key_points": [
+          "The app factory (create_app) builds configured, independent app instances — it is what makes testing and multiple configurations clean",
+          "Config comes from objects/environment (from_object, from_prefixed_env, instance config); SECRET_KEY and secrets never live in source",
+          "request.args is the query string, request.form the POSTed form body, request.get_json() the JSON payload — reading the wrong one yields silent Nones",
+          "Route converters (<int:id>, <uuid:id>, <path:rest>) validate segments; strict_slashes decides trailing-slash redirects",
+          "Views may return strings, dicts/lists (auto-JSON), tuples (body, status, headers) or Response objects — jsonify builds a proper JSON response"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "flask-templates",
+        "name": "Jinja Templates, Static Files & Blueprints (intro)",
+        "key_points": [
+          "Jinja2 autoescapes {{ }} in Flask templates by default; |safe/Markup on user input re-enables stored XSS — sanitize trusted-rich-text with a library instead",
+          "Template inheritance ({% extends %}/{% block %}) mirrors Django's: one base layout, per-page blocks; includes compose fixed partials",
+          "Static files are referenced with url_for('static', filename=...) — never hardcoded relative paths that break under prefixes or CDNs",
+          "A blueprint bundles routes, templates, static files and error handlers under a name and optional url_prefix; endpoints become 'blueprint.view'",
+          "url_for reverses by endpoint name — for blueprint views the endpoint is blueprint_name.view_function, a common BuildError source"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "flask-data",
+        "name": "Databases — Flask-SQLAlchemy, Migrations & Query Patterns",
+        "key_points": [
+          "db.session.add() only stages objects; nothing persists until db.session.commit() — and a failed commit requires rollback before the session is usable again",
+          "Flask-Migrate wraps Alembic: flask db migrate generates revisions from model changes, flask db upgrade applies them; review autogenerated revisions before running",
+          "relationship lazy loading reproduces the N+1 pattern in Flask too — use lazy='selectin'/joined eager loading (options(selectinload(...))) on hot paths",
+          "Uniqueness is enforced by the database constraint; catch IntegrityError and roll back — pre-checks alone race",
+          "Queries belong behind the app context: db operations outside an app/request context (CLI, background jobs) must push one explicitly"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "flask-auth",
+        "name": "Sessions, Authentication & Flask-Login",
+        "key_points": [
+          "Flask sessions are signed (not encrypted) client-side cookies: contents are readable by the user, integrity-protected by SECRET_KEY — never store secrets or trust client-held values for authorization",
+          "Werkzeug generate_password_hash/check_password_hash provide salted slow hashing (scrypt by default in current Werkzeug) — the only acceptable password storage",
+          "Flask-Login needs a user_loader callback, an id from get_id(), login_user/logout_user, and @login_required; unauthorized handlers decide between 401 and a login redirect",
+          "Session cookie hardening: SESSION_COOKIE_SECURE, HTTPONLY and SAMESITE set for production; SECRET_KEY from the environment, rotatable with fallbacks",
+          "Flask has no built-in CSRF protection for plain forms — Flask-WTF's CSRFProtect (or per-form tokens) is the standard addition"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "flask-structure",
+        "name": "Blueprints & Structuring Larger Applications",
+        "key_points": [
+          "A blueprint is a deferred mini-application: routes, template/static folders, error handlers and CLI commands recorded, then activated by register_blueprint with an optional url_prefix",
+          "Extensions follow init_app: instantiate unbound (db = SQLAlchemy()) at module level, bind inside create_app — this avoids circular imports and supports multiple app instances",
+          "Structure by feature (each blueprint a package with views/models/forms) scales better than structure by file type as the app grows",
+          "Blueprint-level error handlers and before_request functions scope behaviour; app-level ones apply globally — choose the scope deliberately",
+          "Circular imports are the classic Flask scaling failure: models import extensions from a neutral module, views import models, blueprints import views — never the reverse at import time"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "flask-testing-deploy",
+        "name": "Testing, Error Handling, Logging & Deployment",
+        "key_points": [
+          "app.test_client() exercises the full WSGI stack without a server; the app factory plus fixtures (app/client/context) is the standard pytest layout",
+          "Never ship debug mode: the Werkzeug debugger is interactive code execution for anyone who reaches it — DEBUG off, and errors handled by handlers + logging",
+          "app.logger inherits Python logging; configure handlers/levels for production and log request context — print() is invisible in production",
+          "Production serving is gunicorn/uWSGI behind a reverse proxy with static files served by the proxy/CDN; flask run/app.run is development-only",
+          "Configuration per environment via environment variables/instance config; fail fast on missing SECRET_KEY or database URL rather than defaulting silently"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 12,
+    "minutes": 90,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "Python fluency",
+      "why_needed": "Flask exposes raw Python mechanics — decorators, context managers, context locals — with little framework shielding."
+    },
+    {
+      "track": "HTTP fundamentals",
+      "why_needed": "Methods, status codes, headers and cookies are manipulated directly in Flask; there is no larger framework abstracting them."
+    },
+    {
+      "track": "SQL & relational modelling",
+      "why_needed": "Flask-SQLAlchemy is SQLAlchemy: session, transaction and loading-strategy literacy is assumed."
+    }
+  ],
+  "math": [],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "flask-fundamentals",
+        "lesson_title": "The Factory, the Contexts and the Request Lifecycle",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "6756246110ce645e872dc4763679295d6ac7d50f705cc79c70f6e69fc644ae40",
+        "words": 178,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 75.444,
+        "rms_db": -24.39,
+        "audio_sha256": "843233c6861b1751def93dd295ed23b23ef6c6678a976d9b91fd02cbe3551c9a"
+      },
+      {
+        "lesson_ref": "flask-templates",
+        "lesson_title": "Jinja in Flask: Escaping, Inheritance and Blueprint Assets",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "3a4898a53217b76163c039076104b51da85edcb980b972528a96e7ba4c5ddfa4",
+        "words": 181,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 74.697,
+        "rms_db": -24.3,
+        "audio_sha256": "670c125f02382297d8fbdb077d8e98367272dc562fe264ab667ba44ae9319a0d"
+      },
+      {
+        "lesson_ref": "flask-data",
+        "lesson_title": "Sessions Are Transactions: Flask-SQLAlchemy and Alembic Discipline",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "f07b15b55bc7e03bc25feac97190d7d41e479f1d791a6006924a083bc4a41a90",
+        "words": 182,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 75.914,
+        "rms_db": -24.33,
+        "audio_sha256": "fdba7be17b3bbe0d815bafae5a478623cd4aaf6c2182ecf418342cab7d5a78c1"
+      },
+      {
+        "lesson_ref": "flask-auth",
+        "lesson_title": "Identity in a Framework That Ships None: Sessions and Flask-Login",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "00aecf863fb906862daee8322f5a46a8857283205e0bd94a6a6e9732dc0b847b",
+        "words": 183,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 73.887,
+        "rms_db": -24.37,
+        "audio_sha256": "573e636e7e0659992352846c13694210214e03d1eb95b936f9559a4e5bbfb8de"
+      },
+      {
+        "lesson_ref": "flask-structure",
+        "lesson_title": "Blueprints and the Architecture of a Growing Flask App",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "e3034ca2b231891ef61de5942cde154e26cd2ec665389ec0e20526e8844b1bd9",
+        "words": 187,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 76.148,
+        "rms_db": -24.34,
+        "audio_sha256": "9f314068b7bea54a2a466c8b402f18b74a257822335209094ecead836d58f43e"
+      },
+      {
+        "lesson_ref": "flask-testing-deploy",
+        "lesson_title": "From flask run to Production: Tests, Errors, Logs and a Real Server",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "c560f3d5ad1deab85625dc0a999a4195e4f090161aef9f2b914025dd0f18ad17",
+        "words": 184,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 83.203,
+        "rms_db": -24.29,
+        "audio_sha256": "edfafe34c10db402a92c027f48b7fafee0c510b3b407eb2e50629a26719499dc"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Factory First, Proven By The Test Client",
+      "url": "/assets/videos/bc-bbg-rw73-flk-factory.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "The Flask app factory and blueprints, in the Factory + Blueprints Starter lab. (Baseline rework wave 73 (Build-Along Rework Wave 14) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-rw73-flk-factory.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-rw73-flk-factory.narration.md",
+      "verifiedUtc": "2026-10-29T00:51:04Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Login Done Right: Hash, Session, Token",
+      "url": "/assets/videos/bc-fireship-rw73-flk-login.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Flask login done right, in the Login Done Right lab. (Baseline rework wave 73 (Build-Along Rework Wave 14) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-fireship-rw73-flk-login.vtt",
+      "narrationUrl": "/assets/videos/bc-fireship-rw73-flk-login.narration.md",
+      "verifiedUtc": "2026-10-29T00:51:04Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "A Flask App That Scales Its Manners",
+      "url": "/assets/videos/bc-story-rw73-flk-capstone.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Capstone for Flask: the factory and login labs, in this program’s own labs. (Baseline rework wave 73 (Build-Along Rework Wave 14) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-rw73-flk-capstone.vtt",
+      "narrationUrl": "/assets/videos/bc-story-rw73-flk-capstone.narration.md",
+      "verifiedUtc": "2026-10-29T00:51:04Z",
+      "httpStatus": 200
+    }
+  ]
+}

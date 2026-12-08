@@ -1,0 +1,34 @@
+# The Season as a Funnel - Full Explainer Narration Script (Batch B57 - Build to Baseline)
+
+**Course:** NATIONAL YOUTH CYBER DEFENSE COMPETITION PREP - INTERSTITIUM LABS CBT  
+**Video:** `bc-story-b57-youth-funnel.mp4` (narrated final, 181s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V57, 2026-11-01. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.9 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The Youth Cyber Defense Competition prep - an original companion for the national youth cyber defense competition - opens by drawing the season honestly: The Season as a Funnel: Rounds, Tiers, Divisions and the Conduct Line. Hundreds of teams begin; a roomful reaches the finals. Its first simulation asks the question every new team asks in week one: Where Do Tiers Come From? This lesson starts from the requirement of competing well at anything scored: what is the actual shape of the season - the rounds, the placement arithmetic, the rules of conduct - such that your preparation aims at the competition that exists, not the one in the brochure?
+
+**[2 - Plain-English definition]** In plain English, the funnel is arithmetic plus discipline. Teams compete in divisions by school level, score on live images - real operating systems with real vulnerabilities to find and fix while services must keep running - and accumulate points round over round. Tiers are placement earned by that accumulation: the season simulation lab makes you run the maths yourself, planning rounds against the tier your team's honest scores project. And running under everything is the conduct line: the rules about assistance, integrity, and fair play that the program treats as load-bearing, because in this competition a conduct failure does not cost points - it costs the season. Preparation therefore has two halves from day one: the technical craft of the images, and the competitive literacy of knowing what the scores mean while there is still time to change them.
+
+**[3 - Where you already use it]** You already live in funnels in school sports: the league season, the divisional standings, the playoffs - and the eligibility rules nobody argues with, because a star player who breaks them watches the finals from the stands.
+
+**[4 - Honest trade-off]** The honest trade-off: funnel literacy can feel like it steals practice hours from the images themselves, and young competitors would rather harden systems than study standings. The program's answer is team realism: a technically strong team that mismanages rounds - pacing, role coverage, score awareness - loses to a slightly weaker team that plays the season as designed, and both lessons are defense lessons in the end.
+
+**[5 - Sticky analogy]** Think of the funnel as a river narrowing toward a gate: the water does not need to be the fastest in the county - it needs to still be flowing, in the channel, when the gate arrives.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, generating hyperstition as competitive character: we describe the team that plays the whole season well, then we train until the standings describe you back. Our Blue Ocean for young defenders is literacy - the season itself, taught. Next, Genesis hardens the images: Windows first - reconcile, set policy, verify.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` The season is arithmetic
+- `[0:08-0:12]` Images scored live
+- `[0:12-0:16]` Tiers are earned placement
+- `[0:16-0:20]` Conduct is load-bearing
+- `[0:20-0:23]` Still flowing at the gate
+- `[0:23-0:26]` Next: harden the image
+
+## Full script (continuous)
+
+The Youth Cyber Defense Competition prep - an original companion for the national youth cyber defense competition - opens by drawing the season honestly: The Season as a Funnel: Rounds, Tiers, Divisions and the Conduct Line. Hundreds of teams begin; a roomful reaches the finals. Its first simulation asks the question every new team asks in week one: Where Do Tiers Come From? This lesson starts from the requirement of competing well at anything scored: what is the actual shape of the season - the rounds, the placement arithmetic, the rules of conduct - such that your preparation aims at the competition that exists, not the one in the brochure? In plain English, the funnel is arithmetic plus discipline. Teams compete in divisions by school level, score on live images - real operating systems with real vulnerabilities to find and fix while services must keep running - and accumulate points round over round. Tiers are placement earned by that accumulation: the season simulation lab makes you run the maths yourself, planning rounds against the tier your team's honest scores project. And running under everything is the conduct line: the rules about assistance, integrity, and fair play that the program treats as load-bearing, because in this competition a conduct failure does not cost points - it costs the season. Preparation therefore has two halves from day one: the technical craft of the images, and the competitive literacy of knowing what the scores mean while there is still time to change them. You already live in funnels in school sports: the league season, the divisional standings, the playoffs - and the eligibility rules nobody argues with, because a star player who breaks them watches the finals from the stands. The honest trade-off: funnel literacy can feel like it steals practice hours from the images themselves, and young competitors would rather harden systems than study standings. The program's answer is team realism: a technically strong team that mismanages rounds - pacing, role coverage, score awareness - loses to a slightly weaker team that plays the season as designed, and both lessons are defense lessons in the end. Think of the funnel as a river narrowing toward a gate: the water does not need to be the fastest in the county - it needs to still be flowing, in the channel, when the gate arrives. I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, generating hyperstition as competitive character: we describe the team that plays the whole season well, then we train until the standings describe you back. Our Blue Ocean for young defenders is literacy - the season itself, taught. Next, Genesis hardens the images: Windows first - reconcile, set policy, verify.

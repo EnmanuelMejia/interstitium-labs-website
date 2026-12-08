@@ -1,0 +1,34 @@
+# Perception, Cognition, Action, Math - Full Explainer Narration Script (Batch B52 - Build to Baseline)
+
+**Course:** CMU PHD ROBOTICS - ROBOTICS INSTITUTE DEGREE MAP - INTERSTITIUM LABS  
+**Video:** `bc-bbg-b52-robo-core.mp4` (narrated final, 186s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V51, 2026-10-31. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -25.4 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Carnegie Mellon invented the robotics doctorate - the Robotics Institute ran the first program of its kind anywhere - and its core curriculum still reads like the field's original blueprint: a robot perceives, a robot decides, a robot acts, and mathematics holds all three honest. The Core Course Qualifier makes every student pass through all four chambers.
+
+**[2 - Plain-English definition]** In plain English, the four areas are the four questions every robot must answer. Perception: how does the machine sense the world - vision, range, touch - and turn signals into a usable picture of what is out there? Cognition: given that picture, how does it reason - plan, learn, decide what to do next? Action: how does the decision become motion - control, manipulation, locomotion - in a physical world that pushes back? Math Foundations: the shared grammar underneath - the linear algebra, probability, optimization and numerical methods that let the other three areas be stated precisely and proved where proof is possible. The qualifier structure means each area is certified by coursework at the institute's standard, with the program's published expectation that the undergraduate prerequisites - calculus, linear algebra, numerical analysis, probability and statistics - are the student's personal responsibility, in hand on arrival or acquired rapidly. No area is a specialty you may skip: the perception specialist is examined in action, the controls specialist in cognition, because a robotics doctor is certified as a roboticist first and a specialist second.
+
+**[3 - Where you already use it]** You already live inside the four chambers in your own body: eyes and ears perceive, the brain cognizes, muscles act, and the mathematics is the physics your nervous system respects whether or not you can write it down - a robot is that loop, rebuilt deliberately.
+
+**[4 - Honest trade-off]** The honest trade-off: a four-area core spends a year on breadth a narrow specialist resents, and the qualifier standard is set by the area's own faculty, not by your advisor's mercy. The institute's defense is fifty years of field history: robotics advances exactly when the chambers talk to each other, and it graduates the people who make them talk.
+
+**[5 - Sticky analogy]** Think of the core as a four-chambered heart: sensing, thinking, acting and the mathematical muscle tissue itself - a heart missing a chamber still beats in a textbook sense, and pumps nothing.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Blue Ocean rule from our charter: the original program in a field wins by defining its chambers and never diluting them. Next, Genesis takes the second qualifier - the research one, where speaking, writing and teaching are examined as skills.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Four chambers, one heart
+- `[0:08-0:12]` Perceive, decide, act, prove
+- `[0:12-0:16]` The body already runs the loop
+- `[0:16-0:20]` Roboticist first, specialist second
+- `[0:20-0:23]` A chamber missing pumps nothing
+- `[0:23-0:26]` Next: the research qualifier
+
+## Full script (continuous)
+
+Carnegie Mellon invented the robotics doctorate - the Robotics Institute ran the first program of its kind anywhere - and its core curriculum still reads like the field's original blueprint: a robot perceives, a robot decides, a robot acts, and mathematics holds all three honest. The Core Course Qualifier makes every student pass through all four chambers. In plain English, the four areas are the four questions every robot must answer. Perception: how does the machine sense the world - vision, range, touch - and turn signals into a usable picture of what is out there? Cognition: given that picture, how does it reason - plan, learn, decide what to do next? Action: how does the decision become motion - control, manipulation, locomotion - in a physical world that pushes back? Math Foundations: the shared grammar underneath - the linear algebra, probability, optimization and numerical methods that let the other three areas be stated precisely and proved where proof is possible. The qualifier structure means each area is certified by coursework at the institute's standard, with the program's published expectation that the undergraduate prerequisites - calculus, linear algebra, numerical analysis, probability and statistics - are the student's personal responsibility, in hand on arrival or acquired rapidly. No area is a specialty you may skip: the perception specialist is examined in action, the controls specialist in cognition, because a robotics doctor is certified as a roboticist first and a specialist second. You already live inside the four chambers in your own body: eyes and ears perceive, the brain cognizes, muscles act, and the mathematics is the physics your nervous system respects whether or not you can write it down - a robot is that loop, rebuilt deliberately. The honest trade-off: a four-area core spends a year on breadth a narrow specialist resents, and the qualifier standard is set by the area's own faculty, not by your advisor's mercy. The institute's defense is fifty years of field history: robotics advances exactly when the chambers talk to each other, and it graduates the people who make them talk. Think of the core as a four-chambered heart: sensing, thinking, acting and the mathematical muscle tissue itself - a heart missing a chamber still beats in a textbook sense, and pumps nothing. I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Blue Ocean rule from our charter: the original program in a field wins by defining its chambers and never diluting them. Next, Genesis takes the second qualifier - the research one, where speaking, writing and teaching are examined as skills.

@@ -1,0 +1,1998 @@
+{
+ "slug": "aws-ans",
+ "title": "AWS Advanced Networking Specialty (ANS-C01)",
+ "tagline": "Specialty-level AWS networking training: IP and hybrid design that survives growth, implementation details that decide whether packets actually flow, evidence-first operations, and network security you can prove to an auditor.",
+ "vendor": {
+  "name": "Amazon Web Services",
+  "certs": [
+   "ANS-C01"
+  ],
+  "docs": [
+   "https://aws.amazon.com/certification/certified-advanced-networking-specialty/"
+  ]
+ },
+ "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public exam objectives of AWS Advanced Networking Specialty (ANS-C01). Not affiliated with, endorsed by, or sponsored by Amazon Web Services. Confers no certificate. All scenarios and lessons are original practice content; no exam content is reproduced. The ANS-C01 exam is being retired; the last day to take the exam is December 31, 2026, and AWS names no successor for it.",
+ "accent": "#ff9900",
+ "domains": [
+  {
+   "id": "ans-design",
+   "name": "Network Design",
+   "summary": "Network Design carries 30% of ANS-C01, the largest domain, and tests whether you can choose the right AWS network architecture before any configuration begins: VPC layout and IP planning, hybrid connectivity, edge services, and DNS. The recurring trap is a design that works at today's scale and fails at the stated growth, latency, or compliance constraint hidden in the stem.",
+   "key_points": [
+    "Plan IP addressing as a scarce, permanent asset: size VPC CIDRs for growth, keep ranges non-overlapping across every connected network, and reserve space for future Regions and acquisitions before assigning a single subnet.",
+    "Match connectivity to the requirement: VPN is fast to deploy, Direct Connect gives predictable private bandwidth, Transit Gateway centralizes many-to-many routing, and VPC peering is point-to-point with no transitive routing.",
+    "Design DNS as architecture: Route 53 private hosted zones, Resolver endpoints and rules, and DNS firewall decide what resolves where — and split-horizon mistakes surface as intermittent, maddening failures.",
+    "Put the right services at the edge: CloudFront and Global Accelerator solve different problems (cacheable content versus non-HTTP acceleration), and Route 53 routing policies trade off latency, health, and cost.",
+    "High availability is a property of the whole path — dual Direct Connect connections in different locations, VPN backup, Multi-AZ NAT and endpoints — not of any single device."
+   ],
+   "scenarios": [
+    {
+     "id": "aws-ans-sc1",
+     "title": "The CIDR that cannot grow",
+     "situation": "A startup launches in one VPC with a /24 because 'we only have a few servers.' Two years later it needs hundreds of subnets across three Regions plus a Direct Connect to an office that, by coincidence, numbered itself inside the same range. Renumbering production is now a migration project of its own.",
+     "prompt": "Which addressing decision at launch would have prevented this?",
+     "evidence": [],
+     "choices": [
+      "Keep the /24 and add secondary CIDRs later — secondary ranges cannot fix overlap with the office network and complicate routing",
+      "Use RFC 1918 space but let each team pick its own ranges informally — uncoordinated picks are how overlaps happen",
+      "Allocate a large, registered block (for example a /16 per Region from a centrally managed IP plan such as IPAM), carve subnets systematically, and record every assignment — headroom plus a single registry prevents both exhaustion and overlap",
+      "Number the VPC from public IP space the company owns so it is globally unique — wasting public space in a VPC creates routing and security confusion"
+     ],
+     "answer": 2,
+     "why": "IP plans fail on growth and overlap, both of which are prevented at design time by allocating generous private ranges from a centrally managed registry like Amazon VPC IPAM. Secondary CIDRs are a partial tool that cannot resolve an overlap with a connected network, and informal allocation guarantees collisions.",
+     "hint": "Treat the IP plan as a registry, not a first-come grab — what tool enforces it?",
+     "objectives": [
+      "Domain 1.1 — Design VPC architecture and IP addressing strategies"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-sc2",
+     "title": "Sixty VPCs, one hub",
+     "situation": "A retailer has grown to 60 VPCs across four Regions plus two data centers. The VPC peering mesh now has hundreds of connections, route tables are edited weekly, and a change for one team keeps breaking another team's path. Auditors also want central visibility of east-west traffic.",
+     "prompt": "Which redesign addresses the root problem?",
+     "evidence": [],
+     "choices": [
+      "Replace the peering mesh with AWS Transit Gateway per Region, peer the gateways, and attach the data centers via Direct Connect to the hub — one routing domain per Region restores central control and transitive routing",
+      "Add more peering connections and document them better — documentation does not remove the mesh's structural limits",
+      "Merge all 60 VPCs into one giant VPC — this destroys account and blast-radius boundaries the VPCs exist to provide",
+      "Give every VPC its own internet gateway and route east-west traffic over the internet with VPNs — this adds exposure and cost to solve a routing problem"
+     ],
+     "answer": 0,
+     "why": "Transit Gateway exists precisely to replace peering meshes: it provides transitive routing, centralized route tables, and a single attachment point for hybrid links and inspection. Peering cannot route transitively no matter how well documented, and collapsing VPCs sacrifices isolation.",
+     "hint": "What single construct replaces many point-to-point links with a hub?",
+     "objectives": [
+      "Domain 1.2 — Design hybrid and multi-VPC connectivity with Transit Gateway"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-sc3",
+     "title": "Video calls that hate the internet",
+     "situation": "A telemedicine provider's application is not cacheable: live video setup and a custom TCP protocol between patients and regional backends. Users far from their home Region see long session setup times and jitter, and leadership asks whether 'the CDN' will fix it.",
+     "prompt": "Which edge design actually fits?",
+     "evidence": [],
+     "choices": [
+      "CloudFront with long TTLs — live, non-cacheable protocol traffic has nothing to cache",
+      "Route 53 latency-based routing alone — DNS picks a Region once, but traffic still crosses the public internet on a variable path",
+      "A bigger instance in each Region — compute size does not shorten the network path",
+      "AWS Global Accelerator with endpoints in each Region — traffic enters the AWS backbone at the nearest edge and rides a managed, congestion-aware path to the healthy regional endpoint, suiting non-HTTP protocols"
+     ],
+     "answer": 3,
+     "why": "Global Accelerator accelerates non-cacheable TCP/UDP workloads by moving traffic onto the AWS global network at the nearest edge and providing static anycast entry points with fast failover. CloudFront's value is caching and HTTP features, which this workload cannot use, and DNS routing alone leaves packets on the public internet.",
+     "hint": "Separate 'cache content near users' from 'carry traffic on a better path' — which problem is this?",
+     "objectives": [
+      "Domain 1.3 — Design edge acceleration with Global Accelerator and CloudFront"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-sc4",
+     "title": "Branch offices on a deadline",
+     "situation": "A logistics firm must connect 90 branch offices to AWS in eight weeks for a new tracking platform. Branches have commodity internet, modest bandwidth needs, and no networking staff. A private circuit procurement alone would take five months.",
+     "prompt": "Which connectivity design meets the date realistically?",
+     "evidence": [],
+     "choices": [
+      "Order Direct Connect for all 90 branches — procurement time alone breaks the deadline",
+      "AWS Site-to-Site VPN over each branch's existing internet to a Transit Gateway, with Direct Connect reserved later for the two large distribution centers — VPN deploys in days per site and the hub design still centralizes routing",
+      "Ship each branch a server and replicate data nightly — branches need live access to the platform, not nightly copies",
+      "Build one VPN from headquarters and backhaul all branch traffic through it — headquarters becomes a bottleneck and a single point of failure for 90 sites"
+     ],
+     "answer": 1,
+     "why": "Site-to-Site VPN to a Transit Gateway hub is the only option whose deployment speed matches an eight-week, 90-site rollout over existing internet, and it leaves a clean upgrade path to Direct Connect where volume later justifies it. Backhauling everything through headquarters concentrates risk instead of distributing it.",
+     "hint": "Which option deploys in days per site, and where should its tunnels terminate at scale?",
+     "objectives": [
+      "Domain 1.2 — Design hybrid connectivity for distributed sites"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-sc5",
+     "title": "Names that resolve two ways",
+     "situation": "After a merger, staff laptops on the corporate network resolve app.example.com to an internal ALB, but the same name from home resolves to a public marketing page that shares the hostname. Engineers report the app 'randomly' shows the marketing site when they work from home.",
+     "prompt": "What is the correct diagnosis and design fix?",
+     "evidence": [],
+     "choices": [
+      "The ALB is misconfigured — the ALB never sees the home requests; they resolve elsewhere first",
+      "This is split-horizon DNS working as configured, but the design is wrong for staff access: give the internal application a distinct internal hostname in a private hosted zone resolved via Route 53 Resolver over VPN, and keep the public name solely for the marketing site — one name should not mean two services",
+      "Lower the DNS TTL so the 'random' answers change faster — TTL changes how fast confusion spreads, not what the answer is",
+      "Publish the internal ALB address in the public zone so home users reach it — exposing a private load balancer publicly defeats its design"
+     ],
+     "answer": 2,
+     "why": "Two zones answering the same name differently is split-horizon DNS; the failure is architectural, not a TTL or ALB fault. Giving the internal service its own name in a private zone, resolved only on trusted networks through Resolver endpoints, makes behavior deterministic for both populations.",
+     "hint": "When the same question gets two correct-looking answers, suspect the namespace design, not the server.",
+     "objectives": [
+      "Domain 1.4 — Design DNS architecture with Route 53 and Resolver"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-x1",
+     "title": "Names that resolve on only one side of the wire",
+     "domain_id": "ans-design",
+     "situation": "After a hybrid build, AWS instances resolve on-premises application names correctly, but data-center servers time out resolving the new private API's name (api.aws.corp.example, in a private hosted zone). The team created one outbound Resolver endpoint and a forwarding rule.",
+     "prompt": "What is missing?",
+     "choices": [
+      "An inbound Resolver endpoint (with the PHZ associated to the VPCs) so on-premises resolvers can forward queries INTO AWS — outbound endpoints serve the opposite direction; each direction needs its own endpoint and rules",
+      "A public hosted zone for api.aws.corp.example so data-center servers can resolve it over the internet",
+      "A NAT gateway in the VPC hosting the private API",
+      "DNSSEC validation enabled on the on-premises resolver"
+     ],
+     "answer": 0,
+     "why": "Resolver endpoints are unidirectional. The working direction (AWS -> on-prem) uses the outbound endpoint; the broken direction needs an inbound endpoint that on-premises resolvers forward to, answering from the associated private hosted zone. A public zone would expose and misroute a private API; NAT and DNSSEC are unrelated to who answers the query.",
+     "hint": "One direction works. Endpoints are one-way. What serves the other direction?",
+     "objectives": [
+      "ANS-C01 Domain 1 — Design hybrid DNS with Route 53 Resolver",
+      "Domain 2 — Implement inbound/outbound resolver endpoints"
+     ],
+     "mins": 10,
+     "evidence": [
+      [
+       "Works",
+       "AWS instances resolve on-premises names"
+      ],
+      [
+       "Broken",
+       "On-prem servers cannot resolve the AWS private hosted zone name"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ans-implementation",
+   "name": "Network Implementation",
+   "summary": "Weighted at 26%, Network Implementation covers turning designs into working configuration: load balancer choices and listener design, Direct Connect and VPN mechanics, automation with infrastructure as code, and the details — MTU, routing propagation, endpoint types — where implementations quietly diverge from designs. Expect stems where the design was right and one setting is wrong.",
+   "key_points": [
+    "Choose load balancers by protocol truth: ALB for HTTP/HTTPS and gRPC with content routing, NLB for extreme TCP/UDP performance, static IPs, and source-IP preservation, GWLB for transparent insertion of third-party appliances.",
+    "Direct Connect implementation details matter: private VIF for VPC traffic, public VIF for AWS public endpoints, transit VIF for Transit Gateway, plus LAG for bandwidth aggregation and MACsec or VPN-over-DX where encryption on the circuit is required.",
+    "Gateway VPC endpoints (S3, DynamoDB) are free and route-table based; interface endpoints (PrivateLink) cost per hour and per GB but serve most other services and cross-account sharing — choosing wrongly is a recurring cost and design error.",
+    "Automate the network baseline: VPCs, subnets, route tables, and Transit Gateway attachments delivered as code (CloudFormation, CDK, Terraform) with the same review discipline as application code.",
+    "Routing is implemented, not wished: longest-prefix match wins, BGP propagation into route tables must be verified, and asymmetric routing through stateful appliances breaks flows in ways ping tests half-reveal."
+   ],
+   "scenarios": [
+    {
+     "id": "aws-ans-sc6",
+     "title": "Static IPs or it does not ship",
+     "situation": "A partner bank will only allowlist fixed source IP addresses for a payment API hosted by your team, and the workload is raw TCP at very high connection rates with the original client IP needed in logs.",
+     "prompt": "Which load balancing design satisfies the partner and the application?",
+     "evidence": [],
+     "choices": [
+      "An NLB with Elastic IPs on its subnets, preserving client source IP to targets — static addresses for allowlisting, Layer 4 performance, and source-IP visibility match the requirement exactly",
+      "An ALB with a WAF — the workload is raw TCP, not HTTP, and ALB addresses are not static",
+      "A NAT gateway per AZ with no load balancer — NAT solves outbound addressing, not inbound hosting of the API",
+      "CloudFront with origin failover — a CDN does not terminate partner TCP connections with allowlisted sources"
+     ],
+     "answer": 0,
+     "why": "The NLB is the only balancer that combines Elastic IP support, extreme Layer 4 connection rates, and client IP preservation — the three stated constraints. ALBs do neither static IPs nor raw TCP, and the other options solve different directions of traffic entirely.",
+     "hint": "Filter the balancer family by protocol first, then by the addressing constraint.",
+     "objectives": [
+      "Domain 2.1 — Implement load balancing for performance and addressing requirements"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-sc7",
+     "title": "Private circuit, public endpoints",
+     "situation": "A company orders Direct Connect to reach its VPC privately, then discovers its backup software also needs to reach S3 public endpoints and its routers need BGP sessions, all over the same circuit, without sending that traffic over the internet.",
+     "prompt": "Which VIF design covers all three needs?",
+     "evidence": [],
+     "choices": [
+      "One private VIF — it reaches only VPC resources, not public AWS endpoints",
+      "A private VIF for the VPC plus a public VIF for AWS public endpoints over the same connection — the two VIF types separate private resources from public service endpoints as designed",
+      "One transit VIF to Transit Gateway — transit VIFs serve gateway attachments, not public endpoint access",
+      "A hosted VPN instead of Direct Connect — this abandons the circuit the company already ordered"
+     ],
+     "answer": 1,
+     "why": "Direct Connect separates concerns by VIF type: private VIFs reach VPCs, public VIFs reach AWS public endpoints like S3 over the private circuit, and transit VIFs attach to gateways. Expecting one private VIF to do all three is the classic implementation gap in this stem.",
+     "hint": "Each traffic destination maps to a VIF type — name them.",
+     "objectives": [
+      "Domain 2.2 — Implement Direct Connect with private, public, and transit VIFs"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-sc8",
+     "title": "The endpoint bill surprise",
+     "situation": "A platform team added interface VPC endpoints for S3 in 40 VPCs 'for security.' The monthly endpoint bill is now larger than the S3 storage bill, and an architect notes S3 traffic could have stayed private without per-hour endpoint charges.",
+     "prompt": "What is the correct remediation?",
+     "evidence": [],
+     "choices": [
+      "Remove all endpoints and send S3 traffic over NAT gateways — this reintroduces internet-path traffic the design wanted private",
+      "Replace the S3 interface endpoints with gateway VPC endpoints in each VPC's route tables and keep interface endpoints only for services that require them — gateway endpoints for S3 and DynamoDB are free and equally private",
+      "Keep the interface endpoints but turn them off at night — endpoints cannot be scheduled, and the traffic need is continuous",
+      "Move S3 buckets into each VPC — buckets are regional services, not VPC resources"
+     ],
+     "answer": 1,
+     "why": "Gateway endpoints for S3 and DynamoDB attach to route tables, keep traffic on the AWS network, and carry no hourly or per-GB endpoint charge — the interface endpoints were pure extra cost for these two services. The security goal was already met by either type, so the fix is substitution, not removal.",
+     "hint": "Which two services have a free endpoint type, and how does it attach?",
+     "objectives": [
+      "Domain 2.3 — Implement VPC endpoints cost-effectively"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-sc9",
+     "title": "Jumbo frames, broken path",
+     "situation": "Engineers enable 9001-byte MTU on instances for a data replication tool across a VPN to on-premises. Small pings succeed, but large replication transfers stall and retry. The on-premises WAN is a standard 1500-byte path and ICMP is blocked at the branch firewall.",
+     "prompt": "What is the most likely cause and fix?",
+     "evidence": [],
+     "choices": [
+      "The VPN tunnel is down — small pings succeeding rules out a total tunnel failure",
+      "S3 throttling on the receiving bucket — the symptom is at the network layer before storage behavior matters",
+      "Path MTU black hole: oversized packets need fragmentation the path cannot do, and the blocked ICMP hides the 'fragmentation needed' signals — clamp TCP MSS on the tunnel or set instance MTU to fit the path and restore the ICMP needed for PMTU discovery",
+      "DNS resolution for the replication target is stale — name resolution would fail transfers outright, not stall only large ones"
+     ],
+     "answer": 2,
+     "why": "Stalls on large packets with working small packets, on a path where ICMP is filtered, are the textbook signature of a PMTU black hole. MSS clamping or an end-to-end MTU that fits the smallest link restores flow; every other option ignores the size-dependent symptom that gives the diagnosis away.",
+     "hint": "Size-dependent failure plus blocked ICMP points to one classic mechanism — which one?",
+     "objectives": [
+      "Domain 2.4 — Troubleshoot MTU and fragmentation in hybrid networks"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "aws-ans-sc10",
+     "title": "Config drift in the hub",
+     "situation": "A Transit Gateway route table was edited manually during an incident six months ago. The change was never captured in the team's Terraform, and last night's routine apply silently reverted it, re-breaking the partner connection it had fixed.",
+     "prompt": "What implementation practice prevents the next recurrence?",
+     "evidence": [],
+     "choices": [
+      "Import the manual change into the Terraform state and code, add drift detection on a schedule, and require incident changes to the hub to land as reviewed code within a set window — the hub must have exactly one source of truth",
+      "Stop using Terraform for the hub and manage it by hand permanently — manual-only management loses review, history, and repeatability",
+      "Give more engineers console access so fixes are faster — wider manual access increases drift, the actual disease",
+      "Disable the nightly apply — pausing automation hides drift instead of reconciling it"
+     ],
+     "answer": 0,
+     "why": "Network hubs are too critical for two competing sources of truth: the incident fix must be back-ported into code, drift detection must run continuously, and emergency console changes need a defined path back into review. Everything else treats the symptom while keeping the mechanism that caused the outage.",
+     "hint": "When code and console disagree about a hub, which one should win — and how do you make it true?",
+     "objectives": [
+      "Domain 2.5 — Implement network automation and infrastructure as code"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-x2",
+     "title": "One circuit, one building, total confidence",
+     "domain_id": "ans-implementation",
+     "situation": "A healthcare network runs all hybrid traffic over a single 1 Gbps Direct Connect connection at one location, no LAG, no VPN backup. A compliance review requires that loss of the circuit OR the building must not sever EHR access for more than a few minutes, with encryption over the private path.",
+     "prompt": "Which build meets the requirement?",
+     "choices": [
+      "Two DX locations, each with a LAG of dedicated connections running MACsec, transit VIFs into a Direct Connect gateway feeding the Transit Gateways, plus a diverse-path Site-to-Site VPN as tertiary backup — and scheduled BGP failover tests with recorded convergence times",
+      "Upgrade the single connection to 10 Gbps and add a second VLAN on it",
+      "Add a second connection at the same location into the same LAG and declare Maximum resilience",
+      "Keep the single DX and rely on S3 backups of the EHR data for continuity"
+     ],
+     "answer": 0,
+     "why": "The requirement has three clauses — circuit loss, building loss, encryption — and only the first option answers all three: location diversity survives the building, LAGs survive a circuit, MACsec supplies the named encryption, and the VPN plus tested failover bounds the outage. Bandwidth upgrades and same-location additions fail the building clause; backups protect data, not access.",
+     "hint": "Grade each option against all three clauses in the requirement, not just 'more bandwidth.'",
+     "objectives": [
+      "ANS-C01 Domain 2 — Implement resilient Direct Connect (LAG, resiliency models, MACsec)",
+      "Domain 1 — Design hybrid connectivity to stated failure requirements"
+     ],
+     "mins": 10,
+     "evidence": [
+      [
+       "Current",
+       "Single 1G DX, one location, no backup path"
+      ],
+      [
+       "Requirement",
+       "Survive circuit or building loss in minutes; encrypted private path"
+      ]
+     ]
+    },
+    {
+     "id": "aws-ans-x4",
+     "title": "Three weeks pending, no light",
+     "domain_id": "ans-implementation",
+     "situation": "A team created a 10 Gbps dedicated Direct Connect connection three weeks ago and the port has never come up. The project plan assumed the connection would be usable the day it was created in the console. Nobody can find any facility paperwork, and the colocation provider says it has nothing to build against.",
+     "prompt": "What is the root cause and the correct recovery?",
+     "choices": [
+      "The LOA-CFA was never sent to the facility, so the cross-connect was never built — recover the LOA-CFA from the connection in the console, file the cross-connect order against its port assignment, and replan around the facility's lead time",
+      "The connection is stuck in an AWS provisioning queue — open a support case asking AWS to expedite the port",
+      "The customer router is misconfigured — reconfigure BGP and the port will come up",
+      "Delete the connection and recreate it so a fresh LOA-CFA is issued automatically to the facility"
+     ],
+     "answer": 0,
+     "why": "A console connection is an order, not a circuit: AWS issues the LOA-CFA, and the facility builds the cross-connect only when someone hands it that document. Three weeks with no light and no facility ticket is the signature of the missing handoff. BGP cannot be involved (there is no physical path), recreating the connection restarts the same missing step, and AWS cannot expedite a cross-connect it does not build.",
+     "hint": "No light + no facility paperwork = the physical handoff never happened.",
+     "objectives": [
+      "ANS-C01 Implementation — Direct Connect provisioning: dedicated connections, LOA-CFA, cross-connect",
+      "BX-JD exceed E4 — provisioning coordination, lead-time planning, party ownership"
+     ],
+     "mins": 8,
+     "evidence": [
+      [
+       "Symptom",
+       "Port down 3 weeks after console creation"
+      ],
+      [
+       "Missing artifact",
+       "LOA-CFA handoff / cross-connect order"
+      ]
+     ]
+    },
+    {
+     "id": "aws-ans-x5",
+     "title": "Turn-up day: the port will not train",
+     "domain_id": "ans-implementation",
+     "situation": "On turn-up day for a new dedicated connection, the cross-connect is complete and the facility confirms its work, but the AWS port shows no link. The customer side used multimode fiber jumpers and optics from an in-building run; the Direct Connect port expects single-mode. BGP has not been configured yet.",
+     "prompt": "What is the correct first response?",
+     "choices": [
+      "Fix layer 1: replace the jumpers/optics with the single-mode media the port specifies, verify light levels, and only then proceed to VIF and BGP configuration",
+      "Configure BGP anyway — the link will train once the neighbor attempts to establish",
+      "Ask AWS to move the connection to a different port that accepts multimode fiber",
+      "Replace the cross-connect with a hosted connection to bypass the physical layer"
+     ],
+     "answer": 0,
+     "why": "Direct Connect dedicated ports are single-mode; a media mismatch means no link regardless of any logical configuration. Turn-up discipline is bottom-up: physical light, then VIF, then BGP. BGP cannot train a port, AWS does not offer the port in a multimode variant, and abandoning the built cross-connect for a hosted connection throws away the completed facility work to avoid a jumper swap.",
+     "hint": "No link is a physical-layer verdict until light is proven.",
+     "objectives": [
+      "ANS-C01 Implementation — physical layer requirements for dedicated connections",
+      "ANS-C01 Operations — ordered troubleshooting, evidence before changes"
+     ],
+     "mins": 8,
+     "evidence": [
+      [
+       "Evidence",
+       "Cross-connect complete; no link; multimode media on a single-mode port"
+      ],
+      [
+       "Not yet configured",
+       "VIF / BGP (correctly sequenced after layer 1)"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ans-operations",
+   "name": "Network Management and Operation",
+   "summary": "At 20% of ANS-C01, this domain is about running the network after launch day: monitoring with Flow Logs, Network Access Analyzer, and Reachability Analyzer, troubleshooting systematically from evidence, and optimizing cost and performance with data. The exam rewards candidates who reach for a measurement tool before reaching for a change.",
+   "key_points": [
+    "VPC Flow Logs answer 'did the traffic arrive and was it accepted?' — ACCEPT/REJECT records at ENI, subnet, or VPC scope, delivered to CloudWatch Logs or S3, are the first evidence in most connectivity investigations.",
+    "Reachability Analyzer proves whether a path exists between two points and names the blocking component; Network Access Analyzer finds unintended reachability against a policy — use both before and after changes.",
+    "Troubleshoot in layers with evidence at each: DNS resolution, route tables and longest-prefix match, security groups (stateful) versus NACLs (stateless, both directions), then the endpoint or appliance itself.",
+    "Traffic Mirroring and VPC Traffic Mirroring sessions feed IDS and forensics without inserting risk into the production path; Gateway Load Balancer centralizes appliance inspection operationally.",
+    "Network cost has owners: NAT gateway hourly plus per-GB processing, inter-AZ and inter-Region transfer, and idle interface endpoints dominate bills — flow log analysis finds the chatty pairs responsible."
+   ],
+   "scenarios": [
+    {
+     "id": "aws-ans-sc11",
+     "title": "Reachable on paper, dead in practice",
+     "situation": "A new application subnet cannot reach a database subnet in another VPC attached to the same Transit Gateway. Security groups on both sides allow the traffic and the database is listening. The change window is closing and the team is guessing.",
+     "prompt": "Which first step replaces guessing with evidence?",
+     "evidence": [],
+     "choices": [
+      "Reboot the database instance — nothing in the evidence points at the host",
+      "Open both security groups to 0.0.0.0/0 temporarily — this destroys security posture to test a routing hypothesis",
+      "Check NACLs for the return path and add wide allow rules everywhere — NACLs may matter, but changing them before diagnosis repeats the guessing",
+      "Run VPC Reachability Analyzer on the exact source-to-destination path and read VPC Flow Logs at both ENIs — the analyzer names the blocking component and the logs show whether packets arrived and were rejected"
+     ],
+     "answer": 3,
+     "why": "Systematic operations work starts with the tool built for the question: Reachability Analyzer evaluates the actual configured path and identifies the blocking hop, while flow logs confirm real packet behavior. Blind changes to security groups or hosts during a closing window create new unknowns faster than they remove old ones.",
+     "hint": "There is a tool whose entire job is answering 'why can't A reach B?' — use it before changing anything.",
+     "objectives": [
+      "Domain 3.1 — Troubleshoot connectivity with Reachability Analyzer and Flow Logs"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-sc12",
+     "title": "The return trip that never returns",
+     "situation": "Users can open a connection from the application tier to a legacy reporting server, and the server replies — but the replies never arrive. Request traffic shows ACCEPT in flow logs at both ends; response traffic shows REJECT at the application subnet boundary.",
+     "prompt": "What is the most likely culprit?",
+     "evidence": [],
+     "choices": [
+      "The application security group lacks an inbound rule — security groups are stateful, so return traffic for an allowed outbound connection is permitted automatically",
+      "A NACL on the application subnet is stateless and lacks an inbound ephemeral-port rule for the replies — NACLs evaluate return traffic independently, and a missing ephemeral range silently drops responses",
+      "The reporting server has no route back — a missing route would prevent requests arriving cleanly in the first place",
+      "Route 53 is returning the wrong address — connections demonstrably reach the correct server"
+     ],
+     "answer": 1,
+     "why": "The stateful/stateless contrast is the highest-yield troubleshooting fact in this domain: security groups remember connections, NACLs do not, so a NACL missing ephemeral ports on the return direction produces exactly this one-way symptom. Flow logs showing REJECT at the subnet boundary localize it further.",
+     "hint": "Which of the two firewall layers forgets the connection existed?",
+     "objectives": [
+      "Domain 3.2 — Diagnose stateful versus stateless filtering failures"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-sc13",
+     "title": "NAT charges with no owner",
+     "situation": "The monthly bill shows NAT gateway data-processing charges up 300% in one account. Nobody deployed anything new. Flow logs show one analytics instance exchanging large volumes with S3 through the NAT gateway in its AZ, around the clock.",
+     "prompt": "What is the best operational fix?",
+     "evidence": [],
+     "choices": [
+      "Accept the cost as growth — the traffic pattern identifies a fixable path, not growth",
+      "Delete the NAT gateway — the instance still needs its other outbound destinations",
+      "Add a gateway VPC endpoint for S3 in the VPC's route tables so S3 traffic bypasses the NAT gateway entirely, and add a cost alarm on NAT processing charges — the bulk flow leaves the metered path and recurrence becomes visible",
+      "Move the analytics instance to a public subnet with an Elastic IP — this changes its exposure to fix a routing-cost problem"
+     ],
+     "answer": 2,
+     "why": "S3 traffic hairpinning through a NAT gateway is a pure-cost pathology: a free gateway endpoint removes S3 bytes from NAT processing charges without touching the instance's other egress. Pairing the fix with a billing alarm converts a silent regression into an alert, which is the operational half of the answer.",
+     "hint": "Which destination can leave the NAT path for free, and how do you notice if it returns?",
+     "objectives": [
+      "Domain 3.3 — Optimize network costs using flow log analysis"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-sc14",
+     "title": "Inspection without the outage",
+     "situation": "The security team wants all east-west traffic between two VPCs inspected by a third-party firewall appliance, but operations will not accept a design where the appliance becomes a hard single point of failure for production flows.",
+     "prompt": "Which operational design meets both demands?",
+     "evidence": [],
+     "choices": [
+      "Deploy the appliance behind a Gateway Load Balancer with health checks and a fleet across AZs, steering Transit Gateway traffic through it — unhealthy appliances are removed from rotation automatically, preserving both inspection and availability",
+      "Place one appliance instance inline and accept the risk — this is precisely the single point of failure operations rejected",
+      "Mirror traffic to the appliance instead of inspecting inline — mirroring observes but cannot block, so it fails the inspection requirement",
+      "Inspect only during business hours — threats do not follow the inspection schedule"
+     ],
+     "answer": 0,
+     "why": "Gateway Load Balancer was designed for this negotiation: it distributes flows across a managed fleet of appliances with health-based removal, so inspection scales and survives appliance failure. Mirroring is a monitoring answer to a prevention requirement, and a lone inline appliance concedes the availability argument.",
+     "hint": "Which balancer exists to make appliances both inline and replaceable?",
+     "objectives": [
+      "Domain 3.4 — Operate centralized traffic inspection at scale"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-sc15",
+     "title": "Packet evidence for the forensics team",
+     "situation": "After a suspected compromise, forensics needs copies of full packets to and from one instance for the next 48 hours, without deploying agents on the host and without risking the instance's production traffic.",
+     "prompt": "Which capability delivers exactly that?",
+     "evidence": [],
+     "choices": [
+      "Enable flow logs at the ENI and export them — flow logs carry metadata, not packet payloads, so they cannot satisfy a packet-capture request",
+      "Snapshot the instance's EBS volumes hourly — disks show state, not the network conversations forensics asked for",
+      "Ask users to reproduce the suspicious traffic — compromised-host traffic cannot be scheduled",
+      "Configure a VPC Traffic Mirroring session from the instance's ENI to a collector instance or NLB in a security VPC — mirroring copies actual packets out of band without touching the production path"
+     ],
+     "answer": 3,
+     "why": "Traffic Mirroring copies real packets from an ENI to a collector, out of band, with filters to scope the capture — the only option here that delivers payloads forensics can analyze. Flow logs are the common distractor: invaluable metadata, but no packet contents.",
+     "hint": "Metadata versus payload: which of these tools captures the actual bytes?",
+     "objectives": [
+      "Domain 3.5 — Operate network monitoring and packet capture"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-x3",
+     "title": "Sixty VPCs, one suspicious lookup pattern",
+     "domain_id": "ans-operations",
+     "situation": "Flow-adjacent telemetry shows instances across 60 VPCs issuing DNS lookups for algorithmically generated domains (a classic DGA/exfiltration signature). Per-VPC fixes will take weeks, and the CISO wants one control point this week plus evidence of what resolved where.",
+     "prompt": "Which control delivers both?",
+     "choices": [
+      "Route 53 Resolver DNS Firewall with managed domain lists and a deny rule for DGA-style domains, associated with all 60 VPCs from the network account, with Resolver query logging enabled centrally for the evidence trail",
+      "A Network Firewall in each VPC with a domain deny list, deployed VPC by VPC",
+      "Security-group egress rules blocking port 53 to all but the VPC resolver in each VPC",
+      "A Lambda function per VPC that scans CloudTrail for DNS events and alerts the SOC"
+     ],
+     "answer": 0,
+     "why": "Resolver DNS Firewall is the central DNS control point: one rule group (managed lists plus custom denies) associates across every VPC, acting this week, and query logging produces exactly the resolution evidence requested. Per-VPC Network Firewalls are the slow path the stem rejects; port-53 rules do not inspect domain content (and the resolver itself uses 53); CloudTrail does not record DNS queries.",
+     "hint": "The control point for DNS-shaped threats is the resolver itself — centrally associable.",
+     "objectives": [
+      "ANS-C01 Domain 4 — Network security: DNS Firewall and centralized controls",
+      "Domain 3 — Operate and evidence network activity (query logging)"
+     ],
+     "mins": 10,
+     "evidence": [
+      [
+       "Scope",
+       "60 VPCs showing DGA-style DNS lookups"
+      ],
+      [
+       "Ask",
+       "One control point this week + resolution evidence"
+      ]
+     ]
+    },
+    {
+     "id": "aws-ans-x6",
+     "title": "Prove it before the deadline",
+     "domain_id": "ans-operations",
+     "situation": "A company's first Direct Connect is still in provisioning (LOA-CFA with the facility, four-week lead time). Production migration is scheduled in two weeks, and the network lead — who is also finishing ANS-C01 study — must give leadership a plan that proves hybrid failover before the migration and keeps the certification on track.",
+     "prompt": "Which plan is correct?",
+     "choices": [
+      "Stand up two Site-to-Site VPN tunnels now and run the full BGP failover test sequence against them, recording results as VPN-proven (physical DX failover re-tested at turn-up); file the as-built runbook with the provisioning packet; and book the ANS-C01 exam before its December 31, 2026 retirement, since no successor exam will be issued",
+      "Ask the facility to compress the cross-connect to two weeks and run all failover testing on the real circuit the day before migration",
+      "Delay the migration until the circuit is live and skip VPN entirely — failover can only ever be tested on Direct Connect",
+      "Record the design document's Maximum-resilience claim as the failover evidence and proceed with the migration on schedule"
+     ],
+     "answer": 0,
+     "why": "This is the provisioning-coordination judgment the exceed rows test: the physical lead time is real and cannot be wished away, so the BGP logic, route preferences, and evidence discipline are proven on the named substitute (VPN tunnels) with honest labeling, the DX failover test is re-run at turn-up, and the runbook carries both. The same planning discipline applies to the exam itself: ANS-C01 retires December 31, 2026 with no successor, so 'later' is not a date. A paper resilience claim is not a test result.",
+     "hint": "Prove what can be proven now, label it honestly, and plan around both lead times — the facility's and the exam's.",
+     "objectives": [
+      "ANS-C01 Operations — failover testing and resilience verification",
+      "BX-JD exceed E1/E4 — substitute execution, as-built runbook, retirement-aware planning"
+     ],
+     "mins": 8,
+     "evidence": [
+      [
+       "Constraint 1",
+       "DX cross-connect lead time: 4 weeks; migration in 2"
+      ],
+      [
+       "Constraint 2",
+       "ANS-C01 last exam day: December 31, 2026; no successor"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ans-security",
+   "name": "Network Security, Compliance, and Governance",
+   "summary": "This domain, at 24% of ANS-C01, covers protecting the network itself: DDoS defense layering, encryption in transit on every link including Direct Connect, DNS security, and the governance tooling — Firewall Manager, Network Firewall, Config, and audit logs — that proves controls hold across accounts. Stems often hinge on which layer of defense actually addresses the attack described.",
+   "key_points": [
+    "Layer the DDoS defense correctly: Shield Standard is automatic at the edge, Shield Advanced adds larger-attack protection, cost protection, and DRT access, WAF addresses Layer 7, and Route 53's anycast absorbs DNS-scale floods.",
+    "Direct Connect is private, not encrypted: add MACsec on supported connections or run IPsec VPN over the circuit when traffic must be encrypted in transit — a frequent exam distinction.",
+    "Control DNS as a security surface: Route 53 Resolver DNS Firewall blocks resolution of known-bad domains, query logging creates the audit trail, and DNSSEC signing protects zone integrity.",
+    "AWS Network Firewall and Firewall Manager give centralized, policy-driven L3-L7 control across accounts; security groups and NACLs alone cannot express FQDN rules or organization-wide consistency.",
+    "Prove it continuously: VPC Flow Logs retained to standard, Config rules on network resources, and Security Hub findings wired to remediation turn network security from a claim into evidence for auditors."
+   ],
+   "scenarios": [
+    {
+     "id": "aws-ans-sc16",
+     "title": "Flood at the front door",
+     "situation": "A public API suffers repeated volumetric attacks that saturate its internet link before traffic reaches the application. The team already runs an ALB and asks what actually absorbs an attack of this class, plus who helps during a major event.",
+     "prompt": "Which combination addresses volumetric floods at this layer?",
+     "evidence": [],
+     "choices": [
+      "A WAF alone with rate-based rules — WAF inspects Layer 7 requests but cannot absorb link-saturating volume",
+      "AWS Shield Advanced on the ALB with Shield Response Team engagement and cost protection, fronted by Route 53 anycast — this layer absorbs volumetric attacks at the edge and adds expert response during events",
+      "Larger ALB capacity purchased in advance — load balancers scale, but the access link saturates first",
+      "Security groups with deny rules for attacking IPs — manual IP blocking cannot keep pace with distributed floods"
+     ],
+     "answer": 1,
+     "why": "Volumetric attacks are won at the edge, not at the application: Shield Advanced provides enhanced detection, mitigation, cost protection, and human responders, while Route 53's anycast surface disperses DNS-scale volume. WAF and security groups operate at layers the flood never politely reaches.",
+     "hint": "Match the defense to the layer where the attack actually lands.",
+     "objectives": [
+      "Domain 4.1 — Implement DDoS protection with Shield and edge services"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-sc17",
+     "title": "Private does not mean encrypted",
+     "situation": "Compliance reviews a Direct Connect design and rejects the statement 'traffic is secure because the circuit is private.' Patient data crosses the circuit, and the auditors require encryption in transit with evidence.",
+     "prompt": "Which change satisfies the auditors?",
+     "evidence": [],
+     "choices": [
+      "Move the traffic to the public internet with TLS at the application only — this abandons the private circuit for no compliance gain",
+      "Add a second Direct Connect connection for redundancy — redundancy improves availability, not confidentiality",
+      "Enable MACsec on the supported Direct Connect connection, or overlay an IPsec Site-to-Site VPN on the circuit, and document the encryption in the compliance evidence pack — this adds real encryption in transit on the private path",
+      "Rely on the carrier's assurance that the circuit is physically secure — an assurance is not encryption and produces no evidence"
+     ],
+     "answer": 2,
+     "why": "The exam's recurring distinction is exactly this: Direct Connect is a private path, not an encrypted one. MACsec provides point-to-point encryption on supported DX connections, and VPN-over-DX is the portable alternative — either converts a carrier assurance into a demonstrable control.",
+     "hint": "Private path, public claim: what control turns one into the other?",
+     "objectives": [
+      "Domain 4.2 — Encrypt traffic in transit on hybrid connections"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-sc18",
+     "title": "Malware phoning home",
+     "situation": "Several compromised instances were found resolving attacker domains and exfiltrating data over DNS. Individual teams manage their own Resolver rules inconsistently, and there is no central record of DNS queries across the organization.",
+     "prompt": "Which control set closes this hole organization-wide?",
+     "evidence": [],
+     "choices": [
+      "Block port 53 in every security group — instances use the VPC resolver, not external port 53, and the hole stays open",
+      "Rely on endpoint antivirus to catch the malware earlier — the DNS exfiltration channel itself remains uncontrolled",
+      "Change every VPC's DNS server to a public resolver — this removes AWS-side visibility and control entirely",
+      "Deploy Route 53 Resolver DNS Firewall with managed domain lists across all VPCs via Firewall Manager, and enable Resolver query logging to a central security account — resolution of known-bad domains is blocked centrally and every query becomes auditable evidence"
+     ],
+     "answer": 3,
+     "why": "DNS Firewall attacks the channel directly: centrally managed rules block resolution of malicious domains before any connection exists, and query logs give investigators the record that was missing. Port-blocking misses how VPC DNS actually works, and antivirus leaves the exfiltration path intact.",
+     "hint": "If the attack travels through name resolution, at which step can you stop it earliest?",
+     "objectives": [
+      "Domain 4.3 — Secure DNS with Resolver DNS Firewall and logging"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "aws-ans-sc19",
+     "title": "One firewall policy, fifty accounts",
+     "situation": "A CISO mandates identical Network Firewall rule groups — blocking the same categories and logging the same way — in every VPC across 50 accounts, with drift reported centrally and new accounts inheriting the policy automatically.",
+     "prompt": "Which implementation delivers that governance?",
+     "evidence": [],
+     "choices": [
+      "AWS Firewall Manager policies scoped to the Organization that distribute the Network Firewall rule groups to all current and future accounts, with compliance reporting in the administrator account — this is the service built for organization-wide network policy",
+      "Send each team a runbook describing the required rules — instructions drift the moment a team improvises",
+      "Copy the firewall configuration with a script run quarterly — between runs, drift is invisible and new accounts wait unprotected",
+      "A single central firewall all accounts must route through, with no local policy — central inspection can complement, but the mandate is identical distributed policy with central reporting"
+     ],
+     "answer": 0,
+     "why": "Firewall Manager exists for this exact governance shape: one policy definition, automatic application to in-scope accounts including new ones, and centralized compliance visibility. Runbooks and quarterly scripts are process hopes, not enforcement mechanisms.",
+     "hint": "Which service's purpose is 'define once, enforce everywhere, report drift'?",
+     "objectives": [
+      "Domain 4.4 — Govern network security policy across accounts"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-ans-sc20",
+     "title": "The audit asks for proof",
+     "situation": "External auditors ask for evidence that for the past 12 months, no production VPC allowed unrestricted inbound SSH, and that any violation would have been detected and corrected. The team has flow logs retained for 30 days and good intentions.",
+     "prompt": "Which evidence architecture satisfies the audit?",
+     "evidence": [],
+     "choices": [
+      "A screenshot of today's security groups — a point-in-time image proves nothing about 12 months",
+      "AWS Config recording security group changes with a restricted-ssh Config rule (managed or conformance pack), findings aggregated in Security Hub, noncompliant changes auto-remediated, and flow logs archived to S3 for a year — configuration history plus continuous detection is auditable evidence",
+      "An attestation letter from the platform lead — auditors test controls, not signatures",
+      "CloudTrail alone searched manually for the year — API history without a compliance rule requires reconstructing every group's state by hand"
+     ],
+     "answer": 1,
+     "why": "Audits are satisfied by recorded history and a detective control: Config records every security group change and its rule evaluates the restricted-ssh condition continuously, while archived flow logs corroborate actual traffic. Screenshots and attestations describe intent; Config describes what was true on each day of the year in question.",
+     "hint": "What system remembers what your security groups looked like in March?",
+     "objectives": [
+      "Domain 4.5 — Prove network compliance with Config and audit logging"
+     ],
+     "mins": 3
+    }
+   ]
+  }
+ ],
+ "lessons": [
+  {
+   "domain_id": "ans-design",
+   "title": "Designing Networks That Do Not Need Renumbering",
+   "concepts": [
+    "IP addressing is the least reversible decision in network design, so it gets the most ceremony. Start from the total estate you might plausibly operate — Regions, accounts, acquisitions, partner connections — and assign non-overlapping RFC 1918 ranges from a single registry, ideally Amazon VPC IPAM, before any team creates a VPC. A /16 per Region or major unit feels extravagant on day one and merely adequate in year three, while a /24 feels tidy for exactly one quarter.",
+    "Connectivity choices form a ladder of commitment. Internet VPN deploys in days and suits branches and pilots; Direct Connect takes weeks to provision but delivers predictable bandwidth and private routing; Transit Gateway is not a link but the routing architecture that makes many links manageable. Design questions usually hinge on which rung the constraints — deadline, bandwidth consistency, number of VPCs — actually require, and candidates lose marks by ordering the impressive option instead of the fitting one.",
+    "Transit Gateway design is route-table design. Segment attachments into route tables that express trust zones — production, shared services, inspection — and propagate routes deliberately rather than letting every attachment see every prefix. The hub simplifies topology while concentrating consequence: one careless propagation can leak a default route or merge two zones you meant to keep apart.",
+    "DNS deserves the same rigor as routing. Decide which zones are public, which are private, and which names on-premises resolvers must answer, then implement with Route 53 private hosted zones, Resolver inbound and outbound endpoints, and forwarding rules in that order of thought. Split-horizon — the same name resolving differently by location — is a valid tool that becomes a bug factory when two services share one name.",
+    "Edge design separates caching from acceleration. CloudFront earns its place when content is cacheable or needs HTTP-layer features like WAF and signed URLs; Global Accelerator earns its place when traffic is non-cacheable or non-HTTP and the win is a better path onto and across the AWS backbone. Naming which problem you have is most of the design."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "IP and hub plan (worked example)\nIPAM pool: 10.0.0.0/8 (registry of record)\n  us-east-1: 10.0.0.0/12   eu-west-1: 10.16.0.0/12\n  Per VPC: /16, subnets /20 per AZ per tier\nReserved: 10.240.0.0/12 future acquisitions (do not assign)\nTransit Gateway route tables:\n  prod:        prod VPCs + shared services only\n  shared:      DNS, logging, egress attachments\n  inspection:  default route -> GWLB appliance fleet\nOn-prem 172.16.0.0/12 via DX, checked against IPAM first"
+   },
+   "pitfalls": [
+    "Sizing VPCs to today's server count and discovering that CIDRs cannot be expanded cleanly once subnets and peerings depend on them.",
+    "Assuming VPC peering can be chained — it cannot route transitively, so mesh designs collapse under their own connection count.",
+    "Sharing one hostname between a public site and an internal service and calling the resulting confusion a DNS bug."
+   ],
+   "try_it": "Take any network you administer or can diagram. Write its IP allocations into a single table, check every connected range for overlap, and reserve space for one hypothetical acquisition. Then redraw its connectivity with a Transit Gateway hub and list which route tables each attachment would associate with and propagate to."
+  },
+  {
+   "domain_id": "ans-implementation",
+   "title": "From Diagram to Packets: Implementing AWS Networks",
+   "concepts": [
+    "Load balancer selection is a protocol decision before it is a performance decision. If the traffic is HTTP or HTTPS and you need content-based routing, header inspection, or WAF integration, the answer is an ALB. If it is raw TCP or UDP at extreme scale, needs static addresses for partner allowlists, or must preserve the client source IP, the answer is an NLB. If the requirement is inserting third-party appliances transparently, it is a GWLB — and choosing by habit instead of by these properties fails the scenario.",
+    "Direct Connect implementations live or die on VIF literacy. A private VIF reaches one VPC (or, via a Direct Connect gateway, several), a public VIF reaches AWS public endpoints over the private circuit, and a transit VIF attaches to a Transit Gateway. Add BGP communities for route preference, LAG when you need aggregated bandwidth with a defined failure shape, and remember that none of this encrypts anything by itself.",
+    "VPC endpoints split into two economics. Gateway endpoints for S3 and DynamoDB are route-table entries: free, highly available, and the correct default. Interface endpoints are ENIs billed hourly per AZ plus per gigabyte, justified for PrivateLink services, cross-account sharing, and on-premises access patterns — so an implementation review that finds interface endpoints for S3 has found money, not security.",
+    "Routing implementation means verifying propagation, not assuming it. After attaching a VGW or Transit Gateway, confirm BGP-learned routes actually appear in the intended route tables, confirm longest-prefix match favors the path you designed, and test the failure path by withdrawing the primary advertisement. Asymmetric return paths through stateful devices deserve a specific test, because request success alone proves nothing about replies.",
+    "Automation is an implementation requirement, not a style preference. The network baseline — VPCs, subnets, endpoints, gateway attachments, route tables — belongs in reviewed code with drift detection, because a hub edited by hand during an incident and never back-ported is an outage scheduled for the next routine apply."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Implementation checklist (payment API)\nTraffic: raw TCP, partner allowlist, client IP in logs\n-> NLB, EIPs on both AZ subnets, target group IP preserve ON\nDX: private VIF (VPC) + public VIF (S3 backups over circuit)\nEndpoints: S3 = gateway (route table), Secrets Manager =\n  interface (justified: PrivateLink, logged)\nRouting proof: BGP routes seen in TGW table, failover\n  withdrawal test logged, return path symmetric via NLB\nBaseline: all of the above in Terraform, drift check daily"
+   },
+   "pitfalls": [
+    "Buying interface endpoints for S3 and DynamoDB when free gateway endpoints meet the same privacy requirement.",
+    "Assuming a private Direct Connect circuit encrypts traffic — it does not; MACsec or an IPsec overlay does.",
+    "Testing only the request path and missing asymmetric routing that drops replies at a stateful appliance."
+   ],
+   "try_it": "Pick one workload and write its implementation sheet: balancer type with the protocol reason, every VIF or endpoint with its type and cost basis, the BGP routes you expect to see and where, and the failure test you would run. Cost each endpoint choice for a month and note any you would change."
+  },
+  {
+   "domain_id": "ans-operations",
+   "title": "Operating the Network: Evidence Before Changes",
+   "concepts": [
+    "Operational excellence in networking is a discipline of evidence order. VPC Flow Logs establish whether packets arrived and whether they were accepted or rejected; Reachability Analyzer evaluates the configured path and names the component that blocks it; Network Access Analyzer works the opposite direction, finding paths that exist but should not. Reaching for these before changing a single rule is what separates troubleshooting from random walk configuration.",
+    "The stateful-versus-stateless distinction solves a remarkable share of real incidents. Security groups remember return traffic for connections they allowed; NACLs evaluate every packet independently and need explicit ephemeral-port rules in both directions. The signature symptom — requests logged ACCEPT, replies logged REJECT at a subnet boundary — should trigger a NACL review before anything else is touched.",
+    "Cost operations are traffic operations. NAT gateways charge for hours and for gigabytes processed, so a single misrouted flow — S3 traffic hairpinning through NAT instead of a gateway endpoint, or chatty cross-AZ replication — can dominate an account's network bill. Flow logs aggregated by source, destination, and bytes turn 'the bill went up' into a named conversation between two endpoints.",
+    "Inspection and capture are operational capabilities to arrange before the incident. Gateway Load Balancer fleets make appliance inspection survivable when an appliance fails, and Traffic Mirroring gives forensics real packets from an ENI without agents or downtime — but collectors, storage, and legal retention for captures must exist in advance, not be designed during a breach.",
+    "Change discipline closes the loop: every operational finding lands as a ticket with the evidence attached, every fix lands as code, and monitoring alarms are attached to the exact regression that occurred — a NAT cost alarm after the NAT incident, a route-drift alarm after the drift incident — so the same failure pages a human instead of silently recurring."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Troubleshooting run (worked example)\nSymptom: app tier -> DB tier timeouts after subnet change\n1. Flow logs: requests ACCEPT at DB ENI, replies REJECT\n   at app subnet boundary  => return path filtered\n2. SG check: stateful, return allowed automatically (skip)\n3. NACL check: inbound ephemeral 1024-65535 MISSING on app\n   subnet NACL after change  => root cause found\n4. Reachability Analyzer: re-run post-fix, path succeeds\nFix landed as code + alarm on REJECT rate at that ENI pair"
+   },
+   "pitfalls": [
+    "Changing security groups first during any outage — they are stateful, often innocent, and each blind change destroys evidence.",
+    "Reading flow logs as packet captures; they carry metadata only, and forensics requests for payloads need Traffic Mirroring.",
+    "Fixing a cost anomaly without adding an alarm, guaranteeing the same silent recurrence next quarter."
+   ],
+   "try_it": "In a lab VPC, deliberately break connectivity two ways: remove a NACL ephemeral rule, then misroute a subnet. For each, capture flow logs, run Reachability Analyzer, and write the three-line diagnosis the evidence supports before fixing it. Time yourself — the drill is evidence order, not repair speed."
+  },
+  {
+   "domain_id": "ans-security",
+   "title": "Securing the Network Itself",
+   "concepts": [
+    "DDoS defense is layered by where the attack lands. Volumetric floods saturate links and are absorbed at the edge — Route 53 anycast, CloudFront, and Shield, with Shield Advanced adding enhanced mitigation, cost protection, and the Shield Response Team. Application-layer floods look like legitimate requests and belong to WAF rate-based and managed rules. Recommending WAF for a link-saturation attack, or Shield for a credential-stuffing pattern, misplaces the defense by a full layer.",
+    "Encryption in transit must be verified link by link, because 'private' and 'encrypted' are different adjectives. Direct Connect circuits are private paths with no inherent encryption: MACsec covers supported point-to-point connections, and IPsec VPN over DX covers the rest. Site-to-Site VPN and TLS cover their own segments — a compliance-grade design lists every hop and names the encryption on each, with evidence an auditor can test.",
+    "DNS is both an attack surface and a control point. Resolver DNS Firewall blocks resolution of malicious and newly-registered domains before connections form; query logging creates the record investigators need; Route 53 DNSSEC signing and registrar locks protect your own zones from tampering. Organizations that log every HTTP request but no DNS queries have a hole shaped exactly like modern exfiltration.",
+    "Centralized policy beats distributed intention. AWS Network Firewall supplies stateful L3-L7 rules including domain-based egress control, and Firewall Manager distributes identical firewall and DNS Firewall policies across accounts, applies them to new accounts automatically, and reports drift centrally. Security groups remain essential at the workload layer, but they cannot express an organization-wide egress policy or prove uniformity to an auditor.",
+    "Proof is a data pipeline: Config records network resource changes and evaluates rules continuously, flow logs archive to S3 on a retention schedule matched to audit needs, and Security Hub aggregates findings into remediation work. The exam's governance questions are answered by whichever option produces evidence as a by-product of operating, rather than by whichever team promises to be careful."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Defense-in-depth map (public API estate)\nVolumetric L3/4:  Shield Advanced on ALB + Route 53\nL7 abuse:         WAF managed rules + rate-based rule\nEgress control:   Network Firewall (FQDN allowlist)\nDNS channel:      Resolver DNS Firewall + query logs ->\n                  central security account (1y retention)\nHybrid link:      DX + MACsec (evidence: connection config)\nGovernance:       Firewall Manager policy, 50 accounts,\n                  Config restricted-ssh + flow-log rules"
+   },
+   "pitfalls": [
+    "Claiming Direct Connect traffic is encrypted because the circuit is private — the single most tested misconception in this domain.",
+    "Deploying WAF as the answer to volumetric link saturation, a layer mismatch no rule tuning can repair.",
+    "Blocking DNS exfiltration at security groups while instances resolve through the VPC resolver the groups never see."
+   ],
+   "try_it": "Audit one environment you know against this lesson: list every network hop a sensitive request crosses and the encryption on each, name the control that would block a DNS exfiltration attempt, and find the system that could prove last quarter's security groups were compliant. Write down every gap you cannot evidence today."
+  },
+  {
+   "title": "Hybrid DNS and Private Resolution: Resolver Endpoints Done Properly",
+   "domain_id": "ans-design",
+   "concepts": [
+    "Hybrid DNS is where ANS-C01 designs quietly fail. Amazon Route 53 Resolver endpoints are directional: inbound endpoints let on-premises resolvers query AWS private hosted zones; outbound endpoints let VPC resolvers forward queries to on-premises DNS via forwarding rules. A design that names 'Resolver endpoints' without direction has not yet answered the question",
+    "Private hosted zones associate with VPCs, not with the internet: a PHZ for corp.internal attached to the workload VPCs makes names resolvable privately, and Resolver rules can share across accounts via RAM so one networking account governs resolution for the estate",
+    "Route 53 Resolver DNS Firewall adds the security layer: domain allow/deny lists and managed domain lists applied at the resolver, blocking malware C2 and data-exfiltration domains for every query leaving the VPC — DNS as a network security control, not just a naming service",
+    "IPv6 design is examinable ANS-C01 content: dual-stack VPCs with IPv6 CIDR blocks, egress-only internet gateways (the IPv6 analogue of NAT — outbound-only connectivity for private subnets), IPv6-only subnets, and DNS64/NAT64 for IPv6 workloads reaching IPv4 services",
+    "Health and proof close the design: Resolver query logging to CloudWatch/S3 shows what actually resolved where, and a hybrid DNS design is not done until a name resolves correctly from BOTH sides with the firewall active — the exam's troubleshooting stems are built from designs nobody tested in both directions"
+   ],
+   "example": {
+    "code": "Reference hybrid DNS build:\n  On-prem -> AWS names: on-prem resolver conditional-forwards aws.corp.example -> Inbound endpoint ENIs (2 AZs) -> PHZ answers\n  AWS -> on-prem names: Outbound endpoint + forwarding rule onprem.example -> on-prem resolver IPs (via DX/VPN)\n  Both directions: Resolver query logs ON; DNS Firewall rule group (deny managed malware domains, alert on lookups of file-share lookalikes) associated with every VPC",
+    "lang": "text",
+    "walkthrough": "Direction is the discriminator in ANS stems: 'on-premises servers cannot resolve the new private API name' is an inbound-endpoint or PHZ-association gap; 'instances cannot resolve the legacy data-center hostname' is outbound endpoint plus forwarding rule. DNS Firewall answers any stem whose symptom is suspicious outbound lookups at scale."
+   },
+   "pitfalls": [
+    "Creating one Resolver endpoint and assuming both directions work — endpoints are unidirectional by design",
+    "Associating the private hosted zone with only the hub VPC and expecting spoke VPCs to resolve its names",
+    "Treating the egress-only internet gateway as a NAT replacement for IPv4 — it exists for IPv6 outbound-only access"
+   ],
+   "try_it": "Draw your hybrid DNS from memory: both query directions, endpoint types, the zone/rule that answers each, and where the firewall sits. Test one name each way."
+  },
+  {
+   "title": "Direct Connect Resilience Engineering: LAGs, Failover Tests, and MACsec",
+   "domain_id": "ans-implementation",
+   "concepts": [
+    "ANS-C01 Implementation grades Direct Connect as an engineered system, not a circuit order. Link Aggregation Groups (LAGs) bundle connections at one location for bandwidth and intra-location resilience; the AWS Direct Connect Resiliency Toolkit's models (Classic, High, Maximum resilience) grade architectures by failure coverage — Maximum requires connections at two or more DX locations",
+    "BGP is the control plane you must operate: private VIFs to VGW/TGW, public VIFs to AWS public services, transit VIFs to Direct Connect gateways; AS_PATH prepending and local-preference communities steer inbound preference, MED and more-specific advertisements steer outbound — and every design must state what carries traffic when (not if) DX fails: a Site-to-Site VPN backup on diverse paths with tested failover timers",
+    "Encryption layering is a named decision: DX itself is a private but unencrypted path; options are IPsec VPN over DX (public VIF), MACsec (802.1AE) on supported dedicated connections for line-rate layer-2 encryption, or application-layer TLS — compliance stems score which layer you chose and why",
+    "Cloud WAN and VPC Lattice mark the current edge of the syllabus: Cloud WAN gives a managed global backbone with segment-based policies across Regions and on-premises attachments; VPC Lattice gives service-to-service connectivity across VPCs and accounts without managing the full TGW route domain — ANS designs increasingly mix both with Transit Gateway rather than treating TGW as the only hub",
+    "Implementation is proven by failover evidence: scheduled DX failover tests (the console's failover test feature drops BGP on a VIF for a bounded window), flow-log and DX monitor review during the test, and a written record of convergence time — an untested backup path is scored as no backup path"
+   ],
+   "example": {
+    "code": "Resilience worksheet (Maximum model):\n  Location A: LAG of 2x10G dedicated connections (MACsec on), transit VIF -> DX gateway -> TGW us-east-1\n  Location B: LAG of 2x10G dedicated connections (MACsec on), transit VIF -> same DX gateway -> TGW eu-west-1\n  Backup: Site-to-Site VPN (diverse ISP) with BGP, AS_PATH prepended so DX is preferred; failover test quarterly, target convergence < 3 minutes",
+    "lang": "text",
+    "walkthrough": "ANS implementation stems hide the grade in a missing second: one connection (no LAG), one location (no Maximum resilience), no VPN backup, or no failover test. Read every DX design asking 'what is the second of everything, and when was failover last proven?' — the correct option is the one that completes the pattern."
+   },
+   "pitfalls": [
+    "Calling two connections in one LAG at one location 'Maximum resilience' — the model requires location diversity",
+    "Assuming Direct Connect encrypts traffic by default — it is private, not encrypted; choose MACsec or IPsec deliberately",
+    "Configuring the VPN backup with equal BGP preference, causing asymmetric production traffic over the backup path"
+   ],
+   "try_it": "Take any DX design you can find and grade it against the Resiliency Toolkit models; list what must be added to reach the next model up."
+  },
+  {
+   "title": "From Order to Circuit: Dedicated vs Hosted Connections, the LOA-CFA, and the Cross-Connect",
+   "domain_id": "ans-implementation",
+   "concepts": [
+    "Every Direct Connect begins as a physical provisioning project, not a console click. A dedicated connection is a physical Ethernet port (1 Gbps, 10 Gbps, or 100 Gbps) provisioned for one customer at an AWS Direct Connect location; a hosted connection is a sub-rate slice (50 Mbps to 25 Gbps, model varies) provisioned by an AWS Direct Connect Partner over the partner's own port — the choice is lead time, port ownership, and who you call when the light goes out",
+    "The LOA-CFA (Letter of Authorization – Connecting Facility Assignment) is the document that makes the circuit real: after you create a dedicated connection in the console, AWS issues the LOA-CFA naming your assigned port in the AWS cage; you (or your colocation provider) hand it to the facility so the cross-connect — the physical fiber run from your cage or carrier demarc to the AWS port — is built against the correct assignment. No LOA-CFA, no cross-connect; a stale or mismatched LOA-CFA is the classic multi-week stall",
+    "Colocation reality decides schedules: if your router is not already in the DX location, you work through a carrier or partner for the last mile, a meet-me room handoff, or a hosted connection instead — each adds a party, a ticket queue, and lead time (days for a hosted slice where capacity exists, weeks for a new cross-connect). Provisioning plans that ignore lead time fail before BGP is ever configured",
+    "Physical layer details are examinable and operational: single-mode fiber and the correct optics for the port speed, LAG member connections landing as separate physical ports, and MACsec available on dedicated 10/100 Gbps ports — a turn-up that fails at layer 1 is diagnosed with light levels and the LOA-CFA port assignment, not with route tables",
+    "Acceptance is evidence, not optimism: port state up in the console, the cross-connect completion notice from the facility, and a dated provisioning packet (connection ID, LOA-CFA, facility ticket, carrier circuit ID) filed with the design — the packet is what the next engineer, the auditor, and the 3 a.m. troubleshooter will ask for",
+    "Know which parts you cannot self-serve: AWS provisions its port, the facility builds the cross-connect, a partner provisions hosted capacity, and your team owns the customer router — ANS-C01 stems and real incidents both turn on assigning each delay and each failure to the party who actually owns it"
+   ],
+   "example": {
+    "code": "Provisioning packet for one dedicated connection:\\n  Console: create connection (location, port speed 10 Gbps) -> connection ID recorded\\n  AWS: LOA-CFA issued (port assignment in the AWS cage)\\n  Facility: cross-connect order quoting the LOA-CFA -> completion notice\\n  Partner/carrier (if not on-site): last-mile circuit ID + demarc location\\n  File: connection ID + LOA-CFA + facility ticket + carrier ID + acceptance date",
+    "lang": "text",
+    "walkthrough": "Exam technique meets job technique: 'the circuit has been pending for three weeks' is almost always a provisioning-packet problem — an LOA-CFA never sent, a cross-connect built to the wrong assignment, or a hosted connection waiting on partner capacity. On the job the same packet is the project plan: it names every party, every ticket, and every lead time between the order and the first BGP session."
+   },
+   "pitfalls": [
+    "Assuming a connection created in the console is usable immediately — the LOA-CFA and cross-connect are physical work with physical lead times",
+    "Ordering a hosted connection and expecting to manage the physical port — the partner owns the port; you own the virtual interfaces",
+    "Troubleshooting BGP when the port has no light — layer 1 (optics, fiber type, cross-connect assignment) is checked before any routing configuration",
+    "Letting the LOA-CFA sit unfiled — without the packet, nobody can prove which port, which facility ticket, or which carrier circuit a connection depends on"
+   ],
+   "try_it": "For a new 10 Gbps dedicated connection at a location where your company has no cage, write the provisioning packet outline: the console step, the LOA-CFA handoff, who builds the cross-connect, the partner/carrier role, the lead-time risks, and the acceptance evidence you will file."
+  },
+  {
+   "title": "Provisioning Day: VIFs, BGP Bring-Up, Acceptance Tests, and the As-Built Runbook",
+   "domain_id": "ans-operations",
+   "concepts": [
+    "Once the port has light, the logical build starts: create the virtual interface (private VIF to a VGW or Direct Connect gateway, transit VIF to a Transit Gateway, or public VIF to AWS public endpoints), download the router configuration AWS generates, and configure the customer router — ASN, the /30 or /31 point-to-point addresses, and the MD5/BGP authentication values from that generated config, not from memory",
+    "BGP bring-up is a sequence with a proof at each step: neighbor state Established, prefixes received (AWS advertises its routes; you advertise your on-premises prefixes within the per-VIF prefix limits), route tables showing DX paths, and traffic actually flowing — a session that is Established but advertising nothing is a failed turn-up wearing a green badge",
+    "Acceptance testing is where provisioning becomes operations: run the AWS Direct Connect failover test to validate BGP failover onto the redundant path before production depends on it, record convergence time, and test the degraded modes the design claims (one LAG member down, one location down for Maximum resilience) — the wave-1 resilience lesson designed it; this lesson proves it",
+    "Where no physical circuit exists yet, the honest stand-in is two Site-to-Site VPN tunnels run through the same failover steps (the estate's named substitute for in-course DX practice): the BGP logic, route-preference decisions, and evidence discipline transfer; the physical layer does not, and the runbook must say which parts were proven on VPN and which await the real circuit",
+    "The as-built runbook is a deliverable, not paperwork: connection and VIF IDs, LOA-CFA and facility/carrier tickets, router config reference, BGP policy (communities, local preference, AS-path handling), failover test results with dates, and the escalation path per party (AWS, facility, carrier, partner). Live job descriptions for AWS network engineers name documentation, diagrams, standards, and runbooks as explicit duties — the runbook is part of the build",
+    "Currency note every ANS-C01 candidate must plan around: AWS is retiring this exam — the last day to take it is December 31, 2026; certifications earned before retirement stay active for the standard three years, no new certifications will be issued after the exam retires, and AWS points the continuing learning journey at AWS Skill Builder rather than a successor exam. Book the exam with provisioning-grade lead time, and keep the skills evidence (this runbook, failover results) because employers will keep asking for the work after the badge stops being issued"
+   ],
+   "example": {
+    "code": "Turn-up sequence (each step leaves evidence):\\n  1. Port up -> cross-connect notice filed\\n  2. VIF created -> generated router config downloaded\\n  3. Customer router configured (ASN, /30, MD5) -> BGP Established\\n  4. Prefixes verified both directions -> traffic test passes\\n  5. Failover test run -> convergence time recorded\\n  6. As-built runbook filed -> handover signed",
+    "lang": "text",
+    "walkthrough": "Worked pattern: the circuit is 'up' on Friday and dark on Monday. With this sequence the fault isolates in minutes — console shows the port up (not physical), BGP is Idle (customer router config or MD5), the runbook names the exact config version applied, and the carrier ticket from the provisioning packet is the escalation handle. Without the packet, Monday starts with archaeology."
+   },
+   "pitfalls": [
+    "Declaring turn-up complete at BGP Established without verifying advertised prefixes and real traffic in both directions",
+    "Skipping the failover test because the design 'is Maximum resilience on paper' — resilience is a test result, not a diagram label",
+    "Proving failover on VPN tunnels and recording it as a Direct Connect failover result — the substitute proves BGP logic only, and the runbook must say so",
+    "Treating the runbook as optional documentation — it is the handover artifact the next operator, auditor, and incident commander runs from"
+   ],
+   "try_it": "Write the turn-up checklist for one private VIF: the generated-config values the router needs, the three proofs after BGP Established, the failover test you will run and its pass criteria, and the six items the as-built runbook must contain."
+  }
+ ],
+ "labs": [
+  {
+   "id": "aws-ans-lab1",
+   "domain_id": "ans-design",
+   "title": "Build a Transit Gateway Hub with Segmented Routing",
+   "objective": "Create a hub-and-spoke network with separated production and shared-services routing and prove isolation between spokes.",
+   "steps": [
+    "Create three VPCs (two production spokes, one shared services) with non-overlapping CIDRs from a written IP plan, each with two subnets.",
+    "Create a Transit Gateway and attach all three VPCs.",
+    "Create two Transit Gateway route tables: production (both spokes plus shared services) and shared (return routes only), and associate attachments deliberately.",
+    "Launch a test instance or use VPC-internal endpoints in each VPC and record reachability between every pair.",
+    "Run Reachability Analyzer on a spoke-to-spoke path and a spoke-to-shared path and save the verdicts.",
+    "Withdraw one propagation, observe the reachability change, and restore it."
+   ],
+   "checks": [
+    "Spoke-to-shared-services paths succeed while direct spoke-to-spoke reachability matches your segmentation intent.",
+    "Reachability Analyzer output names the Transit Gateway route table as the deciding component for a blocked path.",
+    "Your IP plan document shows no overlaps and reserved space for a future Region and acquisition."
+   ]
+  },
+  {
+   "id": "aws-ans-lab2",
+   "domain_id": "ans-implementation",
+   "title": "Implement Endpoints and a Load Balancer by Protocol Truth",
+   "objective": "Deploy the correct endpoint types and balancer for a mixed workload and verify the cost and behavior differences.",
+   "steps": [
+    "In a lab VPC, create private subnets with a NAT gateway and an application instance that needs S3 and a PrivateLink-only service.",
+    "Add a gateway VPC endpoint for S3 and confirm the prefix-list route appears in the private route table.",
+    "Add an interface endpoint for a second service (for example Secrets Manager) and note its ENIs, hourly cost basis, and security group.",
+    "Deploy an NLB with an Elastic IP in front of a simple TCP service and an ALB in front of an HTTP service on the same instance.",
+    "Test both services, verify source-IP behavior at the target for each balancer, and record the difference.",
+    "Price both endpoint choices and both balancers for one month in a short comparison note."
+   ],
+   "checks": [
+    "S3 traffic from the private instance succeeds with the NAT gateway removed from its route for S3 prefixes.",
+    "The TCP service preserves client source IP through the NLB while the HTTP service exposes it via X-Forwarded-For on the ALB.",
+    "Your cost note correctly identifies the gateway endpoint as free and quantifies the interface endpoint's monthly baseline."
+   ]
+  },
+  {
+   "id": "aws-ans-lab3",
+   "domain_id": "ans-security",
+   "title": "Stand Up DNS Firewall, Query Logging, and a Compliance Rule",
+   "objective": "Block malicious-domain resolution in a lab VPC, log every query centrally, and add a Config rule that proves a network control over time.",
+   "steps": [
+    "Create a Route 53 Resolver DNS Firewall rule group using a managed domain list plus one custom blocked domain you control for testing.",
+    "Associate the rule group with a lab VPC via Firewall Manager if available, or directly in a single-account lab, and document the difference.",
+    "Enable Resolver query logging for the VPC to a CloudWatch log group or S3 destination you designate as the central store.",
+    "From an instance in the VPC, resolve a normal domain, the blocked test domain, and a managed-list style test name; capture all three outcomes.",
+    "Enable AWS Config recording for security groups and add the restricted-ssh managed rule scoped to production-tagged groups.",
+    "Open SSH in a throwaway security group, observe the noncompliant finding, remediate it, and confirm the rule returns to compliant."
+   ],
+   "checks": [
+    "The blocked domains fail to resolve while normal resolution is unaffected, and all attempts appear in the query logs.",
+    "Query logs land in the designated central destination with the VPC and query name visible.",
+    "Config shows a noncompliant-then-compliant history for the test group, demonstrating recorded evidence over time."
+   ]
+  },
+  {
+   "id": "aws-ans-lab-x1",
+   "title": "Hybrid Networking Proving Ground: DNS Both Ways, DX Failover on Paper and in Test",
+   "objective": "Build the two proofs ANS-C01 is built around: bidirectional hybrid DNS with a firewall in the path, and a Direct Connect resilience design graded against the Resiliency Toolkit with a failover test plan.",
+   "steps": [
+    "Create inbound and outbound Resolver endpoints, a private hosted zone, and forwarding rules; resolve one name in each direction and capture query-log lines for both.",
+    "Associate a DNS Firewall rule group (managed malware list + one custom deny) with the VPCs and prove a denied domain fails while normal resolution continues.",
+    "Configure one dual-stack subnet with an egress-only internet gateway and demonstrate IPv6 outbound-only behavior.",
+    "Write the DX resilience worksheet for a two-location Maximum-resilience design (LAGs, MACsec, DX gateway, VPN tertiary) with BGP preference settings for each path.",
+    "Draft the quarterly failover test plan: BGP failover test steps, convergence target, evidence to capture, and rollback criteria."
+   ],
+   "checks": [
+    {
+     "command_pattern": "Resolver",
+     "expect_contains": "inbound",
+     "hint": "Both endpoint directions must exist and be proven by query logs"
+    },
+    {
+     "command_pattern": "DNS Firewall",
+     "expect_contains": "deny",
+     "hint": "The custom denied domain must fail resolution while normal names resolve"
+    },
+    {
+     "command_pattern": "resilience",
+     "expect_contains": "Maximum",
+     "hint": "The worksheet must grade the design against the Resiliency Toolkit Maximum model"
+    }
+   ],
+   "success_message": "You can now build and evidence the hybrid patterns ANS-C01 scenarios assume — DNS in both directions, DNS-layer security, and engineered, tested DX resilience."
+  },
+  {
+   "id": "aws-ans-lab-x2",
+   "title": "Provision a Direct Connect on Paper and Prove It with VPN",
+   "objective": "Execute the full provisioning workflow the way a hiring manager expects an advanced network engineer to: build the provisioning packet for a dedicated connection, sequence the turn-up, prove the BGP failover logic on the VPN stand-in, and hand over an as-built runbook.",
+   "steps": [
+    "Draft the provisioning packet for a 10 Gbps dedicated connection: connection details, the LOA-CFA step and its recipient, the cross-connect order contents, the carrier/partner roles if your router is not in the facility, and each party's lead time — ending in a dated acceptance checklist.",
+    "Choose dedicated vs hosted for two given briefs (a steady-state headquarters link and a 6-week project needing 500 Mbps) and defend each choice on port ownership, lead time, and who owns physical faults.",
+    "Write the turn-up sequence for a private VIF: generated router config values (ASN, point-to-point addressing, BGP authentication), the order of operations, and the three proofs required after BGP reaches Established (prefixes both directions, route tables, real traffic).",
+    "Stand up two Site-to-Site VPN tunnels as the DX stand-in and run the failover sequence: force the primary path down, record BGP behavior and convergence time, restore, and label every result as VPN-proven — with the DX failover test listed as an open turn-up task, not a completed one.",
+    "File the as-built runbook: connection/VIF IDs (or stand-in tunnel IDs), provisioning packet references, BGP policy, failover results with dates, per-party escalation paths, and the open-items list — the document the next operator runs at 3 a.m."
+   ],
+   "checks": [
+    {
+     "command_pattern": "LOA-CFA",
+     "expect_contains": "cross-connect",
+     "hint": "The packet must route the LOA-CFA to the facility cross-connect order"
+    },
+    {
+     "command_pattern": "BGP",
+     "expect_contains": "Established",
+     "hint": "Turn-up proofs must go beyond Established to prefixes and traffic"
+    },
+    {
+     "command_pattern": "runbook",
+     "expect_contains": "failover",
+     "hint": "The runbook must carry dated failover results and open items"
+    }
+   ],
+   "success_message": "You have run the provisioning workflow end to end — packet, turn-up, proof, handover — with the physical circuit's limits honestly labeled and its substitute honestly executed: the E1/E4 exceed loop for ANS-C01."
+  }
+ ],
+ "simulations": [
+  {
+   "id": "aws-ans-t2-sim-1",
+   "title": "The CIDR that cannot grow",
+   "kind": "troubleshoot",
+   "domain_id": "ans-design",
+   "difficulty": 1,
+   "brief": "Three cases from AWS Advanced Networking Specialty (ANS-C01) — Network Design — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+   "steps": [
+    {
+     "symptom": "A startup launches in one VPC with a /24 because 'we only have a few servers.' Two years later it needs hundreds of subnets across three Regions plus a Direct Connect to an office that, by coincidence, numbered itself inside the same range. Renumbering production is now a migration project of its own. Which addressing decision at launch would have prevented this?",
+     "evidence": [
+      [
+       "The CIDR that cannot grow",
+       "A startup launches in one VPC with a /24 because 'we only have a few servers.' Two years later it needs hundreds of subnets across three Regions plus a Direct Connect to an office that, by coincidence, numbered itself inside the same range. Renumbering production is now a migration project of its own."
+      ]
+     ],
+     "options": [
+      "Keep the /24 and add secondary CIDRs later — secondary ranges cannot fix overlap with the office network and complicate routing",
+      "Use RFC 1918 space but let each team pick its own ranges informally — uncoordinated picks are how overlaps happen",
+      "Allocate a large, registered block (for example a /16 per Region from a centrally managed IP plan such as IPAM), carve subnets systematically, and record every assignment — headroom plus a single registry prevents both exhaustion and overlap",
+      "Number the VPC from public IP space the company owns so it is globally unique — wasting public space in a VPC creates routing and security confusion"
+     ],
+     "correct": 2,
+     "explain": "IP plans fail on growth and overlap, both of which are prevented at design time by allocating generous private ranges from a centrally managed registry like Amazon VPC IPAM. Secondary CIDRs are a partial tool that cannot resolve an overlap with a connected network, and informal allocation guarantees collisions."
+    },
+    {
+     "symptom": "A retailer has grown to 60 VPCs across four Regions plus two data centers. The VPC peering mesh now has hundreds of connections, route tables are edited weekly, and a change for one team keeps breaking another team's path. Auditors also want central visibility of east-west traffic. Which redesign addresses the root problem?",
+     "evidence": [
+      [
+       "Sixty VPCs, one hub",
+       "A retailer has grown to 60 VPCs across four Regions plus two data centers. The VPC peering mesh now has hundreds of connections, route tables are edited weekly, and a change for one team keeps breaking another team's path. Auditors also want central visibility of east-west traffic."
+      ]
+     ],
+     "options": [
+      "Replace the peering mesh with AWS Transit Gateway per Region, peer the gateways, and attach the data centers via Direct Connect to the hub — one routing domain per Region restores central control and transitive routing",
+      "Add more peering connections and document them better — documentation does not remove the mesh's structural limits",
+      "Merge all 60 VPCs into one giant VPC — this destroys account and blast-radius boundaries the VPCs exist to provide",
+      "Give every VPC its own internet gateway and route east-west traffic over the internet with VPNs — this adds exposure and cost to solve a routing problem"
+     ],
+     "correct": 0,
+     "explain": "Transit Gateway exists precisely to replace peering meshes: it provides transitive routing, centralized route tables, and a single attachment point for hybrid links and inspection. Peering cannot route transitively no matter how well documented, and collapsing VPCs sacrifices isolation."
+    },
+    {
+     "symptom": "A telemedicine provider's application is not cacheable: live video setup and a custom TCP protocol between patients and regional backends. Users far from their home Region see long session setup times and jitter, and leadership asks whether 'the CDN' will fix it. Which edge design actually fits?",
+     "evidence": [
+      [
+       "Video calls that hate the internet",
+       "A telemedicine provider's application is not cacheable: live video setup and a custom TCP protocol between patients and regional backends. Users far from their home Region see long session setup times and jitter, and leadership asks whether 'the CDN' will fix it."
+      ]
+     ],
+     "options": [
+      "CloudFront with long TTLs — live, non-cacheable protocol traffic has nothing to cache",
+      "Route 53 latency-based routing alone — DNS picks a Region once, but traffic still crosses the public internet on a variable path",
+      "A bigger instance in each Region — compute size does not shorten the network path",
+      "AWS Global Accelerator with endpoints in each Region — traffic enters the AWS backbone at the nearest edge and rides a managed, congestion-aware path to the healthy regional endpoint, suiting non-HTTP protocols"
+     ],
+     "correct": 3,
+     "explain": "Global Accelerator accelerates non-cacheable TCP/UDP workloads by moving traffic onto the AWS global network at the nearest edge and providing static anycast entry points with fast failover. CloudFront's value is caching and HTTP features, which this workload cannot use, and DNS routing alone leaves packets on the public internet."
+    }
+   ],
+   "debrief": "Cases closed for Network Design. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+   "points": 30
+  },
+  {
+   "id": "aws-ans-t2-sim-2",
+   "title": "Static IPs or it does not ship",
+   "kind": "troubleshoot",
+   "domain_id": "ans-implementation",
+   "difficulty": 2,
+   "brief": "Three cases from AWS Advanced Networking Specialty (ANS-C01) — Network Implementation — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+   "steps": [
+    {
+     "symptom": "A partner bank will only allowlist fixed source IP addresses for a payment API hosted by your team, and the workload is raw TCP at very high connection rates with the original client IP needed in logs. Which load balancing design satisfies the partner and the application?",
+     "evidence": [
+      [
+       "Static IPs or it does not ship",
+       "A partner bank will only allowlist fixed source IP addresses for a payment API hosted by your team, and the workload is raw TCP at very high connection rates with the original client IP needed in logs."
+      ]
+     ],
+     "options": [
+      "An NLB with Elastic IPs on its subnets, preserving client source IP to targets — static addresses for allowlisting, Layer 4 performance, and source-IP visibility match the requirement exactly",
+      "An ALB with a WAF — the workload is raw TCP, not HTTP, and ALB addresses are not static",
+      "A NAT gateway per AZ with no load balancer — NAT solves outbound addressing, not inbound hosting of the API",
+      "CloudFront with origin failover — a CDN does not terminate partner TCP connections with allowlisted sources"
+     ],
+     "correct": 0,
+     "explain": "The NLB is the only balancer that combines Elastic IP support, extreme Layer 4 connection rates, and client IP preservation — the three stated constraints. ALBs do neither static IPs nor raw TCP, and the other options solve different directions of traffic entirely."
+    },
+    {
+     "symptom": "A company orders Direct Connect to reach its VPC privately, then discovers its backup software also needs to reach S3 public endpoints and its routers need BGP sessions, all over the same circuit, without sending that traffic over the internet. Which VIF design covers all three needs?",
+     "evidence": [
+      [
+       "Private circuit, public endpoints",
+       "A company orders Direct Connect to reach its VPC privately, then discovers its backup software also needs to reach S3 public endpoints and its routers need BGP sessions, all over the same circuit, without sending that traffic over the internet."
+      ]
+     ],
+     "options": [
+      "One private VIF — it reaches only VPC resources, not public AWS endpoints",
+      "A private VIF for the VPC plus a public VIF for AWS public endpoints over the same connection — the two VIF types separate private resources from public service endpoints as designed",
+      "One transit VIF to Transit Gateway — transit VIFs serve gateway attachments, not public endpoint access",
+      "A hosted VPN instead of Direct Connect — this abandons the circuit the company already ordered"
+     ],
+     "correct": 1,
+     "explain": "Direct Connect separates concerns by VIF type: private VIFs reach VPCs, public VIFs reach AWS public endpoints like S3 over the private circuit, and transit VIFs attach to gateways. Expecting one private VIF to do all three is the classic implementation gap in this stem."
+    },
+    {
+     "symptom": "A platform team added interface VPC endpoints for S3 in 40 VPCs 'for security.' The monthly endpoint bill is now larger than the S3 storage bill, and an architect notes S3 traffic could have stayed private without per-hour endpoint charges. What is the correct remediation?",
+     "evidence": [
+      [
+       "The endpoint bill surprise",
+       "A platform team added interface VPC endpoints for S3 in 40 VPCs 'for security.' The monthly endpoint bill is now larger than the S3 storage bill, and an architect notes S3 traffic could have stayed private without per-hour endpoint charges."
+      ]
+     ],
+     "options": [
+      "Remove all endpoints and send S3 traffic over NAT gateways — this reintroduces internet-path traffic the design wanted private",
+      "Replace the S3 interface endpoints with gateway VPC endpoints in each VPC's route tables and keep interface endpoints only for services that require them — gateway endpoints for S3 and DynamoDB are free and equally private",
+      "Keep the interface endpoints but turn them off at night — endpoints cannot be scheduled, and the traffic need is continuous",
+      "Move S3 buckets into each VPC — buckets are regional services, not VPC resources"
+     ],
+     "correct": 1,
+     "explain": "Gateway endpoints for S3 and DynamoDB attach to route tables, keep traffic on the AWS network, and carry no hourly or per-GB endpoint charge — the interface endpoints were pure extra cost for these two services. The security goal was already met by either type, so the fix is substitution, not removal."
+    }
+   ],
+   "debrief": "Cases closed for Network Implementation. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+   "points": 30
+  },
+  {
+   "id": "aws-ans-t2-sim-3",
+   "title": "Reachable on paper, dead in practice",
+   "kind": "troubleshoot",
+   "domain_id": "ans-operations",
+   "difficulty": 3,
+   "brief": "Three cases from AWS Advanced Networking Specialty (ANS-C01) — Network Management and Operation — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+   "steps": [
+    {
+     "symptom": "A new application subnet cannot reach a database subnet in another VPC attached to the same Transit Gateway. Security groups on both sides allow the traffic and the database is listening. The change window is closing and the team is guessing. Which first step replaces guessing with evidence?",
+     "evidence": [
+      [
+       "Reachable on paper, dead in practice",
+       "A new application subnet cannot reach a database subnet in another VPC attached to the same Transit Gateway. Security groups on both sides allow the traffic and the database is listening. The change window is closing and the team is guessing."
+      ]
+     ],
+     "options": [
+      "Reboot the database instance — nothing in the evidence points at the host",
+      "Open both security groups to 0.0.0.0/0 temporarily — this destroys security posture to test a routing hypothesis",
+      "Check NACLs for the return path and add wide allow rules everywhere — NACLs may matter, but changing them before diagnosis repeats the guessing",
+      "Run VPC Reachability Analyzer on the exact source-to-destination path and read VPC Flow Logs at both ENIs — the analyzer names the blocking component and the logs show whether packets arrived and were rejected"
+     ],
+     "correct": 3,
+     "explain": "Systematic operations work starts with the tool built for the question: Reachability Analyzer evaluates the actual configured path and identifies the blocking hop, while flow logs confirm real packet behavior. Blind changes to security groups or hosts during a closing window create new unknowns faster than they remove old ones."
+    },
+    {
+     "symptom": "Users can open a connection from the application tier to a legacy reporting server, and the server replies — but the replies never arrive. Request traffic shows ACCEPT in flow logs at both ends; response traffic shows REJECT at the application subnet boundary. What is the most likely culprit?",
+     "evidence": [
+      [
+       "The return trip that never returns",
+       "Users can open a connection from the application tier to a legacy reporting server, and the server replies — but the replies never arrive. Request traffic shows ACCEPT in flow logs at both ends; response traffic shows REJECT at the application subnet boundary."
+      ]
+     ],
+     "options": [
+      "The application security group lacks an inbound rule — security groups are stateful, so return traffic for an allowed outbound connection is permitted automatically",
+      "A NACL on the application subnet is stateless and lacks an inbound ephemeral-port rule for the replies — NACLs evaluate return traffic independently, and a missing ephemeral range silently drops responses",
+      "The reporting server has no route back — a missing route would prevent requests arriving cleanly in the first place",
+      "Route 53 is returning the wrong address — connections demonstrably reach the correct server"
+     ],
+     "correct": 1,
+     "explain": "The stateful/stateless contrast is the highest-yield troubleshooting fact in this domain: security groups remember connections, NACLs do not, so a NACL missing ephemeral ports on the return direction produces exactly this one-way symptom. Flow logs showing REJECT at the subnet boundary localize it further."
+    },
+    {
+     "symptom": "The monthly bill shows NAT gateway data-processing charges up 300% in one account. Nobody deployed anything new. Flow logs show one analytics instance exchanging large volumes with S3 through the NAT gateway in its AZ, around the clock. What is the best operational fix?",
+     "evidence": [
+      [
+       "NAT charges with no owner",
+       "The monthly bill shows NAT gateway data-processing charges up 300% in one account. Nobody deployed anything new. Flow logs show one analytics instance exchanging large volumes with S3 through the NAT gateway in its AZ, around the clock."
+      ]
+     ],
+     "options": [
+      "Accept the cost as growth — the traffic pattern identifies a fixable path, not growth",
+      "Delete the NAT gateway — the instance still needs its other outbound destinations",
+      "Add a gateway VPC endpoint for S3 in the VPC's route tables so S3 traffic bypasses the NAT gateway entirely, and add a cost alarm on NAT processing charges — the bulk flow leaves the metered path and recurrence becomes visible",
+      "Move the analytics instance to a public subnet with an Elastic IP — this changes its exposure to fix a routing-cost problem"
+     ],
+     "correct": 2,
+     "explain": "S3 traffic hairpinning through a NAT gateway is a pure-cost pathology: a free gateway endpoint removes S3 bytes from NAT processing charges without touching the instance's other egress. Pairing the fix with a billing alarm converts a silent regression into an alert, which is the operational half of the answer."
+    }
+   ],
+   "debrief": "Cases closed for Network Management and Operation. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+   "points": 30
+  },
+  {
+   "id": "aws-ans-t2-sim-4",
+   "title": "Flood at the front door",
+   "kind": "troubleshoot",
+   "domain_id": "ans-security",
+   "difficulty": 1,
+   "brief": "Three cases from AWS Advanced Networking Specialty (ANS-C01) — Network Security, Compliance, and Governance — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+   "steps": [
+    {
+     "symptom": "A public API suffers repeated volumetric attacks that saturate its internet link before traffic reaches the application. The team already runs an ALB and asks what actually absorbs an attack of this class, plus who helps during a major event. Which combination addresses volumetric floods at this layer?",
+     "evidence": [
+      [
+       "Flood at the front door",
+       "A public API suffers repeated volumetric attacks that saturate its internet link before traffic reaches the application. The team already runs an ALB and asks what actually absorbs an attack of this class, plus who helps during a major event."
+      ]
+     ],
+     "options": [
+      "A WAF alone with rate-based rules — WAF inspects Layer 7 requests but cannot absorb link-saturating volume",
+      "AWS Shield Advanced on the ALB with Shield Response Team engagement and cost protection, fronted by Route 53 anycast — this layer absorbs volumetric attacks at the edge and adds expert response during events",
+      "Larger ALB capacity purchased in advance — load balancers scale, but the access link saturates first",
+      "Security groups with deny rules for attacking IPs — manual IP blocking cannot keep pace with distributed floods"
+     ],
+     "correct": 1,
+     "explain": "Volumetric attacks are won at the edge, not at the application: Shield Advanced provides enhanced detection, mitigation, cost protection, and human responders, while Route 53's anycast surface disperses DNS-scale volume. WAF and security groups operate at layers the flood never politely reaches."
+    },
+    {
+     "symptom": "Compliance reviews a Direct Connect design and rejects the statement 'traffic is secure because the circuit is private.' Patient data crosses the circuit, and the auditors require encryption in transit with evidence. Which change satisfies the auditors?",
+     "evidence": [
+      [
+       "Private does not mean encrypted",
+       "Compliance reviews a Direct Connect design and rejects the statement 'traffic is secure because the circuit is private.' Patient data crosses the circuit, and the auditors require encryption in transit with evidence."
+      ]
+     ],
+     "options": [
+      "Move the traffic to the public internet with TLS at the application only — this abandons the private circuit for no compliance gain",
+      "Add a second Direct Connect connection for redundancy — redundancy improves availability, not confidentiality",
+      "Enable MACsec on the supported Direct Connect connection, or overlay an IPsec Site-to-Site VPN on the circuit, and document the encryption in the compliance evidence pack — this adds real encryption in transit on the private path",
+      "Rely on the carrier's assurance that the circuit is physically secure — an assurance is not encryption and produces no evidence"
+     ],
+     "correct": 2,
+     "explain": "The exam's recurring distinction is exactly this: Direct Connect is a private path, not an encrypted one. MACsec provides point-to-point encryption on supported DX connections, and VPN-over-DX is the portable alternative — either converts a carrier assurance into a demonstrable control."
+    },
+    {
+     "symptom": "Several compromised instances were found resolving attacker domains and exfiltrating data over DNS. Individual teams manage their own Resolver rules inconsistently, and there is no central record of DNS queries across the organization. Which control set closes this hole organization-wide?",
+     "evidence": [
+      [
+       "Malware phoning home",
+       "Several compromised instances were found resolving attacker domains and exfiltrating data over DNS. Individual teams manage their own Resolver rules inconsistently, and there is no central record of DNS queries across the organization."
+      ]
+     ],
+     "options": [
+      "Block port 53 in every security group — instances use the VPC resolver, not external port 53, and the hole stays open",
+      "Rely on endpoint antivirus to catch the malware earlier — the DNS exfiltration channel itself remains uncontrolled",
+      "Change every VPC's DNS server to a public resolver — this removes AWS-side visibility and control entirely",
+      "Deploy Route 53 Resolver DNS Firewall with managed domain lists across all VPCs via Firewall Manager, and enable Resolver query logging to a central security account — resolution of known-bad domains is blocked centrally and every query becomes auditable evidence"
+     ],
+     "correct": 3,
+     "explain": "DNS Firewall attacks the channel directly: centrally managed rules block resolution of malicious domains before any connection exists, and query logs give investigators the record that was missing. Port-blocking misses how VPC DNS actually works, and antivirus leaves the exfiltration path intact."
+    }
+   ],
+   "debrief": "Cases closed for Network Security, Compliance, and Governance. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+   "points": 30
+  },
+  {
+   "id": "aws-ans-t2-sim-5",
+   "title": "The CIDR that cannot grow",
+   "kind": "troubleshoot",
+   "domain_id": "ans-design",
+   "difficulty": 2,
+   "brief": "Three cases from AWS Advanced Networking Specialty (ANS-C01) — Network Design — drawn from this deck's own scenario bank. Work each case in order; the evidence is the case record.",
+   "steps": [
+    {
+     "symptom": "A startup launches in one VPC with a /24 because 'we only have a few servers.' Two years later it needs hundreds of subnets across three Regions plus a Direct Connect to an office that, by coincidence, numbered itself inside the same range. Renumbering production is now a migration project of its own. Which addressing decision at launch would have prevented this?",
+     "evidence": [
+      [
+       "The CIDR that cannot grow",
+       "A startup launches in one VPC with a /24 because 'we only have a few servers.' Two years later it needs hundreds of subnets across three Regions plus a Direct Connect to an office that, by coincidence, numbered itself inside the same range. Renumbering production is now a migration project of its own."
+      ]
+     ],
+     "options": [
+      "Keep the /24 and add secondary CIDRs later — secondary ranges cannot fix overlap with the office network and complicate routing",
+      "Use RFC 1918 space but let each team pick its own ranges informally — uncoordinated picks are how overlaps happen",
+      "Allocate a large, registered block (for example a /16 per Region from a centrally managed IP plan such as IPAM), carve subnets systematically, and record every assignment — headroom plus a single registry prevents both exhaustion and overlap",
+      "Number the VPC from public IP space the company owns so it is globally unique — wasting public space in a VPC creates routing and security confusion"
+     ],
+     "correct": 2,
+     "explain": "IP plans fail on growth and overlap, both of which are prevented at design time by allocating generous private ranges from a centrally managed registry like Amazon VPC IPAM. Secondary CIDRs are a partial tool that cannot resolve an overlap with a connected network, and informal allocation guarantees collisions."
+    },
+    {
+     "symptom": "A retailer has grown to 60 VPCs across four Regions plus two data centers. The VPC peering mesh now has hundreds of connections, route tables are edited weekly, and a change for one team keeps breaking another team's path. Auditors also want central visibility of east-west traffic. Which redesign addresses the root problem?",
+     "evidence": [
+      [
+       "Sixty VPCs, one hub",
+       "A retailer has grown to 60 VPCs across four Regions plus two data centers. The VPC peering mesh now has hundreds of connections, route tables are edited weekly, and a change for one team keeps breaking another team's path. Auditors also want central visibility of east-west traffic."
+      ]
+     ],
+     "options": [
+      "Replace the peering mesh with AWS Transit Gateway per Region, peer the gateways, and attach the data centers via Direct Connect to the hub — one routing domain per Region restores central control and transitive routing",
+      "Add more peering connections and document them better — documentation does not remove the mesh's structural limits",
+      "Merge all 60 VPCs into one giant VPC — this destroys account and blast-radius boundaries the VPCs exist to provide",
+      "Give every VPC its own internet gateway and route east-west traffic over the internet with VPNs — this adds exposure and cost to solve a routing problem"
+     ],
+     "correct": 0,
+     "explain": "Transit Gateway exists precisely to replace peering meshes: it provides transitive routing, centralized route tables, and a single attachment point for hybrid links and inspection. Peering cannot route transitively no matter how well documented, and collapsing VPCs sacrifices isolation."
+    },
+    {
+     "symptom": "A telemedicine provider's application is not cacheable: live video setup and a custom TCP protocol between patients and regional backends. Users far from their home Region see long session setup times and jitter, and leadership asks whether 'the CDN' will fix it. Which edge design actually fits?",
+     "evidence": [
+      [
+       "Video calls that hate the internet",
+       "A telemedicine provider's application is not cacheable: live video setup and a custom TCP protocol between patients and regional backends. Users far from their home Region see long session setup times and jitter, and leadership asks whether 'the CDN' will fix it."
+      ]
+     ],
+     "options": [
+      "CloudFront with long TTLs — live, non-cacheable protocol traffic has nothing to cache",
+      "Route 53 latency-based routing alone — DNS picks a Region once, but traffic still crosses the public internet on a variable path",
+      "A bigger instance in each Region — compute size does not shorten the network path",
+      "AWS Global Accelerator with endpoints in each Region — traffic enters the AWS backbone at the nearest edge and rides a managed, congestion-aware path to the healthy regional endpoint, suiting non-HTTP protocols"
+     ],
+     "correct": 3,
+     "explain": "Global Accelerator accelerates non-cacheable TCP/UDP workloads by moving traffic onto the AWS global network at the nearest edge and providing static anycast entry points with fast failover. CloudFront's value is caching and HTTP features, which this workload cannot use, and DNS routing alone leaves packets on the public internet."
+    }
+   ],
+   "debrief": "Cases closed for Network Design. The pattern in each case is the deck's own teaching point, stated in its scenario solutions.",
+   "points": 30
+  }
+ ],
+ "consoleSims": [
+  {
+   "id": "aws-ans-csim-1",
+   "title": "Carve the application subnet for the hub VPC",
+   "console": "aws-vpc",
+   "domain_id": "ans-implementation",
+   "difficulty": 2,
+   "debrief": "Subnet created and tagged: the address plan is now real infrastructure, placed exactly where the design said it would live.",
+   "brief": "The hub VPC design is approved and the first workload team needs its private application tier. Build the network baseline in the console: create the hub-vpc (10.1.0.0/16), carve the ilb-ans-app application subnet (10.1.10.0/24, us-east-1a) inside it, then create the security group the workload will launch behind — routing is implemented, not wished, and the address plan becomes real infrastructure in that order.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create a VPC named hub-vpc with CIDR 10.1.0.0/16.",
+     "validate": {
+      "action": "create-vpc",
+      "params": {
+       "name": "hub-vpc",
+       "cidr": "10.1.0.0/16"
+      }
+     },
+     "hint": "Create a VPC: NAME=hub-vpc, CIDR=10.1.0.0/16."
+    },
+    {
+     "id": "t2",
+     "instruction": "Create the application subnet ilb-ans-app with CIDR 10.1.10.0/24 in hub-vpc, availability zone us-east-1a.",
+     "validate": {
+      "action": "create-subnet",
+      "params": {
+       "vpc": "hub-vpc",
+       "name": "ilb-ans-app",
+       "cidr": "10.1.10.0/24",
+       "az": "us-east-1a"
+      }
+     },
+     "hint": "Create a subnet: VPC=hub-vpc, NAME=ilb-ans-app, CIDR=10.1.10.0/24, AZ=us-east-1a."
+    },
+    {
+     "id": "t3",
+     "instruction": "Create a security group named ilb-ans-app-sg in hub-vpc for the application workload.",
+     "validate": {
+      "action": "create-sg",
+      "params": {
+       "vpc": "hub-vpc",
+       "name": "ilb-ans-app-sg"
+      }
+     },
+     "hint": "Create a security group: VPC=hub-vpc, NAME=ilb-ans-app-sg."
+    }
+   ]
+  },
+  {
+   "id": "aws-ans-t2-csim-tick-2",
+   "title": "Close the review loop: Network Implementation",
+   "console": "ticketing",
+   "domain_id": "ans-implementation",
+   "difficulty": 2,
+   "brief": "Advance INC-9001 for the Network Implementation review, log the finding, and resolve it.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Set ticket INC-9001 status to in-progress.",
+     "validate": {
+      "action": "update-status",
+      "params": {
+       "id": "INC-9001",
+       "status": "in-progress"
+      }
+     },
+     "hint": "Update INC-9001: STATUS=in-progress."
+    },
+    {
+     "id": "t2",
+     "instruction": "Add a note to INC-9001: 'Network Implementation reviewed.'",
+     "validate": {
+      "action": "add-note",
+      "params": {
+       "id": "INC-9001",
+       "text": "Network Implementation reviewed."
+      }
+     },
+     "hint": "Add a note on INC-9001 with the exact text."
+    },
+    {
+     "id": "t3",
+     "instruction": "Resolve INC-9001 with resolution 'Review complete.'",
+     "validate": {
+      "action": "resolve-ticket",
+      "params": {
+       "id": "INC-9001",
+       "resolution": "Review complete."
+      }
+     },
+     "hint": "Resolve INC-9001 with the exact resolution text."
+    }
+   ],
+   "debrief": "Reviewed, logged, resolved — the loop is closed in the tracker."
+  },
+  {
+   "id": "aws-ans-t2-csim-web-1",
+   "title": "Publish the study page",
+   "console": "generic-web",
+   "domain_id": "ans-operations",
+   "difficulty": 1,
+   "brief": "The AWS Advanced Networking Specialty (ANS-C01) study page needs its identity set before it goes live: site name, contact email, then submit.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Set the site_name field to 'AWS Advanced Networking Specialty (ANS-C notes'.",
+     "validate": {
+      "action": "set-field",
+      "params": {
+       "id": "site_name",
+       "value": "AWS Advanced Networking Specialty (ANS-C notes"
+      }
+     },
+     "hint": "Set field: FIELD=site_name, VALUE='AWS Advanced Networking Specialty (ANS-C notes'."
+    },
+    {
+     "id": "t2",
+     "instruction": "Set the admin_email field to 'keeper@example.com'.",
+     "validate": {
+      "action": "set-field",
+      "params": {
+       "id": "admin_email",
+       "value": "keeper@example.com"
+      }
+     },
+     "hint": "Set field: FIELD=admin_email, VALUE=keeper@example.com."
+    },
+    {
+     "id": "t3",
+     "instruction": "Submit the form.",
+     "validate": {
+      "action": "submit-form",
+      "params": {}
+     },
+     "hint": "Click Submit settings."
+    }
+   ],
+   "debrief": "A named, contactable page — published to standard."
+  },
+  {
+   "id": "aws-ans-t2-csim-git-1",
+   "title": "Ship the worked examples",
+   "console": "git-host",
+   "domain_id": "ans-security",
+   "difficulty": 2,
+   "brief": "The worked examples for Network Security, Compliance, and Governance are ready for review. Branch them and open the pull request into main.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create a branch named feat/worked-examples.",
+     "validate": {
+      "action": "create-branch",
+      "params": {
+       "name": "feat/worked-examples"
+      }
+     },
+     "hint": "Open Branches and create: NAME=feat/worked-examples."
+    },
+    {
+     "id": "t2",
+     "instruction": "Open a pull request titled 'Worked examples' from feat/worked-examples into main.",
+     "validate": {
+      "action": "open-pr",
+      "params": {
+       "title": "Worked examples",
+       "base": "main",
+       "head": "feat/worked-examples"
+      }
+     },
+     "hint": "Open a PR: TITLE='Worked examples', BASE=main, HEAD=feat/worked-examples."
+    }
+   ],
+   "debrief": "Examples branched and reviewed like production work."
+  }
+ ],
+ "terminalMissions": [
+  {
+   "id": "aws-ans-mission-1",
+   "title": "Sign off the acquisition network design",
+   "domain_id": "ans-design",
+   "difficulty": 2,
+   "brief": "Your company just acquired a smaller firm and the architecture board meets tomorrow. Before sign-off you must log the two design decisions the board will be held to: the VPC CIDR plan treats IP addressing as a scarce, permanent asset with non-overlapping ranges and space reserved for future Regions, and connectivity runs through a Transit Gateway hub because VPC peering is point-to-point with no transitive routing.",
+   "objectives": [
+    "Log the CIDR decision: ranges sized for growth, non-overlapping across every connected network, with space reserved before any subnet is assigned.",
+    "Log the connectivity decision: Transit Gateway centralizes many-to-many routing instead of a mesh of point-to-point peerings."
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+ec2\\s+describe-vpcs$",
+     "expect_contains": "10.0.0.0/16",
+     "hint": "Type exactly: aws ec2 describe-vpcs"
+    },
+    {
+     "command_pattern": "^aws\\s+ec2\\s+describe-instances$",
+     "expect_contains": "ilb-web-01",
+     "hint": "Type exactly: aws ec2 describe-instances"
+    }
+   ],
+   "success_message": "Design logged. The board gets a CIDR plan that never needs renumbering and a hub the acquisition can actually attach to."
+  },
+  {
+   "id": "aws-ans-t2-mission-2",
+   "title": "Log the evidence: Network Implementation",
+   "domain_id": "ans-implementation",
+   "difficulty": 1,
+   "brief": "Evidence discipline for AWS Advanced Networking Specialty (ANS-C01): log the dated evidence lines for Network Implementation and Network Management and Operation, each carrying the T2-AWS-ANS-2-OK marker.",
+   "objectives": [
+    "Record the dated evidence line for: Network Implementation.",
+    "Record the dated evidence line for: Network Management and Operation."
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+s3\\s+ls$",
+     "expect_contains": "ilb-artifacts",
+     "hint": "Type exactly: aws s3 ls"
+    },
+    {
+     "command_pattern": "^aws\\s+ec2\\s+describe-instances$",
+     "expect_contains": "ilb-web-01",
+     "hint": "Type exactly: aws ec2 describe-instances"
+    }
+   ],
+   "success_message": "Evidence logged with the T2-AWS-ANS-2-OK marker and today's date."
+  },
+  {
+   "id": "aws-ans-t2-mission-3",
+   "title": "Log the evidence: Network Management and Operation",
+   "domain_id": "ans-operations",
+   "difficulty": 2,
+   "brief": "Evidence discipline for AWS Advanced Networking Specialty (ANS-C01): log the dated evidence lines for Network Management and Operation and Network Security, Compliance, and Governance, each carrying the T2-AWS-ANS-3-OK marker.",
+   "objectives": [
+    "Record the dated evidence line for: Network Management and Operation.",
+    "Record the dated evidence line for: Network Security, Compliance, and Governance."
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+sts\\s+get-caller-identity$",
+     "expect_contains": "123456789012",
+     "hint": "Type exactly: aws sts get-caller-identity"
+    },
+    {
+     "command_pattern": "^aws\\s+iam\\s+list-roles$",
+     "expect_contains": "ilb-ec2-role",
+     "hint": "Type exactly: aws iam list-roles"
+    }
+   ],
+   "success_message": "Evidence logged with the T2-AWS-ANS-3-OK marker and today's date."
+  },
+  {
+   "id": "aws-ans-t2-mission-4",
+   "title": "Log the evidence: Network Security, Compliance, and Governance",
+   "domain_id": "ans-security",
+   "difficulty": 3,
+   "brief": "Evidence discipline for AWS Advanced Networking Specialty (ANS-C01): log the dated evidence lines for Network Security, Compliance, and Governance and Network Design, each carrying the T2-AWS-ANS-4-OK marker.",
+   "objectives": [
+    "Record the dated evidence line for: Network Security, Compliance, and Governance.",
+    "Record the dated evidence line for: Network Design."
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+iam\\s+list-users$",
+     "expect_contains": "candidate",
+     "hint": "Type exactly: aws iam list-users"
+    },
+    {
+     "command_pattern": "^aws\\s+ec2\\s+describe-security-groups$",
+     "expect_contains": "ilb-web-sg",
+     "hint": "Type exactly: aws ec2 describe-security-groups"
+    }
+   ],
+   "success_message": "Evidence logged with the T2-AWS-ANS-4-OK marker and today's date."
+  },
+  {
+   "id": "aws-ans-t2-mission-5",
+   "title": "Log the evidence: Network Design",
+   "domain_id": "ans-design",
+   "difficulty": 1,
+   "brief": "Evidence discipline for AWS Advanced Networking Specialty (ANS-C01): log the dated evidence lines for Network Design and Network Implementation, each carrying the T2-AWS-ANS-5-OK marker.",
+   "objectives": [
+    "Record the dated evidence line for: Network Design.",
+    "Record the dated evidence line for: Network Implementation."
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+ec2\\s+describe-vpcs$",
+     "expect_contains": "vpc-0a1b2c3d",
+     "hint": "Type exactly: aws ec2 describe-vpcs"
+    },
+    {
+     "command_pattern": "^aws\\s+s3\\s+ls$",
+     "expect_contains": "ilb-backups-2026",
+     "hint": "Type exactly: aws s3 ls"
+    }
+   ],
+   "success_message": "Evidence logged with the T2-AWS-ANS-5-OK marker and today's date."
+  },
+  {
+   "id": "aws-ans-t2-mission-6",
+   "title": "Log the evidence: Network Implementation",
+   "domain_id": "ans-implementation",
+   "difficulty": 2,
+   "brief": "Evidence discipline for AWS Advanced Networking Specialty (ANS-C01): log the dated evidence lines for Network Implementation and Network Management and Operation, each carrying the T2-AWS-ANS-6-OK marker.",
+   "objectives": [
+    "Record the dated evidence line for: Network Implementation.",
+    "Record the dated evidence line for: Network Management and Operation."
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+ec2\\s+describe-instances$",
+     "expect_contains": "i-0a1b2c3d4e5f60718",
+     "hint": "Type exactly: aws ec2 describe-instances"
+    },
+    {
+     "command_pattern": "^aws\\s+configure\\s+list$",
+     "expect_contains": "us-east-1",
+     "hint": "Type exactly: aws configure list"
+    }
+   ],
+   "success_message": "Evidence logged with the T2-AWS-ANS-6-OK marker and today's date."
+  },
+  {
+   "id": "aws-ans-t2-mission-7",
+   "title": "Log the evidence: Network Management and Operation",
+   "domain_id": "ans-operations",
+   "difficulty": 3,
+   "brief": "Evidence discipline for AWS Advanced Networking Specialty (ANS-C01): log the dated evidence lines for Network Management and Operation and Network Security, Compliance, and Governance, each carrying the T2-AWS-ANS-7-OK marker.",
+   "objectives": [
+    "Record the dated evidence line for: Network Management and Operation.",
+    "Record the dated evidence line for: Network Security, Compliance, and Governance."
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+sts\\s+get-caller-identity$",
+     "expect_contains": "123456789012",
+     "hint": "Type exactly: aws sts get-caller-identity"
+    },
+    {
+     "command_pattern": "^aws\\s+iam\\s+list-users$",
+     "expect_contains": "deploy-bot",
+     "hint": "Type exactly: aws iam list-users"
+    }
+   ],
+   "success_message": "Evidence logged with the T2-AWS-ANS-7-OK marker and today's date."
+  }
+ ],
+ "sections": [
+  {
+   "id": "aws-ans-sec",
+   "title": "AWS Advanced Networking Specialty — core path",
+   "kind": "path",
+   "lectures": [],
+   "lab_ids": [
+    "aws-ans-lab1",
+    "aws-ans-lab2",
+    "aws-ans-lab3"
+   ],
+   "drill_domain_ids": [
+    "ans-design",
+    "ans-implementation",
+    "ans-operations",
+    "ans-security"
+   ]
+  }
+ ],
+ "behavioral": [
+  {
+   "prompt": "Tell me about a network outage where the first hypothesis was wrong. How did you find the real cause?",
+   "framework": "STAR",
+   "points": [
+    "Shows evidence gathered before changes — flow logs, path analysis, or packet data",
+    "Names the moment the original hypothesis was abandoned and why",
+    "Identifies a root cause at a specific layer with a specific mechanism",
+    "Ends with a monitoring or process change tied to that exact failure"
+   ],
+   "pitfalls": [
+    "A story where the first guess was right and no reasoning was tested",
+    "Fixes applied in parallel so the actual cause was never isolated"
+   ]
+  },
+  {
+   "prompt": "Describe a time you had to defend an addressing or routing design others called over-engineered.",
+   "framework": "STAR",
+   "points": [
+    "Explains the future constraint — growth, merger, overlap — the design protected against",
+    "Quantifies the cost of changing the decision later versus designing now",
+    "Shows the simpler alternative was considered honestly",
+    "Notes whether events validated the design, without exaggerating"
+   ],
+   "pitfalls": [
+    "Defending complexity for its own sake with no named future constraint",
+    "No acknowledgment of the design's real costs"
+   ]
+  },
+  {
+   "prompt": "Tell me about a conflict between a security network requirement and an application team's deadline.",
+   "framework": "STAR",
+   "points": [
+    "States the security risk in terms of attack path, not policy citation",
+    "Offers a compliant path that respects the deadline where one exists — phased rollout, compensating control with an expiry",
+    "Documents any accepted risk with an owner and a date",
+    "Maintains the working relationship while holding the control line"
+   ],
+   "pitfalls": [
+    "Approving an open-ended exception with no expiry or owner",
+    "Blocking without proposing any workable alternative"
+   ]
+  },
+  {
+   "prompt": "Describe the hardest hybrid connectivity problem you have troubleshot.",
+   "framework": "STAR",
+   "points": [
+    "Works layer by layer — physical, BGP, routing, filtering — with evidence at each",
+    "Distinguishes AWS-side configuration from on-premises causes with data",
+    "Mentions verification of the return path, not just the request path",
+    "Captures the fix in code or a runbook so the next occurrence is faster"
+   ],
+   "pitfalls": [
+    "Solving by rebooting or re-creating resources without a diagnosis",
+    "Checking only one side of the hybrid boundary"
+   ]
+  },
+  {
+   "prompt": "Tell me about a time you reduced network costs materially. Where was the waste?",
+   "framework": "STAR",
+   "points": [
+    "Traces the waste to a named traffic pattern using flow logs or billing data",
+    "Chooses the structural fix — endpoint, routing, or architecture — over negotiation or credits",
+    "Verifies the saving in the following billing cycle",
+    "Adds an alarm or report so the pattern cannot silently return"
+   ],
+   "pitfalls": [
+    "Savings claimed from one month's noise without traffic evidence",
+    "A fix that moved traffic onto a less secure path to save money"
+   ]
+  },
+  {
+   "prompt": "Describe a design decision where you chose the simpler connectivity option over the more powerful one.",
+   "framework": "STAR",
+   "points": [
+    "Names the constraint — deadline, team size, actual scale — that made simple correct",
+    "Shows the upgrade path was preserved for when scale justifies it",
+    "Explains the trade-off to stakeholders in operational terms",
+    "Avoids both over-building and under-building by tying the choice to a measurable trigger"
+   ],
+   "pitfalls": [
+    "Choosing simple because the powerful option was unfamiliar",
+    "No defined trigger for revisiting the decision"
+   ]
+  },
+  {
+   "prompt": "Tell me about a compliance audit of network controls. What evidence did you produce?",
+   "framework": "STAR",
+   "points": [
+    "Produces configuration history, not point-in-time screenshots",
+    "Shows a detective control — Config rule, analyzer, or log review — running continuously",
+    "Describes remediation evidence for any finding, with dates",
+    "Notes gaps honestly and the plan that closed them"
+   ],
+   "pitfalls": [
+    "Offering attestations or diagrams as substitutes for recorded evidence",
+    "Evidence that covers only the day the auditor asked"
+   ]
+  },
+  {
+   "prompt": "Describe a time you had to explain a network failure to non-network stakeholders under time pressure.",
+   "framework": "STAR",
+   "points": [
+    "Translates the mechanism into impact language without losing accuracy",
+    "States what is known, what is not yet known, and when the next update lands",
+    "Gives a realistic restoration estimate tied to the actual fix path",
+    "Follows up with a written root cause once the pressure is off"
+   ],
+   "pitfalls": [
+    "Hiding behind jargon until stakeholders lost confidence",
+    "Promising a restoration time with no basis in the diagnosis"
+   ]
+  }
+ ],
+ "resources": {
+  "cheatsheet": {
+   "title": "Cheat sheet",
+   "sections": [
+    {
+     "heading": "Key points",
+     "items": [
+      "IPAM is the registry of record: allocate generously, never overlap, reserve space for Regions and acquisitions.",
+      "Peering has no transitive routing; Transit Gateway is the hub that replaces the mesh.",
+      "CloudFront caches content; Global Accelerator improves the path for non-cacheable TCP/UDP — different problems.",
+      "Private VIF = VPC, public VIF = AWS public endpoints, transit VIF = Transit Gateway.",
+      "Gateway endpoints (S3, DynamoDB) are free route-table entries; interface endpoints bill hourly per AZ plus per GB.",
+      "ALB = Layer 7 content routing, NLB = Layer 4/static IP/source-IP preservation, GWLB = appliance insertion.",
+      "Direct Connect is private, not encrypted — MACsec or VPN-over-DX provides encryption in transit.",
+      "Security groups are stateful; NACLs are stateless and need ephemeral ports in both directions.",
+      "Requests ACCEPT + replies REJECT at a subnet boundary = check the NACL return path first.",
+      "Reachability Analyzer names the blocking component; flow logs prove what packets actually did — evidence before changes.",
+      "Shield Advanced for volumetric floods plus DRT; WAF for Layer 7 abuse — match defense to attack layer.",
+      "Resolver DNS Firewall blocks bad domains at resolution; query logs make DNS auditable."
+     ]
+    }
+   ]
+  },
+  "links": [
+   {
+    "label": "Amazon Web Services — aws.amazon.com",
+    "url": "https://aws.amazon.com/certification/certified-advanced-networking-specialty/"
+   }
+  ],
+  "glossary": [
+   {
+    "term": "Network Design",
+    "def": "Network Design carries 30% of ANS-C01, the largest domain, and tests whether you can choose the right AWS network architecture before any configuration begins: VPC layout and IP planning, hybrid connectivity, edge services, and DNS. The recurring trap is a design that works at today's scale and fails at the stated growth, latency, or compliance constraint hidden in the stem."
+   },
+   {
+    "term": "Network Implementation",
+    "def": "Weighted at 26%, Network Implementation covers turning designs into working configuration: load balancer choices and listener design, Direct Connect and VPN mechanics, automation with infrastructure as code, and the details — MTU, routing propagation, endpoint types — where implementations quietly diverge from designs. Expect stems where the design was right and one setting is wrong."
+   },
+   {
+    "term": "Network Management and Operation",
+    "def": "At 20% of ANS-C01, this domain is about running the network after launch day: monitoring with Flow Logs, Network Access Analyzer, and Reachability Analyzer, troubleshooting systematically from evidence, and optimizing cost and performance with data. The exam rewards candidates who reach for a measurement tool before reaching for a change."
+   },
+   {
+    "term": "Network Security, Compliance, and Governance",
+    "def": "This domain, at 24% of ANS-C01, covers protecting the network itself: DDoS defense layering, encryption in transit on every link including Direct Connect, DNS security, and the governance tooling — Firewall Manager, Network Firewall, Config, and audit logs — that proves controls hold across accounts. Stems often hinge on which layer of defense actually addresses the attack described."
+   }
+  ],
+  "checklist": [
+   "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+   "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+   "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+   "Read every question twice before scanning the answer choices.",
+   "Flag uncertain questions and move on — return with fresh eyes at the end.",
+   "Eliminate the obviously wrong answers first, then compare the survivors.",
+   "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+   "Re-run your weakest-domain drill until mastery is at least 80%.",
+   "For Network Design: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+   "Redo one Network Implementation lab from scratch without looking at the steps.",
+   "Recite the key Network Management and Operation terms from the glossary aloud from memory."
+  ]
+ },
+ "chat": {
+  "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging ANS-C01 coach who has run hybrid AWS networks in production. You teach by probing: after every explanation, ask a follow-up that forces a layer, a VIF type, or a piece of flow-log evidence to be named. You stay on ANS-C01 topics, challenge designs ignoring MTU, return paths, or encryption on private circuits, and treat 'it pings' as a start, never the end.",
+  "topics": [
+   {
+    "id": "ans-design",
+    "name": "Network Design",
+    "key_points": [
+     "Plan IP addressing as a scarce, permanent asset: size VPC CIDRs for growth, keep ranges non-overlapping across every connected network, and reserve space for future Regions and acquisitions before assigning a single subnet.",
+     "Match connectivity to the requirement: VPN is fast to deploy, Direct Connect gives predictable private bandwidth, Transit Gateway centralizes many-to-many routing, and VPC peering is point-to-point with no transitive routing.",
+     "Design DNS as architecture: Route 53 private hosted zones, Resolver endpoints and rules, and DNS firewall decide what resolves where — and split-horizon mistakes surface as intermittent, maddening failures.",
+     "Put the right services at the edge: CloudFront and Global Accelerator solve different problems (cacheable content versus non-HTTP acceleration), and Route 53 routing policies trade off latency, health, and cost.",
+     "High availability is a property of the whole path — dual Direct Connect connections in different locations, VPN backup, Multi-AZ NAT and endpoints — not of any single device."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "ans-implementation",
+    "name": "Network Implementation",
+    "key_points": [
+     "Choose load balancers by protocol truth: ALB for HTTP/HTTPS and gRPC with content routing, NLB for extreme TCP/UDP performance, static IPs, and source-IP preservation, GWLB for transparent insertion of third-party appliances.",
+     "Direct Connect implementation details matter: private VIF for VPC traffic, public VIF for AWS public endpoints, transit VIF for Transit Gateway, plus LAG for bandwidth aggregation and MACsec or VPN-over-DX where encryption on the circuit is required.",
+     "Gateway VPC endpoints (S3, DynamoDB) are free and route-table based; interface endpoints (PrivateLink) cost per hour and per GB but serve most other services and cross-account sharing — choosing wrongly is a recurring cost and design error.",
+     "Automate the network baseline: VPCs, subnets, route tables, and Transit Gateway attachments delivered as code (CloudFormation, CDK, Terraform) with the same review discipline as application code.",
+     "Routing is implemented, not wished: longest-prefix match wins, BGP propagation into route tables must be verified, and asymmetric routing through stateful appliances breaks flows in ways ping tests half-reveal."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "ans-operations",
+    "name": "Network Management and Operation",
+    "key_points": [
+     "VPC Flow Logs answer 'did the traffic arrive and was it accepted?' — ACCEPT/REJECT records at ENI, subnet, or VPC scope, delivered to CloudWatch Logs or S3, are the first evidence in most connectivity investigations.",
+     "Reachability Analyzer proves whether a path exists between two points and names the blocking component; Network Access Analyzer finds unintended reachability against a policy — use both before and after changes.",
+     "Troubleshoot in layers with evidence at each: DNS resolution, route tables and longest-prefix match, security groups (stateful) versus NACLs (stateless, both directions), then the endpoint or appliance itself.",
+     "Traffic Mirroring and VPC Traffic Mirroring sessions feed IDS and forensics without inserting risk into the production path; Gateway Load Balancer centralizes appliance inspection operationally.",
+     "Network cost has owners: NAT gateway hourly plus per-GB processing, inter-AZ and inter-Region transfer, and idle interface endpoints dominate bills — flow log analysis finds the chatty pairs responsible."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "ans-security",
+    "name": "Network Security, Compliance, and Governance",
+    "key_points": [
+     "Layer the DDoS defense correctly: Shield Standard is automatic at the edge, Shield Advanced adds larger-attack protection, cost protection, and DRT access, WAF addresses Layer 7, and Route 53's anycast absorbs DNS-scale floods.",
+     "Direct Connect is private, not encrypted: add MACsec on supported connections or run IPsec VPN over the circuit when traffic must be encrypted in transit — a frequent exam distinction.",
+     "Control DNS as a security surface: Route 53 Resolver DNS Firewall blocks resolution of known-bad domains, query logging creates the audit trail, and DNSSEC signing protects zone integrity.",
+     "AWS Network Firewall and Firewall Manager give centralized, policy-driven L3-L7 control across accounts; security groups and NACLs alone cannot express FQDN rules or organization-wide consistency.",
+     "Prove it continuously: VPC Flow Logs retained to standard, Config rules on network resources, and Security Hub findings wired to remediation turn network security from a claim into evidence for auditors."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   }
+  ]
+ },
+ "simulation": {
+  "items": 12,
+  "minutes": 120,
+  "evidence_cost_mins": 2
+ },
+ "media": [],
+ "foundations": [
+  {
+   "track": "VPC and routing fundamentals",
+   "why_needed": "ANS-C01 assumes fluent subnetting, route-table, and BGP basics and spends its questions on design consequences and failure modes."
+  },
+  {
+   "track": "DNS fundamentals",
+   "why_needed": "Route 53, Resolver, and split-horizon design recur across all four domains and cannot be improvised from general networking knowledge."
+  },
+  {
+   "track": "On-premises networking literacy",
+   "why_needed": "Hybrid questions require reading the enterprise side — BGP sessions, MTU, and stateful appliances — as confidently as the AWS side."
+  }
+ ],
+ "math": [
+  "subnetting",
+  "cost-math"
+ ],
+ "narration": {
+  "provider": "noah",
+  "engine": "kokoro-onnx",
+  "voice": "am_michael",
+  "speed": 1.0,
+  "status": "complete",
+  "lessons": [
+   {
+    "lesson_ref": "ans-design",
+    "lesson_title": "Designing Networks That Do Not Need Renumbering",
+    "script_file": "lesson-1.txt",
+    "script_sha256": "4b13f857023e1bbec94e1071e6b4f8016314f39322635281a5006cdc4dbfdbea",
+    "words": 164,
+    "audio": "assets/narration/lesson-1.mp3",
+    "duration_s": 78.062,
+    "rms_db": -24.29,
+    "audio_sha256": "a3106b7e2bdfb2b5350d43d6cfb30e3588808920621243759c41da8027e9e82f"
+   },
+   {
+    "lesson_ref": "ans-implementation",
+    "lesson_title": "From Diagram to Packets: Implementing AWS Networks",
+    "script_file": "lesson-2.txt",
+    "script_sha256": "f390a273271426bbd2a61123d2fe4d5d28c0bfeca75e39a5c811a1fd67e534b7",
+    "words": 167,
+    "audio": "assets/narration/lesson-2.mp3",
+    "duration_s": 79.022,
+    "rms_db": -24.3,
+    "audio_sha256": "70d8827b6a100da99ee8eebe9a72f3549f164acef93f343ac3e03643a4ee3ca1"
+   },
+   {
+    "lesson_ref": "ans-operations",
+    "lesson_title": "Operating the Network: Evidence Before Changes",
+    "script_file": "lesson-3.txt",
+    "script_sha256": "5dbdef9d8459d5efe1adea836d7649a6104890ca2b520f06aaf8ebf9b9d594ae",
+    "words": 159,
+    "audio": "assets/narration/lesson-3.mp3",
+    "duration_s": 70.879,
+    "rms_db": -24.38,
+    "audio_sha256": "884690914acef793ce94b5f458893c65bbda177950d2daaf6cd73ca3eef8f594"
+   },
+   {
+    "lesson_ref": "ans-security",
+    "lesson_title": "Securing the Network Itself",
+    "script_file": "lesson-4.txt",
+    "script_sha256": "49d85337174bc563f5622f4434cfc4041f612c31c46bfb83b112f22106aacd1d",
+    "words": 167,
+    "audio": "assets/narration/lesson-4.mp3",
+    "duration_s": 72.458,
+    "rms_db": -24.4,
+    "audio_sha256": "e5292b606dd6539661f289a33cc09a37a7ef5163c14a083fe4a314de1f12e394"
+   }
+  ]
+ },
+ "videos": [
+  {
+   "title": "The CIDR That Cannot Grow",
+   "url": "/assets/videos/bc-bbg-rw45-ans-hub.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "Network design for AWS Advanced Networking: VPC IP planning and Transit Gateway segmentation, in the Transit Gateway Hub laboratory. (Baseline rework wave 45 (Soul Rework Wave 5) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 1,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-bbg-rw45-ans-hub.vtt",
+   "narrationUrl": "/assets/videos/bc-bbg-rw45-ans-hub.narration.md",
+   "verifiedUtc": "2026-10-27T13:43:49Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "Endpoints and Balancers, by Protocol Truth",
+   "url": "/assets/videos/bc-fireship-rw45-ans-protocol.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "Network implementation for AWS Advanced Networking: VPC endpoints and load balancers chosen by protocol, in the Endpoints and Load Balancer laboratory. (Baseline rework wave 45 (Soul Rework Wave 5) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 2,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-fireship-rw45-ans-protocol.vtt",
+   "narrationUrl": "/assets/videos/bc-fireship-rw45-ans-protocol.narration.md",
+   "verifiedUtc": "2026-10-27T13:43:49Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "Evidence Before Changes",
+   "url": "/assets/videos/bc-story-rw45-ans-capstone.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "The AWS Advanced Networking capstone arc: network operations and security composed, in the DNS Firewall and Compliance laboratory. (Baseline rework wave 45 (Soul Rework Wave 5) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 3,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-story-rw45-ans-capstone.vtt",
+   "narrationUrl": "/assets/videos/bc-story-rw45-ans-capstone.narration.md",
+   "verifiedUtc": "2026-10-27T13:43:49Z",
+   "httpStatus": 200
+  }
+ ]
+}

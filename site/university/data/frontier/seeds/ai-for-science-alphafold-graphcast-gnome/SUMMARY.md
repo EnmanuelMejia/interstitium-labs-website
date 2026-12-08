@@ -1,0 +1,42 @@
+# Seed summary — AI for science: AlphaFold lineage, GraphCast, GNoME
+
+**Slug:** `ai-for-science-alphafold-graphcast-gnome`
+**Sources (all verified live, retrieved 2026-10-26; every URL below was content-read this run):**
+- https://www.nature.com/articles/s41586-021-03819-2 — Jumper et al., "Highly accurate protein structure prediction with a deep learning system" (AlphaFold 2), *Nature* (2021). Abstract, main text, and Figure 1–2 captions read.
+- https://www.nature.com/articles/s41586-024-07487-w — Abramson et al., "Accurate structure prediction of biomolecular interactions with AlphaFold 3", *Nature* (2024). Abstract, main text, and Figure 1–2 captions read.
+- https://alphafold.ebi.ac.uk/ — AlphaFold Protein Structure Database (Google DeepMind + EMBL-EBI). Homepage/background read; licence CC-BY-4.0.
+- https://arxiv.org/abs/2212.12794 — Lam et al., "GraphCast: Learning skillful medium-range global weather forecasting" (submitted 2022-12-24, v2 2023-08-04; published in *Science*). Abstract read; full-text Figure 1 caption, architecture, and training sections also read at https://arxiv.org/html/2212.12794v2.
+- https://www.nature.com/articles/s41586-023-06735-9 — Merchant et al., "Scaling deep learning for materials discovery" (GNoME), *Nature* (2023). Main text and Figure 1–2 captions read.
+**Disposition:** CONSUMED — processed 2026-10-26. Backlog item #1 (AI for science frontier).
+**As-of dating:** performance figures below are the *paper-era* results stated by the primary sources (2021–2024) — `as_of: 2026-10-26` for this seed's verification, but the numbers describe the systems as published, not any later revision. The AlphaFold Database entry count is a live-page figure, as-of 2026-10-26, and will change.
+
+## What this seed is
+
+Three systems mark where machine learning stopped assisting science from the side and started producing scientific objects at scale: predicted protein structures (AlphaFold 2 and 3), global weather forecasts (GraphCast), and candidate stable crystals (GNoME). They share one design pattern worth teaching as a unit: a learned predictor is only as scientific as the independent verification loop wrapped around it — a blind community assessment, an operational forecast scorecard, or a physics calculation that feeds back as new training data.
+
+## AlphaFold 2 — structure prediction reaches experimental accuracy
+
+Before AlphaFold 2, roughly 100,000 unique protein structures had been determined experimentally against billions of known protein sequences (paper abstract). The system predicts a protein's three-dimensional structure from its amino-acid sequence plus alignments of related sequences. Its trunk (the Evoformer) jointly processes a multiple-sequence-alignment representation and a residue-pair representation; a structure module then places each residue as a rigid frame and refines the result iteratively ("recycling"). In the blind CASP14 assessment (2020), AlphaFold 2 reached a median backbone accuracy of 0.96 Å r.m.s.d.95 against 2.8 Å for the next-best method, and 1.5 Å all-atom accuracy against 3.5 Å (Figure 1 caption and main text). Crucially for downstream use, the model emits calibrated per-residue confidence (pLDDT), so a prediction carries its own reliability map. The AlphaFold Protein Structure Database (DeepMind + EMBL-EBI, CC-BY-4.0) turned the method into infrastructure: its background page states the release contains over 200 million entries covering most of UniProt (`as_of: 2026-10-26`; the page header carries a higher cumulative figure — the background-section count is the conservative one recorded here).
+
+## AlphaFold 3 — from single proteins to biomolecular complexes
+
+AlphaFold 3 (2024) generalises the task from one protein chain to the joint structure of complexes spanning proteins, nucleic acids, small molecules, ions, and modified residues. Architecturally it simplifies the trunk (a Pairformer replaces the Evoformer, with far less MSA processing) and replaces the frame-based structure module with a diffusion module that generates raw atom coordinates directly. The paper reports substantially improved accuracy over specialised tools in its evaluated categories — protein–ligand interactions versus docking tools, protein–nucleic-acid interactions versus nucleic-acid predictors, and antibody–antigen prediction versus AlphaFold-Multimer v2.3 (abstract and Figure 1). The authors also name the generative risk plainly: diffusion models can hallucinate plausible structure in disordered regions, which they counter with cross-distillation from AlphaFold-Multimer predictions during training.
+
+## GraphCast — learned weather forecasting beats the operational baseline
+
+GraphCast (Lam et al.) is a graph neural network in an encode–process–decode design: weather state on a 0.25° latitude–longitude grid is encoded onto an icosahedral multi-mesh (40,962 nodes at finest resolution), processed by learned message passing, and decoded back to the grid, then rolled out autoregressively in 6-hour steps. Each grid point carries 227 variables (5 surface variables plus 6 atmospheric variables at 37 pressure levels; Figure 1 / Table 1 of the full text). The model has 36.7 million parameters, was trained on 39 years (1979–2017) of ECMWF ERA5 reanalysis, and produces a 10-day global forecast in under one minute on a single Cloud TPU v4. Against ECMWF's HRES — the operational deterministic system it is compared with — GraphCast significantly outperformed on 90% of 1,380 verification targets, with better support for severe-event prediction including tropical cyclones, atmospheric rivers, and extreme temperatures (abstract). The teaching point is the comparison discipline: forecasts are scored against held-out years (2018 onward) with explicit care about data-assimilation windows, so the learned system is judged on the incumbent's own scorecard.
+
+## GNoME — materials discovery as an active-learning flywheel
+
+GNoME (Merchant et al., 2023) scales graph neural networks for predicting crystal stability, wrapped in active learning: GNNs filter huge candidate sets (generated by symmetry-aware substitutions and random structure search), density-functional-theory (DFT) calculations verify the filtered candidates, and those verified energies become training data for the next round. The paper reports more than 2.2 million structures found stable relative to prior datasets, of which 381,000 sit on the updated convex hull — 421,000 stable crystals in total, an order-of-magnitude expansion of the known catalogue (main text, Figure 1). Final models reach 11 meV/atom energy error and a stable-prediction hit rate above 80% for structural models (33% composition-only) versus about 1% in prior work. Independent checks matter to the claim: 736 predicted structures match crystals later created experimentally, and the models generalise to structures with five or more unique elements despite such compositions being absent from training. Prediction improvement followed a power law in data volume — a scaling law operating inside a scientific discovery loop, where the loop itself manufactures the additional data.
+
+## The synthesis: what makes an AI-for-science result believable
+
+1. **A blind or incumbent benchmark.** CASP assesses predictions against structures nobody has published; GraphCast is scored against the operational HRES system; GNoME candidates must survive DFT. In each case the judge is not the model's own loss.
+2. **Confidence as an output.** AlphaFold's pLDDT (and AF3's extended confidence heads) let scientists route trust per residue instead of per headline.
+3. **A verification flywheel.** GNoME makes the pattern explicit — predict, verify with physics, retrain — and AlphaFold DB shows the end state: predictions packaged as a public database the field builds on.
+4. **Declared failure modes.** AF3's hallucination-in-disorder discussion and GraphCast's precipitation exclusion (ERA5 precipitation bias, noted in its verification methods) are part of the result, not footnotes to hide.
+
+## Fair-use note
+
+This summary restates published designs, counts, and results in original prose, with every source linked and dated. No source prose is reproduced at length; direct quotation across this seed's outputs is kept well under 50 words per work. Database size is a live figure as-of 2026-10-26; all system performance figures are paper-era (2021–2024) and must not be presented as current-state rankings without re-verification.

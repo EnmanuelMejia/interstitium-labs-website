@@ -1,0 +1,3 @@
+# Ticketing, ITIL & Service Discipline — narration script (Kokoro am_michael, staged)
+
+Four words run the service desk: incident, request, problem, change. An incident is broken — restore it. A request is asked — fulfill it. A problem is the root cause underneath repeat incidents — fix it for good. A change is a controlled modification — approve it first. But the sentence that matters with a CSO in the room is simpler: no ticket, no access change. Tickets are the audit trail of a defense network; hallway favors are findings waiting to happen. Be the admin who is friendly and immovable at the same time — 'happy to help, let's get it in a ticket so it is approved and removable later.'

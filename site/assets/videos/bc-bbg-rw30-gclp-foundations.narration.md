@@ -1,0 +1,34 @@
+# Before Security: How It Actually Works - Full Explainer Narration Script (Baseline Rework Wave 30)
+
+**Course:** GUIDED CYBERSECURITY LEARNING PATHS & ROOMS - INTERSTITIUM LABS  
+**Video:** `bc-bbg-rw30-gclp-foundations.mp4` (narrated final, 187s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V21, 2026-10-30. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.5 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The beginner memorized forty tool names, opened the first real room, and froze at a blank terminal - because nobody had taught them what a network actually is. This companion for TryHackMe's guided learning paths begins where the published Pre Security path begins, as an on-ramp: how computers, networks and the web actually work, so a learner arriving with no background can reason about systems instead of memorising tool names.
+
+**[2 - Plain-English definition]** In plain English, a network moves packets - addressed envelopes of data - between machines that identify each other by address, while names are a convenience layered on top: the Domain Name System, DNS, translates the name you type into the address the network needs, and that translation is itself a system that can be read, questioned and attacked. A web page load is a conversation you can trace: resolve the name, open the connection, send a request with headers that describe what you want and who you claim to be, receive a response with a status and a body, and repeat for every asset the page pulls in. Beneath it sit two operating systems every later path assumes: Linux, where the command line is the native language and files, users and permissions are visible machinery, and Windows, whose fundamentals frame the enterprise world most defenders will inhabit. Requirements before tools, always: if you cannot trace the page load, the scanner's output is weather, not information. The hands-on proof is Trace One Page Load Like an Analyst - follow one load hop by hop and write down what an observer at each hop could see, change, or fake.
+
+**[3 - Where you already use it]** You already live this at home: posting a letter teaches the same stack - the address routes it, the name on the envelope is for humans, and every sorting office that handles it can, in principle, read the postcard.
+
+**[4 - Honest trade-off]** The honest trade-off: foundations feel slow to a learner eager for the exciting rooms, and the platform will happily let you skip ahead into vocabulary without understanding. The program's position: the on-ramp is the path - every hour here returns as speed in every room that follows, with interest.
+
+**[5 - Sticky analogy]** Think of Pre Security as learning the roads before the driving tactics: a courier who knows the city needs no memorized route, because any route can be reasoned out.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Our Blue Ocean rule: concepts first, tools second. Our Mission, Vision and Values charter is the compass, and generating hyperstition the honest way is the charge. Next, Genesis widens the foundation into Cyber Security 101 - threat thinking, cryptography basics, and identity - still concepts before tools.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Forty tools, blank terminal
+- `[0:08-0:12]` Packets, names, one traced request
+- `[0:12-0:16]` The letter and the postcard
+- `[0:16-0:20]` Slow now, fast everywhere later
+- `[0:20-0:23]` Roads before tactics
+- `[0:23-0:26]` Next: concepts widen
+
+## Full script (continuous)
+
+The beginner memorized forty tool names, opened the first real room, and froze at a blank terminal - because nobody had taught them what a network actually is. This companion for TryHackMe's guided learning paths begins where the published Pre Security path begins, as an on-ramp: how computers, networks and the web actually work, so a learner arriving with no background can reason about systems instead of memorising tool names. In plain English, a network moves packets - addressed envelopes of data - between machines that identify each other by address, while names are a convenience layered on top: the Domain Name System, DNS, translates the name you type into the address the network needs, and that translation is itself a system that can be read, questioned and attacked. A web page load is a conversation you can trace: resolve the name, open the connection, send a request with headers that describe what you want and who you claim to be, receive a response with a status and a body, and repeat for every asset the page pulls in. Beneath it sit two operating systems every later path assumes: Linux, where the command line is the native language and files, users and permissions are visible machinery, and Windows, whose fundamentals frame the enterprise world most defenders will inhabit. Requirements before tools, always: if you cannot trace the page load, the scanner's output is weather, not information. The hands-on proof is Trace One Page Load Like an Analyst - follow one load hop by hop and write down what an observer at each hop could see, change, or fake. You already live this at home: posting a letter teaches the same stack - the address routes it, the name on the envelope is for humans, and every sorting office that handles it can, in principle, read the postcard. The honest trade-off: foundations feel slow to a learner eager for the exciting rooms, and the platform will happily let you skip ahead into vocabulary without understanding. The program's position: the on-ramp is the path - every hour here returns as speed in every room that follows, with interest. Think of Pre Security as learning the roads before the driving tactics: a courier who knows the city needs no memorized route, because any route can be reasoned out. I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes. Our Blue Ocean rule: concepts first, tools second. Our Mission, Vision and Values charter is the compass, and generating hyperstition the honest way is the charge. Next, Genesis widens the foundation into Cyber Security 101 - threat thinking, cryptography basics, and identity - still concepts before tools.

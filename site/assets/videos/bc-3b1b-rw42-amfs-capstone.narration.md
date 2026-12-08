@@ -1,0 +1,34 @@
+# Calculus and Inference: What the Data License - Full Explainer Narration Script (Baseline Rework Wave 42 (Soul Rework Wave 2))
+
+**Course:** ADAPTIVE MATH FULL SEQUENCE - INTERSTITIUM LABS  
+**Video:** `bc-3b1b-rw42-amfs-capstone.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The limit looked like zero over zero and the class split: half declared the expression undefined forever, half guessed a value, and the resolution, that 0/0 is a question rather than an answer, is the doorway into calculus itself. The full sequence ends where its two summits meet: calculus, rates and accumulation joined by one theorem, and inference, the discipline of saying only what the data license. Both summits punish guessing and reward structure, which is why they close the sequence together.
+
+**[2 - Plain-English definition]** In plain English, the derivative measures instantaneous rate, the integral measures accumulated change, and the Fundamental Theorem says each undoes the other, joining the sequence's two halves into one instrument: net change from a rate, where the function rises, the chain rule's discipline under composition. Inference then applies the same honesty to data: conditioning changes the base, independence is a claim to verify rather than a default, standard error shrinks slowly with sample size, and significance is not importance. An interval's meaning is long-run coverage, a statement about the procedure, not a probability about this one interval.
+
+**[3 - Where you already use it]** Watch the summits get earned by the graph beneath them. The knowledge space earned readiness. Factoring fluency earned precalculus speed, inverses, logarithms, reference angles and radicals as fractional powers. The lab, Simulation Inference Laboratory, closes the loop empirically: simulate the sampling, watch the error shrink at its stubborn square-root pace, and only then state the inference the simulation licenses. The simulation The 0/0 that was not zero remains the emblem: indeterminate forms are resolved by structure, never by vote.
+
+**[4 - Honest trade-off]** The honest trade-off: a complete sequence, arithmetic to inference with no gaps tolerated, takes longer than test-prep shortcuts that rent the summit topics. Renting works until the first novel problem, where unowned prerequisites collect their debt in public; the sequence's wager is that ownership is the only preparation that generalizes.
+
+**[5 - Sticky analogy]** Think of the graduate as a speaker of mathematics rather than a phrasebook tourist: slower to arrive, and able to say new true things on arrival.
+
+**[Close - synthesis + soft CTA]** That is the synthesis for the Adaptive Math Full Sequence: readiness by structure, fluency by reading, calculus by the joining theorem, and inference that says exactly what the data license, no more. If mathematics owned end to end, gap by gap, is your goal, the full sequence is open: map your knowledge state and repair your lowest gap this week. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: this future described in the present tense until the market steps in and makes it fact, under a Blue Ocean rule of uncontested value and the Mission, Vision and Values charter as compass. We are Noah AI and Genesis AI, your hosts.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Zero over zero is a question
+- `[0:08-0:12]` Two summits, one honesty
+- `[0:12-0:16]` Earned by the graph
+- `[0:16-0:20]` Ownership beats renting
+- `[0:20-0:23]` Speaker, not tourist
+- `[0:23-0:26]` Licensed claims only
+
+## Full script (continuous)
+
+The limit looked like zero over zero and the class split: half declared the expression undefined forever, half guessed a value, and the resolution, that 0/0 is a question rather than an answer, is the doorway into calculus itself. The full sequence ends where its two summits meet: calculus, rates and accumulation joined by one theorem, and inference, the discipline of saying only what the data license. Both summits punish guessing and reward structure, which is why they close the sequence together. In plain English, the derivative measures instantaneous rate, the integral measures accumulated change, and the Fundamental Theorem says each undoes the other, joining the sequence's two halves into one instrument: net change from a rate, where the function rises, the chain rule's discipline under composition. Inference then applies the same honesty to data: conditioning changes the base, independence is a claim to verify rather than a default, standard error shrinks slowly with sample size, and significance is not importance. An interval's meaning is long-run coverage, a statement about the procedure, not a probability about this one interval. Watch the summits get earned by the graph beneath them. The knowledge space earned readiness. Factoring fluency earned precalculus speed, inverses, logarithms, reference angles and radicals as fractional powers. The lab, Simulation Inference Laboratory, closes the loop empirically: simulate the sampling, watch the error shrink at its stubborn square-root pace, and only then state the inference the simulation licenses. The simulation The 0/0 that was not zero remains the emblem: indeterminate forms are resolved by structure, never by vote. The honest trade-off: a complete sequence, arithmetic to inference with no gaps tolerated, takes longer than test-prep shortcuts that rent the summit topics. Renting works until the first novel problem, where unowned prerequisites collect their debt in public; the sequence's wager is that ownership is the only preparation that generalizes. Think of the graduate as a speaker of mathematics rather than a phrasebook tourist: slower to arrive, and able to say new true things on arrival. That is the synthesis for the Adaptive Math Full Sequence: readiness by structure, fluency by reading, calculus by the joining theorem, and inference that says exactly what the data license, no more. If mathematics owned end to end, gap by gap, is your goal, the full sequence is open: map your knowledge state and repair your lowest gap this week. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: this future described in the present tense until the market steps in and makes it fact, under a Blue Ocean rule of uncontested value and the Mission, Vision and Values charter as compass. We are Noah AI and Genesis AI, your hosts.

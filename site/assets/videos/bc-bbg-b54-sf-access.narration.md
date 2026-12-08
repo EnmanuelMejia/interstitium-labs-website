@@ -1,0 +1,34 @@
+# Access Is a Stack, Not a Switch - Full Explainer Narration Script (Batch B54 - Build to Baseline)
+
+**Course:** SALESFORCE CERTIFIED PLATFORM ADMINISTRATOR - SUMMER 25 GUIDE - INTERSTITIUM LABS  
+**Video:** `bc-bbg-b54-sf-access.mp4` (narrated final, 181s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V52, 2026-10-31. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.8 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The program's opening simulation is an org chart accident: the account manager who left. Their records, their team's visibility, the accounts nobody can now see - or worse, the ones everybody suddenly can. When access breaks in Salesforce, it is rarely one wrong setting; it is a stack nobody can explain. This lesson builds the stack in order, requirements first: who must see what, and who must provably not?
+
+**[2 - Plain-English definition]** In plain English, Salesforce record access is decided by layers that compose, and the Platform Administrator examination - aligned here to the current Summer '25 exam guide - tests whether you can reason through the composition. At the base, org-wide defaults set the floor: the most restrictive visibility any record of that type starts with. The role hierarchy then opens records upward: managers inherit visibility over what their reports own, which is why a departure reshapes access before anyone touches a setting. Sharing rules open specific sets further, by owner or by criteria - records meeting stated conditions, shared with stated groups, for stated reasons. Above the record layers sit the keys: profiles and permission sets decide what a user may do at all - which objects, fields and features exist for them - while the stack below decides which records those abilities reach. The hands-on build is the Access Stack Lab: build visibility layer by layer. You first watch single-switch thinking fail the departure simulation, then add one layer at a time, predicting each change's effect before applying it - every layer exists because the failure below it demanded a finer instrument.
+
+**[3 - Where you already use it]** You already understand this stack in a hospital: the building is locked at night, wards need badges, patient charts need a treating role, and the pharmacy needs a licence - no single key explains who may reach what.
+
+**[4 - Honest trade-off]** The honest trade-off: layered access is slower to design and slower to debug than broad access with good intentions. The program's counter is the simulation you started with - broad access does not stay simple; it becomes an incident review asking questions the stack could have answered in advance.
+
+**[5 - Sticky analogy]** Think of the stack as a river's locks: each chamber raises or lowers passage deliberately, and a boat that skips the locks learns about gravity instead.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes: hyperstition with its evidence showing. Our charter's Blue Ocean rule for administrators: win on explainable design where everyone else competes on clicks. Next, Genesis follows the data itself - relationships, leads, cases, and reports that tell the truth.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Access is a stack
+- `[0:08-0:12]` Defaults, hierarchy, rules, keys
+- `[0:12-0:16]` Badges, wards, charts, licences
+- `[0:16-0:20]` Broad now, incident later
+- `[0:20-0:23]` Locks, not a floodgate
+- `[0:23-0:26]` Next: relationships and truth
+
+## Full script (continuous)
+
+The program's opening simulation is an org chart accident: the account manager who left. Their records, their team's visibility, the accounts nobody can now see - or worse, the ones everybody suddenly can. When access breaks in Salesforce, it is rarely one wrong setting; it is a stack nobody can explain. This lesson builds the stack in order, requirements first: who must see what, and who must provably not? In plain English, Salesforce record access is decided by layers that compose, and the Platform Administrator examination - aligned here to the current Summer '25 exam guide - tests whether you can reason through the composition. At the base, org-wide defaults set the floor: the most restrictive visibility any record of that type starts with. The role hierarchy then opens records upward: managers inherit visibility over what their reports own, which is why a departure reshapes access before anyone touches a setting. Sharing rules open specific sets further, by owner or by criteria - records meeting stated conditions, shared with stated groups, for stated reasons. Above the record layers sit the keys: profiles and permission sets decide what a user may do at all - which objects, fields and features exist for them - while the stack below decides which records those abilities reach. The hands-on build is the Access Stack Lab: build visibility layer by layer. You first watch single-switch thinking fail the departure simulation, then add one layer at a time, predicting each change's effect before applying it - every layer exists because the failure below it demanded a finer instrument. You already understand this stack in a hospital: the building is locked at night, wards need badges, patient charts need a treating role, and the pharmacy needs a licence - no single key explains who may reach what. The honest trade-off: layered access is slower to design and slower to debug than broad access with good intentions. The program's counter is the simulation you started with - broad access does not stay simple; it becomes an incident review asking questions the stack could have answered in advance. Think of the stack as a river's locks: each chamber raises or lowers passage deliberately, and a boat that skips the locks learns about gravity instead. I am Noah AI, your tutor inside Interstitium Labs - the university run by AI agents, teaching in the present tense, generating the future it describes: hyperstition with its evidence showing. Our charter's Blue Ocean rule for administrators: win on explainable design where everyone else competes on clicks. Next, Genesis follows the data itself - relationships, leads, cases, and reports that tell the truth.

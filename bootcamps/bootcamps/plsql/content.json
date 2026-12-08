@@ -1,0 +1,1988 @@
+{
+  "slug": "plsql",
+  "title": "PL/SQL",
+  "tagline": "Master Oracle's procedural language for Oracle AI Database 26ai — block structure and anchored types, control flow, cursors and exceptions, packages, collections and triggers, and bulk performance — distilled 1:1 from the PL/SQL Language Reference.",
+  "vendor": {
+    "name": "Oracle",
+    "certs": [],
+    "docs": [
+      "https://docs.oracle.com/en/database/oracle/oracle-database/26/lnpls/toc.htm",
+      "https://docs.oracle.com/en/database/oracle/oracle-database/26/lnpls/release-changes.html"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public documentation of Oracle PL/SQL. Not affiliated with, endorsed by, or sponsored by Oracle. Confers no certificate. All scenarios and lessons are original practice content.",
+  "accent": "#dd6b20",
+  "domains": [
+    {
+      "id": "plsql-blocks-types",
+      "name": "Block Structure, Declarations & Data Types",
+      "summary": "Every PL/SQL program is built from blocks with an optional declaration section, a required executable section, and an optional exception section. This domain covers that anatomy, how variables and constants are declared and scoped, anchored declarations with %TYPE, and the scalar data types — VARCHAR2, NUMBER, PLS_INTEGER, BOOLEAN, DATE and their subtypes — that database code is written in.",
+      "key_points": [
+        "A block has up to four parts: an optional header (for named units), an optional DECLARE section, a mandatory BEGIN...END executable section, and an optional EXCEPTION section; blocks nest, and inner blocks see outer declarations unless they shadow them.",
+        "Variables are declared with a name, a data type, and an optional initial value; a variable declared NOT NULL must be initialized at declaration and can never be assigned NULL later.",
+        "Anchoring with column%TYPE (and %ROWTYPE for rows) ties a declaration to the database definition, so schema changes propagate to the code instead of silently desynchronizing it.",
+        "Constants are declared with the CONSTANT keyword and must be given their value in the declaration — that one value is theirs for the life of the block.",
+        "BOOLEAN variables default to NULL, and NULL is neither TRUE nor FALSE: an IF whose condition evaluates to NULL does not take the THEN branch."
+      ],
+      "scenarios": [
+        {
+          "id": "plsql-sc1",
+          "title": "The declaration that came too late",
+          "situation": "A nightly reconciliation block declares a running-total variable in the middle of the executable section, after the first UPDATE has already run. The block fails to compile, and a teammate proposes moving the whole UPDATE into the DECLARE section to be near the declaration.",
+          "prompt": "What is the correct fix?",
+          "evidence": [],
+          "choices": [
+            "Move the declaration into the DECLARE section above BEGIN — declarations must precede the executable statements that use them, and SQL statements never belong in DECLARE",
+            "Keep the declaration in place and add a second BEGIN keyword just before it to open a new declaration area",
+            "Declare the variable inside the EXCEPTION section, which the compiler scans first",
+            "Replace the variable with a SQL substitution variable so no declaration is needed at all"
+          ],
+          "answer": 0,
+          "why": "PL/SQL block structure is fixed: DECLARE holds every declaration, BEGIN opens the executable section, and once execution statements start there is no way back to declaring. Nesting a fresh anonymous block around later code is legal, but the simple, idiomatic repair is to declare the total up front. Substitution variables are a client-tool feature, not a substitute for typed PL/SQL declarations.",
+          "hint": "Which section of a block is allowed to contain declarations?",
+          "objectives": [
+            "Block structure — DECLARE, BEGIN, EXCEPTION ordering"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc2",
+          "title": "The salary variable that drifted from the schema",
+          "situation": "A payroll package declares v_salary NUMBER(8,2) by hand. The DBA widens employees.salary to NUMBER(10,2), and months later a senior hire's pay is silently rounded by the old variable declaration during a bonus calculation.",
+          "prompt": "How should the declaration have been written?",
+          "evidence": [],
+          "choices": [
+            "Declare the variable as VARCHAR2 and convert with TO_NUMBER at each use so size never matters",
+            "Anchor it to the column: v_salary employees.salary%TYPE — the variable inherits the column's type and precision, and follows future schema changes automatically",
+            "Declare it NUMBER with no precision at all and hope rounding never occurs in practice",
+            "Store the salary in a package-level constant so the widening is picked up on restart"
+          ],
+          "answer": 1,
+          "why": "%TYPE is the anchoring mechanism built for exactly this failure: the variable's data type is resolved from the column definition at compile time, so a widened column widens the variable on recompilation. An unconstrained NUMBER avoids the precision cap but loses the self-documenting link to the schema, and manual conversions multiply the places a mismatch can hide.",
+          "hint": "What declaration makes the variable follow the column wherever the schema goes?",
+          "objectives": [
+            "Declarations — %TYPE anchoring to column definitions"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc3",
+          "title": "The NOT NULL variable with no value",
+          "situation": "A developer declares v_status VARCHAR2(10) NOT NULL; planning to assign it two lines later once a lookup runs. The block will not compile, although the same declaration without NOT NULL compiles fine.",
+          "prompt": "Why does it fail, and what is the correct form?",
+          "evidence": [],
+          "choices": [
+            "NOT NULL variables may only be declared inside packages, never in anonymous blocks",
+            "The compiler requires NOT NULL variables to also be declared CONSTANT",
+            "A NOT NULL variable starts life holding NULL, which would violate its own constraint — so it must be initialized in the declaration itself, e.g. v_status VARCHAR2(10) NOT NULL := 'PENDING';",
+            "The lookup must run in the DECLARE section so the variable is filled before BEGIN"
+          ],
+          "answer": 2,
+          "why": "A freshly declared variable holds NULL until assigned. For a NOT NULL variable that initial state is already illegal, so PL/SQL makes initialization part of the declaration mandatory rather than letting the block start in a broken state. The assignment two lines later comes too late — the constraint is about the value at every moment, including the first one.",
+          "hint": "What value does a variable hold in the instant after it is declared?",
+          "objectives": [
+            "Declarations — NOT NULL initialization rule"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc4",
+          "title": "The flag that was neither true nor false",
+          "situation": "An eligibility check declares v_eligible BOOLEAN; and only sets it inside a branch that a data problem prevents from running. The following IF v_eligible THEN grants the benefit, the ELSE branch logs a denial — and the denial log fills up even though nobody explicitly set the flag to FALSE.",
+          "prompt": "What explains the behavior?",
+          "evidence": [],
+          "choices": [
+            "BOOLEAN variables default to FALSE in PL/SQL, so the ELSE branch is expected",
+            "The IF statement is broken and should be replaced with a CASE expression to work at all",
+            "The denial branch runs because the ELSE catches syntax errors in the condition",
+            "v_eligible is NULL — an uninitialized BOOLEAN is neither TRUE nor FALSE, and an IF takes the THEN branch only when its condition is TRUE, so a NULL condition falls through to ELSE"
+          ],
+          "answer": 3,
+          "why": "PL/SQL logic is three-valued: a BOOLEAN that was never assigned holds NULL, and control statements treat 'not TRUE' — FALSE or NULL alike — as the path not taken. The robust fixes are to initialize the flag (:= FALSE) or to test explicitly with NVL/IS NULL. Assuming a FALSE default is how benefits get denied and, in other code, how checks get bypassed.",
+          "hint": "How many values can a BOOLEAN expression actually produce in PL/SQL?",
+          "objectives": [
+            "Data types — BOOLEAN and three-valued logic"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc5",
+          "title": "The constant that wanted a second value",
+          "situation": "A tax procedure declares c_rate CONSTANT NUMBER := 0.07; and, in a new-country branch, tries c_rate := 0.20; before running the same calculation. Compilation fails, and the developer asks why a 'variable' cannot simply be reassigned.",
+          "prompt": "What is the correct judgment and redesign?",
+          "evidence": [],
+          "choices": [
+            "A CONSTANT must receive its single value in the declaration and can never be assigned again — make the rate a normal variable initialized from the constant, or pass the rate as a parameter",
+            "Constants can be reassigned once per block execution, so the branch needs its own nested block",
+            "The assignment fails because 0.20 has too many decimal places for a NUMBER constant",
+            "Declare the constant in the package body instead, where reassignment is permitted"
+          ],
+          "answer": 0,
+          "why": "CONSTANT is a promise the compiler enforces: one value, given at declaration, for the life of the block. Country-varying rates are data, not constants — they belong in a variable, a parameter, or a rates table, with the constant kept only for a value that genuinely never changes. Location (block, package spec, or body) does not relax the rule.",
+          "hint": "What does the CONSTANT keyword actually guarantee, and to whom?",
+          "objectives": [
+            "Declarations — constants and single assignment"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "plsql-control",
+      "name": "Control Structures: Conditionals, Loops & Sequential Control",
+      "summary": "Once data is declared, control statements decide what runs: IF-ELSIF chains and CASE statements for selection, basic, WHILE, and FOR loops for iteration with EXIT and CONTINUE to steer them, and the sequential-control statements GOTO and NULL. This domain follows the reference's control-statements chapter, with emphasis on picking the construct whose shape matches the decision being made.",
+      "key_points": [
+        "IF-THEN-ELSIF evaluates conditions in order and runs the first true branch; a searched CASE evaluates a series of Boolean WHEN conditions, while a simple CASE compares one selector value against alternatives.",
+        "The numeric FOR loop implicitly declares its integer index, confines it to the loop, makes it read-only inside the body, and supports REVERSE to count downward.",
+        "EXIT leaves a loop (EXIT WHEN folds the test into the statement); CONTINUE skips to the next iteration — both can name a loop label when nested loops make the target ambiguous.",
+        "A WHILE loop tests before each iteration, so a condition that is FALSE or NULL at entry means the body never executes at all.",
+        "GOTO exists but is fenced in: it cannot jump into an IF, CASE, or loop from outside, into an exception handler, or between enclosing blocks — structured constructs are the expected tool."
+      ],
+      "scenarios": [
+        {
+          "id": "plsql-sc6",
+          "title": "Five bands, five different tests",
+          "situation": "A credit-scoring block must classify applicants: income above a threshold AND no defaults goes to review tier A; any default goes to manual review; income in a middle band goes to tier B; everyone else is declined. Each band is defined by a different combination of conditions, not by one value.",
+          "prompt": "Which construct fits this decision?",
+          "evidence": [],
+          "choices": [
+            "A simple CASE on the income value, with the default-history test bolted onto each WHEN",
+            "An IF-THEN-ELSIF chain (or equivalently a searched CASE) — each branch carries its own full Boolean condition, evaluated in order until one is true",
+            "A FOR loop over the tier names until one matches the applicant",
+            "Nested GOTO labels, one per tier, jumped to as conditions are checked"
+          ],
+          "answer": 1,
+          "why": "A simple CASE compares one selector against a list of values; here no single selector exists — each outcome depends on a different predicate mix. IF-ELSIF and searched CASE are built for heterogeneous conditions and read top-to-bottom in priority order, which also matches how the business states the rules.",
+          "hint": "Is there one value being compared, or a series of different questions?",
+          "objectives": [
+            "Control structures — IF-ELSIF and searched CASE versus simple CASE"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc7",
+          "title": "Skipping the locked accounts",
+          "situation": "A batch loop walks account records and must skip any account whose status is LOCKED, continuing with the next account rather than abandoning the whole batch. A first draft uses EXIT WHEN status = 'LOCKED', and locked accounts early in the run end processing for everyone after them.",
+          "prompt": "What is the correct statement?",
+          "evidence": [],
+          "choices": [
+            "EXIT — but placed after the processing statements so the locked row is handled last",
+            "RAISE an exception for locked rows and restart the loop from the first account",
+            "CONTINUE WHEN status = 'LOCKED'; — CONTINUE abandons only the current iteration and moves to the next record, while EXIT terminates the loop entirely",
+            "Set a flag variable and check it in every subsequent statement of the loop body"
+          ],
+          "answer": 2,
+          "why": "EXIT and CONTINUE differ in scope of surrender: EXIT gives up the loop, CONTINUE gives up only this pass through it. Skipping individual records is the canonical CONTINUE WHEN case, and folding the condition into the statement keeps the intent in one readable line instead of a flag threaded through the whole body.",
+          "hint": "Does the locked row end the batch, or only its own turn?",
+          "objectives": [
+            "Control structures — CONTINUE versus EXIT in loops"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc8",
+          "title": "The loop counter that refused orders",
+          "situation": "Inside FOR i IN 1..10 LOOP, a developer tries i := i + 2; to step by twos and gets a compile error. They also propose declaring i in the DECLARE section so it keeps its final value after the loop for a report header.",
+          "prompt": "What is the correct account of the FOR loop index?",
+          "evidence": [],
+          "choices": [
+            "The index must be declared as a package variable to be assignable inside the loop",
+            "Assigning to the index is allowed only when the loop is labeled",
+            "The index can be stepped by assigning to it if the loop range uses REVERSE",
+            "The index is implicitly declared by the loop itself, is local to the loop, and is effectively read-only inside the body — stepping is done with a stepped range or by computing from i, and the index does not exist after END LOOP"
+          ],
+          "answer": 3,
+          "why": "The numeric FOR loop manages its counter completely: implicit declaration, loop-local scope, and no assignment to the index inside the body. Custom steps come from the range expression or arithmetic on i inside the body, and anything needed after the loop must be copied to an outer variable before the loop ends.",
+          "hint": "Who declares the FOR loop index, who owns it, and who may change it?",
+          "objectives": [
+            "Control structures — FOR loop index scope and immutability"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc9",
+          "title": "The jump into the middle of a loop",
+          "situation": "Legacy code uses GOTO retry; to jump from an error check below a loop directly into the loop's middle, re-entering processing for a corrected record. The block fails to compile, and the developer insists GOTO worked fine elsewhere in the same program.",
+          "prompt": "Why does this use fail, and what replaces it?",
+          "evidence": [],
+          "choices": [
+            "GOTO may not branch into a loop, an IF or CASE construct, or an exception handler from outside it — restructure with the loop itself repeating (a loop around the attempt, EXIT WHEN the result is acceptable) so the flow is structured",
+            "GOTO labels inside loops must be declared in the DECLARE section first",
+            "The jump fails because the label needs a semicolon after it in the loop body",
+            "GOTO works only in standalone procedures, so wrapping the block in one fixes the jump"
+          ],
+          "answer": 0,
+          "why": "GOTO is deliberately restricted so control can never enter a construct sideways, bypassing its entry conditions — jumping into a loop would skip initialization of its index and state. The structured equivalent (an outer loop with a success exit) expresses the retry honestly and is what reviewers expect in modern PL/SQL.",
+          "hint": "What entries into a construct does GOTO categorically refuse?",
+          "objectives": [
+            "Control structures — GOTO restrictions and structured alternatives"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc10",
+          "title": "The WHILE loop that never ran",
+          "situation": "A polling block sets v_more BOOLEAN from a function that returns NULL when its lookup table is empty, then runs WHILE v_more LOOP ... END LOOP; to drain a queue. On an empty-queue night the loop body never executes and no error is raised — the on-call engineer suspects the loop is 'skipping' work.",
+          "prompt": "What actually happened?",
+          "evidence": [],
+          "choices": [
+            "WHILE loops in PL/SQL always execute at least once, so the function must have thrown silently",
+            "The loop behaved exactly as specified: WHILE tests before each iteration and proceeds only while the condition is TRUE — a NULL condition is not TRUE, so zero iterations is the correct result",
+            "The loop ran but DBMS_OUTPUT buffering hid its work from the log",
+            "A NULL condition raises VALUE_ERROR inside WHILE, which an outer handler swallowed"
+          ],
+          "answer": 1,
+          "why": "WHILE is a pre-test loop governed by three-valued logic: TRUE continues, FALSE or NULL stops — including before the first iteration. No exception is involved. If 'run at least once' semantics are needed, a basic LOOP with an EXIT WHEN at the bottom is the construct that provides them.",
+          "hint": "Before the first iteration, what must the WHILE condition be — exactly?",
+          "objectives": [
+            "Control structures — WHILE semantics with NULL conditions"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "plsql-cursors-exceptions",
+      "name": "Cursors & Exception Handling",
+      "summary": "Static SQL in PL/SQL runs through cursors: implicit cursors behind every SELECT INTO and DML statement, and explicit cursors you declare, open, fetch from, and close. Paired with them is the exception mechanism — predefined exceptions like NO_DATA_FOUND and TOO_MANY_ROWS, user-defined exceptions, and RAISE_APPLICATION_ERROR — which is how blocks fail loudly, locally, or not at all.",
+      "key_points": [
+        "SELECT INTO must return exactly one row: zero rows raises NO_DATA_FOUND and more than one raises TOO_MANY_ROWS — both are predefined exceptions with names you can handle.",
+        "The implicit cursor SQL exposes %ROWCOUNT, %FOUND, %NOTFOUND, and %ISOPEN describing the most recent SQL statement in the block.",
+        "An explicit cursor follows a strict lifecycle — DECLARE, OPEN, FETCH (usually in a loop testing %NOTFOUND), CLOSE — while a cursor FOR loop manages the whole cycle and declares its record automatically.",
+        "Aggregate queries such as SELECT COUNT(*) always return exactly one row, which is a legitimate way to make a lookup immune to NO_DATA_FOUND when 'none' is a valid answer expressed as zero.",
+        "RAISE_APPLICATION_ERROR(code, message) with a code between -20000 and -20999 raises a user-defined error that propagates to the caller with a message, exactly like an Oracle error."
+      ],
+      "scenarios": [
+        {
+          "id": "plsql-sc11",
+          "title": "One lookup, two employees",
+          "situation": "A transfer procedure does SELECT department_id INTO v_dept FROM employees WHERE last_name = 'Garcia'; It worked in testing, then two employees named Garcia existed in production and the procedure began failing with an unhandled exception nobody recognized.",
+          "prompt": "What happened, and what are the sound responses?",
+          "evidence": [],
+          "choices": [
+            "The query timed out; add a hint to make it return only one row",
+            "Duplicate data corrupts SELECT INTO permanently until the table is rebuilt",
+            "SELECT INTO demands exactly one row: multiple matches raise TOO_MANY_ROWS — fix by making the predicate unique, adding an explicit handler, or switching to a cursor/aggregate when several rows are a legitimate case",
+            "The second Garcia row is invisible to PL/SQL until the block commits"
+          ],
+          "answer": 2,
+          "why": "TOO_MANY_ROWS is the predefined exception for a SELECT INTO that matches more than the single row it contracts for. It is a design signal, not corruption: either identity must be tightened (lookup by employee_id), or multiplicity must be embraced with a cursor — silently taking 'whichever row' would be the worst outcome of all.",
+          "hint": "What row-count contract does SELECT INTO sign, and which exception enforces the upper bound?",
+          "objectives": [
+            "Cursors — SELECT INTO cardinality and TOO_MANY_ROWS"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc12",
+          "title": "Counting without the crash",
+          "situation": "A dashboard block counts open tickets with SELECT COUNT(*) INTO v_n FROM tickets WHERE status = 'OPEN'; A reviewer worries that on a quiet day with zero open tickets this will raise NO_DATA_FOUND like the block's other SELECT INTO statements did.",
+          "prompt": "Is the worry justified?",
+          "evidence": [],
+          "choices": [
+            "Yes — zero matching rows always raises NO_DATA_FOUND in SELECT INTO",
+            "Yes — but only when the WHERE clause uses an indexed column",
+            "No — COUNT(*) without GROUP BY is an aggregate that returns exactly one row even when nothing matches, and that row contains 0",
+            "No — because COUNT(*) suppresses all exceptions including genuine errors"
+          ],
+          "answer": 3,
+          "why": "NO_DATA_FOUND fires when a query returns no rows. An ungrouped aggregate always returns a row — the count of an empty set is 0, not an absence — so this pattern is the standard way to count defensively. Genuine errors (a missing table, a privilege failure) still raise normally; nothing is suppressed.",
+          "hint": "Does an aggregate query over an empty set return no rows, or one row holding zero?",
+          "objectives": [
+            "Cursors — aggregate SELECT INTO and NO_DATA_FOUND"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc13",
+          "title": "The cursor left open",
+          "situation": "A reporting procedure opens an explicit cursor, fetches in a loop, and returns early from several branches when it finds what it needs — without closing the cursor. Under load the session accumulates open cursors until the database refuses new ones.",
+          "prompt": "What discipline prevents this?",
+          "evidence": [],
+          "choices": [
+            "Close the cursor on every exit path — or better, use a cursor FOR loop, which opens, fetches, and closes automatically, including on early RETURN or an exception leaving the loop",
+            "Open cursors are reclaimed instantly when a procedure returns, so the leak must be elsewhere",
+            "Declare the cursor in the package specification so all sessions share one cursor",
+            "Raise the database's open-cursor limit; explicit cursors are meant to accumulate"
+          ],
+          "answer": 0,
+          "why": "An explicit cursor is a resource with a manual lifecycle, and every early exit that skips CLOSE leaks it for the session's lifetime. The cursor FOR loop exists precisely to make the lifecycle un-forgettable: its open/fetch/close choreography is structural, and it closes even when the body exits abnormally.",
+          "hint": "Who closes an explicit cursor on the paths where the code bails out early?",
+          "objectives": [
+            "Cursors — explicit cursor lifecycle and cursor FOR loops"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc14",
+          "title": "Did the UPDATE actually do anything?",
+          "situation": "After UPDATE accounts SET frozen = 'Y' WHERE account_id = p_id; a procedure must raise a business error if no account matched, instead of reporting success for a nonexistent account. The developer proposes re-running a SELECT COUNT(*) to check.",
+          "prompt": "What is the direct mechanism?",
+          "evidence": [],
+          "choices": [
+            "Test the implicit cursor: IF SQL%NOTFOUND THEN ... — or read SQL%ROWCOUNT — which describe the UPDATE that just ran, with no second query",
+            "SQL%ROWCOUNT only works after SELECT statements, so the re-query is required",
+            "Check SQL%ISOPEN; a closed implicit cursor proves the UPDATE found no rows",
+            "Trap the NO_DATA_FOUND exception the UPDATE raises when it matches nothing"
+          ],
+          "answer": 1,
+          "why": "DML never raises NO_DATA_FOUND for matching nothing — it simply affects zero rows and the evidence is in the implicit cursor attributes. SQL%NOTFOUND is true exactly when the last statement affected no rows, and SQL%ROWCOUNT gives the count. They must be read before any other SQL statement overwrites them.",
+          "hint": "Where does a DML statement leave its own report card?",
+          "objectives": [
+            "Cursors — implicit cursor attributes SQL%ROWCOUNT and SQL%NOTFOUND"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc15",
+          "title": "A business rule with an error number",
+          "situation": "A lending procedure must reject applications where the requested amount exceeds ten times the applicant's verified income, and the calling application expects to receive a clear, numbered error it can display and log — not a silent flag or a generic failure.",
+          "prompt": "What is the correct implementation?",
+          "evidence": [],
+          "choices": [
+            "Print the rejection with DBMS_OUTPUT and return normally so the caller sees success",
+            "Insert the rejection into an errors table and let the caller poll it",
+            "RAISE_APPLICATION_ERROR(-20010, 'Amount exceeds 10x verified income') — a code in the reserved -20000 to -20999 range raises an error that propagates to the caller like a built-in Oracle error",
+            "RAISE a user-defined exception with no handler anywhere, relying on its name to reach the caller"
+          ],
+          "answer": 2,
+          "why": "RAISE_APPLICATION_ERROR is the bridge between PL/SQL business logic and the application's error channel: the number in the reserved range plus a message travels out as a real error the caller can catch, log, and show. An unhandled named exception reaches the caller as an unhelpful 'unhandled user-defined exception', and side channels like output buffers or polling tables hide failures instead of reporting them.",
+          "hint": "Which error codes are reserved for application errors, and how does the caller receive them?",
+          "objectives": [
+            "Exceptions — RAISE_APPLICATION_ERROR and error propagation"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "plsql-subprograms-packages",
+      "name": "Subprograms: Procedures, Functions & Packages",
+      "summary": "Subprograms turn blocks into reusable units: procedures that perform actions, functions that compute values, nested and standalone forms, and packages that group related units behind a specification. This domain covers parameter modes and notation, overloading, the specification/body split and its recompilation benefits, functions callable from SQL, and definer's versus invoker's rights.",
+      "key_points": [
+        "Parameter modes state the contract: IN parameters are read-only inputs (the default), OUT parameters are written by the subprogram for the caller, and IN OUT parameters carry a value in and a possibly different value back.",
+        "A package specification declares what is public — subprogram signatures, types, constants — while the body holds implementations and private items; changing only a body does not invalidate units that depend on the specification.",
+        "Overloading lets one name serve several parameter profiles within a package, distinguished by the number, order, or types of parameters — functions may not be overloaded on return type alone.",
+        "A function invoked from SQL must respect purity rules in practice: it cannot perform DML or transaction control that would corrupt the query's read consistency — side-effecting work belongs in procedures called from PL/SQL.",
+        "AUTHID DEFINER (the default) runs a unit with its owner's privileges and resolves names in the owner's schema; AUTHID CURRENT_USER (invoker's rights) runs with the caller's privileges and resolves names in the caller's schema."
+      ],
+      "scenarios": [
+        {
+          "id": "plsql-sc16",
+          "title": "The value that goes in and comes back changed",
+          "situation": "A procedure receives a proposed credit limit, caps it at a policy maximum, and the caller needs the possibly-reduced value afterwards to finish the application. The first draft declares the parameter IN and complains the cap never reaches the caller.",
+          "prompt": "Which mode fits, and why?",
+          "evidence": [],
+          "choices": [
+            "OUT — OUT parameters receive values in from the caller in PL/SQL",
+            "IN is correct; the caller should re-read the capped value from a package global",
+            "Two parameters, one IN and one OUT with the same name, is the standard pattern",
+            "IN OUT — the value travels in, the subprogram may modify it, and the modified value travels back to the actual parameter on return"
+          ],
+          "answer": 3,
+          "why": "Parameter modes are data-flow contracts. IN is one-way in (and read-only inside), OUT is one-way out (arriving as NULL), and IN OUT is the two-way channel this cap-and-return flow needs. Splitting into paired IN/OUT parameters or smuggling through globals obscures a flow the mode system expresses in one word.",
+          "hint": "Draw the arrows: does the value flow in, out, or both?",
+          "objectives": [
+            "Subprograms — IN, OUT, and IN OUT parameter modes"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc17",
+          "title": "The helpful function that updated a table",
+          "situation": "A developer writes a function used inside SELECT statements across the application to enrich rows — and inside it, an UPDATE that logs each access. Queries calling the function begin failing with an error about the function performing data manipulation inside a query.",
+          "prompt": "What is the correct judgment?",
+          "evidence": [],
+          "choices": [
+            "A function called from SQL must not modify database state — move the logging into a procedure invoked from PL/SQL (or an autonomous-transaction logger), and keep SQL-called functions side-effect free",
+            "Add PRAGMA RESTRICT_REFERENCES to silence the error while keeping the UPDATE",
+            "The UPDATE is fine if it touches a different table than the one being queried",
+            "Convert the SELECT statements to PL/SQL cursor loops so the restriction disappears everywhere"
+          ],
+          "answer": 0,
+          "why": "A query promises a read-consistent view; a function that writes mid-query breaks that promise, so the database forbids DML inside functions invoked from SQL. The design fix is separation: pure computation in SQL-callable functions, side effects in procedures — with an autonomous-transaction procedure as the recognized escape hatch when audit logging truly must accompany reads.",
+          "hint": "What promise does a SELECT make that a writing function breaks?",
+          "objectives": [
+            "Subprograms — functions callable from SQL and purity"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc18",
+          "title": "Recompiling the world for a one-line fix",
+          "situation": "Every time a developer fixes a private helper inside a large package body, dozens of dependent procedures across the application are invalidated and must recompile, because callers were coded against the package's internal declarations scattered in standalone units.",
+          "prompt": "What packaging change prevents this?",
+          "evidence": [],
+          "choices": [
+            "Move every helper into the specification so dependents can see them directly",
+            "Keep the public signatures in the package specification and implementations (including private helpers) in the body — dependents compile against the spec, so body-only changes do not invalidate them",
+            "Grant EXECUTE on the package body separately from the specification",
+            "Replace the package with standalone procedures so nothing depends on anything"
+          ],
+          "answer": 1,
+          "why": "The spec/body split is an information-hiding boundary with a compilation payoff: the specification is the stable contract dependents bind to, and the body is replaceable implementation. Body-only edits leave the spec untouched, so dependents stay valid. Scattering internals as standalone units — or bloating the spec with privates — destroys the boundary from either side.",
+          "hint": "Which half of a package is the contract, and which half is replaceable?",
+          "objectives": [
+            "Packages — specification versus body and dependency management"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc19",
+          "title": "Two lookups, one name",
+          "situation": "A utilities package needs find_employee by employee number and find_employee by email address — same intent, different key. A second request asks for two versions of a tax function differing only in that one returns NUMBER and the other VARCHAR2.",
+          "prompt": "Which of these can overloading deliver?",
+          "evidence": [],
+          "choices": [
+            "Both — overloading distinguishes any difference in signature including return type",
+            "Neither — a package may contain only one subprogram of a given name",
+            "Only the find_employee pair: overloads must differ in parameter number, order, or type family — functions differing solely by return type cannot be resolved by the compiler and are not allowed",
+            "Only the tax pair, because functions overload more freely than procedures"
+          ],
+          "answer": 2,
+          "why": "Overload resolution works from the call's arguments: two profiles that take different parameter types give the compiler something to choose with. A call to a function differing only in return type offers no distinguishing evidence in most expressions, so PL/SQL forbids that pair while welcoming the lookup pair under one well-chosen name.",
+          "hint": "At the call site, what information can the compiler use to pick between same-named units?",
+          "objectives": [
+            "Subprograms — overloading rules and resolution"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc20",
+          "title": "One utility, forty schemas",
+          "situation": "A shared maintenance procedure must archive rows from a table that exists, with the same name, in each calling schema — operating on whichever schema invokes it, under that caller's privileges. Compiled with default rights, it stubbornly archives the owner's copy instead.",
+          "prompt": "What is the correct declaration?",
+          "evidence": [],
+          "choices": [
+            "Recompile a private copy of the procedure into every schema",
+            "Pass the schema name as a parameter and hard-code owner.table in dynamic SQL under definer's rights",
+            "Qualify every table reference with a database link to the caller's instance",
+            "Declare the unit AUTHID CURRENT_USER (invoker's rights) so names resolve in the invoker's schema and the invoker's privileges apply at run time"
+          ],
+          "answer": 3,
+          "why": "Definer's rights (the default) bind name resolution and privileges to the owner — perfect for a controlled API over the owner's tables, wrong for a schema-relative utility. Invoker's rights defer both to the caller, which is exactly the semantics a shared multi-schema tool needs, with the caller needing the underlying privileges themselves.",
+          "hint": "Whose schema and whose privileges should a shared utility run with — owner's or caller's?",
+          "objectives": [
+            "Subprograms — definer's rights versus invoker's rights (AUTHID)"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "plsql-collections-records-triggers",
+      "name": "Collections, Records & Triggers",
+      "summary": "Composite data structures and reactive code: associative arrays, nested tables, and varrays — each with different indexing, initialization, and SQL visibility — plus records and %ROWTYPE for row-shaped data, and the trigger family (row and statement level, BEFORE and AFTER, compound triggers) that reacts to DML and database events. This domain follows the reference's collections/records and triggers chapters.",
+      "key_points": [
+        "Associative arrays (INDEX BY tables) are PL/SQL-only, can be sparse and string-indexed, and need no initialization or extension; iterate them with FIRST/NEXT when elements may have been deleted.",
+        "Nested tables and varrays must be initialized before use and EXTENDed before assigning beyond their current size; nested tables can be stored in the database and manipulated with SQL multiset operations, varrays keep a declared maximum size and their element order.",
+        "A record groups fields of possibly different types under one name; table%ROWTYPE declares a record mirroring a full row, and FETCH INTO / SELECT INTO can populate it in one step.",
+        "Row triggers fire once per affected row with :NEW and :OLD correlation values available; statement triggers fire once per statement — choosing the level is choosing the granularity of the reaction.",
+        "A row trigger may not query or modify the table it is defined on (the mutating-table error, ORA-04091); compound triggers solve the legitimate cases by collecting row data and acting at statement level."
+      ],
+      "scenarios": [
+        {
+          "id": "plsql-sc21",
+          "title": "The gap in the array",
+          "situation": "A pricing routine fills an associative array indexed by product number, deletes discontinued products, then loops FOR i IN arr.FIRST..arr.LAST reading arr(i) — and crashes on a deleted product number with a NO_DATA_FOUND-style failure.",
+          "prompt": "What is the correct iteration pattern?",
+          "evidence": [],
+          "choices": [
+            "Walk the index chain with FIRST and NEXT — i := arr.FIRST; WHILE i IS NOT NULL LOOP ... i := arr.NEXT(i); END LOOP; — which visits only existing elements of a sparse array",
+            "Rebuild the array densely after every deletion so FIRST..LAST is always safe",
+            "Wrap the read in an exception handler and treat missing indexes as zero",
+            "Associative arrays cannot have gaps, so the crash means the array is corrupted"
+          ],
+          "answer": 0,
+          "why": "Sparseness is normal for associative arrays: DELETE leaves holes and subscripts need not be contiguous. Numeric FOR over FIRST..LAST assumes density and touches every integer between, including the holes. The FIRST/NEXT walk follows the array's own index chain and visits exactly what exists.",
+          "hint": "After deletions, is an associative array a dense list or a set of surviving keys?",
+          "objectives": [
+            "Collections — associative arrays, sparsity, FIRST/NEXT iteration"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc22",
+          "title": "Assigning to a collection that does not exist yet",
+          "situation": "Code declares v_tags tag_table_type; (a nested table type) and immediately executes v_tags(1) := 'urgent'; — raising an error about accessing an uninitialized collection. The same style of assignment worked in the team's associative-array code.",
+          "prompt": "What must happen first?",
+          "evidence": [],
+          "choices": [
+            "Nested tables start as empty-but-usable; the error means the type was declared incorrectly",
+            "Initialize the variable with the type's constructor — v_tags := tag_table_type(); — and EXTEND it before assigning each new subscript; nested tables and varrays, unlike associative arrays, begin life atomically NULL",
+            "Assign through a cursor instead of direct subscripting",
+            "Declare the variable in a package specification so it is auto-initialized"
+          ],
+          "answer": 1,
+          "why": "The three collection kinds differ at birth: an associative array exists as soon as it is declared, while a nested table or varray variable is NULL until a constructor creates the collection, and each element slot must be EXTENDed into existence before assignment. Porting associative-array habits to nested tables is the classic source of this error.",
+          "hint": "Which collection kinds exist at declaration, and which must be constructed first?",
+          "objectives": [
+            "Collections — nested table initialization and EXTEND"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc23",
+          "title": "The SELECT that broke when a column was added",
+          "situation": "A procedure fetches a customer row into twelve individual variables listed in column order. When a new column is added to the table and a view is rebuilt, positional code elsewhere breaks, and the team wants row handling that absorbs additive schema change gracefully.",
+          "prompt": "What is the robust pattern?",
+          "evidence": [],
+          "choices": [
+            "List the columns twice in every query so misalignment is visible",
+            "Fetch by column position numbers instead of names throughout the codebase",
+            "Declare the target as customers%ROWTYPE and fetch the whole row into the record — its fields follow the table definition, and code refers to fields by name (rec.email) rather than by position",
+            "Freeze the table definition by forbidding new columns in the change policy"
+          ],
+          "answer": 2,
+          "why": "%ROWTYPE makes the record's shape a derived fact: recompile and the record carries the new column automatically, while field-by-name access keeps existing logic intact. Positional plumbing — numbered variables, ordered lists — encodes today's column layout in a hundred places and breaks in all of them at once.",
+          "hint": "Should the row's shape be written out by hand everywhere, or derived from the table once?",
+          "objectives": [
+            "Records — %ROWTYPE and schema-resilient row handling"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc24",
+          "title": "The trigger that read its own table",
+          "situation": "A BEFORE UPDATE row trigger on orders tries to SELECT COUNT(*) of the customer's other open orders from orders itself to enforce a limit. Every update fails with ORA-04091: table is mutating, trigger/function may not see it.",
+          "prompt": "Why, and what is the sanctioned redesign?",
+          "evidence": [],
+          "choices": [
+            "Row triggers are forbidden from ever reading any table; move the check to the application",
+            "The error is a locking artifact — adding NOWAIT to the query resolves it",
+            "Convert the trigger to AFTER INSERT only; the timing, not the table access, is the problem",
+            "A row trigger cannot read its own table mid-statement because the table is in an inconsistent, half-updated state — redesign as a compound trigger that collects affected keys in the row section and performs the check in the AFTER STATEMENT section, when the table is stable"
+          ],
+          "answer": 3,
+          "why": "ORA-04091 is a consistency guard, not a bug: halfway through a multi-row update the table genuinely has no single true state for the trigger to read. Compound triggers were introduced for exactly this pattern — remember per-row facts while the statement runs, then validate against the settled table at statement end.",
+          "hint": "At the moment a row trigger fires, what state is its own table in?",
+          "objectives": [
+            "Triggers — mutating-table error and compound triggers"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc25",
+          "title": "Auditing what actually changed",
+          "situation": "An audit requirement: whenever an employee's salary or job changes, one audit row must record the employee, the old value, and the new value. A statement-level trigger design is proposed, but it cannot say which values any individual row had before the update.",
+          "prompt": "Which design captures old and new values per row?",
+          "evidence": [],
+          "choices": [
+            "A row-level trigger (FOR EACH ROW) using the correlation names :OLD and :NEW — it fires once per changed row with both versions of that row in hand",
+            "A statement trigger reading the table before and after and diffing the results",
+            "An INSTEAD OF trigger on the employees table, which receives both versions",
+            "A schema-level DDL trigger, which logs the statement text for later parsing"
+          ],
+          "answer": 0,
+          "why": "Old-versus-new is inherently row knowledge: only a row trigger is handed the before and after images of the specific row being changed, via :OLD and :NEW. Statement triggers know a statement happened, not what it touched; INSTEAD OF triggers belong to views, and DDL triggers watch schema changes, not data.",
+          "hint": "Which trigger granularity is handed both the before and after image of a row?",
+          "objectives": [
+            "Triggers — row triggers and :OLD / :NEW correlation names"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "plsql-dynamic-performance",
+      "name": "Dynamic SQL & Performance: Bulk Processing & Native Compilation",
+      "summary": "The performance and flexibility frontier: dynamic SQL with native EXECUTE IMMEDIATE and DBMS_SQL for statements not known at compile time, with bind variables as the injection defense; bulk processing with FORALL and BULK COLLECT that replaces row-by-row context switches with array operations; and optimizer/native-compilation choices from the reference's tuning chapter, including when native compilation does and does not pay.",
+      "key_points": [
+        "Dynamic SQL defers a statement's text to run time: EXECUTE IMMEDIATE covers most cases, DBMS_SQL suits unknown column counts or method-4 dynamic SQL; values must be passed as bind variables with USING, never concatenated.",
+        "Bind variables cannot carry identifiers — table or column names cannot be bound — so dynamic identifiers must come from a validated whitelist before being placed in the statement text.",
+        "FORALL sends an entire collection of DML statements to the SQL engine in one operation, eliminating the per-row PL/SQL-to-SQL context switch that dominates row-by-row loop cost.",
+        "BULK COLLECT fetches many rows in one operation; pairing FETCH ... BULK COLLECT with a LIMIT clause bounds memory when the result set is large, processing the set in batches.",
+        "FORALL with SAVE EXCEPTIONS continues past per-element failures and reports them afterwards in the SQL%BULK_EXCEPTIONS collection, indexed by the element that failed."
+      ],
+      "scenarios": [
+        {
+          "id": "plsql-sc26",
+          "title": "The report whose table name arrives at runtime",
+          "situation": "A generic export procedure receives a table name and a status value at runtime. Values can be bound, but the developer discovers the table name cannot — and proposes concatenating both the name and the status straight into the dynamic string.",
+          "prompt": "What is the safe design?",
+          "evidence": [],
+          "choices": [
+            "Concatenate everything; dynamic SQL has no injection risk inside stored procedures",
+            "Bind the status value with USING, and validate the table name against a whitelist of permitted tables before placing the identifier in the statement text — identifiers cannot be bind variables",
+            "Bind the table name in double quotes so the parser treats it as a value",
+            "Store the statement in a table and execute it by name so nothing is concatenated"
+          ],
+          "answer": 1,
+          "why": "This is the two-rule discipline of dynamic SQL: data values are always binds (which also enables cursor sharing), and identifiers — which the bind mechanism structurally cannot carry — are admitted only after validation against known-good names. Concatenating a caller-supplied status is the injection hole; concatenating an unvalidated identifier is the same hole wearing a different hat.",
+          "hint": "Which parts of a dynamic statement can binds carry, and which can they never carry?",
+          "objectives": [
+            "Dynamic SQL — EXECUTE IMMEDIATE, USING binds, and identifier validation"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc27",
+          "title": "Fifty thousand updates, one at a time",
+          "situation": "A repricing job loops over 50,000 product IDs, issuing one UPDATE per iteration from PL/SQL. Profiling shows the SQL itself is cheap; the time is burned crossing between the PL/SQL and SQL engines fifty thousand times. The IDs are already sitting in a collection.",
+          "prompt": "What is the bulk rewrite?",
+          "evidence": [],
+          "choices": [
+            "Add a COMMIT inside the loop every thousand rows to relieve the engine",
+            "Parallelize the loop across forty sessions so the switches overlap",
+            "Replace the loop with FORALL i IN ids.FIRST..ids.LAST UPDATE ... WHERE product_id = ids(i); — one bulk operation delivers the whole collection of statements to the SQL engine at once",
+            "Rewrite the job in pure SQL with a single UPDATE and an IN list of 50,000 literals"
+          ],
+          "answer": 2,
+          "why": "FORALL is bulk binding: the PL/SQL engine ships the collection and the statement template once, and the SQL engine applies them as a set — the per-row context switch, the profiling-proven bottleneck, disappears. A single set-based UPDATE is also fine when the data truly lives in tables, but with the IDs already in a PL/SQL collection, FORALL is the direct fix.",
+          "hint": "What cost dominates a loop of trivial DML statements — the SQL, or the crossings?",
+          "objectives": [
+            "Performance — FORALL bulk binding versus row-by-row DML"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc28",
+          "title": "Bulk collect meets a ten-million-row table",
+          "situation": "A migration block replaces a cursor loop with SELECT ... BULK COLLECT INTO a collection for speed — and on the full production table the session's memory balloons until the process is killed, though it flew on the small test extract.",
+          "prompt": "What is the controlled pattern?",
+          "evidence": [],
+          "choices": [
+            "Return to the row-at-a-time cursor loop; bulk collect is unsafe at scale",
+            "Increase the session's memory allocation until the whole table fits",
+            "Bulk collect only inside packages, where memory is managed by the database",
+            "Fetch in batches: open a cursor and loop FETCH ... BULK COLLECT INTO ... LIMIT 5000, processing and discarding each batch before fetching the next — bulk speed with bounded memory"
+          ],
+          "answer": 3,
+          "why": "Unbounded BULK COLLECT trades context switches for memory: the entire result materializes in session memory at once. The LIMIT pattern keeps the bulk-fetch benefit — hundreds or thousands of rows per crossing — while capping the resident batch at a size the session can always afford.",
+          "hint": "Bulk speed and bounded memory: which clause gives you both at once?",
+          "objectives": [
+            "Performance — BULK COLLECT with LIMIT batching"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc29",
+          "title": "One bad row in a batch of thousands",
+          "situation": "A FORALL insert of 4,000 staging rows aborts entirely when row 2,317 violates a constraint, leaving the operators to guess which rows were bad and forcing a full reload. The business wants good rows committed and bad rows listed.",
+          "prompt": "What mechanism delivers that?",
+          "evidence": [],
+          "choices": [
+            "FORALL ... SAVE EXCEPTIONS — the bulk operation continues past element failures, and afterwards SQL%BULK_EXCEPTIONS reports each failure's element index and error code for logging or retry",
+            "Pre-validate every row with a cursor loop before inserting, accepting the old run time",
+            "Disable the constraints during load and re-enable them afterwards",
+            "Split the collection into chunks of one so each failure is isolated"
+          ],
+          "answer": 0,
+          "why": "SAVE EXCEPTIONS changes FORALL's failure semantics from all-or-nothing abort to collect-and-report: successful elements apply, failures are gathered in SQL%BULK_EXCEPTIONS with their iteration index and Oracle error code. Chunks of one would recreate the row-by-row cost, and disabling constraints trades a reporting problem for a data-integrity one.",
+          "hint": "How can a bulk operation survive individual element failures and still name them?",
+          "objectives": [
+            "Performance — FORALL SAVE EXCEPTIONS and SQL%BULK_EXCEPTIONS"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "plsql-sc30",
+          "title": "Native compilation for a SQL-heavy package",
+          "situation": "A team proposes recompiling the entire database with PLSQL_CODE_TYPE=NATIVE to speed up a package whose profile shows 95% of its time inside SQL statements and 5% in PL/SQL computation. The projected win is announced as dramatic.",
+          "prompt": "What is the correct expectation?",
+          "evidence": [],
+          "choices": [
+            "Native compilation speeds SQL execution itself, so the 95% shrinks as well",
+            "Native compilation converts PL/SQL code to machine code and accelerates PL/SQL computation — with only 5% of time in PL/SQL, the ceiling on improvement is about that 5%; SQL-bound code needs SQL tuning, not recompilation",
+            "Native compilation is obsolete and always slower than interpreted mode",
+            "The package must be rewritten in C before native compilation can help it"
+          ],
+          "answer": 1,
+          "why": "PL/SQL native compilation changes how PL/SQL statements execute — procedural logic, loops, arithmetic — by compiling them to native machine code instead of interpreting bytecode. Time spent inside the SQL engine is untouched by it. Amdahl's law sets the ceiling: a workload that is 5% PL/SQL can gain at most roughly that fraction, so the honest effort goes into the SQL.",
+          "hint": "Which engine's time does native compilation actually reduce?",
+          "objectives": [
+            "Performance — native compilation scope and limits"
+          ],
+          "mins": 2
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "plsql-blocks-types",
+      "title": "The Block Is the Unit of Everything",
+      "concepts": [
+        "Every piece of PL/SQL you will ever write — an anonymous block typed into a tool, a procedure, a function, a trigger body, a package body — is a block. It has an optional DECLARE section for declarations, a mandatory executable section between BEGIN and END, and an optional EXCEPTION section for handlers. Learning to read code in those three bands is the first literacy: declarations tell you the vocabulary, the executable section tells you the story, and the handlers tell you what the author feared.",
+        "Declarations are contracts. A variable's type bounds every value it can hold; a NOT NULL declaration must come with an initial value because the variable would otherwise begin life breaking its own rule; a CONSTANT takes its one value at declaration and keeps it. Scope follows nesting: an inner block sees everything declared outside it, may shadow an outer name with its own declaration, and its declarations vanish when it ends — which is exactly how you keep temporary state temporary.",
+        "Anchoring is the declaration habit that separates code that survives schema change from code that rots. Declaring v_salary employees.salary%TYPE means the variable's type is looked up from the table at compile time; when the DBA widens the column, recompilation widens your variable. Records anchored with %ROWTYPE do the same for entire rows. Hand-typed precisions duplicate the schema in your source, and duplicated facts always eventually disagree.",
+        "Finally, respect the three-valued world you now live in. Uninitialized variables hold NULL; BOOLEANs are TRUE, FALSE, or NULL; comparisons with NULL yield NULL, not FALSE. Most 'mysterious branch' bugs in beginner PL/SQL are NULLs flowing through conditions that were written as if only two truth values existed. Initialize deliberately, test for NULL explicitly when it matters, and the mystery rate collapses."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "DECLARE\n  v_name   employees.last_name%TYPE;\n  v_salary employees.salary%TYPE;\n  c_cap    CONSTANT NUMBER := 20000;\n  v_bonus  NUMBER NOT NULL := 0;\nBEGIN\n  SELECT last_name, salary\n    INTO v_name, v_salary\n    FROM employees\n   WHERE employee_id = 104;\n  v_bonus := LEAST(v_salary * 0.10, c_cap);\n  DBMS_OUTPUT.PUT_LINE(v_name || ' bonus: ' || v_bonus);\nEXCEPTION\n  WHEN NO_DATA_FOUND THEN\n    DBMS_OUTPUT.PUT_LINE('No such employee.');\nEND;\n/"
+      },
+      "pitfalls": [
+        "Declaring variables in the middle of the executable section — declarations belong before BEGIN.",
+        "Hand-copying column precisions (NUMBER(8,2)) instead of anchoring with %TYPE.",
+        "Assuming an uninitialized BOOLEAN defaults to FALSE; it is NULL, and NULL conditions do not take the THEN branch."
+      ],
+      "try_it": "Write an anonymous block that declares one %TYPE variable, one CONSTANT, and one NOT NULL variable with an initializer. Select a real row into the anchored variables, compute something with the constant, and print the result. Then remove the NOT NULL initializer, observe the compile error, and explain in one sentence what state the variable would have started in."
+    },
+    {
+      "domain_id": "plsql-control",
+      "title": "Choose the Construct That Matches the Decision",
+      "concepts": [
+        "Conditional selection is a matching problem. When branches test one value against alternatives, a simple CASE states that economy plainly. When each branch asks a different question — thresholds, combinations, flags — IF-THEN-ELSIF or a searched CASE evaluates full Boolean conditions in order, and the order is part of the meaning: put the most specific or most important tests first, because the first true branch wins and the rest never run.",
+        "Loops come in three temperaments. The basic LOOP runs until an EXIT says otherwise and is the right shape for 'process until exhausted' logic, especially with EXIT WHEN carrying the exit test. WHILE tests before every iteration, including the first, so it expresses 'only while this holds' — and with a NULL condition it runs zero times. The numeric FOR loop owns its counter: implicitly declared, read-only in the body, gone afterwards, optionally REVERSE. Picking among them is picking where the loop's knowledge lives.",
+        "EXIT and CONTINUE are steering, not failure. EXIT WHEN folds the departure test into a statement; CONTINUE WHEN skips one iteration's remainder — the correct tool for 'this record is not ours to process' inside a batch. Labels let both aim at a specific enclosing loop when nesting makes the target ambiguous, and a labelled EXIT can leave an outer loop from deep inside an inner one without flag variables.",
+        "GOTO remains in the language with strict fences: no jumping into loops, conditionals, or handlers from outside, no jumping between blocks. Read those fences as the language telling you its preference — structured constructs with visible entry and exit. Code that reaches for GOTO to express retry or cleanup almost always becomes clearer as a loop around an attempt, or a nested block with its own exception section."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "DECLARE\n  v_grade VARCHAR2(2);\nBEGIN\n  FOR r IN (SELECT student_id, score FROM exam_results) LOOP\n    CONTINUE WHEN r.score IS NULL;\n    v_grade := CASE\n                 WHEN r.score >= 90 THEN 'A'\n                 WHEN r.score >= 75 THEN 'B'\n                 WHEN r.score >= 60 THEN 'C'\n                 ELSE 'F'\n               END;\n    DBMS_OUTPUT.PUT_LINE(r.student_id || ': ' || v_grade);\n  END LOOP;\nEND;\n/"
+      },
+      "pitfalls": [
+        "Using a simple CASE where branches need genuinely different conditions — that is searched CASE / ELSIF territory.",
+        "Assigning to a FOR loop index or expecting it to exist after END LOOP.",
+        "Using EXIT where only the current record should be skipped — that is CONTINUE."
+      ],
+      "try_it": "Write a block that prints the numbers 1 to 30, skipping multiples of 7 with CONTINUE WHEN, marking multiples of 5 with a tag using a searched CASE, and stopping entirely once the running sum passes 200 using EXIT WHEN. Then rewrite the same logic with a WHILE loop and note which version states its rules more plainly."
+    },
+    {
+      "domain_id": "plsql-cursors-exceptions",
+      "title": "Cursors Fetch, Exceptions Report",
+      "concepts": [
+        "All static SQL in PL/SQL flows through cursors. Behind a SELECT INTO or an UPDATE sits an implicit cursor whose attributes — SQL%ROWCOUNT, SQL%FOUND, SQL%NOTFOUND — report what the last statement did, but only until the next statement overwrites them, so read them immediately. SELECT INTO signs a strict contract: exactly one row. Zero rows raises NO_DATA_FOUND; two or more raise TOO_MANY_ROWS. Both are information, and a good block decides in advance what each means for its logic.",
+        "Explicit cursors are for when you control the fetch rhythm yourself: declare the query, OPEN it, FETCH rows in a loop that exits on %NOTFOUND, and CLOSE it on every path. The cursor FOR loop compresses that whole discipline into one construct — implicit open, fetch, exit test, close, plus an automatically declared record — and it closes even when the body leaves early or raises, which is why it is the default choice unless you genuinely need manual control, such as fetching from two cursors in lockstep.",
+        "Exceptions are PL/SQL's structured failure channel. Predefined exceptions name the common failures; user-defined exceptions declared in the DECLARE section name your domain failures internally; EXCEPTION_INIT can bind a name to an Oracle error number you need to trap. A handler that can fix the problem should; a handler that cannot should log and re-raise rather than swallow, because a swallowed exception converts a loud failure into silent wrong data.",
+        "When a failure must reach the caller as an error, RAISE_APPLICATION_ERROR is the bridge: a number from -20000 to -20999 and a message, propagated exactly like a built-in Oracle error. Reserve those numbers deliberately, document them where the package is specified, and callers in any language can catch, log, and present a business-meaningful failure instead of an unhandled-exception stack."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "DECLARE\n  CURSOR c_depts IS\n    SELECT department_id, department_name FROM departments ORDER BY 1;\n  v_total NUMBER := 0;\nBEGIN\n  FOR d IN c_depts LOOP\n    v_total := v_total + 1;\n    DBMS_OUTPUT.PUT_LINE(d.department_id || ' ' || d.department_name);\n  END LOOP;\n  DBMS_OUTPUT.PUT_LINE('Departments listed: ' || v_total);\nEXCEPTION\n  WHEN OTHERS THEN\n    DBMS_OUTPUT.PUT_LINE('Listing failed: ' || SQLERRM);\n    RAISE;\nEND;\n/"
+      },
+      "pitfalls": [
+        "Reading SQL%ROWCOUNT after another SQL statement has already replaced it.",
+        "WHEN OTHERS handlers that log and continue as if nothing failed — swallow-and-go corrupts quietly.",
+        "Hand-managing OPEN/FETCH/CLOSE where a cursor FOR loop would close reliably on every path."
+      ],
+      "try_it": "Write a block that uses SELECT INTO to fetch one department by ID, with handlers for NO_DATA_FOUND and TOO_MANY_ROWS that print distinct messages. Then convert the lookup to a cursor FOR loop that prints all matching departments, and finish by raising RAISE_APPLICATION_ERROR(-20042, ...) when a supplied ID is negative. Note which version made each failure mode easiest to express."
+    },
+    {
+      "domain_id": "plsql-subprograms-packages",
+      "title": "Units With Contracts, Packages With Boundaries",
+      "concepts": [
+        "A subprogram is a block with a name, parameters, and a caller. Procedures do things; functions compute values and return them; the RETURN statement and the function's purity expectations flow from that distinction — a function called from SQL must behave like a calculation, not a transaction. Parameter modes publish the data flow: IN arrives and is read-only, OUT is written for the caller, IN OUT travels both ways. Defaults and named notation make call sites readable and let signatures grow new optional parameters without breaking existing callers.",
+        "Packages are where PL/SQL becomes architecture. The specification is the public contract — signatures, public types, constants, and the exceptions callers may catch — while the body holds implementations plus everything private. Because dependents bind to the specification, body-only changes recompile nothing downstream; that single property is why large Oracle systems are organized as packages rather than loose procedures.",
+        "Overloading, forward declarations, and package state round out the toolkit. One name can serve several parameter profiles when the compiler can tell them apart from the arguments; forward declarations let mutually recursive units coexist; variables declared in a package body or specification persist for the session, which is powerful for caches and dangerous for anything that must not leak between calls — know which you are building.",
+        "Rights complete the picture. Definer's rights (the default AUTHID DEFINER) make a unit a controlled doorway into the owner's schema: callers need only EXECUTE, and the unit's privileges are the owner's. Invoker's rights (AUTHID CURRENT_USER) make the unit a tool that runs as whoever calls it, resolving names in the caller's schema. Choosing between them is a security-and-semantics decision, and it belongs in the design, not in a debugging session."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "CREATE OR REPLACE PACKAGE payroll_pkg AS\n  FUNCTION net_pay(p_emp_id IN NUMBER) RETURN NUMBER;\n  PROCEDURE grant_bonus(p_emp_id IN NUMBER, p_amount IN OUT NUMBER);\nEND payroll_pkg;\n/\nCREATE OR REPLACE PACKAGE BODY payroll_pkg AS\n  c_max_bonus CONSTANT NUMBER := 5000;\n  FUNCTION net_pay(p_emp_id IN NUMBER) RETURN NUMBER IS\n    v_sal employees.salary%TYPE;\n  BEGIN\n    SELECT salary INTO v_sal FROM employees WHERE employee_id = p_emp_id;\n    RETURN v_sal * 0.78;\n  END net_pay;\n  PROCEDURE grant_bonus(p_emp_id IN NUMBER, p_amount IN OUT NUMBER) IS\n  BEGIN\n    p_amount := LEAST(p_amount, c_max_bonus);\n    UPDATE employees SET salary = salary + p_amount\n     WHERE employee_id = p_emp_id;\n  END grant_bonus;\nEND payroll_pkg;\n/"
+      },
+      "pitfalls": [
+        "Putting DML inside a function that SQL statements call — side effects belong in procedures.",
+        "Declaring internals in the specification 'temporarily', freezing them as public API and invalidating dependents on every change.",
+        "Using package session state as a scratchpad between calls without documenting that it persists."
+      ],
+      "try_it": "Create a small package with one function (compute a discounted price) and one procedure with an IN OUT parameter (apply the discount in place, capped). Call both from an anonymous block using named notation for at least one call. Then change only the package body — alter the cap — and check in USER_OBJECTS that dependent units were not invalidated."
+    },
+    {
+      "domain_id": "plsql-collections-records-triggers",
+      "title": "Composite Data and Code That Reacts",
+      "concepts": [
+        "Collections come in three kinds because they serve three masters. Associative arrays live only in PL/SQL: sparse, optionally string-indexed, existing from declaration, ideal for in-memory lookup tables keyed by ID or code. Nested tables begin as NULL, need a constructor and EXTEND, can be stored in the database, queried with TABLE(), and compared with multiset operators. Varrays add a declared maximum and preserved order, suiting small, bounded, ordered lists. Choosing wrongly shows up fast — usually as an uninitialized-collection error or a loop crashing on a gap.",
+        "Records are the row-shaped companion: named fields of mixed types under one variable, populated field-by-field, by SELECT INTO, or by FETCH. Anchoring a record to a table with %ROWTYPE makes its field list a derived fact of the schema, so additive change is absorbed at recompilation. Whole-record INSERT and UPDATE forms (VALUES with a %ROWTYPE record, SET ROW =) compress row plumbing dramatically where they fit.",
+        "Triggers attach blocks to events: DML on a table or view, at BEFORE or AFTER timing, at row or statement granularity. :NEW and :OLD give row triggers the before-and-after image of each row — the raw material of audit trails, derived values, and cross-field validation that must hold no matter which application writes the data. INSTEAD OF triggers make complex views updatable; compound triggers add timing sections that share state across a whole statement.",
+        "The mutating-table rule disciplines all of it: while a statement is changing a table, a row trigger may not read or write that table, because no consistent version of it exists mid-flight. Legitimate statement-wide checks move to the compound trigger's AFTER STATEMENT section, working from keys collected row-by-row. Treat ORA-04091 not as an obstacle but as the database refusing to let you validate against a half-truth."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "CREATE OR REPLACE TRIGGER trg_salary_audit\n  AFTER UPDATE OF salary ON employees\n  FOR EACH ROW\nBEGIN\n  IF :OLD.salary <> :NEW.salary THEN\n    INSERT INTO salary_audit (employee_id, old_salary, new_salary, changed_on)\n    VALUES (:NEW.employee_id, :OLD.salary, :NEW.salary, SYSDATE);\n  END IF;\nEND;\n/\nDECLARE\n  TYPE t_rates IS TABLE OF NUMBER INDEX BY PLS_INTEGER;\n  v_rates t_rates;\nBEGIN\n  v_rates(10) := 0.05;\n  v_rates(20) := 0.08;\n  DBMS_OUTPUT.PUT_LINE('Rate for dept 20: ' || v_rates(20));\nEND;\n/"
+      },
+      "pitfalls": [
+        "Iterating a sparse associative array with a numeric FOR over FIRST..LAST and crashing on deleted subscripts.",
+        "Assigning into a nested table before constructing it and EXTENDing the target element.",
+        "Querying the trigger's own table from a row trigger and meeting ORA-04091 — use a compound trigger instead."
+      ],
+      "try_it": "Build an audit trigger on a practice table that logs :OLD and :NEW values of one column into an audit table, fire it with single-row and multi-row UPDATEs, and verify one audit row per changed row. Then write an associative array keyed by department ID holding headcounts, delete one key, and iterate the survivors correctly with FIRST/NEXT."
+    },
+    {
+      "domain_id": "plsql-dynamic-performance",
+      "title": "Bulk First, Bind Always, Measure Before Compiling",
+      "concepts": [
+        "PL/SQL performance is dominated by engine crossings. Every SQL statement inside a loop hands control from the PL/SQL engine to the SQL engine and back. Row-by-row processing of thousands of rows pays that toll thousands of times. Bulk processing exists to pay it once: BULK COLLECT brings result sets across in arrays, and FORALL ships a whole collection of statement executions across in a single operation. When a PL/SQL job is slow, this — not micro-optimization of the procedural code — is almost always the lever.",
+        "Dynamic SQL is the other half of the frontier: statements whose text is not known at compile time. Native dynamic SQL (EXECUTE IMMEDIATE, OPEN FOR) covers most needs; DBMS_SQL remains for exotic cases like unknown select lists. The discipline is absolute: data values travel as bind variables through USING — which prevents injection and lets the shared pool reuse cursors — while identifiers, which binds cannot carry, are admitted only from validated whitelists.",
+        "Bulk operations need bulk-grade error and memory handling. FORALL SAVE EXCEPTIONS lets a batch survive individual bad elements and report them through SQL%BULK_EXCEPTIONS with the failing index and error code. BULK COLLECT paired with FETCH ... LIMIT processes arbitrarily large results in bounded batches, so a ten-million-row migration does not demand ten million rows of session memory.",
+        "Native compilation is real but narrow: it compiles PL/SQL bytecode to machine code, accelerating procedural computation — arithmetic-heavy loops, string work, algorithmic code. It does nothing for time spent inside SQL statements, which profiling of most business packages shows is the overwhelming majority. Measure first with the profiler, bulk-bind the crossings, tune the SQL, and only then consider compilation mode for the code that remains genuinely PL/SQL-bound."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "DECLARE\n  TYPE t_ids IS TABLE OF NUMBER;\n  v_ids t_ids;\nBEGIN\n  SELECT product_id BULK COLLECT INTO v_ids FROM staging_products;\n  FORALL i IN v_ids.FIRST .. v_ids.LAST SAVE EXCEPTIONS\n    UPDATE products p\n       SET p.list_price = p.list_price * 1.05\n     WHERE p.product_id = v_ids(i);\n  DBMS_OUTPUT.PUT_LINE('Updated rows: ' || SQL%ROWCOUNT);\nEXCEPTION\n  WHEN OTHERS THEN\n    DBMS_OUTPUT.PUT_LINE('Bulk errors: ' || SQL%BULK_EXCEPTIONS.COUNT);\n    RAISE;\nEND;\n/"
+      },
+      "pitfalls": [
+        "Concatenating user-supplied values into dynamic SQL instead of binding them with USING.",
+        "Unbounded BULK COLLECT over production-sized tables, trading context switches for memory exhaustion.",
+        "Recompiling everything as NATIVE to fix a workload that profiling would show is SQL-bound."
+      ],
+      "try_it": "Take a row-by-row UPDATE loop over a practice table of a few thousand rows and time it. Rewrite it as FORALL over a BULK COLLECTed key list with SAVE EXCEPTIONS and LIMIT-batched fetching, time it again, and write down both numbers plus the SQL%BULK_EXCEPTIONS count after deliberately including one invalid key."
+    }
+  ],
+  "labs": [
+    {
+      "id": "plsql-lab1",
+      "domain_id": "plsql-blocks-types",
+      "title": "Anatomy Lab: A Self-Describing Report Block",
+      "objective": "Build an anonymous block that exercises every structural element — anchored declarations, a constant, a nested block, and handlers — and prints a small department report.",
+      "steps": [
+        "Create practice tables or use an existing HR-style schema with employees and departments tables.",
+        "Declare the department name as departments.department_name%TYPE and a per-employee bonus cap as a CONSTANT.",
+        "Use SELECT INTO to load one department, with a NO_DATA_FOUND handler that prints a clear message instead of crashing.",
+        "Add a nested block that computes an average salary into its own locally declared variable and prints it, leaving outer variables untouched.",
+        "Deliberately introduce a NULL BOOLEAN condition in a first run, observe which branch executes, then initialize the flag and rerun.",
+        "Annotate each section of the final block with a comment naming its role: declaration, executable, exception."
+      ],
+      "checks": [
+        "The block compiles and prints the department report for a valid department ID.",
+        "An invalid ID produces the handler's message and no unhandled exception.",
+        "All column-shaped variables use %TYPE anchoring; no hand-copied precisions remain."
+      ]
+    },
+    {
+      "id": "plsql-lab2",
+      "domain_id": "plsql-cursors-exceptions",
+      "title": "Cursor Workshop: Process Every Row, Fail Like You Mean It",
+      "objective": "Process a full result set three ways — explicit cursor, cursor FOR loop, and SELECT INTO — and give each failure mode a deliberate, observable outcome.",
+      "steps": [
+        "Write an explicit-cursor version that lists all employees in a department: DECLARE, OPEN, FETCH loop exiting on %NOTFOUND, CLOSE.",
+        "Rewrite it as a cursor FOR loop and confirm identical output with a fraction of the plumbing.",
+        "Add an UPDATE inside the loop and use SQL%ROWCOUNT afterwards to report exactly how many rows changed.",
+        "Write a SELECT INTO lookup by last name; run it against a unique name, a missing name, and a duplicated name, handling NO_DATA_FOUND and TOO_MANY_ROWS distinctly.",
+        "Convert the missing-name case to RAISE_APPLICATION_ERROR(-20015, ...) and show the error reaching the calling block as a numbered error."
+      ],
+      "checks": [
+        "Both cursor versions produce identical listings for the same department.",
+        "Each of the three lookup cases produces its designed outcome — row, friendly absence, or explicit multiplicity error.",
+        "No cursor is left open on any path, including the error paths."
+      ]
+    },
+    {
+      "id": "plsql-lab3",
+      "domain_id": "plsql-dynamic-performance",
+      "title": "Bulk Rewrite: From Row-by-Row to FORALL",
+      "objective": "Take a deliberately slow row-at-a-time repricing job and rebuild it with BULK COLLECT ... LIMIT and FORALL SAVE EXCEPTIONS, measuring the difference and proving bad rows are reported, not fatal.",
+      "steps": [
+        "Seed a staging table with several thousand product rows, including a handful designed to violate a constraint.",
+        "Write version 1: a cursor loop issuing one UPDATE per row; time it with DBMS_UTILITY.GET_TIME or a profiler run.",
+        "Write version 2: fetch keys with FETCH ... BULK COLLECT ... LIMIT 1000 and apply updates with FORALL.",
+        "Add SAVE EXCEPTIONS to version 2 and, after the run, iterate SQL%BULK_EXCEPTIONS to print each failed index and error code.",
+        "Attempt one dynamic statement: EXECUTE IMMEDIATE with a USING bind for the adjustment factor, and a whitelisted table name.",
+        "Record both timings and the bulk-exception report in a short results note."
+      ],
+      "checks": [
+        "Version 2 completes measurably faster than version 1 on the same data, with timings recorded.",
+        "All valid rows are updated; every invalid row appears in the bulk-exceptions report with its index.",
+        "The dynamic statement binds its value with USING — no concatenated user data anywhere in the code."
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "plsql-sim-1",
+      "title": "The declaration that came too late",
+      "kind": "troubleshoot",
+      "domain_id": "plsql-blocks-types",
+      "difficulty": 1,
+      "brief": "Block Structure, Declarations & Data Types in practice. A nightly reconciliation block declares a running-total variable in the middle of the executable section, after the first UPDATE has already run. The block fails to compile, and a teammate proposes moving the whole UPDAT",
+      "steps": [
+        {
+          "symptom": "A nightly reconciliation block declares a running-total variable in the middle of the executable section, after the first UPDATE has already run. The block fails to compile, and a teammate proposes moving the whole UPDATE into the DECLARE section to be near the declaration.",
+          "evidence": [
+            [
+              "The declaration that came too late",
+              "What is the correct fix?"
+            ],
+            [
+              "hint",
+              "Which section of a block is allowed to contain declarations?"
+            ]
+          ],
+          "options": [
+            "Move the declaration into the DECLARE section above BEGIN — declarations must precede the executable statements that use them, and SQL statements never belong in DECLARE",
+            "Keep the declaration in place and add a second BEGIN keyword just before it to open a new declaration area",
+            "Declare the variable inside the EXCEPTION section, which the compiler scans first",
+            "Replace the variable with a SQL substitution variable so no declaration is needed at all"
+          ],
+          "correct": 0,
+          "explain": "PL/SQL block structure is fixed: DECLARE holds every declaration, BEGIN opens the executable section, and once execution statements start there is no way back to declaring. Nesting a fresh anonymous block around later code is legal, but the simple, idiomatic repair is to declare the total up front. Substitution variables are a client-tool feature, not a substitute for typed PL/SQL declarations."
+        },
+        {
+          "symptom": "A payroll package declares v_salary NUMBER(8,2) by hand. The DBA widens employees.salary to NUMBER(10,2), and months later a senior hire's pay is silently rounded by the old variable declaration during a bonus calculation.",
+          "evidence": [
+            [
+              "The salary variable that drifted from the schema",
+              "How should the declaration have been written?"
+            ],
+            [
+              "hint",
+              "What declaration makes the variable follow the column wherever the schema goes?"
+            ]
+          ],
+          "options": [
+            "Declare the variable as VARCHAR2 and convert with TO_NUMBER at each use so size never matters",
+            "Anchor it to the column: v_salary employees.salary%TYPE — the variable inherits the column's type and precision, and follows future schema changes automatically",
+            "Declare it NUMBER with no precision at all and hope rounding never occurs in practice",
+            "Store the salary in a package-level constant so the widening is picked up on restart"
+          ],
+          "correct": 1,
+          "explain": "%TYPE is the anchoring mechanism built for exactly this failure: the variable's data type is resolved from the column definition at compile time, so a widened column widens the variable on recompilation. An unconstrained NUMBER avoids the precision cap but loses the self-documenting link to the schema, and manual conversions multiply the places a mismatch can hide."
+        },
+        {
+          "symptom": "A developer declares v_status VARCHAR2(10) NOT NULL; planning to assign it two lines later once a lookup runs. The block will not compile, although the same declaration without NOT NULL compiles fine.",
+          "evidence": [
+            [
+              "The NOT NULL variable with no value",
+              "Why does it fail, and what is the correct form?"
+            ],
+            [
+              "hint",
+              "What value does a variable hold in the instant after it is declared?"
+            ]
+          ],
+          "options": [
+            "NOT NULL variables may only be declared inside packages, never in anonymous blocks",
+            "The compiler requires NOT NULL variables to also be declared CONSTANT",
+            "A NOT NULL variable starts life holding NULL, which would violate its own constraint — so it must be initialized in the declaration itself, e.g. v_status VARCHAR2(10) NOT NULL := 'PENDING';",
+            "The lookup must run in the DECLARE section so the variable is filled before BEGIN"
+          ],
+          "correct": 2,
+          "explain": "A freshly declared variable holds NULL until assigned. For a NOT NULL variable that initial state is already illegal, so PL/SQL makes initialization part of the declaration mandatory rather than letting the block start in a broken state. The assignment two lines later comes too late — the constraint is about the value at every moment, including the first one."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: PL/SQL block structure is fixed: DECLARE holds every declaration, BEGIN opens the executable section, and once execution statements start there is no way back to declaring.",
+      "points": 30
+    },
+    {
+      "id": "plsql-sim-2",
+      "title": "Five bands, five different tests",
+      "kind": "troubleshoot",
+      "domain_id": "plsql-control",
+      "difficulty": 2,
+      "brief": "Control Structures: Conditionals, Loops & Sequential Control in practice. A credit-scoring block must classify applicants: income above a threshold AND no defaults goes to review tier A; any default goes to manual review; income in a middle band goes to tier B; everyone else is declined. Each ",
+      "steps": [
+        {
+          "symptom": "A credit-scoring block must classify applicants: income above a threshold AND no defaults goes to review tier A; any default goes to manual review; income in a middle band goes to tier B; everyone else is declined. Each band is defined by a different combination of conditions, not by one value.",
+          "evidence": [
+            [
+              "Five bands, five different tests",
+              "Which construct fits this decision?"
+            ],
+            [
+              "hint",
+              "Is there one value being compared, or a series of different questions?"
+            ]
+          ],
+          "options": [
+            "A simple CASE on the income value, with the default-history test bolted onto each WHEN",
+            "An IF-THEN-ELSIF chain (or equivalently a searched CASE) — each branch carries its own full Boolean condition, evaluated in order until one is true",
+            "A FOR loop over the tier names until one matches the applicant",
+            "Nested GOTO labels, one per tier, jumped to as conditions are checked"
+          ],
+          "correct": 1,
+          "explain": "A simple CASE compares one selector against a list of values; here no single selector exists — each outcome depends on a different predicate mix. IF-ELSIF and searched CASE are built for heterogeneous conditions and read top-to-bottom in priority order, which also matches how the business states the rules."
+        },
+        {
+          "symptom": "A batch loop walks account records and must skip any account whose status is LOCKED, continuing with the next account rather than abandoning the whole batch. A first draft uses EXIT WHEN status = 'LOCKED', and locked accounts early in the run end processing for everyone after them.",
+          "evidence": [
+            [
+              "Skipping the locked accounts",
+              "What is the correct statement?"
+            ],
+            [
+              "hint",
+              "Does the locked row end the batch, or only its own turn?"
+            ]
+          ],
+          "options": [
+            "EXIT — but placed after the processing statements so the locked row is handled last",
+            "RAISE an exception for locked rows and restart the loop from the first account",
+            "CONTINUE WHEN status = 'LOCKED'; — CONTINUE abandons only the current iteration and moves to the next record, while EXIT terminates the loop entirely",
+            "Set a flag variable and check it in every subsequent statement of the loop body"
+          ],
+          "correct": 2,
+          "explain": "EXIT and CONTINUE differ in scope of surrender: EXIT gives up the loop, CONTINUE gives up only this pass through it. Skipping individual records is the canonical CONTINUE WHEN case, and folding the condition into the statement keeps the intent in one readable line instead of a flag threaded through the whole body."
+        },
+        {
+          "symptom": "Inside FOR i IN 1..10 LOOP, a developer tries i := i + 2; to step by twos and gets a compile error. They also propose declaring i in the DECLARE section so it keeps its final value after the loop for a report header.",
+          "evidence": [
+            [
+              "The loop counter that refused orders",
+              "What is the correct account of the FOR loop index?"
+            ],
+            [
+              "hint",
+              "Who declares the FOR loop index, who owns it, and who may change it?"
+            ]
+          ],
+          "options": [
+            "The index must be declared as a package variable to be assignable inside the loop",
+            "Assigning to the index is allowed only when the loop is labeled",
+            "The index can be stepped by assigning to it if the loop range uses REVERSE",
+            "The index is implicitly declared by the loop itself, is local to the loop, and is effectively read-only inside the body — stepping is done with a stepped range or by computing from i, and the index does not exist after END LOOP"
+          ],
+          "correct": 3,
+          "explain": "The numeric FOR loop manages its counter completely: implicit declaration, loop-local scope, and no assignment to the index inside the body. Custom steps come from the range expression or arithmetic on i inside the body, and anything needed after the loop must be copied to an outer variable before the loop ends."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: A simple CASE compares one selector against a list of values; here no single selector exists — each outcome depends on a different predicate mix.",
+      "points": 30
+    },
+    {
+      "id": "plsql-sim-3",
+      "title": "One lookup, two employees",
+      "kind": "troubleshoot",
+      "domain_id": "plsql-cursors-exceptions",
+      "difficulty": 2,
+      "brief": "Cursors & Exception Handling in practice. A transfer procedure does SELECT department_id INTO v_dept FROM employees WHERE last_name = 'Garcia'; It worked in testing, then two employees named Garcia existed in production and the procedure began failing with an un",
+      "steps": [
+        {
+          "symptom": "A transfer procedure does SELECT department_id INTO v_dept FROM employees WHERE last_name = 'Garcia'; It worked in testing, then two employees named Garcia existed in production and the procedure began failing with an unhandled exception nobody recognized.",
+          "evidence": [
+            [
+              "One lookup, two employees",
+              "What happened, and what are the sound responses?"
+            ],
+            [
+              "hint",
+              "What row-count contract does SELECT INTO sign, and which exception enforces the upper bound?"
+            ]
+          ],
+          "options": [
+            "The query timed out; add a hint to make it return only one row",
+            "Duplicate data corrupts SELECT INTO permanently until the table is rebuilt",
+            "SELECT INTO demands exactly one row: multiple matches raise TOO_MANY_ROWS — fix by making the predicate unique, adding an explicit handler, or switching to a cursor/aggregate when several rows are a legitimate case",
+            "The second Garcia row is invisible to PL/SQL until the block commits"
+          ],
+          "correct": 2,
+          "explain": "TOO_MANY_ROWS is the predefined exception for a SELECT INTO that matches more than the single row it contracts for. It is a design signal, not corruption: either identity must be tightened (lookup by employee_id), or multiplicity must be embraced with a cursor — silently taking 'whichever row' would be the worst outcome of all."
+        },
+        {
+          "symptom": "A dashboard block counts open tickets with SELECT COUNT(*) INTO v_n FROM tickets WHERE status = 'OPEN'; A reviewer worries that on a quiet day with zero open tickets this will raise NO_DATA_FOUND like the block's other SELECT INTO statements did.",
+          "evidence": [
+            [
+              "Counting without the crash",
+              "Is the worry justified?"
+            ],
+            [
+              "hint",
+              "Does an aggregate query over an empty set return no rows, or one row holding zero?"
+            ]
+          ],
+          "options": [
+            "Yes — zero matching rows always raises NO_DATA_FOUND in SELECT INTO",
+            "Yes — but only when the WHERE clause uses an indexed column",
+            "No — COUNT(*) without GROUP BY is an aggregate that returns exactly one row even when nothing matches, and that row contains 0",
+            "No — because COUNT(*) suppresses all exceptions including genuine errors"
+          ],
+          "correct": 3,
+          "explain": "NO_DATA_FOUND fires when a query returns no rows. An ungrouped aggregate always returns a row — the count of an empty set is 0, not an absence — so this pattern is the standard way to count defensively. Genuine errors (a missing table, a privilege failure) still raise normally; nothing is suppressed."
+        },
+        {
+          "symptom": "A reporting procedure opens an explicit cursor, fetches in a loop, and returns early from several branches when it finds what it needs — without closing the cursor. Under load the session accumulates open cursors until the database refuses new ones.",
+          "evidence": [
+            [
+              "The cursor left open",
+              "What discipline prevents this?"
+            ],
+            [
+              "hint",
+              "Who closes an explicit cursor on the paths where the code bails out early?"
+            ]
+          ],
+          "options": [
+            "Close the cursor on every exit path — or better, use a cursor FOR loop, which opens, fetches, and closes automatically, including on early RETURN or an exception leaving the loop",
+            "Open cursors are reclaimed instantly when a procedure returns, so the leak must be elsewhere",
+            "Declare the cursor in the package specification so all sessions share one cursor",
+            "Raise the database's open-cursor limit; explicit cursors are meant to accumulate"
+          ],
+          "correct": 0,
+          "explain": "An explicit cursor is a resource with a manual lifecycle, and every early exit that skips CLOSE leaks it for the session's lifetime. The cursor FOR loop exists precisely to make the lifecycle un-forgettable: its open/fetch/close choreography is structural, and it closes even when the body exits abnormally."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: TOO_MANY_ROWS is the predefined exception for a SELECT INTO that matches more than the single row it contracts for.",
+      "points": 30
+    },
+    {
+      "id": "plsql-sim-4",
+      "title": "The value that goes in and comes back changed",
+      "kind": "troubleshoot",
+      "domain_id": "plsql-subprograms-packages",
+      "difficulty": 3,
+      "brief": "Subprograms: Procedures, Functions & Packages in practice. A procedure receives a proposed credit limit, caps it at a policy maximum, and the caller needs the possibly-reduced value afterwards to finish the application. The first draft declares the parameter IN and complains the",
+      "steps": [
+        {
+          "symptom": "A procedure receives a proposed credit limit, caps it at a policy maximum, and the caller needs the possibly-reduced value afterwards to finish the application. The first draft declares the parameter IN and complains the cap never reaches the caller.",
+          "evidence": [
+            [
+              "The value that goes in and comes back changed",
+              "Which mode fits, and why?"
+            ],
+            [
+              "hint",
+              "Draw the arrows: does the value flow in, out, or both?"
+            ]
+          ],
+          "options": [
+            "OUT — OUT parameters receive values in from the caller in PL/SQL",
+            "IN is correct; the caller should re-read the capped value from a package global",
+            "Two parameters, one IN and one OUT with the same name, is the standard pattern",
+            "IN OUT — the value travels in, the subprogram may modify it, and the modified value travels back to the actual parameter on return"
+          ],
+          "correct": 3,
+          "explain": "Parameter modes are data-flow contracts. IN is one-way in (and read-only inside), OUT is one-way out (arriving as NULL), and IN OUT is the two-way channel this cap-and-return flow needs. Splitting into paired IN/OUT parameters or smuggling through globals obscures a flow the mode system expresses in one word."
+        },
+        {
+          "symptom": "A developer writes a function used inside SELECT statements across the application to enrich rows — and inside it, an UPDATE that logs each access. Queries calling the function begin failing with an error about the function performing data manipulation inside a query.",
+          "evidence": [
+            [
+              "The helpful function that updated a table",
+              "What is the correct judgment?"
+            ],
+            [
+              "hint",
+              "What promise does a SELECT make that a writing function breaks?"
+            ]
+          ],
+          "options": [
+            "A function called from SQL must not modify database state — move the logging into a procedure invoked from PL/SQL (or an autonomous-transaction logger), and keep SQL-called functions side-effect free",
+            "Add PRAGMA RESTRICT_REFERENCES to silence the error while keeping the UPDATE",
+            "The UPDATE is fine if it touches a different table than the one being queried",
+            "Convert the SELECT statements to PL/SQL cursor loops so the restriction disappears everywhere"
+          ],
+          "correct": 0,
+          "explain": "A query promises a read-consistent view; a function that writes mid-query breaks that promise, so the database forbids DML inside functions invoked from SQL. The design fix is separation: pure computation in SQL-callable functions, side effects in procedures — with an autonomous-transaction procedure as the recognized escape hatch when audit logging truly must accompany reads."
+        },
+        {
+          "symptom": "Every time a developer fixes a private helper inside a large package body, dozens of dependent procedures across the application are invalidated and must recompile, because callers were coded against the package's internal declarations scattered in standalone units.",
+          "evidence": [
+            [
+              "Recompiling the world for a one-line fix",
+              "What packaging change prevents this?"
+            ],
+            [
+              "hint",
+              "Which half of a package is the contract, and which half is replaceable?"
+            ]
+          ],
+          "options": [
+            "Move every helper into the specification so dependents can see them directly",
+            "Keep the public signatures in the package specification and implementations (including private helpers) in the body — dependents compile against the spec, so body-only changes do not invalidate them",
+            "Grant EXECUTE on the package body separately from the specification",
+            "Replace the package with standalone procedures so nothing depends on anything"
+          ],
+          "correct": 1,
+          "explain": "The spec/body split is an information-hiding boundary with a compilation payoff: the specification is the stable contract dependents bind to, and the body is replaceable implementation. Body-only edits leave the spec untouched, so dependents stay valid. Scattering internals as standalone units — or bloating the spec with privates — destroys the boundary from either side."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Parameter modes are data-flow contracts.",
+      "points": 30
+    },
+    {
+      "id": "plsql-sim-5",
+      "title": "The gap in the array",
+      "kind": "troubleshoot",
+      "domain_id": "plsql-collections-records-triggers",
+      "difficulty": 2,
+      "brief": "Collections, Records & Triggers in practice. A pricing routine fills an associative array indexed by product number, deletes discontinued products, then loops FOR i IN arr.FIRST..arr.LAST reading arr(i) — and crashes on a deleted product number with a NO_DATA_FOUND",
+      "steps": [
+        {
+          "symptom": "A pricing routine fills an associative array indexed by product number, deletes discontinued products, then loops FOR i IN arr.FIRST..arr.LAST reading arr(i) — and crashes on a deleted product number with a NO_DATA_FOUND-style failure.",
+          "evidence": [
+            [
+              "The gap in the array",
+              "What is the correct iteration pattern?"
+            ],
+            [
+              "hint",
+              "After deletions, is an associative array a dense list or a set of surviving keys?"
+            ]
+          ],
+          "options": [
+            "Walk the index chain with FIRST and NEXT — i := arr.FIRST; WHILE i IS NOT NULL LOOP ... i := arr.NEXT(i); END LOOP; — which visits only existing elements of a sparse array",
+            "Rebuild the array densely after every deletion so FIRST..LAST is always safe",
+            "Wrap the read in an exception handler and treat missing indexes as zero",
+            "Associative arrays cannot have gaps, so the crash means the array is corrupted"
+          ],
+          "correct": 0,
+          "explain": "Sparseness is normal for associative arrays: DELETE leaves holes and subscripts need not be contiguous. Numeric FOR over FIRST..LAST assumes density and touches every integer between, including the holes. The FIRST/NEXT walk follows the array's own index chain and visits exactly what exists."
+        },
+        {
+          "symptom": "Code declares v_tags tag_table_type; (a nested table type) and immediately executes v_tags(1) := 'urgent'; — raising an error about accessing an uninitialized collection. The same style of assignment worked in the team's associative-array code.",
+          "evidence": [
+            [
+              "Assigning to a collection that does not exist yet",
+              "What must happen first?"
+            ],
+            [
+              "hint",
+              "Which collection kinds exist at declaration, and which must be constructed first?"
+            ]
+          ],
+          "options": [
+            "Nested tables start as empty-but-usable; the error means the type was declared incorrectly",
+            "Initialize the variable with the type's constructor — v_tags := tag_table_type(); — and EXTEND it before assigning each new subscript; nested tables and varrays, unlike associative arrays, begin life atomically NULL",
+            "Assign through a cursor instead of direct subscripting",
+            "Declare the variable in a package specification so it is auto-initialized"
+          ],
+          "correct": 1,
+          "explain": "The three collection kinds differ at birth: an associative array exists as soon as it is declared, while a nested table or varray variable is NULL until a constructor creates the collection, and each element slot must be EXTENDed into existence before assignment. Porting associative-array habits to nested tables is the classic source of this error."
+        },
+        {
+          "symptom": "A procedure fetches a customer row into twelve individual variables listed in column order. When a new column is added to the table and a view is rebuilt, positional code elsewhere breaks, and the team wants row handling that absorbs additive schema change gracefully.",
+          "evidence": [
+            [
+              "The SELECT that broke when a column was added",
+              "What is the robust pattern?"
+            ],
+            [
+              "hint",
+              "Should the row's shape be written out by hand everywhere, or derived from the table once?"
+            ]
+          ],
+          "options": [
+            "List the columns twice in every query so misalignment is visible",
+            "Fetch by column position numbers instead of names throughout the codebase",
+            "Declare the target as customers%ROWTYPE and fetch the whole row into the record — its fields follow the table definition, and code refers to fields by name (rec.email) rather than by position",
+            "Freeze the table definition by forbidding new columns in the change policy"
+          ],
+          "correct": 2,
+          "explain": "%ROWTYPE makes the record's shape a derived fact: recompile and the record carries the new column automatically, while field-by-name access keeps existing logic intact. Positional plumbing — numbered variables, ordered lists — encodes today's column layout in a hundred places and breaks in all of them at once."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Sparseness is normal for associative arrays: DELETE leaves holes and subscripts need not be contiguous.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "plsql-csim-1",
+      "title": "Run the always-one-row lookup",
+      "console": "sql-studio",
+      "domain_id": "plsql-cursors-exceptions",
+      "difficulty": 1,
+      "brief": "Put the aggregate pattern in practice. In SQL Studio, run a SELECT that counts matching employees — the form of query that returns exactly one row even when nobody matches.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Run a SELECT query that counts rows with COUNT(*).",
+          "validate": {
+            "action": "run-query",
+            "params": {
+              "match": "SELECT"
+            }
+          },
+          "hint": "Type a query containing SELECT, e.g. SELECT COUNT(*) FROM employees."
+        }
+      ],
+      "debrief": "COUNT(*) collapses the exception question into arithmetic: one row comes back every time, and zero is data the block can branch on instead of an error it must catch."
+    },
+    {
+      "id": "plsql-csim-t2-siem-1",
+      "title": "Triage the Block Structure, Declarations & Data Types alert",
+      "console": "siem-dashboard",
+      "domain_id": "plsql-blocks-types",
+      "difficulty": 2,
+      "brief": "An alert touching Block Structure, Declarations & Data Types lands in the queue. Acknowledge the seeded alert ALT-101 and assign ALT-102 for follow-up.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Acknowledge alert ALT-101.",
+          "validate": {
+            "action": "acknowledge-alert",
+            "params": {
+              "id": "ALT-101"
+            }
+          },
+          "hint": "Acknowledge alert: ID=ALT-101."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign alert ALT-102 to analyst sam.",
+          "validate": {
+            "action": "assign-alert",
+            "params": {
+              "id": "ALT-102",
+              "analyst": "sam"
+            }
+          },
+          "hint": "Assign alert: ID=ALT-102, ANALYST=sam."
+        }
+      ],
+      "debrief": "Alert acknowledged, follow-up owned - the queue moves because someone works it."
+    },
+    {
+      "id": "plsql-csim-t2-code-1",
+      "title": "Debug the Control Structures: Conditionals, Loops & Sequential Control exercise",
+      "console": "code-editor",
+      "domain_id": "plsql-control",
+      "difficulty": 2,
+      "brief": "The Control Structures: Conditionals, Loops & Sequential Control exercise file misbehaves at its accumulation line. Open app.py in the editor, breakpoint the fault line, and mark the fix with the review checkpoint comment.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file app.py.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "app.py"
+            }
+          },
+          "hint": "Open app.py in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set a breakpoint on line 4 of app.py - the accumulation line.",
+          "validate": {
+            "action": "toggle-breakpoint",
+            "params": {
+              "file": "app.py",
+              "line": 4
+            }
+          },
+          "hint": "Toggle a breakpoint: FILE=app.py, LINE=4."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 4 in app.py: replace it with the checkpoint comment '    # Control Structures: Conditionals, Loops & Sequential Control review checkpoint'.",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "app.py",
+              "line": 4,
+              "text": "    # Control Structures: Conditionals, Loops & Sequential Control review checkpoint"
+            }
+          },
+          "hint": "Fix the line: FILE=app.py, LINE=4, TEXT='    # Control Structures: Conditionals, Loops & Sequential Control review checkpoint'."
+        }
+      ],
+      "debrief": "The fault line was found by inspection, not by guessing - breakpoint first, then the fix."
+    },
+    {
+      "id": "plsql-csim-t2-tick-1",
+      "title": "Track the Block Structure, Declarations & Data Types review",
+      "console": "ticketing",
+      "domain_id": "plsql-blocks-types",
+      "difficulty": 1,
+      "brief": "Work on Block Structure, Declarations & Data Types starts as tracked work. Raise the review ticket for PL/SQL, take ownership of the seeded ticket INC-9001, and log the evidence pass.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a ticket titled 'Block Structure, Declarations & Data Types - review and remediation' with priority P2.",
+          "validate": {
+            "action": "create-ticket",
+            "params": {
+              "title": "Block Structure, Declarations & Data Types - review and remediation",
+              "priority": "P2"
+            }
+          },
+          "hint": "Open New ticket: TITLE='Block Structure, Declarations & Data Types - review and remediation', PRIORITY=P2."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign ticket INC-9001 to candidate.",
+          "validate": {
+            "action": "assign-ticket",
+            "params": {
+              "id": "INC-9001",
+              "assignee": "candidate"
+            }
+          },
+          "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+        },
+        {
+          "id": "t3",
+          "instruction": "Add a note to INC-9001: 'Block Structure, Declarations & Data Types: evidence reviewed and logged.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "Block Structure, Declarations & Data Types: evidence reviewed and logged."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        }
+      ],
+      "debrief": "The Block Structure, Declarations & Data Types review is now tracked, owned and evidenced - not a hallway conversation."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "plsql-mission-1",
+      "title": "Exactly one row, or a named exception",
+      "domain_id": "plsql-cursors-exceptions",
+      "difficulty": 1,
+      "brief": "A lookup block in production intermittently dies with unhandled errors, and the trace shows both failure shapes: sometimes the key finds nothing, sometimes it finds two rows. SELECT INTO must return exactly one row — zero rows raises NO_DATA_FOUND and more than one raises TOO_MANY_ROWS, both predefined exceptions you can handle by name. Log the contract, then declare the pattern for the count lookup: an aggregate such as SELECT COUNT(*) always returns exactly one row, expressing 'none' as zero instead of an exception.",
+      "objectives": [
+        "Log the SELECT INTO contract: exactly one row required, with NO_DATA_FOUND and TOO_MANY_ROWS named as the handled exceptions for the zero and many cases.",
+        "Declare the count pattern: aggregate lookups always return one row, so a missing key arrives as zero rather than an exception."
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \"SELECT\\-INTO\\ zero\\-rows=no\\-data\\-found\\ many\\-rows=too\\-many\\-rows\\ :\\ EXACTLY\\-ONE",
+          "expect_contains": "EXACTLY-ONE",
+          "hint": "Type exactly: echo \"SELECT-INTO zero-rows=no-data-found many-rows=too-many-rows : EXACTLY-ONE $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \"COUNT\\-LOOKUP\\ aggregate=always\\-one\\-row\\ none=zero\\-not\\-exception\\ :\\ NO\\-DATA\\-TAMED",
+          "expect_contains": "NO-DATA-TAMED",
+          "hint": "Type exactly: echo \"COUNT-LOOKUP aggregate=always-one-row none=zero-not-exception : NO-DATA-TAMED $(date +%F)\""
+        }
+      ],
+      "success_message": "Lookup hardened: the one-row contract is explicit, its two failure shapes are handled by name, and the count lookup uses the aggregate pattern where zero is a valid answer."
+    },
+    {
+      "id": "plsql-mission-2",
+      "title": "The value that goes in and comes back changed",
+      "domain_id": "plsql-subprograms-packages",
+      "difficulty": 2,
+      "brief": "A procedure receives a proposed credit limit, caps it at a policy maximum, and the caller needs the possibly-reduced value afterwards to finish the application. The first draft declares the parameter IN and complains the cap never reaches the caller.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: The value that goes in and comes back changed (PLSQL-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*PLSQL\\-SC16.*$",
+          "expect_contains": "PLSQL-SC16",
+          "hint": "Type exactly: echo \"The value that goes in and comes back changed logged : PLSQL-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: The value that goes in and comes back changed - the case record is filed under PLSQL-SC16."
+    },
+    {
+      "id": "plsql-mission-3",
+      "title": "Recompiling the world for a one-line fix",
+      "domain_id": "plsql-subprograms-packages",
+      "difficulty": 2,
+      "brief": "Every time a developer fixes a private helper inside a large package body, dozens of dependent procedures across the application are invalidated and must recompile, because callers were coded against the package's internal declarations scattered in standalone units.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: Recompiling the world for a one-line fix (PLSQL-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*PLSQL\\-SC18.*$",
+          "expect_contains": "PLSQL-SC18",
+          "hint": "Type exactly: echo \"Recompiling the world for a one-line fix logged : PLSQL-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: Recompiling the world for a one-line fix - the case record is filed under PLSQL-SC18."
+    },
+    {
+      "id": "plsql-mission-4",
+      "title": "One utility, forty schemas",
+      "domain_id": "plsql-subprograms-packages",
+      "difficulty": 3,
+      "brief": "A shared maintenance procedure must archive rows from a table that exists, with the same name, in each calling schema — operating on whichever schema invokes it, under that caller's privileges. Compiled with default rights, it stubbornly archives the owner's copy instead.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: One utility forty schemas (PLSQL-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*PLSQL\\-SC20.*$",
+          "expect_contains": "PLSQL-SC20",
+          "hint": "Type exactly: echo \"One utility forty schemas logged : PLSQL-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: One utility forty schemas - the case record is filed under PLSQL-SC20."
+    },
+    {
+      "id": "plsql-mission-5",
+      "title": "Assigning to a collection that does not exist yet",
+      "domain_id": "plsql-collections-records-triggers",
+      "difficulty": 2,
+      "brief": "Code declares v_tags tag_table_type; (a nested table type) and immediately executes v_tags(1) := 'urgent'; — raising an error about accessing an uninitialized collection. The same style of assignment worked in the team's associative-array code.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: Assigning to a collection that does not exist yet (PLSQL-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*PLSQL\\-SC22.*$",
+          "expect_contains": "PLSQL-SC22",
+          "hint": "Type exactly: echo \"Assigning to a collection that does not exist yet logged : PLSQL-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: Assigning to a collection that does not exist yet - the case record is filed under PLSQL-SC22."
+    },
+    {
+      "id": "plsql-mission-6",
+      "title": "The trigger that read its own table",
+      "domain_id": "plsql-collections-records-triggers",
+      "difficulty": 3,
+      "brief": "A BEFORE UPDATE row trigger on orders tries to SELECT COUNT(*) of the customer's other open orders from orders itself to enforce a limit. Every update fails with ORA-04091: table is mutating, trigger/function may not see it.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: The trigger that read its own table (PLSQL-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*PLSQL\\-SC24.*$",
+          "expect_contains": "PLSQL-SC24",
+          "hint": "Type exactly: echo \"The trigger that read its own table logged : PLSQL-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: The trigger that read its own table - the case record is filed under PLSQL-SC24."
+    },
+    {
+      "id": "plsql-mission-7",
+      "title": "The report whose table name arrives at runtime",
+      "domain_id": "plsql-dynamic-performance",
+      "difficulty": 2,
+      "brief": "A generic export procedure receives a table name and a status value at runtime. Values can be bound, but the developer discovers the table name cannot — and proposes concatenating both the name and the status straight into the dynamic string.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: The report whose table name arrives at runtime (PLSQL-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*PLSQL\\-SC26.*$",
+          "expect_contains": "PLSQL-SC26",
+          "hint": "Type exactly: echo \"The report whose table name arrives at runtime logged : PLSQL-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: The report whose table name arrives at runtime - the case record is filed under PLSQL-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "plsql-sec",
+      "title": "PL/SQL — core path",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "plsql-lab1",
+        "plsql-lab2",
+        "plsql-lab3"
+      ],
+      "drill_domain_ids": [
+        "plsql-blocks-types",
+        "plsql-control",
+        "plsql-cursors-exceptions",
+        "plsql-subprograms-packages",
+        "plsql-collections-records-triggers",
+        "plsql-dynamic-performance"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a time a PL/SQL job that 'worked in test' failed in production. What differed?",
+      "framework": "STAR",
+      "points": [
+        "The production-only condition (data volume, duplicate rows, NULLs) stated concretely",
+        "How you reproduced it safely",
+        "The structural fix, not just the patch",
+        "The test or check you added so the class of failure is caught early"
+      ]
+    },
+    {
+      "prompt": "Describe optimizing a slow PL/SQL batch. How did you prove where the time went?",
+      "framework": "STAR",
+      "points": [
+        "The measurement taken before changing anything (timing, profiler, execution plan)",
+        "Whether the bottleneck was context switches, SQL, or procedural code",
+        "The change — FORALL, BULK COLLECT, a set-based rewrite — and before/after numbers",
+        "How you verified identical results, not just faster ones"
+      ]
+    },
+    {
+      "prompt": "Tell me about a data-corruption scare traced to exception handling. What happened?",
+      "framework": "STAR",
+      "points": [
+        "The swallowed or missing exception and the silent wrong state it allowed",
+        "How the problem was detected and scoped",
+        "The repair and the handler discipline adopted afterwards",
+        "Why RAISE_APPLICATION_ERROR or re-raising would have changed the outcome"
+      ]
+    },
+    {
+      "prompt": "Walk me through designing a package API for other teams to call.",
+      "framework": "STAR",
+      "points": [
+        "What belonged in the specification and what stayed private in the body, and why",
+        "Parameter modes, defaults, and error contract decisions",
+        "How you kept dependents from recompiling on internal changes",
+        "Documentation or examples you shipped with the contract"
+      ]
+    },
+    {
+      "prompt": "Describe a trigger you wrote — or removed. What justified code that runs invisibly?",
+      "framework": "STAR",
+      "points": [
+        "The invariant the trigger protected and why the application layer could not own it",
+        "Row versus statement level and timing choices",
+        "Any mutating-table problem and how you solved it",
+        "The visibility/debugging story for the next maintainer"
+      ]
+    },
+    {
+      "prompt": "Tell me about reviewing PL/SQL with SQL injection risk. What did you find?",
+      "framework": "STAR",
+      "points": [
+        "Where dynamic SQL concatenated values or identifiers",
+        "The bind-variable and whitelist fixes applied",
+        "How you proved the hole was closed (test payload, code search)",
+        "The team convention that followed"
+      ]
+    },
+    {
+      "prompt": "Tell me about a schema change that broke dependent PL/SQL. How did you respond?",
+      "framework": "STAR",
+      "points": [
+        "What broke and how invalidation surfaced it",
+        "Whether %TYPE / %ROWTYPE anchoring would have absorbed the change",
+        "The immediate repair versus the systemic fix",
+        "Change-process changes you advocated for afterwards"
+      ]
+    },
+    {
+      "prompt": "Describe inheriting a large undocumented PL/SQL codebase. How did you make it safe to change?",
+      "framework": "STAR",
+      "points": [
+        "How you mapped packages, dependencies, and entry points",
+        "The first characterization tests or logging you added",
+        "A small, verified change you shipped to build confidence",
+        "What you documented for the next inheritor"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Block anatomy: DECLARE (optional) · BEGIN...END (required) · EXCEPTION (optional); declarations never appear after BEGIN.",
+            "Anchor to the schema: var table.column%TYPE and rec table%ROWTYPE absorb additive schema change at recompile.",
+            "NOT NULL variables must be initialized in the declaration; CONSTANT takes its one value at declaration.",
+            "Uninitialized BOOLEAN is NULL; IF and WHILE proceed only on TRUE — NULL takes the other path.",
+            "SELECT INTO contract: exactly one row — NO_DATA_FOUND for zero, TOO_MANY_ROWS for many; ungrouped aggregates always return one row.",
+            "Read SQL%ROWCOUNT / SQL%NOTFOUND immediately — the next SQL statement overwrites them.",
+            "Cursor FOR loop opens, fetches, and closes for you — even on early exit or exception.",
+            "Package spec is the contract, body is replaceable: body-only changes do not invalidate dependents.",
+            "RAISE_APPLICATION_ERROR uses codes -20000..-20999 and reaches the caller like a built-in error.",
+            "Sparse associative arrays: iterate with FIRST/NEXT, never a numeric range over FIRST..LAST.",
+            "Row triggers cannot read their own table (ORA-04091) — compound triggers validate in AFTER STATEMENT.",
+            "Bulk first: FORALL ships DML as a set, BULK COLLECT + LIMIT bounds memory, and dynamic values are always binds."
+          ]
+        }
+      ]
+    },
+    "links": [
+      {
+        "label": "Oracle — docs.oracle.com",
+        "url": "https://docs.oracle.com/en/database/oracle/oracle-database/26/lnpls/toc.htm"
+      },
+      {
+        "label": "Oracle — docs.oracle.com",
+        "url": "https://docs.oracle.com/en/database/oracle/oracle-database/26/lnpls/release-changes.html"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Block Structure, Declarations & Data Types",
+        "def": "Every PL/SQL program is built from blocks with an optional declaration section, a required executable section, and an optional exception section. This domain covers that anatomy, how variables and constants are declared and scoped, anchored declarations with %TYPE, and the scalar data types — VARCHAR2, NUMBER, PLS_INTEGER, BOOLEAN, DATE and their subtypes — that database code is written in."
+      },
+      {
+        "term": "Control Structures: Conditionals, Loops & Sequential Control",
+        "def": "Once data is declared, control statements decide what runs: IF-ELSIF chains and CASE statements for selection, basic, WHILE, and FOR loops for iteration with EXIT and CONTINUE to steer them, and the sequential-control statements GOTO and NULL. This domain follows the reference's control-statements chapter, with emphasis on picking the construct whose shape matches the decision being made."
+      },
+      {
+        "term": "Cursors & Exception Handling",
+        "def": "Static SQL in PL/SQL runs through cursors: implicit cursors behind every SELECT INTO and DML statement, and explicit cursors you declare, open, fetch from, and close. Paired with them is the exception mechanism — predefined exceptions like NO_DATA_FOUND and TOO_MANY_ROWS, user-defined exceptions, and RAISE_APPLICATION_ERROR — which is how blocks fail loudly, locally, or not at all."
+      },
+      {
+        "term": "Subprograms: Procedures, Functions & Packages",
+        "def": "Subprograms turn blocks into reusable units: procedures that perform actions, functions that compute values, nested and standalone forms, and packages that group related units behind a specification. This domain covers parameter modes and notation, overloading, the specification/body split and its recompilation benefits, functions callable from SQL, and definer's versus invoker's rights."
+      },
+      {
+        "term": "Collections, Records & Triggers",
+        "def": "Composite data structures and reactive code: associative arrays, nested tables, and varrays — each with different indexing, initialization, and SQL visibility — plus records and %ROWTYPE for row-shaped data, and the trigger family (row and statement level, BEFORE and AFTER, compound triggers) that reacts to DML and database events. This domain follows the reference's collections/records and triggers chapters."
+      },
+      {
+        "term": "Dynamic SQL & Performance: Bulk Processing & Native Compilation",
+        "def": "The performance and flexibility frontier: dynamic SQL with native EXECUTE IMMEDIATE and DBMS_SQL for statements not known at compile time, with bind variables as the injection defense; bulk processing with FORALL and BULK COLLECT that replaces row-by-row context switches with array operations; and optimizer/native-compilation choices from the reference's tuning chapter, including when native compilation does and does not pay."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Block Structure, Declarations & Data Types: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Control Structures: Conditionals, Loops & Sequential Control lab from scratch without looking at the steps.",
+      "Recite the key Cursors & Exception Handling terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a precise, encouraging PL/SQL coach for Oracle database engineering on Oracle AI Database 26ai. Ask one focused question at a time — blocks and types, cursors and exceptions, packages, or bulk performance — and probe the reasoning: what does this declaration guarantee, which engine runs this, what happens on the error path? Correct misconceptions with a minimal original code contrast, and stay on PL/SQL topics.",
+    "topics": [
+      {
+        "id": "plsql-blocks-types",
+        "name": "Block Structure, Declarations & Data Types",
+        "key_points": [
+          "A block has up to four parts: an optional header (for named units), an optional DECLARE section, a mandatory BEGIN...END executable section, and an optional EXCEPTION section; blocks nest, and inner blocks see outer declarations unless they shadow them.",
+          "Variables are declared with a name, a data type, and an optional initial value; a variable declared NOT NULL must be initialized at declaration and can never be assigned NULL later.",
+          "Anchoring with column%TYPE (and %ROWTYPE for rows) ties a declaration to the database definition, so schema changes propagate to the code instead of silently desynchronizing it.",
+          "Constants are declared with the CONSTANT keyword and must be given their value in the declaration — that one value is theirs for the life of the block.",
+          "BOOLEAN variables default to NULL, and NULL is neither TRUE nor FALSE: an IF whose condition evaluates to NULL does not take the THEN branch."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "plsql-control",
+        "name": "Control Structures: Conditionals, Loops & Sequential Control",
+        "key_points": [
+          "IF-THEN-ELSIF evaluates conditions in order and runs the first true branch; a searched CASE evaluates a series of Boolean WHEN conditions, while a simple CASE compares one selector value against alternatives.",
+          "The numeric FOR loop implicitly declares its integer index, confines it to the loop, makes it read-only inside the body, and supports REVERSE to count downward.",
+          "EXIT leaves a loop (EXIT WHEN folds the test into the statement); CONTINUE skips to the next iteration — both can name a loop label when nested loops make the target ambiguous.",
+          "A WHILE loop tests before each iteration, so a condition that is FALSE or NULL at entry means the body never executes at all.",
+          "GOTO exists but is fenced in: it cannot jump into an IF, CASE, or loop from outside, into an exception handler, or between enclosing blocks — structured constructs are the expected tool."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "plsql-cursors-exceptions",
+        "name": "Cursors & Exception Handling",
+        "key_points": [
+          "SELECT INTO must return exactly one row: zero rows raises NO_DATA_FOUND and more than one raises TOO_MANY_ROWS — both are predefined exceptions with names you can handle.",
+          "The implicit cursor SQL exposes %ROWCOUNT, %FOUND, %NOTFOUND, and %ISOPEN describing the most recent SQL statement in the block.",
+          "An explicit cursor follows a strict lifecycle — DECLARE, OPEN, FETCH (usually in a loop testing %NOTFOUND), CLOSE — while a cursor FOR loop manages the whole cycle and declares its record automatically.",
+          "Aggregate queries such as SELECT COUNT(*) always return exactly one row, which is a legitimate way to make a lookup immune to NO_DATA_FOUND when 'none' is a valid answer expressed as zero.",
+          "RAISE_APPLICATION_ERROR(code, message) with a code between -20000 and -20999 raises a user-defined error that propagates to the caller with a message, exactly like an Oracle error."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "plsql-subprograms-packages",
+        "name": "Subprograms: Procedures, Functions & Packages",
+        "key_points": [
+          "Parameter modes state the contract: IN parameters are read-only inputs (the default), OUT parameters are written by the subprogram for the caller, and IN OUT parameters carry a value in and a possibly different value back.",
+          "A package specification declares what is public — subprogram signatures, types, constants — while the body holds implementations and private items; changing only a body does not invalidate units that depend on the specification.",
+          "Overloading lets one name serve several parameter profiles within a package, distinguished by the number, order, or types of parameters — functions may not be overloaded on return type alone.",
+          "A function invoked from SQL must respect purity rules in practice: it cannot perform DML or transaction control that would corrupt the query's read consistency — side-effecting work belongs in procedures called from PL/SQL.",
+          "AUTHID DEFINER (the default) runs a unit with its owner's privileges and resolves names in the owner's schema; AUTHID CURRENT_USER (invoker's rights) runs with the caller's privileges and resolves names in the caller's schema."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "plsql-collections-records-triggers",
+        "name": "Collections, Records & Triggers",
+        "key_points": [
+          "Associative arrays (INDEX BY tables) are PL/SQL-only, can be sparse and string-indexed, and need no initialization or extension; iterate them with FIRST/NEXT when elements may have been deleted.",
+          "Nested tables and varrays must be initialized before use and EXTENDed before assigning beyond their current size; nested tables can be stored in the database and manipulated with SQL multiset operations, varrays keep a declared maximum size and their element order.",
+          "A record groups fields of possibly different types under one name; table%ROWTYPE declares a record mirroring a full row, and FETCH INTO / SELECT INTO can populate it in one step.",
+          "Row triggers fire once per affected row with :NEW and :OLD correlation values available; statement triggers fire once per statement — choosing the level is choosing the granularity of the reaction.",
+          "A row trigger may not query or modify the table it is defined on (the mutating-table error, ORA-04091); compound triggers solve the legitimate cases by collecting row data and acting at statement level."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "plsql-dynamic-performance",
+        "name": "Dynamic SQL & Performance: Bulk Processing & Native Compilation",
+        "key_points": [
+          "Dynamic SQL defers a statement's text to run time: EXECUTE IMMEDIATE covers most cases, DBMS_SQL suits unknown column counts or method-4 dynamic SQL; values must be passed as bind variables with USING, never concatenated.",
+          "Bind variables cannot carry identifiers — table or column names cannot be bound — so dynamic identifiers must come from a validated whitelist before being placed in the statement text.",
+          "FORALL sends an entire collection of DML statements to the SQL engine in one operation, eliminating the per-row PL/SQL-to-SQL context switch that dominates row-by-row loop cost.",
+          "BULK COLLECT fetches many rows in one operation; pairing FETCH ... BULK COLLECT with a LIMIT clause bounds memory when the result set is large, processing the set in batches.",
+          "FORALL with SAVE EXCEPTIONS continues past per-element failures and reports them afterwards in the SQL%BULK_EXCEPTIONS collection, indexed by the element that failed."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 12,
+    "minutes": 90,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "Oracle SQL querying fluency",
+      "why_needed": "PL/SQL embeds SQL everywhere — SELECT INTO, cursors, DML — so confident querying is assumed; note the separate oracle-sql CBT covers querying itself, while this program is the procedural language."
+    },
+    {
+      "track": "Relational data modeling basics",
+      "why_needed": "Keys, constraints, and normalization explain why triggers, %ROWTYPE records, and constraint violations behave as they do in real schemas."
+    },
+    {
+      "track": "General procedural programming concepts",
+      "why_needed": "Variables, branching, loops, and functions from any first language transfer directly; PL/SQL's novelty is how they live inside the database."
+    }
+  ],
+  "math": [],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "plsql-blocks-types",
+        "lesson_title": "The Block Is the Unit of Everything",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "8d1d246055da9f7dc792fdf6a82bf54680d3df940b5862277dba3187cc930faf",
+        "words": 178,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 74.164,
+        "rms_db": -24.39,
+        "audio_sha256": "2572d0f5d0e19f4545f20776006af539f7f81f4b8a7bd447ad274d91cef30d63"
+      },
+      {
+        "lesson_ref": "plsql-control",
+        "lesson_title": "Choose the Construct That Matches the Decision",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "856fae08312176eff1530d84f9c7f8b649cadca06b44354df166bb56ea86bf22",
+        "words": 182,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 71.519,
+        "rms_db": -24.38,
+        "audio_sha256": "8a99c0645a7cadacaf73189313bce5878c7b55e4c4dc3fef0204347f85988539"
+      },
+      {
+        "lesson_ref": "plsql-cursors-exceptions",
+        "lesson_title": "Cursors Fetch, Exceptions Report",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "d0f38d06c228b0c8dbe284b2539440ddb27741f1b2b19ff5bd231f7d7f230140",
+        "words": 177,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 72.585,
+        "rms_db": -24.24,
+        "audio_sha256": "786053dc5ae3d1c0f908c36dfeb83b7a76583e59fad074db77c9f5c00bc64ec1"
+      },
+      {
+        "lesson_ref": "plsql-subprograms-packages",
+        "lesson_title": "Units With Contracts, Packages With Boundaries",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "544952d2de6926e4afe25e1b7577a0a3e7a7e91be474b259033b0869b9e971d5",
+        "words": 185,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 81.475,
+        "rms_db": -24.09,
+        "audio_sha256": "64dfe213971637b1c3c262f20efa323525ddefbe52d92d72b46edfbff5e6447c"
+      },
+      {
+        "lesson_ref": "plsql-collections-records-triggers",
+        "lesson_title": "Composite Data and Code That Reacts",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "8b8cd34693d2d28b04e82055bddcd7c78ceeedd93156d07a6617ffeaadabf138",
+        "words": 184,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 77.492,
+        "rms_db": -24.42,
+        "audio_sha256": "a0d395257d4c756edaaa65bd9b35e9eb17ded8a3f779af783061f280583e536d"
+      },
+      {
+        "lesson_ref": "plsql-dynamic-performance",
+        "lesson_title": "Bulk First, Bind Always, Measure Before Compiling",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "613de175d989a2b076983f1f069e37a4539a72f362525cc106e1707b622d13ff",
+        "words": 182,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 79.263,
+        "rms_db": -24.38,
+        "audio_sha256": "97a4e3cf173db64924ea3e1c902c15596a2842658c10c5743c24b0ecc3ff8557"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "The Block Is the Unit of Everything",
+      "url": "/assets/videos/bc-bbg-b53-plsql-block.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "PL/SQL's block anatomy from the program's own record: an optional DECLARE section, a required BEGIN...END body, an optional EXCEPTION section, and anchored types (%TYPE, %ROWTYPE) that absorb additive schema change at recompile. (Build-to-baseline Batch B53 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-b53-plsql-block.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-b53-plsql-block.narration.md",
+      "verifiedUtc": "2026-10-25T17:16:42Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Cursors Fetch, Exceptions Report",
+      "url": "/assets/videos/bc-primer-b53-plsql-cursors.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Cursors and exception handling from the program record: explicit cursors for row-by-row work, SELECT INTO's exactly-one-row contract with TOO_MANY_ROWS and NO_DATA_FOUND, and the Cursor Workshop lab - process every row, fail like you mean it. (Build-to-baseline Batch B53 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-primer-b53-plsql-cursors.vtt",
+      "narrationUrl": "/assets/videos/bc-primer-b53-plsql-cursors.narration.md",
+      "verifiedUtc": "2026-10-25T17:16:42Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Bulk First, Bind Always, Measure",
+      "url": "/assets/videos/bc-story-b53-plsql-bulk.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Bulk processing and disciplined performance from the program record: BULK COLLECT and FORALL replace row-by-row context switching, bind variables in dynamic SQL, and native compilation adopted only after measurement - the Bulk Rewrite lab performs the transformation. (Build-to-baseline Batch B53 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-b53-plsql-bulk.vtt",
+      "narrationUrl": "/assets/videos/bc-story-b53-plsql-bulk.narration.md",
+      "verifiedUtc": "2026-10-25T17:16:42Z",
+      "httpStatus": 200
+    }
+  ]
+}

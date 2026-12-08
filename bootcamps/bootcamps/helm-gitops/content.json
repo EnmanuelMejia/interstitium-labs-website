@@ -1,0 +1,2048 @@
+{
+  "slug": "helm-gitops",
+  "title": "Helm & GitOps (Argo CD / Flux)",
+  "tagline": "Package, deliver, and progressively release Kubernetes applications the current way — verified against helm.sh, Argo CD, and Flux docs: Helm 4 (4.3.0, server-side apply by default), Argo CD 3.x, and Flux 2.x, from chart contracts and release lifecycles to pull-model reconciliation, secrets and policy, and metric-gated canaries.",
+  "vendor": {
+    "name": "CNCF — Helm / Argo / Flux",
+    "certs": [],
+    "docs": [
+      "https://helm.sh/docs/",
+      "https://argo-cd.readthedocs.io/en/stable/",
+      "https://fluxcd.io/flux/",
+      "https://training.linuxfoundation.org/certification/certified-argo-project-associate-capa/"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public documentation of Helm & GitOps (Argo CD / Flux). Not affiliated with, endorsed by, or sponsored by CNCF. Confers no certificate. All scenarios and lessons are original practice content.",
+  "accent": "#27709b",
+  "domains": [
+    {
+      "id": "gitops-helm-charts",
+      "name": "Helm Charts — Structure, Values, Templates & Dependencies",
+      "summary": "A Helm chart is a versioned package of Kubernetes templates plus the values that parameterize them. This domain follows the Helm documentation (helm.sh/docs, Helm 4 line): Chart.yaml and values.yaml, the Go-template rendering model with _helpers.tpl, and dependency management via subcharts and OCI/chart repositories. Verified current line: Helm 4 (4.3.0; Helm 4 shipped November 2025, server-side apply by default).",
+      "key_points": [
+        "Chart layout is contract: Chart.yaml (apiVersion v2, name, version, appVersion), values.yaml (defaults), templates/ (rendered manifests), charts/ (dependencies), and _helpers.tpl for named templates shared across files.",
+        "Values flow in with clear precedence: chart defaults < parent values < user values files (-f) < --set/--set-string on the command line; templates read them as .Values and must tolerate the documented defaults.",
+        "Named templates (define in _helpers.tpl, invoked with include so output can be piped through nindent/quote) keep labels, selectors, and full names consistent — selector labels must never be templated from changing values, or upgrades orphan resources.",
+        "Dependencies are declared in Chart.yaml (dependencies with repository or oci:// references) and locked in Chart.lock; helm dependency update/build vendors them into charts/ — commit the lock, rebuild deterministically.",
+        "Charts are released as versioned artifacts (semver chart version; appVersion tracks the application) and increasingly distributed as OCI artifacts in registries — a chart is a supply-chain artifact and should be signed/verified like one."
+      ],
+      "scenarios": [
+        {
+          "id": "helm-gitops-sc1",
+          "title": "Values that silently do nothing",
+          "situation": "A user sets image.tag in their values file but the deployed image never changes. Inspection shows the template hardcodes the image string and only uses .Values for replicas — the documented value was never wired into any template.",
+          "prompt": "What is the chart-authoring lesson?",
+          "evidence": [],
+          "choices": [
+            "Users should read the templates before setting values",
+            "Every value advertised in values.yaml (and the chart's README/values schema) must actually be consumed by a template — audit with helm template + grep, and consider values.schema.json so misspelled or unused keys fail loudly instead of silently",
+            "The image tag should be set with --set at install time only",
+            "Helm caches the old image; a reinstall is required for tag changes"
+          ],
+          "answer": 1,
+          "why": "Silent no-op configuration is a chart bug: the value exists, the template ignores it. Rendering the chart with different values (helm template) and diffing is the author's test; a values schema turns user typos into errors too. Precedence lectures miss the point — no precedence fixes an unwired key.",
+          "hint": "A value that no template reads is a promise the chart breaks.",
+          "objectives": [
+            "Helm Charts — values wiring and schema validation"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc2",
+          "title": "Selector that breaks upgrades",
+          "situation": "A chart templates its Deployment selector matchLabels from .Values.releaseLabel, which a team changed between releases. The upgrade now fails: the field is immutable, and the old pods are orphaned from the new ReplicaSet.",
+          "prompt": "What rule did the chart violate?",
+          "evidence": [],
+          "choices": [
+            "Deployments should be deleted and recreated on every upgrade",
+            "The values file should be locked so teams cannot edit it",
+            "Selectors should include the chart version so each release is unique",
+            "Selector labels are identity, not configuration: they must be stable across releases (chart-managed standard labels like app.kubernetes.io/name + instance), never derived from user-changeable values — Helm's own chart best practices call this out explicitly"
+          ],
+          "answer": 3,
+          "why": "Selectors bind a controller to its pods permanently; Kubernetes forbids changing them in place. Templating them from mutable values guarantees a future immutable-field failure or orphaned workloads. Versioned selectors make the orphaning systematic instead of accidental.",
+          "hint": "Some fields are load-bearing identity — templates must not move them.",
+          "objectives": [
+            "Helm Charts — labels, selectors and upgrade safety"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc3",
+          "title": "Helper soup in every template",
+          "situation": "Labels are constructed inline, slightly differently, in nine templates: one omits the managed-by label, another orders keys differently and breaks a GitOps diff, and a rename requires editing all nine.",
+          "prompt": "What is the Helm-idiomatic structure?",
+          "evidence": [],
+          "choices": [
+            "Define the label block once as a named template in _helpers.tpl and include it everywhere (include \"chart.labels\" . | nindent 4) so one definition serves every manifest",
+            "Copy the correct block into a shared values key as a string",
+            "Generate the manifests once and stop templating them",
+            "Accept small differences; YAML key order never matters"
+          ],
+          "answer": 0,
+          "why": "Named templates exist to single-source repeated fragments, and include (unlike template) returns a string that pipelines like nindent can place correctly. String-in-values hacks fight the type system; giving up templating throws away the chart.",
+          "hint": "Repeated markup in templates is what helpers exist to absorb.",
+          "objectives": [
+            "Helm Charts — named templates and include"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "helm-gitops-sc4",
+          "title": "Dependency drift between laptops",
+          "situation": "Two engineers render the same chart and get different subchart versions: one ran helm dependency update (which re-resolves ranges), the other built from the committed Chart.lock. Their staging and local manifests diverge.",
+          "prompt": "What is the deterministic workflow?",
+          "evidence": [],
+          "choices": [
+            "Delete Chart.lock from the repo so everyone re-resolves fresh",
+            "Pin every subchart by editing files inside charts/ by hand",
+            "Treat Chart.lock as the source of truth: commit it, and use helm dependency build (which honors the lock exactly) in CI and locally; run update only deliberately, as its own reviewed change",
+            "Vendor subcharts by copying their templates into the parent"
+          ],
+          "answer": 2,
+          "why": "The lockfile exists to make dependency resolution reproducible; update is the intentional re-resolution event. Fresh-resolving everywhere guarantees each environment renders a different system — the exact failure GitOps determinism exists to prevent.",
+          "hint": "Reproducibility means the lock decides, not the resolver's mood.",
+          "objectives": [
+            "Helm Charts — Chart.lock and dependency build vs update"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc5",
+          "title": "Chart version vs app version confusion",
+          "situation": "A team bumps only appVersion for a template-breaking change; consumers pinning chart version 1.4.x pull the 'same' chart version with different templates, and two clusters diverge while reporting identical chart versions.",
+          "prompt": "What distinguishes the two version fields?",
+          "evidence": [],
+          "choices": [
+            "appVersion identifies the artifact; version is decorative",
+            "Both fields must always be equal",
+            "version is the chart's own semver — it must bump on ANY chart change (templates, values, dependencies) because it identifies the artifact; appVersion merely records the application version the chart deploys and does not identify the package",
+            "Chart versions are assigned by the registry on push"
+          ],
+          "answer": 2,
+          "why": "Artifact identity is the chart version: registries, locks, and GitOps sources all key off it. Changing content without changing version creates same-name/different-content artifacts — the supply-chain sin every package manager forbids.",
+          "hint": "If the content changed, the version must change — that field is the content's name.",
+          "objectives": [
+            "Helm Charts — version vs appVersion semantics"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "gitops-helm-releases",
+      "name": "Helm Release Management — Install, Upgrade, Rollback, Hooks & Chart Testing",
+      "summary": "A release is one installation of a chart into a namespace, with its own revision history. This domain follows the Helm docs for the release lifecycle: install/upgrade with value files per environment, atomic rollouts and Helm 4's kstatus-based waiting, revision rollback, lifecycle hooks, and release hygiene (lint, template, chart-testing in CI).",
+      "key_points": [
+        "helm upgrade --install is the idempotent deploy verb; revision history (helm history) is kept per release, and helm rollback returns to a prior revision — which creates a new revision copying the old one.",
+        "Helm 4 uses server-side apply by default for new installs and kstatus-based readiness (replacing naive --wait heuristics); existing Helm 3 releases keep their apply mode on upgrade unless deliberately switched — know which mode a release is in before debugging a conflict.",
+        "--atomic (Helm 4 also spells the intent via --rollback-on-failure) makes a failed upgrade roll itself back; without it, a failed upgrade can leave a half-applied release marked failed and needing manual recovery.",
+        "Hooks (pre/post install/upgrade/delete, hook weights for ordering, hook delete policies) run Jobs and other resources at lifecycle points — migrations are the classic pre-upgrade hook — but hook resources are not managed as part of the release and can leak without delete policies.",
+        "CI hygiene for charts: helm lint, helm template rendered and schema-checked (kubeconform), and chart-testing (ct lint-and-install) against a real cluster before a chart version is published."
+      ],
+      "scenarios": [
+        {
+          "id": "helm-gitops-sc6",
+          "title": "Failed upgrade, half-applied release",
+          "situation": "An upgrade fails midway (one Deployment's new image never becomes ready). Without atomic mode, the release sits in a failed state with some resources on the new version and some on the old, and the next upgrade attempt conflicts with the mess.",
+          "prompt": "What should the release process have used, and what is the recovery now?",
+          "evidence": [],
+          "choices": [
+            "--rollback-on-failure/--atomic behavior for future upgrades so failures self-revert; for the current release, helm rollback to the last deployed revision, then fix forward — a rollback creates a clean new revision from the known-good state",
+            "Delete the release with helm uninstall and reinstall from scratch",
+            "Manually kubectl-edit each resource back to the old version",
+            "Retry the same upgrade until it succeeds"
+          ],
+          "answer": 0,
+          "why": "A failed non-atomic upgrade is a split-brain release. Rollback is the supported return to a coherent revision (uninstall/reinstall destroys history and any stateful resources; manual edits fight the release record). Atomic mode prevents recurrence by making the failure self-cleaning.",
+          "hint": "Recover through the release history, not around it.",
+          "objectives": [
+            "Helm Releases — atomic upgrades and rollback"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc7",
+          "title": "Migration job that runs forever after",
+          "situation": "A pre-upgrade hook Job runs database migrations. It has no hook-delete-policy, so old completed hook Jobs accumulate, and one with the same name from a failed run blocks a later upgrade's hook from starting.",
+          "prompt": "What is the hook-hygiene fix?",
+          "evidence": [],
+          "choices": [
+            "Give the migration Job a random name each release via the release timestamp",
+            "Run migrations from the application container instead",
+            "Hooks delete themselves automatically after a day",
+            "Set the hook delete policy (for example hook-succeeded, or before-hook-creation so a stale hook is removed before the new one is created) — hook resources live outside release management and must clean up after themselves by annotation"
+          ],
+          "answer": 3,
+          "why": "Helm deliberately does not manage hook resources like release resources; the annotation-driven delete policies are the mechanism provided. Random names hide the leak rather than closing it (and break log/audit trails), and time-based deletion does not exist.",
+          "hint": "Hooks are guests in the cluster — the chart must tell them when to leave.",
+          "objectives": [
+            "Helm Releases — hook delete policies"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc8",
+          "title": "SSA conflict with the GitOps controller",
+          "situation": "After moving a release to Helm 4, upgrades report field-ownership conflicts: the cluster's GitOps controller and Helm both claim the same fields on a shared resource, because the resource was previously applied client-side and by the controller.",
+          "prompt": "What does Helm 4 change here, and what is the safe path?",
+          "evidence": [],
+          "choices": [
+            "Disable server-side apply permanently to silence the errors",
+            "Helm 4 defaults new installs to server-side apply, which tracks field ownership in the API server — conflicts become explicit instead of silent overwrites; resolve by deciding a single field owner per resource (one tool manages it), using --server-side/--force-conflicts only as a deliberate, reviewed takeover for existing releases",
+            "Let both tools keep writing; last writer wins is acceptable",
+            "Delete and recreate the resource nightly to reset ownership"
+          ],
+          "answer": 1,
+          "why": "SSA's value is making ownership visible: the conflict is information that two managers claim one object. The engineering answer is a single-writer decision per resource; forcing conflicts as a reflex recreates the silent-overwrite era with extra steps.",
+          "hint": "A conflict message is the system finally telling the truth about ownership.",
+          "objectives": [
+            "Helm 4 — server-side apply and field ownership"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "helm-gitops-sc9",
+          "title": "Chart ships untested to the registry",
+          "situation": "A chart change passes code review but breaks at install time in staging (a template renders invalid YAML when an optional block is enabled). No CI step ever rendered or installed the chart.",
+          "prompt": "What belongs in the chart pipeline?",
+          "evidence": [],
+          "choices": [
+            "Render-and-verify in CI: helm lint, helm template across representative values files with YAML/schema validation of the output, and chart-testing (ct) installing the chart into a throwaway cluster before publish",
+            "Rely on staging as the chart's test environment",
+            "Add more reviewers to chart pull requests",
+            "Test only the default values path since users should not change much"
+          ],
+          "answer": 0,
+          "why": "Templates are code whose output is YAML; the cheapest place to catch a bad render is CI with the feature flags exercised. Human review cannot simulate rendering matrices, and staging-as-testbed makes every consumer a beta tester.",
+          "hint": "Render it, validate it, install it — in CI, before anyone else does.",
+          "objectives": [
+            "Helm Releases — chart testing (lint/template/ct)"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc10",
+          "title": "Rollback that cannot happen",
+          "situation": "After an incident, the team tries to roll a release back and discovers history was pruned to a single revision (--history-max 1), and database migrations from the newer version are incompatible with the old chart anyway.",
+          "prompt": "Which two disciplines failed?",
+          "evidence": [],
+          "choices": [
+            "Rollback requires the cluster to be restored from backup",
+            "History is stored in git, so pruning it in Helm is harmless",
+            "Release-history retention (keep enough revisions for a real rollback window) and backward-compatible change discipline (migrations expand-first so the previous revision's code still runs against the new schema during the rollback window)",
+            "Old revisions cannot run once a new chart exists"
+          ],
+          "answer": 2,
+          "why": "Rollback is only real if both the release record (revisions) and the environment (schema) still admit the old version. Pruned history removes the record; contract-first migrations remove the runway. Both are pre-incident decisions that decide the incident's options.",
+          "hint": "A rollback path is built before the incident or not at all.",
+          "objectives": [
+            "Helm Releases — history retention and rollback readiness"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "gitops-principles",
+      "name": "GitOps Principles — Declarative Desired State, Pull Model & Drift",
+      "summary": "GitOps is an operating model, defined by the OpenGitOps principles: the system's desired state is declared in Git, versioned and immutable, pulled automatically by software agents in the cluster, and continuously reconciled with drift detection and correction. This domain covers the model itself — why pull beats push, what belongs in Git (and what never does), and environment promotion through repositories.",
+      "key_points": [
+        "OpenGitOps principles: (1) declarative desired state, (2) versioned and immutable in Git, (3) pulled automatically by agents, (4) continuously reconciled with self-healing — a tool is 'GitOps' only if all four hold.",
+        "Pull model: an in-cluster agent reads Git and applies toward the cluster — no inbound CI credentials with cluster-admin, no firewall holes; the agent's identity is scoped to its cluster and it heals drift it can see.",
+        "Git is the audit log: every change is a reviewed commit/PR with an author and a reason; rollback is a revert. Anything applied outside Git is drift by definition — including emergency kubectl edits, which must be written back to Git or be reverted by the agent.",
+        "Repository shape is an architecture decision: app repos hold code + chart; a separate GitOps/config repo holds desired state per environment; promotion is a PR that changes an image tag/chart version in the environment's directory — never a rebuild.",
+        "Secrets do not belong in Git in plaintext — the GitOps pattern encrypts them at rest in the repo (SOPS, Sealed Secrets) or references an external secret store (External Secrets), decrypted only inside the cluster."
+      ],
+      "scenarios": [
+        {
+          "id": "helm-gitops-sc11",
+          "title": "CI pushes with cluster-admin",
+          "situation": "A pipeline holds a cluster-admin kubeconfig as a CI secret and kubectl-applies on every merge. A security review flags it: the CI system is internet-facing, the credential is all-powerful and long-lived, and nothing heals drift between deploys.",
+          "prompt": "What does the GitOps model change?",
+          "evidence": [],
+          "choices": [
+            "Rotate the kubeconfig more often and keep pushing",
+            "Move to the pull model: CI only builds artifacts and updates desired state in Git; an in-cluster agent (Argo CD/Flux) pulls and reconciles — CI loses cluster credentials entirely, and drift between deploys is continuously corrected",
+            "Restrict the CI secret to business hours",
+            "Keep push, but add a nightly drift-report email"
+          ],
+          "answer": 1,
+          "why": "The pull model removes the credential class entirely (nothing outside the cluster can write to it) and replaces deploy-time application with continuous reconciliation. Rotation shrinks exposure of a credential that should not exist; reports observe drift without healing it.",
+          "hint": "Remove the powerful credential; let the cluster pull its own future.",
+          "objectives": [
+            "GitOps Principles — pull model and credential posture"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc12",
+          "title": "The 2 a.m. kubectl fix",
+          "situation": "During an incident, an engineer kubectl-scales a deployment to survive the night — the right call. By morning, the GitOps agent has quietly scaled it back to the Git-declared value and the incident recurs in the standup demo.",
+          "prompt": "What is the correct completion of that emergency fix?",
+          "evidence": [],
+          "choices": [
+            "Disable the agent permanently for that application",
+            "Set the agent to manual sync for everything",
+            "Blame the agent and pin the old version",
+            "Write the change back into Git (commit/PR the new replica count, or the autoscaling decision that supersedes it) — under reconciliation, any state not in Git is temporary by design; the agent did its job, the process did not finish"
+          ],
+          "answer": 3,
+          "why": "Continuous reconciliation guarantees: desired state in Git wins. Emergency changes are legitimate — and incomplete until they are committed, because the system's memory is the repository. Disabling sync/manual modes trade a process gap for permanent drift risk.",
+          "hint": "In GitOps, a fix that is not committed is a fix on loan.",
+          "objectives": [
+            "GitOps Principles — drift, self-healing and write-back"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc13",
+          "title": "Promotion by rebuild",
+          "situation": "Staging runs image tag 1.4.2 built from commit A. Promotion to production triggers a fresh CI build of the same commit, producing a different digest (rebuilt layers, new timestamps), and prod behaves subtly differently.",
+          "prompt": "What promotion model does GitOps require?",
+          "evidence": [],
+          "choices": [
+            "Rebuild with caching so the digest usually matches",
+            "Accept small differences; same commit means same software",
+            "Promote by copying staging's cluster state with kubectl get -o yaml",
+            "Promote the artifact, not the source: build once, record the immutable digest, and promote by changing the digest/tag in the production environment's Git config (a PR) — the exact bits validated in staging are the bits that run in production"
+          ],
+          "answer": 3,
+          "why": "Rebuilds are not bit reproducible in general, so 'same source' is not 'same artifact'. Digest-pinned promotion through Git makes environments differ only in declared config, and makes prod's contents provable from the commit history.",
+          "hint": "Ship the tested bits; promote by reference, never by reconstruction.",
+          "objectives": [
+            "GitOps Principles — immutable artifacts and promotion via Git"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc14",
+          "title": "Plaintext secret in the config repo",
+          "situation": "A new engineer commits a database password in plaintext to the GitOps repository 'because the repo is private'. The password now exists in git history, clones, and CI logs.",
+          "prompt": "What is the GitOps-native pattern, and what must happen to the exposed password?",
+          "evidence": [],
+          "choices": [
+            "Move the secret to a less-visible file in the same repo",
+            "Secrets enter Git only encrypted (SOPS/Sealed Secrets) or as references resolved by External Secrets from a vault — and the exposed password must be rotated, because history and clones cannot be un-published",
+            "Delete the commit; history rewrite fixes exposure",
+            "Encrypt the whole repository at rest on the git host"
+          ],
+          "answer": 1,
+          "why": "The GitOps pattern keeps Git as the source of truth without making it a secret store: ciphertext or references in the repo, plaintext only in-cluster. Once plaintext lands in history, deletion does not retract copies — rotation is the only real remediation.",
+          "hint": "Git remembers everything — so secrets must arrive encrypted or not at all.",
+          "objectives": [
+            "GitOps Principles — secrets handling (SOPS/Sealed/External Secrets)"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc15",
+          "title": "One repo to rule every cluster",
+          "situation": "A platform team debates structure: 40 app teams, 3 environments, 5 clusters. Options include one mega-repo for everything, or every app owning a repo per environment.",
+          "prompt": "What properties should drive the decision (whatever structure is chosen)?",
+          "evidence": [],
+          "choices": [
+            "Always one mega-repo; GitOps requires a single source",
+            "Always one repo per app per environment; more repos is more GitOps",
+            "Desired state per environment must be independently reviewable, promotable, and access-controlled: promotion is a small reviewable diff (tag/version change), blast radius of a bad merge is bounded, and app teams can change their apps without platform-team bottlenecks — structure (mono or multi repo) is chosen to satisfy those properties, not by fashion",
+            "Structure does not matter if the agent works"
+          ],
+          "answer": 2,
+          "why": "Both dogmas fail at scale: the mega-repo couples every team's blast radius and review load; repo-per-everything fragments the audit view. The durable criteria are promotion diffs, permissions, and blast radius — multiple structures can satisfy them.",
+          "hint": "Judge the layout by promotion safety and blast radius, not by repo count.",
+          "objectives": [
+            "GitOps Principles — repository structure and promotion design"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "gitops-argocd",
+      "name": "Argo CD — Applications, Sync Policies, App of Apps & Projects",
+      "summary": "Argo CD is the CNCF-graduated GitOps controller with a central control plane and UI: Applications declare a source (Git/Helm/OCI) and a destination cluster/namespace, and the controller continuously compares desired vs live state (Synced/OutOfSync, Healthy/Degraded). This domain follows the Argo CD documentation (stable line, Argo CD 3.x) — sync policies, automated sync with prune/self-heal, ApplicationSets, Projects/RBAC, and the app-of-apps pattern.",
+      "key_points": [
+        "An Application's spec is the unit of GitOps in Argo CD: source (repoURL, targetRevision, path/chart), destination (server, namespace), and syncPolicy. Its status separates sync (does live match Git?) from health (do the resources actually work?) — read both before acting.",
+        "Automated sync applies changes on merge; prune removes resources deleted from Git (dangerous and necessary — gate it deliberately); selfHeal corrects manual drift back to Git state — together they are the difference between CD-as-viewer and CD-as-reconciler.",
+        "syncOptions carry sharp tools: CreateNamespace, PruneLast, ServerSideApply, RespectIgnoreDifferences — and sync waves/hooks order multi-resource rollouts (CRDs and migrations before workloads).",
+        "ApplicationSets generate Applications from templates (cluster, git directory/file, list, matrix generators) — the fleet pattern that replaces hand-writing one Application per cluster/app; the app-of-apps pattern (a root Application pointing at a directory of Applications) is the simpler bootstrap alternative.",
+        "Projects bound blast radius: allowed source repos, destinations, and resource kinds per team, wired to SSO/RBAC roles — multi-tenancy in Argo CD is a project design, not a hope."
+      ],
+      "scenarios": [
+        {
+          "id": "helm-gitops-sc16",
+          "title": "OutOfSync forever on one field",
+          "situation": "An Application shows perpetually OutOfSync because the cluster's HPA keeps changing spec.replicas while Git declares replicas: 3 — Argo CD and the HPA fight over the same field, and every sync flips the count back.",
+          "prompt": "What is the principled resolution?",
+          "evidence": [],
+          "choices": [
+            "Choose one owner for the field: remove replicas from the Git-declared manifest (let the HPA own it) or use ignoreDifferences for that JSON pointer — the anti-pattern is two controllers managing one field",
+            "Enable selfHeal so Argo CD wins the fight faster",
+            "Set sync to manual so the fight happens only on demand",
+            "Delete the HPA; Git must own every field"
+          ],
+          "answer": 0,
+          "why": "Field-level dual ownership cannot converge — each reconciliation is the other controller's drift. Removing the field from Git (HPA-owned scaling is a legitimate design) or formally ignoring the difference ends the war by treaty. Faster healing just fights harder.",
+          "hint": "One field, one owner — treaty, not escalation.",
+          "objectives": [
+            "Argo CD — ignoreDifferences and field ownership"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc17",
+          "title": "Prune deletes the wrong thing",
+          "situation": "With automated prune enabled globally, an engineer renames a directory in Git. Argo CD interprets the old resources as deleted and prunes a production namespace's workloads before the rename is caught in review.",
+          "prompt": "What controls should have bounded this?",
+          "evidence": [],
+          "choices": [
+            "Prune should never exist; deletions should be manual forever",
+            "The fix is a bigger cluster backup",
+            "Prune is a destructive power to grant per-application deliberately (not by blanket default), protected by Projects limiting destinations, PR review that treats path moves as delete+create, and sync windows/PR gates for production — plus resource tracking so only Argo-managed resources are prunable",
+            "Rename operations should be banned in Git"
+          ],
+          "answer": 2,
+          "why": "Prune is essential (otherwise deleted apps leak forever) and dangerous (deletion follows Git literally). The discipline is scoping and review: per-app opt-in, project boundaries, and reviewers who read renames as deletions. Removing prune trades a bounded risk for guaranteed resource rot.",
+          "hint": "Destructive automation gets scoped grants and human review gates.",
+          "objectives": [
+            "Argo CD — automated sync, prune safety and Projects"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "helm-gitops-sc18",
+          "title": "Two hundred hand-written Applications",
+          "situation": "A platform team maintains 200 nearly identical Application manifests across 5 clusters; every chart version bump is a 200-file edit, and two clusters were missed last release, silently running old code.",
+          "prompt": "What is the fleet-scale pattern?",
+          "evidence": [],
+          "choices": [
+            "A shell script that regenerates the 200 files on each bump",
+            "Accept the edits; YAML volume builds character",
+            "Merge all clusters into one to reduce the count",
+            "ApplicationSets: one template + a generator (cluster generator over registered clusters, or a git directory generator over app folders) produces and maintains all 200 Applications — a bump edits the template/source once and every generated app converges"
+          ],
+          "answer": 3,
+          "why": "Generation beats duplication at fleet scale: ApplicationSets keep the generated set continuously in step with the template and the cluster inventory (new cluster registered → its apps appear). A script drifts the moment someone edits its output; the generator owns the set permanently.",
+          "hint": "When the same object exists 200 times, generate it — don't maintain it.",
+          "objectives": [
+            "Argo CD — ApplicationSets and fleet management"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc19",
+          "title": "Healthy, Synced — and wrong",
+          "situation": "An Application reports Synced and Healthy, yet users see an old UI: the app points at targetRevision HEAD of a branch that stopped receiving merges months ago, while releases now land on main.",
+          "prompt": "What does this teach about Argo CD status?",
+          "evidence": [],
+          "choices": [
+            "Sync/health describe fidelity to the declared source, not correctness of the declaration — auditing the Application spec itself (repo, revision, path) is part of operations, because the controller faithfully delivers whatever the spec says, including a stale branch",
+            "Healthy status is unreliable and should be ignored",
+            "The controller should detect abandoned branches automatically",
+            "Users are probably seeing a cached page"
+          ],
+          "answer": 0,
+          "why": "The controller did exactly its job against a wrong input. GitOps moves bugs from 'what got applied' to 'what is declared' — so spec review (revisions, paths) joins the operational checklist. Status green means the pipeline is honest, not that the intent was right.",
+          "hint": "Green status proves fidelity to the spec — so review the spec.",
+          "objectives": [
+            "Argo CD — sync/health semantics and spec auditing"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc20",
+          "title": "App-of-apps root in the wrong cluster",
+          "situation": "A team bootstraps with app-of-apps: the root Application lives in the hub cluster and points at a folder of child Applications. After a hub rebuild, all child Applications vanished from the UI even though workloads kept running — and a nervous engineer nearly 'fixed' it by deleting 'orphaned' resources.",
+          "prompt": "What actually happened, and what is the recovery?",
+          "evidence": [],
+          "choices": [
+            "The workloads were deleted and must be restored from backup",
+            "Child Applications are resources managed by the root: losing the root (or its repo state) removes the Application objects (the control-plane view), not the workloads themselves — recovery is reapplying/re-syncing the root so it recreates the children, whose next sync reconciles against already-running resources",
+            "Children must be recreated by hand, one by one",
+            "App-of-apps cannot be used with more than one cluster"
+          ],
+          "answer": 1,
+          "why": "Applications are Kubernetes resources: their absence hides management visibility, not the managed workloads. The root re-sync rebuilds the control plane declaratively — the pattern's whole point. Panic-deleting 'orphans' would convert a view problem into an outage.",
+          "hint": "In app-of-apps, the tree regrows from the root — restore the root first.",
+          "objectives": [
+            "Argo CD — app-of-apps bootstrap and recovery"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "gitops-flux",
+      "name": "Flux — Source, Kustomize & Helm Controllers, Image Automation",
+      "summary": "Flux is the CNCF-graduated GitOps toolkit: small, composable controllers instead of one control plane. This domain follows the Flux documentation (fluxcd.io, Flux 2.x line): source-controller (Git/OCI/Helm repositories, buckets), kustomize-controller (Kustomizations with health checks and prune), helm-controller (HelmReleases), notification-controller, and the image automation controllers that write image updates back to Git.",
+      "key_points": [
+        "Flux's architecture is the GitOps Toolkit: source-controller fetches and versions artifacts (a GitRepository is a revisioned snapshot); kustomize-controller applies Kustomizations built from those artifacts; helm-controller reconciles HelmReleases as first-class resources (values inlined or from ConfigMaps/Secrets).",
+        "A Kustomization carries the operational knobs: path, prune: true (garbage-collect removed resources), healthChecks, dependsOn ordering between kustomizations, and postBuild variable substitution — dependency chains model platform layering (CRDs → controllers → apps).",
+        "HelmRelease is declarative Helm: chart source (HelmRepository/OCI/Git), version constraints, values, install/upgrade controls (remediation, retries, rollback) — the helm-controller performs the release so no human runs helm against the cluster.",
+        "Image automation closes the CI loop inside GitOps: image-reflector scans registries against ImagePolicies (semver ranges, ordering), and image-automation commits the resulting tags back to the GitOps repo — the cluster never mutates itself; Git changes, then reconciliation follows.",
+        "Flux state is entirely Kubernetes resources and status conditions — troubleshooting is kubectl get/describe on GitRepositories, Kustomizations, and HelmReleases plus the controllers' events; flux check and the flux CLI's tree/logs views are operator tools, not a separate control plane."
+      ],
+      "scenarios": [
+        {
+          "id": "helm-gitops-sc21",
+          "title": "Kustomization applies before its CRDs",
+          "situation": "Apps fail at bootstrap: their Kustomization applies custom resources before the separate CRDs Kustomization has finished installing the CRDs, and reconciliation errors until a retry happens to land in the right order.",
+          "prompt": "What is Flux's ordering mechanism?",
+          "evidence": [],
+          "choices": [
+            "Increase the reconciliation interval so retries are faster",
+            "dependsOn between Kustomizations (apps depend on the CRD/platform kustomization) plus healthChecks so a dependency is not just applied but ready before dependents reconcile",
+            "Merge everything into one giant Kustomization",
+            "Apply CRDs manually once with kubectl and move on"
+          ],
+          "answer": 1,
+          "why": "Flux models ordering declaratively: dependsOn chains reconciliations and health checks gate progression — bootstrap becomes deterministic instead of retry-lottery. Manual pre-application breaks the moment a new cluster bootstraps from Git alone.",
+          "hint": "Bootstrap order is a declared dependency, not a lucky retry.",
+          "objectives": [
+            "Flux — Kustomization dependsOn and healthChecks"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc22",
+          "title": "Image automation that bypasses review",
+          "situation": "Image automation is configured to commit new tags straight to the production branch and Flux applies within a minute. A broken upstream image reaches prod with no human ever seeing the change, and the postmortem asks why GitOps review did not apply.",
+          "prompt": "What are the standard control points?",
+          "evidence": [],
+          "choices": [
+            "Point automation at a staging environment/branch first (production promotion stays a reviewed PR), constrain ImagePolicy with tight semver ranges and digest pinning for critical services, and use notification-controller alerts on automation commits — automation proposes, policy and review dispose",
+            "Disable image automation; humans should edit tags by hand forever",
+            "Let automation run but hide its commits from history",
+            "Slow Flux's interval to daily so fewer bad images land"
+          ],
+          "answer": 0,
+          "why": "Automation speed is a dial to set per environment, not a virtue: the same mechanism that makes staging effortless makes unreviewed prod promotion reckless. Policy objects (semver windows, policies per service) exist to encode exactly that judgment.",
+          "hint": "Automate the proposal everywhere; automate the decision only where it's safe.",
+          "objectives": [
+            "Flux — image automation controls and promotion"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc23",
+          "title": "HelmRelease values in three places",
+          "situation": "A HelmRelease pulls values from a ConfigMap, a Secret, and inline valuesFrom precedence confusion leads the team to believe a value is set that is actually overridden by a later source — the effective values surprise everyone during an incident.",
+          "prompt": "What disciplines untangle this?",
+          "evidence": [],
+          "choices": [
+            "Put every value in every source so one of them is right",
+            "Values precedence is random; restart the controller",
+            "Only inline values are supported in Flux",
+            "Know and document the precedence: valuesFrom sources merge in order with later entries winning, and inline values override all of them; verify the effective set with flux's tooling (flux get helmrelease / the controller's rendered values) and consolidate critical values into as few sources as possible"
+          ],
+          "answer": 3,
+          "why": "HelmRelease value composition is deterministic — ordered merge, inline on top — but only knowable if the team reads that contract and inspects effective values instead of assuming. Incident-time is the worst moment to learn your own precedence chain.",
+          "hint": "Deterministic precedence you haven't read is indistinguishable from magic.",
+          "objectives": [
+            "Flux — HelmRelease valuesFrom precedence"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc24",
+          "title": "GitRepository stuck, apps quietly stale",
+          "situation": "A GitRepository's artifact stops updating (bad credentials after a rotation). Kustomizations keep reporting Ready from the last artifact, and the fleet quietly runs yesterday's state for a day before anyone notices.",
+          "prompt": "What is the observability lesson?",
+          "evidence": [],
+          "choices": [
+            "Shorten every Kustomization's interval to one second",
+            "The controllers should have failed the apps loudly by default",
+            "Ready on the consumer is not freshness of the source: alert on the source objects themselves (GitRepository Ready condition, artifact revision age) via notification-controller — in a pull system, a silent source failure looks exactly like 'nothing to deploy'",
+            "Rotate credentials back to the old ones"
+          ],
+          "answer": 2,
+          "why": "Pull systems fail silently by design — no error, just no new state. Monitoring must therefore include source freshness (revision timestamps, condition reasons), which notification-controller can emit. The fix is watching the inputs, not reconciling faster against a stale snapshot.",
+          "hint": "In pull systems, silence means stale until proven fresh — instrument the source.",
+          "objectives": [
+            "Flux — source health, staleness and alerting"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc25",
+          "title": "Prune removes a shared namespace",
+          "situation": "A Kustomization with prune: true is reorganized; its path no longer includes a namespace manifest that another team also relies on, and garbage collection deletes the 'unused' namespace with everything in it.",
+          "prompt": "What does this teach about prune scope in Flux?",
+          "evidence": [],
+          "choices": [
+            "Prune deletes whatever the kustomization previously applied that is no longer built — so ownership boundaries must match team boundaries: shared platform resources (namespaces, CRDs) belong in a separate platform kustomization that app teams' prunes cannot reach",
+            "Prune should be disabled on all kustomizations",
+            "Namespaces cannot be deleted by controllers",
+            "The other team should not have used that namespace"
+          ],
+          "answer": 0,
+          "why": "Prune is faithful garbage collection of a kustomization's own apply-set; the failure is an ownership design flaw (a shared, load-bearing resource inside one team's prunable set). Structuring kustomizations by ownership makes prune safe by construction.",
+          "hint": "Garbage collection respects exactly the boundaries you drew — draw them by ownership.",
+          "objectives": [
+            "Flux — prune scope and kustomization ownership"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "gitops-security-delivery",
+      "name": "Secrets & Policy (SOPS/Sealed Secrets, Kyverno) & Progressive Delivery (Argo Rollouts/Flagger)",
+      "summary": "The sharp edges of GitOps, handled deliberately: how secrets live safely in a Git-centric world, how policy is enforced as code (Kyverno policies reconciled like everything else), and how releases de-risk themselves progressively — Argo Rollouts and Flagger canary/blue-green deployments driven by metric analysis instead of hope. This domain follows the respective official docs.",
+      "key_points": [
+        "SOPS encrypts values (not keys) in YAML/JSON with age/KMS keys, so diffs stay readable and Git stores ciphertext; Flux decrypts in-cluster at apply time. Sealed Secrets takes the asymmetric route: anyone can seal with the cluster's public key, only the in-cluster controller can unseal.",
+        "External Secrets Operator is the third pattern: references in Git, values pulled from an external vault at runtime — choose per secret based on rotation, audit, and offline/bootstrap needs; all three keep plaintext out of Git.",
+        "Kyverno enforces policy as Kubernetes resources (validate/mutate/generate): policies themselves are delivered by GitOps, tested in CI (kyverno test / policy reports), and rolled out in audit mode before enforce — a policy surprise in enforce mode is an outage you scheduled.",
+        "Progressive delivery separates deploy from release: Argo Rollouts (a workload controller with canary steps, analysis templates querying Prometheus/Datadog, automatic promotion/rollback) and Flagger (works with plain Deployments + a GitOps controller, shifting traffic via the mesh/ingress it integrates with).",
+        "Analysis is the contract: define the success metrics and thresholds before the canary starts (error rate, latency, business KPIs), with automatic rollback on failure — a canary without analysis is just a slow full rollout with extra steps."
+      ],
+      "scenarios": [
+        {
+          "id": "helm-gitops-sc26",
+          "title": "SOPS key held by one laptop",
+          "situation": "A team's SOPS age private key exists on one engineer's laptop. The laptop dies; every secret in the GitOps repo is now undecryptable ciphertext, and cluster secret rotation stalls during an unrelated incident.",
+          "prompt": "What was the architectural mistake?",
+          "evidence": [],
+          "choices": [
+            "SOPS should not be used for production secrets",
+            "Secrets should be stored in plaintext in a private repo as backup",
+            "The laptop should have been backed up to a personal cloud drive",
+            "The decryption key is production infrastructure: it belongs in a managed KMS (or a backed-up, access-controlled key store with documented custody and at least two custodians) — SOPS supports cloud KMS keys precisely so no single device holds the fleet's secrets hostage"
+          ],
+          "answer": 3,
+          "why": "Encryption shifts risk to key custody; treating a KMS-grade responsibility as a laptop file is the failure. SOPS' KMS backends (and multi-recipient age setups) exist for exactly this — custody, rotation, and audit are design inputs, not afterthoughts.",
+          "hint": "Whoever holds the only key holds the platform — design custody accordingly.",
+          "objectives": [
+            "Secrets — SOPS key management and custody"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc27",
+          "title": "Policy drops in enforce mode",
+          "situation": "A new Kyverno policy requiring resource limits is merged straight into the production policy set in enforce mode. Half the fleet's workloads are non-compliant; new rollouts block cluster-wide during a release window.",
+          "prompt": "What is the policy rollout discipline?",
+          "evidence": [],
+          "choices": [
+            "Policies should only ever run in audit mode",
+            "Policies ship progressively like code: validate in CI against the fleet's actual manifests (policy tests/reports), deploy in audit mode to measure violation scope, remediate or exception the offenders (PolicyExceptions with expiry), and only then flip to enforce",
+            "The workloads team should have read the policy repo more carefully",
+            "Disable admission webhooks during release windows"
+          ],
+          "answer": 1,
+          "why": "An admission policy is production code with cluster-wide blast radius; audit-first rollout converts unknown violation scope into a measured remediation list. Permanent audit mode abdicates enforcement; the point is sequencing, not avoidance.",
+          "hint": "Enforce is the last step of a policy rollout, not the first.",
+          "objectives": [
+            "Policy — Kyverno rollout: audit → remediate → enforce"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc28",
+          "title": "Canary with no analysis",
+          "situation": "A Rollout promotes 10% → 50% → 100% on a timer. Error rates triple at 10%, but nothing watches metrics, so promotion proceeds on schedule and the incident is discovered by user reports at 100%.",
+          "prompt": "What completes a progressive delivery design?",
+          "evidence": [],
+          "choices": [
+            "Shorter steps so bad versions spend less time at 100%",
+            "A human watching a dashboard during every rollout, forever",
+            "An AnalysisTemplate wired into the canary steps: queries the metric source (for example Prometheus error-rate/latency), with success conditions and failure limits that automatically halt and roll back the canary — the timer proposes, the data disposes",
+            "Removing the canary and deploying at night instead"
+          ],
+          "answer": 2,
+          "why": "Steps without analysis are just staged exposure — the failure signal existed and nothing was connected to it. Automated analysis is the defining feature that separates progressive delivery from slow deployment.",
+          "hint": "A canary that nobody (and nothing) watches is a rumor, not a safeguard.",
+          "objectives": [
+            "Progressive Delivery — analysis templates and automatic rollback"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc29",
+          "title": "Sealed secret sealed for the wrong scope",
+          "situation": "A SealedSecret created with default (strict) scope is moved to a different namespace/name during a refactor. The controller refuses to unseal it in its new home, and the app starts without its credentials.",
+          "prompt": "Why does strict scope refuse, and what are the options?",
+          "evidence": [],
+          "choices": [
+            "The controller's key rotated and all secrets are lost",
+            "Strict scope cryptographically binds the ciphertext to its original namespace+name (a deliberate anti-relocation protection) — the secret must be re-sealed for the new identity, or deliberately sealed with namespace-wide/cluster-wide scope when relocation is an accepted design need",
+            "SealedSecrets expire after a refactor; wait a day",
+            "Rename the app back; scopes cannot ever change"
+          ],
+          "answer": 1,
+          "why": "The binding is the security feature: it stops an attacker (or an accident) from copying a sealed secret into a namespace they control and reading it there. Re-sealing is cheap precisely because sealing only needs the public key. Scope is chosen at seal time to match the threat model.",
+          "hint": "The refusal is the feature working — re-seal for the new identity.",
+          "objectives": [
+            "Secrets — Sealed Secrets scopes and relocation"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "helm-gitops-sc30",
+          "title": "Flagger vs Rollouts decision",
+          "situation": "A team on Flux with plain Deployments and an ingress controller asks whether to adopt Argo Rollouts (replacing Deployments with Rollout resources) or Flagger for canary releases.",
+          "prompt": "What distinguishes the two paths?",
+          "evidence": [],
+          "choices": [
+            "They are identical; pick by logo preference",
+            "Rollouts is for teams without GitOps; Flagger requires Argo CD",
+            "Flagger works with existing Deployments and shifts traffic at the mesh/ingress layer it integrates with (a natural fit for a Flux-managed fleet), while Argo Rollouts replaces the workload controller itself (Rollout resource) and pairs natively with Argo CD — choose by which layer you want to own traffic and how much workload migration you accept",
+            "Only one of them supports automatic rollback (the other cannot)"
+          ],
+          "answer": 2,
+          "why": "Both do metric-driven canaries with rollback; the real difference is architectural placement — ingress/mesh-level shifting around untouched Deployments (Flagger) versus a workload-controller replacement (Rollouts). The Flux context makes Flagger's model the lower-friction default; an Argo CD shop often prefers Rollouts' integration.",
+          "hint": "Choose progressive delivery by the layer it controls, not by feature lists.",
+          "objectives": [
+            "Progressive Delivery — Flagger vs Argo Rollouts placement"
+          ],
+          "mins": 3
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "gitops-helm-charts",
+      "title": "Charts as Contracts: Structure, Values & Templates",
+      "concepts": [
+        "A chart is a package with a public interface. Chart.yaml declares identity (name, version, appVersion, dependencies), values.yaml publishes the configuration surface, templates/ holds the rendering code, and charts/ holds vendored dependencies. Consumers — humans in a terminal, Argo CD, Flux's helm-controller — all interact with the chart through that interface, so everything inside it is effectively an API: renaming a value key is a breaking change deserving a major chart version bump.",
+        "The values system is deliberately layered: chart defaults are the floor, a parent chart can set subchart values under the subchart's name key, then user-supplied -f files in order, then --set flags at the top. Templates must be written against that contract: use .Values paths that exist in defaults (or guard with defaults via the default function / required for the truly mandatory), because a missing key renders as nil and fails in confusing places. values.schema.json upgrades the contract to a checked one — types, required fields, and patterns validated before a single template renders.",
+        "Templating discipline is mostly about restraint. Named templates in _helpers.tpl single-source the fragments that must agree everywhere — full resource names, the standard label set, image references. include (not template) is the call form, because it returns a string that nindent/quote can pipe into place. Conditionals should gate whole features (an optional ingress, a PDB) rather than sprinkle micro-branches through every field; a chart whose templates read like a program is a chart asking to be split into a library chart or simplified.",
+        "Labels deserve their own paragraph because they are identity in Kubernetes: the standard app.kubernetes.io/* labels aid tooling, but selector labels (matchLabels) bind controllers to pods immutably. Helm's chart guide is blunt — selectors must not contain values that change between releases (chart version is the classic offender via the helm.sh/chart label, which belongs in metadata labels, never in selectors). Violations do not fail when written; they fail on the second upgrade, in production, as immutable-field errors.",
+        "Dependencies complete the contract: declared with repository or OCI references and version ranges in Chart.yaml, resolved into Chart.lock, and vendored by helm dependency build. Subchart values are namespaced (set under the subchart's key), global values exist for the rare cross-chart setting, and library charts (type: library) share template code without installing resources. The release discipline ties it together: chart version bumps on any content change, appVersion describes the payload, and OCI registries make charts first-class artifacts that can be signed and policy-checked like images."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "myapp/\n├── Chart.yaml          # apiVersion: v2, version: 1.4.2, appVersion: \"2.31.0\"\n├── Chart.lock          # committed — the reproducible dependency record\n├── values.yaml         # the public configuration surface (defaults)\n├── values.schema.json  # types/required — fails bad input before render\n├── charts/             # vendored dependencies (from dependency build)\n└── templates/\n    ├── _helpers.tpl    # define \"myapp.fullname\" / \"myapp.labels\"\n    ├── deployment.yaml # {{- include \"myapp.labels\" . | nindent 4 }}\n    ├── service.yaml    # selectors use STABLE labels only — never chart version\n    └── ingress.yaml    # {{- if .Values.ingress.enabled }} ... {{- end }}\n\n# Verify the wiring: render with a non-default value, diff the output\n# helm template rel ./myapp -f staging.yaml | grep image:"
+      },
+      "pitfalls": [
+        "Advertising values in values.yaml that no template consumes",
+        "Putting the helm.sh/chart (version-bearing) label inside a Deployment selector",
+        "Editing vendored charts/ content instead of the dependency declaration + lock"
+      ],
+      "try_it": "Take any chart you have: run helm lint and helm template with two different values files and diff them. Then audit — list every key in values.yaml and grep the templates for each; fix or delete every unwired key, and add a values.schema.json requiring the two most dangerous keys."
+    },
+    {
+      "domain_id": "gitops-helm-releases",
+      "title": "Releases Have a Lifecycle: Upgrade, Roll Back, Recover",
+      "concepts": [
+        "A release is state: a named record in a namespace holding the chart, the values used, and every revision's rendered manifests (stored as Secrets/ConfigMaps by the driver). helm list/history/status are reads of that record, and every operational verb — upgrade, rollback, uninstall — is a transition on it. Reasoning about releases as versioned state (rather than as 'the time we ran a command') is what makes the failure modes legible.",
+        "Upgrade is a diff-and-apply: Helm renders the new revision, computes changes against the live objects, and applies them — in Helm 4 by server-side apply for new releases, which records field ownership with the API server and turns multi-manager conflicts into explicit errors instead of silent stomps. kstatus-based readiness watches actual resource conditions (Deployment available, Job complete) rather than sleeping fixed intervals. Releases created under Helm 3 keep client-side apply on upgrade until deliberately migrated, so a fleet can contain both modes — debugging starts by knowing which mode the release is in.",
+        "Failure handling is designed, not improvised: --wait makes Helm watch readiness and report failure instead of declaring victory at apply-time; --atomic/--rollback-on-failure (Helm 4's renamed flag) automatically returns to the last good revision when the upgrade fails; and a manual helm rollback <release> <revision> remains the recovery verb for a failed non-atomic release. Crucially, rollback is a new revision copying an old one — history is append-only, so forensics survive the recovery.",
+        "Hooks extend the lifecycle at defined points (pre/post install, upgrade, delete, rollback) with weights ordering multiple hooks and delete policies governing cleanup. Migration Jobs are the canonical pre-upgrade hook — with the caveats that hooks run outside the release's managed set (hence delete policies matter), a failing hook fails the release, and hook ordering relative to the main apply must be reasoned about (a migration that needs the new schema's table cannot be a pre-hook for the release that creates it).",
+        "Release hygiene at scale is pipeline work: lint and template in CI across the values matrix, kubeconform (or equivalent) validating rendered output against cluster schemas, chart-testing spinning real installs into an ephemeral cluster, and — in GitOps fleets — the release verbs delegated to controllers (helm-controller, Argo CD) whose remediation settings (retry counts, rollback on failure, cleanup-on-fail) are the same lifecycle decisions declared as configuration instead of runbook memory."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "$ helm upgrade --install shop ./shop -n prod -f prod-values.yaml \\\n    --wait --rollback-on-failure --history-max 10\nRelease \"shop\" has been upgraded. Happy Helming!\n\n$ helm history shop -n prod\nREVISION  UPDATED                   STATUS      CHART      APP VERSION\n7         Mon 09:12 ...             superseded  shop-1.4.1 2.31.0\n8         Tue 14:03 ...             deployed    shop-1.4.2 2.31.1\n\n$ helm rollback shop 7 -n prod     # recovery = NEW revision 9, copying 7\nRollback was a success!\n\n# The failing hook that blocked it all — check delete policy:\n# annotations: \"helm.sh/hook\": pre-upgrade\n#              \"helm.sh/hook-delete-policy\": before-hook-creation,hook-succeeded"
+      },
+      "pitfalls": [
+        "Upgrading without --wait and calling 'applied' the same as 'healthy'",
+        "Pruning release history so aggressively that no rollback target survives",
+        "Hook Jobs with no delete policy, accumulating and colliding across releases"
+      ],
+      "try_it": "In a local cluster (kind/minikube): install a chart, break an upgrade deliberately (bad image tag), and recover three ways — manual rollback, --rollback-on-failure, and uninstall/reinstall — timing each and listing what each preserves or destroys. Then add a pre-upgrade migration hook with a delete policy and upgrade twice."
+    },
+    {
+      "domain_id": "gitops-principles",
+      "title": "The Operating Model: Desired State, Pull & Reconciliation",
+      "concepts": [
+        "GitOps starts from a redefinition of where truth lives: not in the cluster (mutable, drift-prone, unaudited) but in Git — declarative manifests that describe the entire desired state, versioned, reviewed, and immutable per commit. The OpenGitOps principles formalize it: declarative, versioned and immutable, pulled automatically, continuously reconciled. Each principle kills a class of operational failure: no snowflake state, no unreviewed change, no credential sprawl, no silent drift.",
+        "The pull model is the security and reliability core. A software agent inside the cluster (Argo CD's controllers, Flux's toolkit) watches the repository and converges the cluster toward it. CI's job shrinks to building and publishing artifacts and proposing desired-state changes (PRs that bump tags/digests); nothing outside the cluster holds write credentials to it, no inbound connections pierce the firewall, and the agent's permissions are scoped to exactly what it manages — a radically smaller blast radius than the push-era cluster-admin kubeconfig in a CI secret.",
+        "Reconciliation is continuous, which changes the meaning of every out-of-band action: manual changes are drift, and drift is either temporary (self-heal reverts it) or a signal (the change was right and must be written back to Git). Healthy GitOps cultures treat the write-back as part of the incident fix, and use drift visibility operationally — an OutOfSync alert is often the first indicator of tampering, a failing dependency, or a half-finished emergency change.",
+        "Promotion is where the model's elegance pays: environments are directories/branches/clusters described in the config repository, an artifact is built once and identified by digest, and 'promote to prod' is a pull request changing a digest in the production path — reviewed, attributable, and revertible with git revert. Rollback is therefore not a special procedure; it is the same mechanism run backwards, which is why GitOps rollbacks tend to work during incidents instead of being discovered broken during them.",
+        "The model's boundaries matter as much as its core: secrets are represented as ciphertext or references (never plaintext), stateful data itself is not 'in Git' (its operators, configuration, and backup policy are), and bootstrapping is a solved-once problem (install the agent + point it at the repo that describes everything, including the agent's own configuration — from then on the system manages itself, app-of-apps/ApplicationSets or Flux's bootstrap kustomization closing the loop)."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "THE LOOP (pull model, continuously running):\n\n  git push / PR merge ──► GitOps repo (desired state, digests)\n                              │  agent polls / webhook\n                              ▼\n                     In-cluster agent (Argo CD / Flux)\n                       diff(desired, live) ──► apply gap\n                              │\n                              ▼\n                        Cluster (live state)\n                              │\n              drift detected ─┴─► self-heal ──► back to desired\n              drift INTENDED ───► write the change back to Git\n\nCI's only powers: build artifact → publish digest → open a PR.\nCluster credentials never leave the cluster."
+      },
+      "pitfalls": [
+        "Treating GitOps as 'CI that applies YAML' — no agent, no reconciliation, no drift story",
+        "Emergency changes left uncommitted, then surprise when self-heal reverts them",
+        "Rebuilding artifacts per environment instead of promoting one digest"
+      ],
+      "try_it": "Diagram your current delivery path honestly: where do cluster credentials live, what happens between deploys if someone edits the cluster by hand, and how is a rollback performed? Then mark each gap against the four OpenGitOps principles and write the smallest change that closes the worst gap."
+    },
+    {
+      "domain_id": "gitops-argocd",
+      "title": "Argo CD in Practice: Applications, Policies & Fleets",
+      "concepts": [
+        "The Application resource is Argo CD's atom: source (a Git repo path, a Helm chart, an OCI artifact, optionally Kustomize/Jsonnet overlays), destination (cluster + namespace), and sync policy. Its two status axes must be read independently — sync status (Synced/OutOfSync: does live match the declared desired state?) and health (Healthy/Progressing/Degraded: do the resources work, per Argo CD's resource health assessment?). An app can be Synced and Degraded (faithfully deployed a broken thing) or OutOfSync and Healthy (running fine, drifted from Git) — each pairing demands a different response.",
+        "Sync policy is where operational intent is declared: automated sync (apply on change), prune (delete resources removed from Git), and selfHeal (revert manual drift) are independent switches with independent risk profiles, and syncOptions refine behavior — CreateNamespace, ServerSideApply, PruneLast (drain workloads before removing their scaffolding), FailOnSharedResource. RespectIgnoreDifferences and ignoreDifferences entries settle the legitimate exceptions: fields owned by other controllers (HPA replicas, cert-manager-injected annotations) are declared, not fought.",
+        "Ordering and wave semantics handle the multi-resource reality: sync waves (the argocd.argoproj.io/sync-wave annotation) sequence phases (CRDs and namespaces low, workloads higher), PreSync/PostSync hooks run Jobs at the edges, and health assessment gates progression — a rollout that 'applies everything at once and hopes' is replaceable with waves that install foundations, wait for health, then proceed.",
+        "Fleets are generated, not written: ApplicationSets pair a template with generators — cluster (every registered cluster, values from its metadata), git (directories or files in a repo become apps), list, and matrix/merge combinations — so 'deploy the platform stack to every cluster labeled region=eu' is one object, and adding a cluster is registering it, not authoring YAML. The app-of-apps pattern remains the lighter-weight bootstrap: one root Application whose source is a directory of Application manifests, excellent for a platform repo owned by one team.",
+        "Multi-tenancy and safety are Project-shaped: an AppProject restricts which repos may be sourced, which clusters/namespaces may be targeted, and which resource kinds are allowed, with project roles bound to SSO groups. Combined with sync windows (deny windows around freezes or business peaks) and the audit trail of who synced what (UI/API actions are authenticated and logged, unlike anonymous kubectl), Projects are how Argo CD serves many teams on shared clusters without shared blast radius."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata:\n  name: shop-prod\n  annotations:\n    argocd.argoproj.io/sync-wave: \"10\"        # after platform (wave 0)\nspec:\n  project: commerce                            # bounds repos/destinations\n  source:\n    repoURL: https://git.example.com/gitops.git\n    targetRevision: main\n    path: apps/shop/prod                       # digest-pinned values here\n  destination: { server: https://kubernetes.default.svc, namespace: shop }\n  syncPolicy:\n    automated: { prune: true, selfHeal: true }\n    syncOptions: [CreateNamespace=true, ServerSideApply=true]\n    retry: { limit: 5, backoff: { duration: 10s, factor: 2, maxDuration: 3m } }\n  ignoreDifferences:                             # HPA owns this field — treaty\n  - group: apps, kind: Deployment, name: shop\n    jsonPointers: [/spec/replicas]"
+      },
+      "pitfalls": [
+        "Reading only the sync badge and ignoring health (or vice versa)",
+        "Enabling prune fleet-wide by default instead of per-application with review",
+        "Fighting another controller over a field instead of declaring ignoreDifferences or removing the field from Git"
+      ],
+      "try_it": "In a lab cluster: create two Applications (one plain manifests, one Helm-sourced), break each differently (drift a live field by hand; push a bad image tag), and practice the responses — self-heal the drift, read health vs sync correctly, and roll the bad release back with a git revert. Finish by generating both from one ApplicationSet."
+    },
+    {
+      "domain_id": "gitops-flux",
+      "title": "Flux in Practice: The Toolkit Model",
+      "concepts": [
+        "Flux is deliberately not one controller: the GitOps Toolkit splits the work among source-controller (acquire and snapshot artifacts), kustomize-controller (build and apply Kustomizations), helm-controller (reconcile HelmReleases), notification-controller (alerts and event forwarding), and the image controllers (reflector + automation). Each is a Kubernetes controller watching its own custom resources, so Flux feels less like a product you log into and more like an extension of the cluster's own reconciliation fabric — status lives in resource conditions and events, inspected with kubectl and the flux CLI.",
+        "Sources are versioned inputs: a GitRepository is not 'a repo the controller reads sometimes' but a snapshot with a concrete revision (branch@sha1) and an artifact other resources reference. OCIRepository does the same for OCI artifacts; HelmRepository indexes chart repositories; Bucket covers object storage. This indirection is the debuggability story: when an app is stale, the first question is mechanical — what revision does the source hold, and is it fresh? — before any application debugging begins.",
+        "Kustomization is the apply engine: it builds the referenced path with kustomize (bases/overlays, patches), performs postBuild variable substitution, applies with server-side apply, prunes resources that left the build (when prune is on), runs healthChecks, and respects dependsOn ordering between kustomizations. Layering falls out naturally: a platform kustomization (CRDs, controllers, namespaces) that apps depend on, each app kustomization owned by its team with prune scoped to its own apply-set.",
+        "HelmRelease brings Helm under the same discipline: chart reference (HelmRepository chart + version constraint, or OCI/Git-sourced), values merged from inline values and ordered valuesFrom sources, and install/upgrade remediation declared as data (retries, rollback on failure, cleanup of failed releases). The helm-controller performs the release inside the cluster — no engineer or pipeline runs helm with cluster credentials — and its status conditions expose the release state and any remediation history.",
+        "Image automation closes the loop the GitOps way: image-reflector-controller scans configured registries and records available tags; ImagePolicy objects select among them (semver ranges, alphabetical/numerical ordering, filters); image-automation-controller writes the selected tag back into the GitOps repository as a commit. The cluster proposes nothing to itself — Git changes first, reconciliation follows — and the control points are the policies (how new may a tag be?) and the target (automation branch for staging, reviewed PRs for production)."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "apiVersion: source.toolkit.fluxcd.io/v1\nkind: GitRepository\nmetadata: { name: fleet, namespace: flux-system }\nspec: { interval: 1m, url: https://github.com/example/fleet.git,\n        ref: { branch: main } }\n---\napiVersion: kustomize.toolkit.fluxcd.io/v1\nkind: Kustomization\nmetadata: { name: apps, namespace: flux-system }\nspec:\n  interval: 5m, path: ./apps/prod, prune: true\n  sourceRef: { kind: GitRepository, name: fleet }\n  dependsOn: [{ name: platform }]            # CRDs/controllers first\n  healthChecks: [{ apiVersion: apps/v1, kind: Deployment,\n                   name: shop, namespace: shop }]\n# Debug order: flux get sources git → flux get ks → flux get hr\n# (source freshness FIRST, then consumers)"
+      },
+      "pitfalls": [
+        "Debugging applications before checking whether the source artifact is fresh",
+        "One monolithic kustomization for the whole fleet (no dependsOn layering, one giant prune scope)",
+        "Letting image automation write straight to production without policy limits or a review gate"
+      ],
+      "try_it": "Bootstrap Flux into a lab cluster (flux bootstrap or install), deliver one app via Kustomization and one via HelmRelease, then stage a failure: break the Git credentials and observe the staleness pattern — which conditions change, which stay green, and what alert (notification-controller) would have caught it."
+    },
+    {
+      "domain_id": "gitops-security-delivery",
+      "title": "The Sharp Edges: Secrets, Policy & Progressive Release",
+      "concepts": [
+        "Secrets in a GitOps world must satisfy two masters: Git is the source of truth, and Git must never contain plaintext. Three mature patterns divide the space. SOPS encrypts values in place (file structure and keys stay readable, diffs stay reviewable) with age or cloud-KMS recipients, and Flux decrypts during apply. Sealed Secrets encrypts whole Secret objects with the cluster's public key — anyone can seal, only the controller unseals, and strict scope binds ciphertext to a namespace+name. External Secrets pulls from a vault at runtime via references, keeping Git entirely free of even ciphertext, at the cost of a runtime dependency. The choice hinges on rotation cadence, audit needs, and bootstrap (a cluster that must self-start offline leans SOPS/Sealed; a vault-centric enterprise leans External).",
+        "Key custody is the unglamorous core control: a SOPS age key on one laptop, an unbacked-up Sealed Secrets key (lose it and every sealed secret must be re-created from its plaintext source), or a vault dependency with no break-glass path — each is a single point of failure wearing a security costume. Managed KMS recipients, documented custody and rotation, and tested recovery (prove you can decrypt/re-seal in a drill) are the difference between encryption as architecture and encryption as decoration.",
+        "Policy as code (Kyverno, and its CEL-native siblings) follows the same delivery model: policies are YAML in Git, delivered by the GitOps agent, and — critically — rolled out like risky code. Validate and test in CI against the organization's real manifests, ship in audit mode to enumerate actual violations via policy reports, remediate or grant expiring PolicyExceptions, then enforce. Ordering matters with GitOps specifics too: policies must exempt (or carefully include) the GitOps controllers' own namespaces, or the enforcer deadlocks the delivery system that deploys the enforcer.",
+        "Progressive delivery separates the deploy event from the release decision. Argo Rollouts replaces the Deployment controller: a Rollout resource runs canary or blue-green strategies with step-wise traffic weights, pauses, and AnalysisTemplates that query metric providers and pass/fail the rollout automatically, aborting and rolling back on failure. Flagger keeps ordinary Deployments and orchestrates traffic at the ingress/mesh layer, integrating with Flux events and approvals. Either way, the design artifacts are the same: which metrics veto a release (error rate, p99 latency, saturation, a business KPI), what thresholds, and how long each step observes before promotion.",
+        "Wiring it together is the capstone judgment: a change flows PR → GitOps reconcile (Argo CD or Flux applies it safely) → progressive controller releases it gradually under metric surveillance → policy and secret systems constrain it throughout. The failure modes compose too (a policy blocking the canary's new pods looks like an analysis failure), so the operator's skill is reading the whole chain — source freshness, sync status, rollout analysis, policy reports — as one system with one goal: change that is boring to ship and quick to reverse."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "# AnalysisTemplate — the canary's veto, declared before release\napiVersion: argoproj.io/v1alpha1\nkind: AnalysisTemplate\nmetadata: { name: error-budget }\nspec:\n  args: [{ name: service }]\n  metrics:\n  - name: error-rate\n    interval: 1m, count: 5, successCondition: result[0] <= 0.02\n    failureLimit: 1\n    provider:\n      prometheus:\n        address: http://prometheus.monitoring:9090\n        query: |\n          sum(rate(http_requests_total{svc=\"{{args.service}}\",\n            code=~\"5..\"}[2m])) /\n          sum(rate(http_requests_total{svc=\"{{args.service}}\"}[2m]))\n# Canary: 10% → analysis gate → 50% → analysis gate → 100%\n# Failure at any gate: automatic rollback to the stable ReplicaSet."
+      },
+      "pitfalls": [
+        "An only-copy encryption key (SOPS age key / Sealed Secrets key) with no custody, backup, or recovery drill",
+        "Flipping a new Kyverno policy straight to enforce across the fleet",
+        "Canary steps on a timer with no analysis — staged exposure mistaken for progressive delivery"
+      ],
+      "try_it": "End-to-end drill in a lab cluster: seal or SOPS-encrypt one secret into Git and consume it from an app; add a Kyverno policy in audit, read its report against your manifests, then enforce; finally run a Rollout/Flagger canary with an analysis template and deliberately inject errors to watch the automatic rollback fire."
+    }
+  ],
+  "labs": [
+    {
+      "id": "helm-gitops-lab1",
+      "domain_id": "gitops-helm-charts",
+      "title": "Chart contract audit: wire every value, lock every dependency",
+      "objective": "Take a working chart and make its configuration surface honest and reproducible.",
+      "steps": [
+        "Render the chart with helm template using default values and save the output",
+        "Change three documented values via -f overrides and diff the renders; identify any value that changes nothing",
+        "Add a values.schema.json covering the changed keys (types, one required field) and re-render with an invalid value to see it fail",
+        "Inspect Chart.yaml dependencies; run helm dependency build from the committed Chart.lock on a clean checkout",
+        "Grep templates to confirm no selector uses a version-bearing label",
+        "Write the audit findings and fixes into the chart's README notes"
+      ],
+      "checks": [
+        "Every values key exercised produces a visible render change (or is removed/documented as internal)",
+        "Invalid values fail at schema validation before rendering",
+        "A clean-checkout build from Chart.lock reproduces the identical rendered output"
+      ]
+    },
+    {
+      "id": "helm-gitops-lab2",
+      "domain_id": "gitops-argocd",
+      "title": "Stand up Argo CD GitOps with drift and rollback drills",
+      "objective": "Deliver an app through Argo CD, then prove self-healing and git-revert rollback both work.",
+      "steps": [
+        "Install Argo CD into a lab cluster and register a Git repo containing a small app",
+        "Create an Application with automated sync; enable selfHeal but leave prune off initially",
+        "Verify the app syncs and reports Healthy; record the sync/health states",
+        "kubectl-edit a live field (replicas) and watch self-heal revert it; note the event trail",
+        "Commit a bad image tag; when the app degrades, perform the rollback as a git revert and watch recovery",
+        "Enable prune for this app only, delete a manifest from Git, and confirm only that resource is removed"
+      ],
+      "checks": [
+        "Manual drift is reverted by self-heal without human sync",
+        "The bad release is undone by reverting Git (not by cluster edits) and health returns",
+        "Prune removes exactly the resources deleted from Git and nothing else"
+      ]
+    },
+    {
+      "id": "helm-gitops-lab3",
+      "domain_id": "gitops-security-delivery",
+      "title": "Secrets + policy + canary: the guarded release",
+      "objective": "Ship one change through encrypted secrets, an enforced policy, and a metric-gated canary.",
+      "steps": [
+        "Encrypt an app secret with SOPS (age) or seal it; commit only ciphertext to the GitOps repo",
+        "Configure the GitOps agent (Flux decryption or Sealed Secrets controller) and verify the app receives the secret",
+        "Add a Kyverno policy (require resource limits) in audit mode; read the policy report for your app",
+        "Fix the app's manifests, flip the policy to enforce, and confirm a non-compliant test pod is rejected",
+        "Deploy a new version behind Argo Rollouts or Flagger with an error-rate AnalysisTemplate",
+        "Inject errors into the canary and observe automatic rollback; then run a clean canary to full promotion"
+      ],
+      "checks": [
+        "No plaintext secret exists anywhere in the repository (grep-verified)",
+        "The policy blocks a deliberately non-compliant workload in enforce mode",
+        "The failing canary rolls back automatically on analysis failure; the clean canary promotes"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "helm-gitops-sim-1",
+      "title": "Values that silently do nothing",
+      "kind": "troubleshoot",
+      "domain_id": "gitops-helm-charts",
+      "difficulty": 1,
+      "brief": "Helm Charts — Structure, Values, Templates & Dependencies in practice. A user sets image.tag in their values file but the deployed image never changes. Inspection shows the template hardcodes the image string and only uses .Values for replicas — the documented value was never wired into any template.",
+      "steps": [
+        {
+          "symptom": "A user sets image.tag in their values file but the deployed image never changes. Inspection shows the template hardcodes the image string and only uses .Values for replicas — the documented value was never wired into any template.",
+          "evidence": [
+            [
+              "Values that silently do nothing",
+              "What is the chart-authoring lesson?"
+            ],
+            [
+              "hint",
+              "A value that no template reads is a promise the chart breaks."
+            ]
+          ],
+          "options": [
+            "Users should read the templates before setting values",
+            "Every value advertised in values.yaml (and the chart's README/values schema) must actually be consumed by a template — audit with helm template + grep, and consider values.schema.json so misspelled or unused keys fail loudly instead of silently",
+            "The image tag should be set with --set at install time only",
+            "Helm caches the old image; a reinstall is required for tag changes"
+          ],
+          "correct": 1,
+          "explain": "Silent no-op configuration is a chart bug: the value exists, the template ignores it. Rendering the chart with different values (helm template) and diffing is the author's test; a values schema turns user typos into errors too. Precedence lectures miss the point — no precedence fixes an unwired key."
+        },
+        {
+          "symptom": "A chart templates its Deployment selector matchLabels from .Values.releaseLabel, which a team changed between releases. The upgrade now fails: the field is immutable, and the old pods are orphaned from the new ReplicaSet.",
+          "evidence": [
+            [
+              "Selector that breaks upgrades",
+              "What rule did the chart violate?"
+            ],
+            [
+              "hint",
+              "Some fields are load-bearing identity — templates must not move them."
+            ]
+          ],
+          "options": [
+            "Deployments should be deleted and recreated on every upgrade",
+            "The values file should be locked so teams cannot edit it",
+            "Selectors should include the chart version so each release is unique",
+            "Selector labels are identity, not configuration: they must be stable across releases (chart-managed standard labels like app.kubernetes.io/name + instance), never derived from user-changeable values — Helm's own chart best practices call this out explicitly"
+          ],
+          "correct": 3,
+          "explain": "Selectors bind a controller to its pods permanently; Kubernetes forbids changing them in place. Templating them from mutable values guarantees a future immutable-field failure or orphaned workloads. Versioned selectors make the orphaning systematic instead of accidental."
+        },
+        {
+          "symptom": "Labels are constructed inline, slightly differently, in nine templates: one omits the managed-by label, another orders keys differently and breaks a GitOps diff, and a rename requires editing all nine.",
+          "evidence": [
+            [
+              "Helper soup in every template",
+              "What is the Helm-idiomatic structure?"
+            ],
+            [
+              "hint",
+              "Repeated markup in templates is what helpers exist to absorb."
+            ]
+          ],
+          "options": [
+            "Define the label block once as a named template in _helpers.tpl and include it everywhere (include \"chart.labels\" . | nindent 4) so one definition serves every manifest",
+            "Copy the correct block into a shared values key as a string",
+            "Generate the manifests once and stop templating them",
+            "Accept small differences; YAML key order never matters"
+          ],
+          "correct": 0,
+          "explain": "Named templates exist to single-source repeated fragments, and include (unlike template) returns a string that pipelines like nindent can place correctly. String-in-values hacks fight the type system; giving up templating throws away the chart."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Silent no-op configuration is a chart bug: the value exists, the template ignores it.",
+      "points": 30
+    },
+    {
+      "id": "helm-gitops-sim-2",
+      "title": "Failed upgrade, half-applied release",
+      "kind": "troubleshoot",
+      "domain_id": "gitops-helm-releases",
+      "difficulty": 2,
+      "brief": "Helm Release Management — Install, Upgrade, Rollback, Hooks & Chart Testing in practice. An upgrade fails midway (one Deployment's new image never becomes ready). Without atomic mode, the release sits in a failed state with some resources on the new version and some on the old, and the next upgrade attempt conflicts with the mess.",
+      "steps": [
+        {
+          "symptom": "An upgrade fails midway (one Deployment's new image never becomes ready). Without atomic mode, the release sits in a failed state with some resources on the new version and some on the old, and the next upgrade attempt conflicts with the mess.",
+          "evidence": [
+            [
+              "Failed upgrade, half-applied release",
+              "What should the release process have used, and what is the recovery now?"
+            ],
+            [
+              "hint",
+              "Recover through the release history, not around it."
+            ]
+          ],
+          "options": [
+            "--rollback-on-failure/--atomic behavior for future upgrades so failures self-revert; for the current release, helm rollback to the last deployed revision, then fix forward — a rollback creates a clean new revision from the known-good state",
+            "Delete the release with helm uninstall and reinstall from scratch",
+            "Manually kubectl-edit each resource back to the old version",
+            "Retry the same upgrade until it succeeds"
+          ],
+          "correct": 0,
+          "explain": "A failed non-atomic upgrade is a split-brain release. Rollback is the supported return to a coherent revision (uninstall/reinstall destroys history and any stateful resources; manual edits fight the release record). Atomic mode prevents recurrence by making the failure self-cleaning."
+        },
+        {
+          "symptom": "A pre-upgrade hook Job runs database migrations. It has no hook-delete-policy, so old completed hook Jobs accumulate, and one with the same name from a failed run blocks a later upgrade's hook from starting.",
+          "evidence": [
+            [
+              "Migration job that runs forever after",
+              "What is the hook-hygiene fix?"
+            ],
+            [
+              "hint",
+              "Hooks are guests in the cluster — the chart must tell them when to leave."
+            ]
+          ],
+          "options": [
+            "Give the migration Job a random name each release via the release timestamp",
+            "Run migrations from the application container instead",
+            "Hooks delete themselves automatically after a day",
+            "Set the hook delete policy (for example hook-succeeded, or before-hook-creation so a stale hook is removed before the new one is created) — hook resources live outside release management and must clean up after themselves by annotation"
+          ],
+          "correct": 3,
+          "explain": "Helm deliberately does not manage hook resources like release resources; the annotation-driven delete policies are the mechanism provided. Random names hide the leak rather than closing it (and break log/audit trails), and time-based deletion does not exist."
+        },
+        {
+          "symptom": "After moving a release to Helm 4, upgrades report field-ownership conflicts: the cluster's GitOps controller and Helm both claim the same fields on a shared resource, because the resource was previously applied client-side and by the controller.",
+          "evidence": [
+            [
+              "SSA conflict with the GitOps controller",
+              "What does Helm 4 change here, and what is the safe path?"
+            ],
+            [
+              "hint",
+              "A conflict message is the system finally telling the truth about ownership."
+            ]
+          ],
+          "options": [
+            "Disable server-side apply permanently to silence the errors",
+            "Helm 4 defaults new installs to server-side apply, which tracks field ownership in the API server — conflicts become explicit instead of silent overwrites; resolve by deciding a single field owner per resource (one tool manages it), using --server-side/--force-conflicts only as a deliberate, reviewed takeover for existing releases",
+            "Let both tools keep writing; last writer wins is acceptable",
+            "Delete and recreate the resource nightly to reset ownership"
+          ],
+          "correct": 1,
+          "explain": "SSA's value is making ownership visible: the conflict is information that two managers claim one object. The engineering answer is a single-writer decision per resource; forcing conflicts as a reflex recreates the silent-overwrite era with extra steps."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: A failed non-atomic upgrade is a split-brain release.",
+      "points": 30
+    },
+    {
+      "id": "helm-gitops-sim-3",
+      "title": "CI pushes with cluster-admin",
+      "kind": "troubleshoot",
+      "domain_id": "gitops-principles",
+      "difficulty": 2,
+      "brief": "GitOps Principles — Declarative Desired State, Pull Model & Drift in practice. A pipeline holds a cluster-admin kubeconfig as a CI secret and kubectl-applies on every merge. A security review flags it: the CI system is internet-facing, the credential is all-powerful and long-lived, and nothing heals drift between deploys.",
+      "steps": [
+        {
+          "symptom": "A pipeline holds a cluster-admin kubeconfig as a CI secret and kubectl-applies on every merge. A security review flags it: the CI system is internet-facing, the credential is all-powerful and long-lived, and nothing heals drift between deploys.",
+          "evidence": [
+            [
+              "CI pushes with cluster-admin",
+              "What does the GitOps model change?"
+            ],
+            [
+              "hint",
+              "Remove the powerful credential; let the cluster pull its own future."
+            ]
+          ],
+          "options": [
+            "Rotate the kubeconfig more often and keep pushing",
+            "Move to the pull model: CI only builds artifacts and updates desired state in Git; an in-cluster agent (Argo CD/Flux) pulls and reconciles — CI loses cluster credentials entirely, and drift between deploys is continuously corrected",
+            "Restrict the CI secret to business hours",
+            "Keep push, but add a nightly drift-report email"
+          ],
+          "correct": 1,
+          "explain": "The pull model removes the credential class entirely (nothing outside the cluster can write to it) and replaces deploy-time application with continuous reconciliation. Rotation shrinks exposure of a credential that should not exist; reports observe drift without healing it."
+        },
+        {
+          "symptom": "During an incident, an engineer kubectl-scales a deployment to survive the night — the right call. By morning, the GitOps agent has quietly scaled it back to the Git-declared value and the incident recurs in the standup demo.",
+          "evidence": [
+            [
+              "The 2 a.m. kubectl fix",
+              "What is the correct completion of that emergency fix?"
+            ],
+            [
+              "hint",
+              "In GitOps, a fix that is not committed is a fix on loan."
+            ]
+          ],
+          "options": [
+            "Disable the agent permanently for that application",
+            "Set the agent to manual sync for everything",
+            "Blame the agent and pin the old version",
+            "Write the change back into Git (commit/PR the new replica count, or the autoscaling decision that supersedes it) — under reconciliation, any state not in Git is temporary by design; the agent did its job, the process did not finish"
+          ],
+          "correct": 3,
+          "explain": "Continuous reconciliation guarantees: desired state in Git wins. Emergency changes are legitimate — and incomplete until they are committed, because the system's memory is the repository. Disabling sync/manual modes trade a process gap for permanent drift risk."
+        },
+        {
+          "symptom": "Staging runs image tag 1.4.2 built from commit A. Promotion to production triggers a fresh CI build of the same commit, producing a different digest (rebuilt layers, new timestamps), and prod behaves subtly differently.",
+          "evidence": [
+            [
+              "Promotion by rebuild",
+              "What promotion model does GitOps require?"
+            ],
+            [
+              "hint",
+              "Ship the tested bits; promote by reference, never by reconstruction."
+            ]
+          ],
+          "options": [
+            "Rebuild with caching so the digest usually matches",
+            "Accept small differences; same commit means same software",
+            "Promote by copying staging's cluster state with kubectl get -o yaml",
+            "Promote the artifact, not the source: build once, record the immutable digest, and promote by changing the digest/tag in the production environment's Git config (a PR) — the exact bits validated in staging are the bits that run in production"
+          ],
+          "correct": 3,
+          "explain": "Rebuilds are not bit reproducible in general, so 'same source' is not 'same artifact'. Digest-pinned promotion through Git makes environments differ only in declared config, and makes prod's contents provable from the commit history."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: The pull model removes the credential class entirely (nothing outside the cluster can write to it) and replaces deploy-time application with continuous reconciliation.",
+      "points": 30
+    },
+    {
+      "id": "helm-gitops-sim-4",
+      "title": "OutOfSync forever on one field",
+      "kind": "troubleshoot",
+      "domain_id": "gitops-argocd",
+      "difficulty": 3,
+      "brief": "Argo CD — Applications, Sync Policies, App of Apps & Projects in practice. An Application shows perpetually OutOfSync because the cluster's HPA keeps changing spec.replicas while Git declares replicas: 3 — Argo CD and the HPA fight over the same field, and every sync flips the count back.",
+      "steps": [
+        {
+          "symptom": "An Application shows perpetually OutOfSync because the cluster's HPA keeps changing spec.replicas while Git declares replicas: 3 — Argo CD and the HPA fight over the same field, and every sync flips the count back.",
+          "evidence": [
+            [
+              "OutOfSync forever on one field",
+              "What is the principled resolution?"
+            ],
+            [
+              "hint",
+              "One field, one owner — treaty, not escalation."
+            ]
+          ],
+          "options": [
+            "Choose one owner for the field: remove replicas from the Git-declared manifest (let the HPA own it) or use ignoreDifferences for that JSON pointer — the anti-pattern is two controllers managing one field",
+            "Enable selfHeal so Argo CD wins the fight faster",
+            "Set sync to manual so the fight happens only on demand",
+            "Delete the HPA; Git must own every field"
+          ],
+          "correct": 0,
+          "explain": "Field-level dual ownership cannot converge — each reconciliation is the other controller's drift. Removing the field from Git (HPA-owned scaling is a legitimate design) or formally ignoring the difference ends the war by treaty. Faster healing just fights harder."
+        },
+        {
+          "symptom": "With automated prune enabled globally, an engineer renames a directory in Git. Argo CD interprets the old resources as deleted and prunes a production namespace's workloads before the rename is caught in review.",
+          "evidence": [
+            [
+              "Prune deletes the wrong thing",
+              "What controls should have bounded this?"
+            ],
+            [
+              "hint",
+              "Destructive automation gets scoped grants and human review gates."
+            ]
+          ],
+          "options": [
+            "Prune should never exist; deletions should be manual forever",
+            "The fix is a bigger cluster backup",
+            "Prune is a destructive power to grant per-application deliberately (not by blanket default), protected by Projects limiting destinations, PR review that treats path moves as delete+create, and sync windows/PR gates for production — plus resource tracking so only Argo-managed resources are prunable",
+            "Rename operations should be banned in Git"
+          ],
+          "correct": 2,
+          "explain": "Prune is essential (otherwise deleted apps leak forever) and dangerous (deletion follows Git literally). The discipline is scoping and review: per-app opt-in, project boundaries, and reviewers who read renames as deletions. Removing prune trades a bounded risk for guaranteed resource rot."
+        },
+        {
+          "symptom": "A platform team maintains 200 nearly identical Application manifests across 5 clusters; every chart version bump is a 200-file edit, and two clusters were missed last release, silently running old code.",
+          "evidence": [
+            [
+              "Two hundred hand-written Applications",
+              "What is the fleet-scale pattern?"
+            ],
+            [
+              "hint",
+              "When the same object exists 200 times, generate it — don't maintain it."
+            ]
+          ],
+          "options": [
+            "A shell script that regenerates the 200 files on each bump",
+            "Accept the edits; YAML volume builds character",
+            "Merge all clusters into one to reduce the count",
+            "ApplicationSets: one template + a generator (cluster generator over registered clusters, or a git directory generator over app folders) produces and maintains all 200 Applications — a bump edits the template/source once and every generated app converges"
+          ],
+          "correct": 3,
+          "explain": "Generation beats duplication at fleet scale: ApplicationSets keep the generated set continuously in step with the template and the cluster inventory (new cluster registered → its apps appear). A script drifts the moment someone edits its output; the generator owns the set permanently."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Field-level dual ownership cannot converge — each reconciliation is the other controller's drift.",
+      "points": 30
+    },
+    {
+      "id": "helm-gitops-sim-5",
+      "title": "Kustomization applies before its CRDs",
+      "kind": "troubleshoot",
+      "domain_id": "gitops-flux",
+      "difficulty": 2,
+      "brief": "Flux — Source, Kustomize & Helm Controllers, Image Automation in practice. Apps fail at bootstrap: their Kustomization applies custom resources before the separate CRDs Kustomization has finished installing the CRDs, and reconciliation errors until a retry happens to land in the right order.",
+      "steps": [
+        {
+          "symptom": "Apps fail at bootstrap: their Kustomization applies custom resources before the separate CRDs Kustomization has finished installing the CRDs, and reconciliation errors until a retry happens to land in the right order.",
+          "evidence": [
+            [
+              "Kustomization applies before its CRDs",
+              "What is Flux's ordering mechanism?"
+            ],
+            [
+              "hint",
+              "Bootstrap order is a declared dependency, not a lucky retry."
+            ]
+          ],
+          "options": [
+            "Increase the reconciliation interval so retries are faster",
+            "dependsOn between Kustomizations (apps depend on the CRD/platform kustomization) plus healthChecks so a dependency is not just applied but ready before dependents reconcile",
+            "Merge everything into one giant Kustomization",
+            "Apply CRDs manually once with kubectl and move on"
+          ],
+          "correct": 1,
+          "explain": "Flux models ordering declaratively: dependsOn chains reconciliations and health checks gate progression — bootstrap becomes deterministic instead of retry-lottery. Manual pre-application breaks the moment a new cluster bootstraps from Git alone."
+        },
+        {
+          "symptom": "Image automation is configured to commit new tags straight to the production branch and Flux applies within a minute. A broken upstream image reaches prod with no human ever seeing the change, and the postmortem asks why GitOps review did not apply.",
+          "evidence": [
+            [
+              "Image automation that bypasses review",
+              "What are the standard control points?"
+            ],
+            [
+              "hint",
+              "Automate the proposal everywhere; automate the decision only where it's safe."
+            ]
+          ],
+          "options": [
+            "Point automation at a staging environment/branch first (production promotion stays a reviewed PR), constrain ImagePolicy with tight semver ranges and digest pinning for critical services, and use notification-controller alerts on automation commits — automation proposes, policy and review dispose",
+            "Disable image automation; humans should edit tags by hand forever",
+            "Let automation run but hide its commits from history",
+            "Slow Flux's interval to daily so fewer bad images land"
+          ],
+          "correct": 0,
+          "explain": "Automation speed is a dial to set per environment, not a virtue: the same mechanism that makes staging effortless makes unreviewed prod promotion reckless. Policy objects (semver windows, policies per service) exist to encode exactly that judgment."
+        },
+        {
+          "symptom": "A HelmRelease pulls values from a ConfigMap, a Secret, and inline valuesFrom precedence confusion leads the team to believe a value is set that is actually overridden by a later source — the effective values surprise everyone during an incident.",
+          "evidence": [
+            [
+              "HelmRelease values in three places",
+              "What disciplines untangle this?"
+            ],
+            [
+              "hint",
+              "Deterministic precedence you haven't read is indistinguishable from magic."
+            ]
+          ],
+          "options": [
+            "Put every value in every source so one of them is right",
+            "Values precedence is random; restart the controller",
+            "Only inline values are supported in Flux",
+            "Know and document the precedence: valuesFrom sources merge in order with later entries winning, and inline values override all of them; verify the effective set with flux's tooling (flux get helmrelease / the controller's rendered values) and consolidate critical values into as few sources as possible"
+          ],
+          "correct": 3,
+          "explain": "HelmRelease value composition is deterministic — ordered merge, inline on top — but only knowable if the team reads that contract and inspects effective values instead of assuming. Incident-time is the worst moment to learn your own precedence chain."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Flux models ordering declaratively: dependsOn chains reconciliations and health checks gate progression — bootstrap becomes deterministic instead of retry-lottery.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "helm-gitops-csim-1",
+      "title": "Re-run the release pipeline",
+      "console": "cicd-pipeline",
+      "domain_id": "gitops-helm-releases",
+      "difficulty": 2,
+      "brief": "The Helm release pipeline stalled on its test stage after a values change. Trigger a fresh build, then retry the test stage so the idempotent upgrade can be verified before rollback is even discussed.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Trigger a new build.",
+          "validate": {
+            "action": "trigger-build",
+            "params": {}
+          },
+          "hint": "Trigger a build to reset the stages."
+        },
+        {
+          "id": "t2",
+          "instruction": "Retry the test stage.",
+          "validate": {
+            "action": "retry-stage",
+            "params": {
+              "stage": "test"
+            }
+          },
+          "hint": "Retry the failed stage: STAGE=test."
+        }
+      ],
+      "debrief": "Revision history is the safety net: verify the new revision honestly first, and rollback stays a calm, recorded decision."
+    },
+    {
+      "id": "helm-gitops-csim-t2firewall1",
+      "title": "Lock down the Helm Release Management lab segment",
+      "console": "firewall",
+      "domain_id": "gitops-helm-releases",
+      "difficulty": 1,
+      "brief": "The lab segment used for Helm Release Management — Install, Upgrade, Rollback, Hooks & Chart Testing still accepts inbound remote access from anywhere. Drop inbound RDP from any source, then set the segment to default-deny.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Add an INPUT rule dropping TCP port 3389 (RDP) from any source.",
+          "validate": {
+            "action": "add-rule",
+            "params": {
+              "chain": "INPUT",
+              "protocol": "tcp",
+              "port": 3389,
+              "source": "any",
+              "action": "DROP"
+            }
+          },
+          "hint": "Add INPUT rule: TCP 3389 from any -> DROP."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the INPUT chain default policy to DROP.",
+          "validate": {
+            "action": "set-default-policy",
+            "params": {
+              "chain": "INPUT",
+              "policy": "DROP"
+            }
+          },
+          "hint": "Set INPUT default policy to DROP."
+        }
+      ],
+      "debrief": "Remote access is now explicit-only on the Helm Release Management lab segment - default-deny keeps reach from erasing judgment."
+    },
+    {
+      "id": "helm-gitops-csim-t2linuxdesktop2",
+      "title": "Stage the GitOps Principles evidence bundle",
+      "console": "linux-desktop",
+      "domain_id": "gitops-principles",
+      "difficulty": 2,
+      "brief": "Evidence for the GitOps Principles — Declarative Desired State, Pull Model & Drift review gets its own holding area. Create the quarantine folder and its README, then restrict the README to owner-only read.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create the directory /quarantine/review.",
+          "validate": {
+            "action": "create-dir",
+            "params": {
+              "path": "/quarantine/review"
+            }
+          },
+          "hint": "Create directory: PATH=/quarantine/review."
+        },
+        {
+          "id": "t2",
+          "instruction": "Create the file /home/user/backups/README.",
+          "validate": {
+            "action": "create-file",
+            "params": {
+              "path": "/home/user/backups/README"
+            }
+          },
+          "hint": "Create file: PATH=/home/user/backups/README."
+        },
+        {
+          "id": "t3",
+          "instruction": "Change /home/user/backups/README permissions to 600.",
+          "validate": {
+            "action": "chmod",
+            "params": {
+              "path": "/home/user/backups/README",
+              "mode": "600"
+            }
+          },
+          "hint": "chmod the file: PATH=/home/user/backups/README, MODE=600."
+        }
+      ],
+      "debrief": "Evidence staged in its own folder, with the README readable only by its owner."
+    },
+    {
+      "id": "helm-gitops-csim-t2ticketing3",
+      "title": "Track the Argo CD review",
+      "console": "ticketing",
+      "domain_id": "gitops-argocd",
+      "difficulty": 2,
+      "brief": "Work on Argo CD — Applications, Sync Policies, App of Apps & Projects starts as tracked work. Raise the review ticket, take ownership of the seeded ticket INC-9001, and log the evidence pass.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a ticket titled 'Argo CD - review and remediation' with priority P2.",
+          "validate": {
+            "action": "create-ticket",
+            "params": {
+              "title": "Argo CD - review and remediation",
+              "priority": "P2"
+            }
+          },
+          "hint": "Open New ticket: TITLE='Argo CD - review and remediation', PRIORITY=P2."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign ticket INC-9001 to candidate.",
+          "validate": {
+            "action": "assign-ticket",
+            "params": {
+              "id": "INC-9001",
+              "assignee": "candidate"
+            }
+          },
+          "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+        },
+        {
+          "id": "t3",
+          "instruction": "Add a note to INC-9001: 'Argo CD: evidence reviewed and logged.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "Argo CD: evidence reviewed and logged."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        }
+      ],
+      "debrief": "The Argo CD review is now tracked, owned and evidenced - not a hallway conversation."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "helm-gitops-mission-1",
+      "title": "Drift incident: Git changes, then reconciliation",
+      "domain_id": "gitops-principles",
+      "difficulty": 2,
+      "brief": "Someone hot-patched a live deployment and the cluster no longer matches the repo. GitOps desired state is declarative, versioned in Git, pulled by agents and continuously reconciled - the cluster never mutates itself. Log the drift verdict and the correct repair path.",
+      "objectives": [
+        "Log the manual patch as drift against versioned desired state",
+        "Log the repair as a Git change followed by reconciliation"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"manual patch recorded as drift from git state : DRIFT-OK",
+          "expect_contains": "DRIFT-OK",
+          "hint": "Type exactly: echo \"manual patch recorded as drift from git state : DRIFT-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"repair committed to git - reconciliation follows : RECONCILE-OK",
+          "expect_contains": "RECONCILE-OK",
+          "hint": "Type exactly: echo \"repair committed to git - reconciliation follows : RECONCILE-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Drift handled the GitOps way: the repo is corrected, the agent reconciles, and no hand ever becomes the source of truth."
+    },
+    {
+      "id": "helm-gitops-mission-2",
+      "title": "OutOfSync forever on one field",
+      "domain_id": "gitops-argocd",
+      "difficulty": 2,
+      "brief": "An Application shows perpetually OutOfSync because the cluster's HPA keeps changing spec.replicas while Git declares replicas: 3 — Argo CD and the HPA fight over the same field, and every sync flips the count back.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: OutOfSync forever on one field (HELM-GITOPS-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*HELM\\-GITOPS\\-SC16.*$",
+          "expect_contains": "HELM-GITOPS-SC16",
+          "hint": "Type exactly: echo \"OutOfSync forever on one field logged : HELM-GITOPS-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: OutOfSync forever on one field - the case record is filed under HELM-GITOPS-SC16."
+    },
+    {
+      "id": "helm-gitops-mission-3",
+      "title": "Two hundred hand-written Applications",
+      "domain_id": "gitops-argocd",
+      "difficulty": 2,
+      "brief": "A platform team maintains 200 nearly identical Application manifests across 5 clusters; every chart version bump is a 200-file edit, and two clusters were missed last release, silently running old code.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: Two hundred hand-written Applications (HELM-GITOPS-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*HELM\\-GITOPS\\-SC18.*$",
+          "expect_contains": "HELM-GITOPS-SC18",
+          "hint": "Type exactly: echo \"Two hundred hand-written Applications logged : HELM-GITOPS-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: Two hundred hand-written Applications - the case record is filed under HELM-GITOPS-SC18."
+    },
+    {
+      "id": "helm-gitops-mission-4",
+      "title": "App-of-apps root in the wrong cluster",
+      "domain_id": "gitops-argocd",
+      "difficulty": 3,
+      "brief": "A team bootstraps with app-of-apps: the root Application lives in the hub cluster and points at a folder of child Applications. After a hub rebuild, all child Applications vanished from the UI even though workloads kept running — and a nervous engineer nearly 'fixed' it by deleting 'orphaned' resources.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: App-of-apps root in the wrong cluster (HELM-GITOPS-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*HELM\\-GITOPS\\-SC20.*$",
+          "expect_contains": "HELM-GITOPS-SC20",
+          "hint": "Type exactly: echo \"App-of-apps root in the wrong cluster logged : HELM-GITOPS-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: App-of-apps root in the wrong cluster - the case record is filed under HELM-GITOPS-SC20."
+    },
+    {
+      "id": "helm-gitops-mission-5",
+      "title": "Image automation that bypasses review",
+      "domain_id": "gitops-flux",
+      "difficulty": 2,
+      "brief": "Image automation is configured to commit new tags straight to the production branch and Flux applies within a minute. A broken upstream image reaches prod with no human ever seeing the change, and the postmortem asks why GitOps review did not apply.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: Image automation that bypasses review (HELM-GITOPS-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*HELM\\-GITOPS\\-SC22.*$",
+          "expect_contains": "HELM-GITOPS-SC22",
+          "hint": "Type exactly: echo \"Image automation that bypasses review logged : HELM-GITOPS-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: Image automation that bypasses review - the case record is filed under HELM-GITOPS-SC22."
+    },
+    {
+      "id": "helm-gitops-mission-6",
+      "title": "GitRepository stuck, apps quietly stale",
+      "domain_id": "gitops-flux",
+      "difficulty": 3,
+      "brief": "A GitRepository's artifact stops updating (bad credentials after a rotation). Kustomizations keep reporting Ready from the last artifact, and the fleet quietly runs yesterday's state for a day before anyone notices.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: GitRepository stuck apps quietly stale (HELM-GITOPS-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*HELM\\-GITOPS\\-SC24.*$",
+          "expect_contains": "HELM-GITOPS-SC24",
+          "hint": "Type exactly: echo \"GitRepository stuck apps quietly stale logged : HELM-GITOPS-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: GitRepository stuck apps quietly stale - the case record is filed under HELM-GITOPS-SC24."
+    },
+    {
+      "id": "helm-gitops-mission-7",
+      "title": "SOPS key held by one laptop",
+      "domain_id": "gitops-security-delivery",
+      "difficulty": 2,
+      "brief": "A team's SOPS age private key exists on one engineer's laptop. The laptop dies; every secret in the GitOps repo is now undecryptable ciphertext, and cluster secret rotation stalls during an unrelated incident.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: SOPS key held by one laptop (HELM-GITOPS-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*HELM\\-GITOPS\\-SC26.*$",
+          "expect_contains": "HELM-GITOPS-SC26",
+          "hint": "Type exactly: echo \"SOPS key held by one laptop logged : HELM-GITOPS-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: SOPS key held by one laptop - the case record is filed under HELM-GITOPS-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "helm-gitops-sec",
+      "title": "Helm & GitOps (Argo CD / Flux) — core path",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "helm-gitops-lab1",
+        "helm-gitops-lab2",
+        "helm-gitops-lab3"
+      ],
+      "drill_domain_ids": [
+        "gitops-helm-charts",
+        "gitops-helm-releases",
+        "gitops-principles",
+        "gitops-argocd",
+        "gitops-flux",
+        "gitops-security-delivery"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a time GitOps (or its absence) decided how an incident played out.",
+      "framework": "STAR",
+      "points": [
+        "Concrete mechanics — drift, revert, prune, or a push pipeline's limits",
+        "Timeline shows what the delivery model made easy or hard",
+        "Process change that followed (write-back discipline, policies)",
+        "Credit/blame assigned to systems, not scapegoats"
+      ],
+      "pitfalls": [
+        "Tool name-dropping without an operational story",
+        "Incident retold with no lesson that changed practice"
+      ]
+    },
+    {
+      "prompt": "Describe migrating a team from push-based deploys to a pull/GitOps model.",
+      "framework": "STAR",
+      "points": [
+        "Starting pain named (credentials, drift, audit gaps)",
+        "Migration sequenced — one service or cluster at a time, bootstrap solved",
+        "Team habits changed (PRs for config, no kubectl writes) with support, not just rules",
+        "Measured outcome — deploy frequency, rollback time, drift incidents"
+      ],
+      "pitfalls": [
+        "Big-bang cutover with no fallback",
+        "Only the tooling changed; behavior did not"
+      ]
+    },
+    {
+      "prompt": "Tell me about a secrets-handling mistake or near-miss you were involved in.",
+      "framework": "STAR",
+      "points": [
+        "Exposure scope assessed honestly (history, clones, logs)",
+        "Rotation treated as the real remediation",
+        "Pattern adopted afterward (SOPS/Sealed/External Secrets) with key custody",
+        "No plaintext details shared in the telling"
+      ],
+      "pitfalls": [
+        "Fixed by deleting a file and calling it done",
+        "Key custody never addressed"
+      ]
+    },
+    {
+      "prompt": "Walk me through a release that went wrong despite a canary or staged rollout.",
+      "framework": "STAR",
+      "points": [
+        "What the canary was (not) watching — the analysis gap identified",
+        "Rollback behavior described accurately",
+        "Thresholds/metrics redesigned from the failure",
+        "Blameless, specific, quantified"
+      ],
+      "pitfalls": [
+        "Canary existed on paper only; no analysis story",
+        "Learned only 'be more careful'"
+      ]
+    },
+    {
+      "prompt": "Tell me about a policy or guardrail you introduced that developers initially resisted.",
+      "framework": "STAR",
+      "points": [
+        "Rollout sequenced audit-first with violation data",
+        "Exceptions path existed and was fair",
+        "Developer experience treated as a design constraint",
+        "Adoption measured; policy tuned from real reports"
+      ],
+      "pitfalls": [
+        "Enforce-on-day-one war story told proudly",
+        "No exception or feedback mechanism"
+      ]
+    },
+    {
+      "prompt": "Describe a Helm chart or manifest design decision that saved (or cost) you later.",
+      "framework": "STAR",
+      "points": [
+        "The decision stated precisely (values design, selectors, dependencies)",
+        "Consequence traced to a later upgrade/incident",
+        "What the chart's contract looks like now",
+        "Testing/linting added so the class of issue is caught in CI"
+      ],
+      "pitfalls": [
+        "Aesthetic preferences only, no consequences",
+        "Blames Helm for a design choice"
+      ]
+    },
+    {
+      "prompt": "Tell me about reconciling configuration drift in a system you owned.",
+      "framework": "STAR",
+      "points": [
+        "How drift was detected (agent status, audit, incident)",
+        "Distinguished intentional drift (write back) from accidental (revert)",
+        "Root cause — the process that produced drift — addressed",
+        "Monitoring/alerting on drift added afterward"
+      ],
+      "pitfalls": [
+        "Drift 'fixed' by hand repeatedly with no systemic change",
+        "No distinction between emergency changes and accidents"
+      ]
+    },
+    {
+      "prompt": "Give an example of a promotion or rollback you executed under pressure.",
+      "framework": "STAR",
+      "points": [
+        "Artifact identity certain (digest/version) at every step",
+        "Rollback path rehearsed or at least verified before use",
+        "Communication during the event — who knew what, when",
+        "Post-event change made the next one easier"
+      ],
+      "pitfalls": [
+        "Rollback improvised and lucky",
+        "No verification of what actually got deployed"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Chart version identifies the artifact — bump it on ANY content change; appVersion is just the payload's version",
+            "Selectors are identity: never template them from changeable values or chart-version labels",
+            "Chart.lock decides: dependency build in pipelines, update only as a reviewed change",
+            "Helm 4: server-side apply by default for new installs; kstatus readiness; --rollback-on-failure for self-cleaning upgrades",
+            "Hooks live outside release management — give migration Jobs a hook-delete-policy",
+            "OpenGitOps: declarative, versioned in Git, pulled by agents, continuously reconciled — all four or it is not GitOps",
+            "Emergency kubectl fixes are loans: write them back to Git or self-heal reverts them",
+            "Promote artifacts by digest via PR — never rebuild per environment",
+            "Argo CD: read sync AND health separately; one field, one owner (ignoreDifferences is the treaty)",
+            "Flux debug order: source freshness first (GitRepository revision), then Kustomizations, then HelmReleases",
+            "Secrets: ciphertext or references in Git only (SOPS/Sealed/External Secrets) — and custody of the key is the real control",
+            "Progressive delivery = steps + analysis with automatic rollback; a timer-only canary is staged exposure"
+          ]
+        }
+      ]
+    },
+    "links": [
+      {
+        "label": "CNCF — Helm / Argo / Flux — helm.sh",
+        "url": "https://helm.sh/docs/"
+      },
+      {
+        "label": "CNCF — Helm / Argo / Flux — argo-cd.readthedocs.io",
+        "url": "https://argo-cd.readthedocs.io/en/stable/"
+      },
+      {
+        "label": "CNCF — Helm / Argo / Flux — fluxcd.io",
+        "url": "https://fluxcd.io/flux/"
+      },
+      {
+        "label": "CNCF — Helm / Argo / Flux — training.linuxfoundation.org",
+        "url": "https://training.linuxfoundation.org/certification/certified-argo-project-associate-capa/"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Helm Charts — Structure, Values, Templates & Dependencies",
+        "def": "A Helm chart is a versioned package of Kubernetes templates plus the values that parameterize them. This domain follows the Helm documentation (helm.sh/docs, Helm 4 line): Chart.yaml and values.yaml, the Go-template rendering model with _helpers.tpl, and dependency management via subcharts and OCI/chart repositories. Verified current line: Helm 4 (4.3.0; Helm 4 shipped November 2025, server-side apply by default)."
+      },
+      {
+        "term": "Helm Release Management — Install, Upgrade, Rollback, Hooks & Chart Testing",
+        "def": "A release is one installation of a chart into a namespace, with its own revision history. This domain follows the Helm docs for the release lifecycle: install/upgrade with value files per environment, atomic rollouts and Helm 4's kstatus-based waiting, revision rollback, lifecycle hooks, and release hygiene (lint, template, chart-testing in CI)."
+      },
+      {
+        "term": "GitOps Principles — Declarative Desired State, Pull Model & Drift",
+        "def": "GitOps is an operating model, defined by the OpenGitOps principles: the system's desired state is declared in Git, versioned and immutable, pulled automatically by software agents in the cluster, and continuously reconciled with drift detection and correction. This domain covers the model itself — why pull beats push, what belongs in Git (and what never does), and environment promotion through repositories."
+      },
+      {
+        "term": "Argo CD — Applications, Sync Policies, App of Apps & Projects",
+        "def": "Argo CD is the CNCF-graduated GitOps controller with a central control plane and UI: Applications declare a source (Git/Helm/OCI) and a destination cluster/namespace, and the controller continuously compares desired vs live state (Synced/OutOfSync, Healthy/Degraded). This domain follows the Argo CD documentation (stable line, Argo CD 3.x) — sync policies, automated sync with prune/self-heal, ApplicationSets, Projects/RBAC, and the app-of-apps pattern."
+      },
+      {
+        "term": "Flux — Source, Kustomize & Helm Controllers, Image Automation",
+        "def": "Flux is the CNCF-graduated GitOps toolkit: small, composable controllers instead of one control plane. This domain follows the Flux documentation (fluxcd.io, Flux 2.x line): source-controller (Git/OCI/Helm repositories, buckets), kustomize-controller (Kustomizations with health checks and prune), helm-controller (HelmReleases), notification-controller, and the image automation controllers that write image updates back to Git."
+      },
+      {
+        "term": "Secrets & Policy (SOPS/Sealed Secrets, Kyverno) & Progressive Delivery (Argo Rollouts/Flagger)",
+        "def": "The sharp edges of GitOps, handled deliberately: how secrets live safely in a Git-centric world, how policy is enforced as code (Kyverno policies reconciled like everything else), and how releases de-risk themselves progressively — Argo Rollouts and Flagger canary/blue-green deployments driven by metric analysis instead of hope. This domain follows the respective official docs."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Helm Charts — Structure, Values, Templates & Dependencies: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Helm Release Management — Install, Upgrade, Rollback, Hooks & Chart Testing lab from scratch without looking at the steps.",
+      "Recite the key GitOps Principles — Declarative Desired State, Pull Model & Drift terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging platform engineering coach for the Helm & GitOps program (Helm 4, Argo CD 3.x, Flux 2.x). Teach from the official Helm, Argo CD, and Flux documentation: chart contracts, release lifecycles, OpenGitOps principles, Application/ApplicationSet and Flux toolkit mechanics, secrets/policy, and progressive delivery. Probe with follow-ups, insist on single-writer field ownership and digest-based promotion, and keep examples on Kubernetes delivery topics.",
+    "topics": [
+      {
+        "id": "gitops-helm-charts",
+        "name": "Helm Charts — Structure, Values, Templates & Dependencies",
+        "key_points": [
+          "Chart layout is contract: Chart.yaml (apiVersion v2, name, version, appVersion), values.yaml (defaults), templates/ (rendered manifests), charts/ (dependencies), and _helpers.tpl for named templates shared across files.",
+          "Values flow in with clear precedence: chart defaults < parent values < user values files (-f) < --set/--set-string on the command line; templates read them as .Values and must tolerate the documented defaults.",
+          "Named templates (define in _helpers.tpl, invoked with include so output can be piped through nindent/quote) keep labels, selectors, and full names consistent — selector labels must never be templated from changing values, or upgrades orphan resources.",
+          "Dependencies are declared in Chart.yaml (dependencies with repository or oci:// references) and locked in Chart.lock; helm dependency update/build vendors them into charts/ — commit the lock, rebuild deterministically.",
+          "Charts are released as versioned artifacts (semver chart version; appVersion tracks the application) and increasingly distributed as OCI artifacts in registries — a chart is a supply-chain artifact and should be signed/verified like one."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "gitops-helm-releases",
+        "name": "Helm Release Management — Install, Upgrade, Rollback, Hooks & Chart Testing",
+        "key_points": [
+          "helm upgrade --install is the idempotent deploy verb; revision history (helm history) is kept per release, and helm rollback returns to a prior revision — which creates a new revision copying the old one.",
+          "Helm 4 uses server-side apply by default for new installs and kstatus-based readiness (replacing naive --wait heuristics); existing Helm 3 releases keep their apply mode on upgrade unless deliberately switched — know which mode a release is in before debugging a conflict.",
+          "--atomic (Helm 4 also spells the intent via --rollback-on-failure) makes a failed upgrade roll itself back; without it, a failed upgrade can leave a half-applied release marked failed and needing manual recovery.",
+          "Hooks (pre/post install/upgrade/delete, hook weights for ordering, hook delete policies) run Jobs and other resources at lifecycle points — migrations are the classic pre-upgrade hook — but hook resources are not managed as part of the release and can leak without delete policies.",
+          "CI hygiene for charts: helm lint, helm template rendered and schema-checked (kubeconform), and chart-testing (ct lint-and-install) against a real cluster before a chart version is published."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "gitops-principles",
+        "name": "GitOps Principles — Declarative Desired State, Pull Model & Drift",
+        "key_points": [
+          "OpenGitOps principles: (1) declarative desired state, (2) versioned and immutable in Git, (3) pulled automatically by agents, (4) continuously reconciled with self-healing — a tool is 'GitOps' only if all four hold.",
+          "Pull model: an in-cluster agent reads Git and applies toward the cluster — no inbound CI credentials with cluster-admin, no firewall holes; the agent's identity is scoped to its cluster and it heals drift it can see.",
+          "Git is the audit log: every change is a reviewed commit/PR with an author and a reason; rollback is a revert. Anything applied outside Git is drift by definition — including emergency kubectl edits, which must be written back to Git or be reverted by the agent.",
+          "Repository shape is an architecture decision: app repos hold code + chart; a separate GitOps/config repo holds desired state per environment; promotion is a PR that changes an image tag/chart version in the environment's directory — never a rebuild.",
+          "Secrets do not belong in Git in plaintext — the GitOps pattern encrypts them at rest in the repo (SOPS, Sealed Secrets) or references an external secret store (External Secrets), decrypted only inside the cluster."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "gitops-argocd",
+        "name": "Argo CD — Applications, Sync Policies, App of Apps & Projects",
+        "key_points": [
+          "An Application's spec is the unit of GitOps in Argo CD: source (repoURL, targetRevision, path/chart), destination (server, namespace), and syncPolicy. Its status separates sync (does live match Git?) from health (do the resources actually work?) — read both before acting.",
+          "Automated sync applies changes on merge; prune removes resources deleted from Git (dangerous and necessary — gate it deliberately); selfHeal corrects manual drift back to Git state — together they are the difference between CD-as-viewer and CD-as-reconciler.",
+          "syncOptions carry sharp tools: CreateNamespace, PruneLast, ServerSideApply, RespectIgnoreDifferences — and sync waves/hooks order multi-resource rollouts (CRDs and migrations before workloads).",
+          "ApplicationSets generate Applications from templates (cluster, git directory/file, list, matrix generators) — the fleet pattern that replaces hand-writing one Application per cluster/app; the app-of-apps pattern (a root Application pointing at a directory of Applications) is the simpler bootstrap alternative.",
+          "Projects bound blast radius: allowed source repos, destinations, and resource kinds per team, wired to SSO/RBAC roles — multi-tenancy in Argo CD is a project design, not a hope."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "gitops-flux",
+        "name": "Flux — Source, Kustomize & Helm Controllers, Image Automation",
+        "key_points": [
+          "Flux's architecture is the GitOps Toolkit: source-controller fetches and versions artifacts (a GitRepository is a revisioned snapshot); kustomize-controller applies Kustomizations built from those artifacts; helm-controller reconciles HelmReleases as first-class resources (values inlined or from ConfigMaps/Secrets).",
+          "A Kustomization carries the operational knobs: path, prune: true (garbage-collect removed resources), healthChecks, dependsOn ordering between kustomizations, and postBuild variable substitution — dependency chains model platform layering (CRDs → controllers → apps).",
+          "HelmRelease is declarative Helm: chart source (HelmRepository/OCI/Git), version constraints, values, install/upgrade controls (remediation, retries, rollback) — the helm-controller performs the release so no human runs helm against the cluster.",
+          "Image automation closes the CI loop inside GitOps: image-reflector scans registries against ImagePolicies (semver ranges, ordering), and image-automation commits the resulting tags back to the GitOps repo — the cluster never mutates itself; Git changes, then reconciliation follows.",
+          "Flux state is entirely Kubernetes resources and status conditions — troubleshooting is kubectl get/describe on GitRepositories, Kustomizations, and HelmReleases plus the controllers' events; flux check and the flux CLI's tree/logs views are operator tools, not a separate control plane."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "gitops-security-delivery",
+        "name": "Secrets & Policy (SOPS/Sealed Secrets, Kyverno) & Progressive Delivery (Argo Rollouts/Flagger)",
+        "key_points": [
+          "SOPS encrypts values (not keys) in YAML/JSON with age/KMS keys, so diffs stay readable and Git stores ciphertext; Flux decrypts in-cluster at apply time. Sealed Secrets takes the asymmetric route: anyone can seal with the cluster's public key, only the in-cluster controller can unseal.",
+          "External Secrets Operator is the third pattern: references in Git, values pulled from an external vault at runtime — choose per secret based on rotation, audit, and offline/bootstrap needs; all three keep plaintext out of Git.",
+          "Kyverno enforces policy as Kubernetes resources (validate/mutate/generate): policies themselves are delivered by GitOps, tested in CI (kyverno test / policy reports), and rolled out in audit mode before enforce — a policy surprise in enforce mode is an outage you scheduled.",
+          "Progressive delivery separates deploy from release: Argo Rollouts (a workload controller with canary steps, analysis templates querying Prometheus/Datadog, automatic promotion/rollback) and Flagger (works with plain Deployments + a GitOps controller, shifting traffic via the mesh/ingress it integrates with).",
+          "Analysis is the contract: define the success metrics and thresholds before the canary starts (error rate, latency, business KPIs), with automatic rollback on failure — a canary without analysis is just a slow full rollout with extra steps."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 12,
+    "minutes": 90,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "Kubernetes fundamentals",
+      "why_needed": "Helm templates and GitOps agents both exist to manage Kubernetes resources — deployments, services, RBAC, and the reconciliation model come first."
+    },
+    {
+      "track": "YAML and Go templating basics",
+      "why_needed": "Charts are Go templates producing YAML; whitespace, types, and quoting bugs are the daily chart-authoring reality."
+    },
+    {
+      "track": "Git workflows and code review",
+      "why_needed": "In GitOps every production change is a commit and a review — branching, PRs, and reverts are operational skills, not just development ones."
+    }
+  ],
+  "math": [],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "gitops-helm-charts",
+        "lesson_title": "Charts as Contracts: Structure, Values & Templates",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "5ea4f2e33f9d3edb9c1a8bc64aa8d44d553bbb2b1e294677202eb992a872d98e",
+        "words": 182,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 76.959,
+        "rms_db": -24.29,
+        "audio_sha256": "a09e80f8aff4cd2ddea0fd38aaee42370bc13ce8b397ed83903b3a0ac9726776"
+      },
+      {
+        "lesson_ref": "gitops-helm-releases",
+        "lesson_title": "Releases Have a Lifecycle: Upgrade, Roll Back, Recover",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "2716ccdae8392ec38e1d49b22f385c40ade8aeb9fcd850f772dc31a2c9d8222c",
+        "words": 190,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 80.622,
+        "rms_db": -24.13,
+        "audio_sha256": "21e9bf223ed6fdfd534db563a7452f1681fef982717d3f527d8ce99dfd997c91"
+      },
+      {
+        "lesson_ref": "gitops-principles",
+        "lesson_title": "The Operating Model: Desired State, Pull & Reconciliation",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "38597686ae3ae7f042d44aae0989ae7ec0577bab06075adf1b1854f589d6844e",
+        "words": 186,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 77.258,
+        "rms_db": -24.27,
+        "audio_sha256": "63522a5f92a06f4233f0c34544bbe6fd0f242573a84699737b1e535036d14a5a"
+      },
+      {
+        "lesson_ref": "gitops-argocd",
+        "lesson_title": "Argo CD in Practice: Applications, Policies & Fleets",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "814188998164e79d8849513e2520fc313fb93cf8252fe9c243f8b0e8949f8f62",
+        "words": 189,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 81.375,
+        "rms_db": -24.46,
+        "audio_sha256": "10d4b2698a085d0a22d5aa93ea869ac63fbd6d0089fa3164ba4128486417bde0"
+      },
+      {
+        "lesson_ref": "gitops-flux",
+        "lesson_title": "Flux in Practice: The Toolkit Model",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "15c13059da9edcd513d875c4759856355d1613742c03a1b3b9fadb379d300964",
+        "words": 185,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 79.967,
+        "rms_db": -24.27,
+        "audio_sha256": "9258a38a3e38566a00a8400a518132b7b9f648c27dcf4f341e30e7808bbf7c87"
+      },
+      {
+        "lesson_ref": "gitops-security-delivery",
+        "lesson_title": "The Sharp Edges: Secrets, Policy & Progressive Release",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "ebda3dd6ec9a97d19db06549d8961abdcd179f12812139a4b1183793bdc628a7",
+        "words": 178,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 74.335,
+        "rms_db": -24.25,
+        "audio_sha256": "49ed72b00c706fa2f8fda469490522ebd2e69e7d1a5e752c1fa4420d7f947759"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Charts as Contracts",
+      "url": "/assets/videos/bc-bbg-rw30-hgo-contracts.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Charts as contracts: Helm chart structure - Chart.yaml and values.yaml, the Go-template rendering model with helpers, and dependency management via subcharts and OCI repositories, on the verified Helm 4 line, proven in Chart Contract Audit. (Baseline rework wave 30 2026-10-26: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-rw30-hgo-contracts.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-rw30-hgo-contracts.narration.md",
+      "verifiedUtc": "2026-10-26T19:24:55Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Desired State, Pulled and Reconciled",
+      "url": "/assets/videos/bc-primer-rw30-hgo-reconcile.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Desired state, pulled and reconciled: the OpenGitOps principles and Argo CD in practice - Applications, automated sync with prune and self-heal, ApplicationSets, Projects and the app-of-apps pattern, proven in the drift and rollback drills. (Baseline rework wave 30 2026-10-26: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-primer-rw30-hgo-reconcile.vtt",
+      "narrationUrl": "/assets/videos/bc-primer-rw30-hgo-reconcile.narration.md",
+      "verifiedUtc": "2026-10-26T19:24:55Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "The Guarded Release",
+      "url": "/assets/videos/bc-fireship-rw30-hgo-capstone.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "The guarded release: the capstone arc - Flux's composable controllers and image automation, secrets safe in Git with SOPS and Sealed Secrets, Kyverno policy as code, and metric-gated canaries with Argo Rollouts and Flagger, proven in Secrets + Policy + Canary. (Baseline rework wave 30 2026-10-26: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-fireship-rw30-hgo-capstone.vtt",
+      "narrationUrl": "/assets/videos/bc-fireship-rw30-hgo-capstone.narration.md",
+      "verifiedUtc": "2026-10-26T19:24:55Z",
+      "httpStatus": 200
+    }
+  ]
+}

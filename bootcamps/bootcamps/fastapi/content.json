@@ -1,0 +1,2035 @@
+{
+  "slug": "fastapi",
+  "title": "FastAPI",
+  "tagline": "Build APIs the current FastAPI way — verified against fastapi.tiangolo.com release notes: FastAPI 0.143 (0.143.0) on Python type hints and Pydantic v2. Path operations, dependency injection, OAuth2/JWT security, async discipline, and structure-to-deployment.",
+  "vendor": {
+    "name": "FastAPI",
+    "certs": [],
+    "docs": [
+      "https://fastapi.tiangolo.com/"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public documentation of FastAPI. Not affiliated with, endorsed by, or sponsored by FastAPI. Confers no certificate. All scenarios and lessons are original practice content.",
+  "accent": "#009688",
+  "domains": [
+    {
+      "id": "fastapi-fundamentals",
+      "name": "Path Operations, Parameters & Request Bodies",
+      "summary": "How FastAPI turns decorated Python functions into documented HTTP operations: path, query, header and body parameters are inferred from type annotations, validated automatically, and reflected in the generated OpenAPI. The core discipline: declare the interface in annotations, and let the framework validate, document and serialize.",
+      "key_points": [
+        "Path parameters come from the route template; query parameters are function arguments with defaults; required vs optional is expressed by annotation and default, not by hand-parsing",
+        "Type annotations drive validation: a bad value produces a structured 422 before your function runs — the function body should assume valid data",
+        "Request bodies for POST/PUT are Pydantic models; multiple body models, embedded values and Body() controls are explicit declarations",
+        "status_code, tags, response_model and operation metadata are declared on the decorator — the OpenAPI document is generated from the same declarations",
+        "Path operation order matters: declare fixed paths (e.g. /users/me) before parameterised ones (/users/{id}) or the parameter route captures them"
+      ],
+      "scenarios": [
+        {
+          "id": "fastapi-sc1",
+          "title": "The string that should be an int",
+          "situation": "Clients send GET /items/abc and the handler 500s casting item_id to int manually. The route is declared as /items/{item_id} with no annotation.",
+          "prompt": "What is the FastAPI fix?",
+          "evidence": [],
+          "choices": [
+            "Annotate the parameter — def read_item(item_id: int) — so FastAPI validates and converts it, returning a structured 422 for non-integers before the handler runs",
+            "Keep the cast but wrap it in try/except and return a hand-built 422 response",
+            "Validate item_id in a middleware that pattern-matches every numeric route",
+            "Declare the route twice, once per expected type, and let routing sort it out"
+          ],
+          "answer": 0,
+          "why": "Annotation-driven validation is FastAPI's central bargain: types are simultaneously documentation, parsing and validation. A manual cast re-implements the smallest part (conversion) and loses the error contract every client of the API can rely on.",
+          "hint": "Who should reject 'abc' — your function body, or the framework before it?",
+          "objectives": [
+            "Domain — Path operations: parameter validation"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "fastapi-sc2",
+          "title": "The route that never matches",
+          "situation": "GET /users/me returns the profile of a user literally named 'me' lookup failing with 404 — because /users/{user_id} is declared above /users/me in the file and captures the segment first.",
+          "prompt": "What fixes the shadowing?",
+          "evidence": [],
+          "choices": [
+            "Rename the parameter to {id} so it stops matching the string 'me'",
+            "Declare /users/me before /users/{user_id} — FastAPI matches path operations in declaration order, so fixed paths must precede parameterised ones that could capture them",
+            "Constrain user_id with a regex that excludes the word 'me' — and every future fixed segment",
+            "Move /users/me to a separate router mounted at a higher priority prefix"
+          ],
+          "answer": 1,
+          "why": "Order is semantics in path matching: the first matching operation wins. The conventional fix is declaration order — specific before general — because regex exclusions accumulate one per fixed route, forever, and break the next one added.",
+          "hint": "Two routes can match /users/me. Which one runs — and what decides?",
+          "objectives": [
+            "Domain — Routing: declaration order"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "fastapi-sc3",
+          "title": "Query parameter chaos",
+          "situation": "A search endpoint reads raw query parsing from the Request object, hand-converts 'limit' and 'offset', treats any 'q' over 200 characters as a server error, and documents none of it.",
+          "prompt": "What is the idiomatic declaration?",
+          "evidence": [],
+          "choices": [
+            "Keep manual parsing; FastAPI cannot express length or range constraints on query parameters",
+            "Move limit/offset/q into a JSON body — GET endpoints should carry all input in bodies for validation",
+            "Declare annotated parameters with constraints — q: str | None = Query(default=None, max_length=200), limit/offset as int with ge/le bounds — so parsing, validation, defaults and OpenAPI documentation all come from the signature",
+            "Document the parameters in the docstring; validation is the client's responsibility"
+          ],
+          "answer": 2,
+          "why": "Query() (and Path/Header/Body) exist to attach validation metadata and documentation to annotated parameters. Hand-parsing from Request bypasses the entire system: no 422s, no constraints, no generated documentation — three contracts lost for one habit.",
+          "hint": "The signature is the interface. What is this code declaring in the signature? Nothing.",
+          "objectives": [
+            "Domain — Parameters: Query constraints and defaults"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "fastapi-sc4",
+          "title": "The body that arrives as pieces",
+          "situation": "A create endpoint declares two separate scalar parameters for a JSON POST, and FastAPI treats them as query parameters; clients sending a JSON body get 422s naming the query string.",
+          "prompt": "Why, and what declaration fixes it?",
+          "evidence": [],
+          "choices": [
+            "Set the Content-Type manually in a dependency — FastAPI routes by header, not by signature",
+            "Scalars become body fields if the function is async; convert the handler to async def",
+            "Name the parameters with a body_ prefix so the inference engine groups them",
+            "Scalar parameters are inferred as query/path/header — to receive a JSON body, declare a Pydantic model parameter (or Body(...) explicitly); a model parameter is what tells FastAPI 'this comes from the body'"
+          ],
+          "answer": 3,
+          "why": "FastAPI's inference is deterministic: singular types map to query/path/header, Pydantic models map to the body. The model is not ceremony — it is the declaration that also buys nested validation and the documented request schema.",
+          "hint": "Inference follows types. Which type says 'body'?",
+          "objectives": [
+            "Domain — Request bodies: parameter inference"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "fastapi-sc5",
+          "title": "201, not 200",
+          "situation": "Product creation succeeds but returns 200; the API's contract (and its generated docs) say resource creation should be 201 with the created resource.",
+          "prompt": "How is the correct status declared?",
+          "evidence": [],
+          "choices": [
+            "Set status_code=201 on the path operation decorator (e.g. @app.post('/products', status_code=status.HTTP_201_CREATED)) so both the response and the OpenAPI document carry it",
+            "Return a JSONResponse with status 201 manually from every create handler",
+            "Raise an HTTPException with status 201 — exceptions are how FastAPI sets success codes",
+            "Clients should infer creation from the presence of an id in the body; status is cosmetic"
+          ],
+          "answer": 0,
+          "why": "Status codes are contract, declared once at the operation: FastAPI applies it to responses and publishes it in OpenAPI. Manual per-handler responses drift; exceptions are the error channel, not the success channel.",
+          "hint": "One declaration drives both the wire and the docs. Where does it live?",
+          "objectives": [
+            "Domain — Path operations: status codes and metadata"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "fastapi-pydantic",
+      "name": "Pydantic Models, Validation & Response Serialization",
+      "summary": "How Pydantic v2 models are FastAPI's data contract: BaseModel fields with types, Field constraints, validators and computed fields define what is accepted; separate create/update/read models and response_model govern what is returned, filtered and serialized — including never returning a password hash again.",
+      "key_points": [
+        "Pydantic v2 validates by annotation: coercion where safe, strict errors where not; Field(...) carries constraints (gt, max_length, regex) and examples into OpenAPI",
+        "Use separate models per direction — UserCreate (accepts password), UserUpdate (all optional), UserRead (no secrets) — one model for everything leaks or over-requires",
+        "response_model filters and serializes output: fields not on the response model cannot leak, and return-type annotations can serve as the response model in modern FastAPI",
+        "model_dump()/model_dump_json() and jsonable behaviour control serialization; exclude_unset distinguishes 'not provided' from 'provided as default' for PATCH",
+        "Config on the model (from_attributes for ORM objects, extra='forbid' for strict APIs) is declared in model_config — v2 idiom, not v1 class Config"
+      ],
+      "scenarios": [
+        {
+          "id": "fastapi-sc6",
+          "title": "The hash in the response",
+          "situation": "The users endpoint returns the ORM user object directly. Responses include password_hash — visible in the API and proudly documented in the auto-generated schema.",
+          "prompt": "What is the structural fix?",
+          "evidence": [],
+          "choices": [
+            "Delete the hash attribute from the object before returning it in each handler",
+            "Return a dedicated read model (UserRead without the hash) via the return-type annotation/response_model — FastAPI filters and serializes output through it, so undeclared fields cannot leave",
+            "Rename the ORM column to _password_hash so serialization skips underscore names",
+            "Document in the API terms that clients must ignore the hash field"
+          ],
+          "answer": 1,
+          "why": "Output filtering must be structural, not per-handler hygiene: a response model is an allowlist enforced by the framework on every return path, including ones a tired developer adds later. Mutating ORM objects before return is exactly the step that gets forgotten.",
+          "hint": "Should 'never expose the hash' depend on every handler remembering?",
+          "objectives": [
+            "Domain — Pydantic: response models and filtering"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "fastapi-sc7",
+          "title": "PATCH that erases",
+          "situation": "A PATCH endpoint accepts a full update model; clients sending only {'name': 'New'} find every other field reset to defaults, because unset fields arrive indistinguishable from intended ones.",
+          "prompt": "What distinguishes 'not sent' from 'sent as default'?",
+          "evidence": [],
+          "choices": [
+            "Require clients to send the complete object on PATCH — partial updates are unsupported by design",
+            "Compare each incoming value against the database copy and guess which were intended",
+            "Use the update model's fields with exclude_unset=True when dumping (data = update.model_dump(exclude_unset=True)) and apply only those fields — PATCH semantics need to know what the client actually provided",
+            "Accept the resets; document that PATCH behaves like PUT in this API"
+          ],
+          "answer": 2,
+          "why": "exclude_unset is the mechanism built for partial-update semantics: Pydantic tracks which fields were explicitly supplied. Without it, defaults masquerade as intent and PATCH silently destroys data — a correctness bug wearing an API-design costume.",
+          "hint": "The model knows what was set. Which dump option asks it?",
+          "objectives": [
+            "Domain — Pydantic: partial updates with exclude_unset"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "fastapi-sc8",
+          "title": "v1 idioms in a v2 world",
+          "situation": "Code copied from an old tutorial uses class Config with orm_mode, .dict() for serialization and @validator — on Pydantic v2 it warns or breaks in several places.",
+          "prompt": "What is the v2-correct set?",
+          "evidence": [],
+          "choices": [
+            "Pin pydantic<2 forever so the tutorial code stays correct",
+            "Wrap the v1 calls in try/except and fall back silently when they fail",
+            "Only .dict() changed in v2; Config and validator work identically",
+            "model_config = ConfigDict(from_attributes=True) replaces orm_mode; model_dump() replaces .dict(); @field_validator replaces @validator — v2 renamed the surface and the old v1 names are deprecated/removed"
+          ],
+          "answer": 3,
+          "why": "FastAPI's current line is built on Pydantic v2 (Pydantic v1 model compatibility was removed in FastAPI 0.128). Writing v1 idioms into new code builds on a removed foundation; the v2 names are a small, mechanical translation with different defaults worth learning once.",
+          "hint": "Which major version is actually installed — and which idiom set matches it?",
+          "objectives": [
+            "Domain — Pydantic v2: model_config and validators"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "fastapi-sc9",
+          "title": "Validation that lives in handlers",
+          "situation": "Every create handler repeats the same checks in Python: price must be positive, name at most 100 chars, email well-formed — each copy slightly different, none visible in the docs.",
+          "prompt": "Where do these rules belong?",
+          "evidence": [],
+          "choices": [
+            "On the model: Field(gt=0), Field(max_length=100) and EmailStr-typed fields — Pydantic enforces them before handlers run and publishes them in OpenAPI, one definition for all paths",
+            "In a shared helper function every handler must remember to call first",
+            "In the database as CHECK constraints only — API-level validation is duplication",
+            "In the frontend forms; the API can trust its known clients"
+          ],
+          "answer": 0,
+          "why": "Field constraints are enforced for every entry point that uses the model — create, import scripts, tests — and are self-documenting in the schema. Handler copies diverge; helper-call conventions get forgotten; the model cannot be bypassed by a new route.",
+          "hint": "One rule, many entry points. Which artefact does every entry point share?",
+          "objectives": [
+            "Domain — Pydantic: Field constraints"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "fastapi-sc10",
+          "title": "Accepting anything",
+          "situation": "A settings-ingestion endpoint declares its body as a plain dict 'for flexibility'. Malformed payloads sail through and explode deep in business logic with 500s.",
+          "prompt": "What does the model-first design change?",
+          "evidence": [],
+          "choices": [
+            "Add a JSON Schema file to the repo and ask clients to validate before sending",
+            "Declare a real BaseModel for the payload (with extra='forbid' if unknown keys should be rejected) — validation happens at the boundary with structured 422s, and business logic receives guaranteed-shaped data",
+            "Catch the downstream exceptions and re-raise them as 422s with the exception text",
+            "Keep dict but add a long docstring describing the expected shape"
+          ],
+          "answer": 1,
+          "why": "A dict body opts out of the framework's core value: boundary validation with field-level errors. The model converts an unbounded input space into a typed object, and 500s from shape errors are the signature of validation that never happened.",
+          "hint": "Where should a malformed payload die — line 3 of the handler, or line 300 of the service?",
+          "objectives": [
+            "Domain — Pydantic: boundary validation"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "fastapi-dependencies",
+      "name": "Dependency Injection with Depends",
+      "summary": "How Depends turns functions (and classes) into reusable, testable providers: for shared parameters, database sessions, configuration and — critically — authentication and authorization checks that run before handlers. Sub-dependencies, dependencies with yield, and dependency_overrides in tests complete the model.",
+      "key_points": [
+        "A dependency is any callable whose annotated parameters FastAPI resolves recursively (sub-dependencies); its return value is injected — declare it as param: T = Depends(fn) or Annotated[T, Depends(fn)]",
+        "Dependencies run before the handler and can raise HTTPException — that is how auth guards, permission checks and tenant resolution are enforced uniformly",
+        "Dependencies with yield manage lifecycles: setup before, teardown after the response (the canonical database-session pattern); exceptions propagate correctly through the yield",
+        "The same dependency used in multiple operations is executed once per request by default (cached within the request) — use_cache=False when freshness matters",
+        "app.dependency_overrides swaps real dependencies for doubles in tests without touching application code — the testing story Depends was designed for"
+      ],
+      "scenarios": [
+        {
+          "id": "fastapi-sc11",
+          "title": "Copy-pasted session code",
+          "situation": "Every handler opens a database session with the same five lines, closes it inconsistently, and leaks connections whenever an exception occurs mid-handler.",
+          "prompt": "What pattern replaces the copies?",
+          "evidence": [],
+          "choices": [
+            "A global session object shared by all requests — one open, zero closes to forget",
+            "Middleware that attaches a session to the request and never closes it, relying on process restarts",
+            "A yield dependency: def get_db(): db = SessionLocal(); try: yield db; finally: db.close() — injected via Depends, so setup/teardown wraps every handler uniformly and exceptions still close the session",
+            "Keep the copies but add a code-review checklist item for the close call"
+          ],
+          "answer": 2,
+          "why": "The yield dependency is FastAPI's scoped-lifecycle primitive: code before yield is setup, the finally is guaranteed teardown, and the handler receives a ready resource. A shared global session is not thread-safe across requests; copies guarantee drift.",
+          "hint": "Setup and teardown around every handler, written once. What shape does that?",
+          "objectives": [
+            "Domain — Depends: yield dependencies and lifecycles"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "fastapi-sc12",
+          "title": "The guard in every handler",
+          "situation": "Each protected handler starts with the same token-parsing and user-loading code; one new handler forgets it and ships an unprotected endpoint, found in review.",
+          "prompt": "How is the guard made structural?",
+          "evidence": [],
+          "choices": [
+            "Add the check to a code snippet the team pastes into each new handler",
+            "Rename unprotected handlers with a _public prefix as a warning convention",
+            "Rely on the frontend never linking to unprotected endpoints",
+            "Express current-user resolution as a dependency and require it where protection applies — as a parameter (Annotated[User, Depends(get_current_user)]), on the router, or globally on the app — so omitting it is visible in the signature, and routers protect whole groups at once"
+          ],
+          "answer": 3,
+          "why": "A dependency applied at router/app level turns authentication from per-handler diligence into architecture: endpoints are protected by construction and the exception proves the rule. Paste-based security fails exactly once, silently, on the handler nobody reviewed.",
+          "hint": "Protection that depends on memory, or protection that depends on structure?",
+          "objectives": [
+            "Domain — Depends: authentication as a dependency"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "fastapi-sc13",
+          "title": "Testing without the real database",
+          "situation": "Endpoint tests are slow and flaky because handlers open sessions against the shared development database; test data collides between runs.",
+          "prompt": "What does FastAPI provide for this?",
+          "evidence": [],
+          "choices": [
+            "dependency_overrides: in tests, replace get_db with a dependency yielding a test-session (isolated schema/transaction), and override auth dependencies with a fixed test user — application code unchanged",
+            "An environment variable checked inside get_db that switches databases when tests run",
+            "Copy the app into a tests-only variant wired to the test database",
+            "Accept the flakiness; restart the dev database before each test session"
+          ],
+          "answer": 0,
+          "why": "Overrides are the designed seam: the app resolves dependencies through a registry the test harness can rebind. Branching on environment flags inside production dependencies entangles test logic with shipping code and still couples tests to app construction.",
+          "hint": "Same handlers, different providers — with zero changes to the handlers. What registry makes that possible?",
+          "objectives": [
+            "Domain — Depends: dependency_overrides in tests"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "fastapi-sc14",
+          "title": "Executed three times",
+          "situation": "A dependency that fetches the tenant's plan from a slow service is declared in two sub-dependencies and the handler; logs show three identical calls per request.",
+          "prompt": "What controls this?",
+          "evidence": [],
+          "choices": [
+            "Dependencies always execute once per declaration; restructure so it is declared exactly once globally",
+            "FastAPI caches dependency results per request by default when the same dependency is used the same way — repeated declarations reuse the value; if calls still repeat, the declarations differ (different parameters) or use_cache=False was set deliberately for freshness",
+            "Wrap the service in Redis — per-request repetition is a caching-backend problem",
+            "Move the fetch into middleware and stash it on the request by convention"
+          ],
+          "answer": 1,
+          "why": "Per-request caching is the default behaviour precisely for shared sub-dependencies like current-user and tenant resolution. When repetition appears, the cause is in how the dependency is parameterised, not a missing cache layer.",
+          "hint": "Three declarations, one request. How many executions does the default promise?",
+          "objectives": [
+            "Domain — Depends: per-request caching"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "fastapi-sc15",
+          "title": "Dependency or middleware?",
+          "situation": "A developer implements per-endpoint permission checks ('must be the object's owner') as middleware and struggles: the middleware cannot see path parameters or the loaded object cleanly.",
+          "prompt": "Which tool fits this job, and why?",
+          "evidence": [],
+          "choices": [
+            "Middleware, but parse the URL by hand to extract the id — path params are just string splitting",
+            "A decorator on each handler that repeats the ownership query",
+            "A dependency — it runs inside routing with full access to path parameters, the session and injected sub-dependencies, and can load the object and enforce ownership; middleware sees raw requests before routing and suits cross-cutting concerns like logging, CORS and timing",
+            "The check belongs in the frontend route guard; the API trusts internal calls"
+          ],
+          "answer": 2,
+          "why": "Middleware and dependencies operate at different layers of the stack. Anything needing FastAPI's resolved inputs — typed parameters, models, the database session — belongs in a dependency; middleware is for concerns that are genuinely request-global and type-agnostic.",
+          "hint": "Does this check need the framework's parsed inputs, or just the raw request?",
+          "objectives": [
+            "Domain — Depends: dependencies vs middleware"
+          ],
+          "mins": 4
+        }
+      ]
+    },
+    {
+      "id": "fastapi-security",
+      "name": "Security — OAuth2, JWT & Password Hashing",
+      "summary": "How FastAPI's security utilities implement the OAuth2 password flow with JWT bearer tokens: hashing passwords with a dedicated password library, issuing signed tokens with expiry, validating them in a dependency, and expressing scopes. Plus the surrounding truths — HTTPS, secrets in environment, and never trusting unsigned claims.",
+      "key_points": [
+        "Passwords are hashed with a slow password hasher (via pwdlib/argon2/bcrypt in the current docs) — never stored, logged or returned; verify on login, then issue a token",
+        "OAuth2PasswordBearer declares the token URL and makes the Authorization: Bearer header part of the contract; OAuth2PasswordRequestForm parses the standard login form",
+        "JWTs are signed, not encrypted: payload claims (sub, exp, scopes) are readable — put nothing secret inside; verify signature AND expiry on every request in the dependency",
+        "401 responses need the WWW-Authenticate: Bearer header; authorization (scopes/permissions) is a separate check from authentication and fails as 403",
+        "SECRET keys come from the environment; algorithms are pinned in decode (never accept 'none' or attacker-chosen alg), and short token lifetimes bound the damage of a leak"
+      ],
+      "scenarios": [
+        {
+          "id": "fastapi-sc16",
+          "title": "Tokens that never expire",
+          "situation": "Issued JWTs carry sub and a signature but no exp claim 'because the mobile team found refresh flows annoying'. A token leaked from a log is still valid eight months later.",
+          "prompt": "What is wrong with this design?",
+          "evidence": [],
+          "choices": [
+            "Nothing, if the signing key is long — expiry is only for weak keys",
+            "Expiry should be enforced by the client deleting the token on schedule",
+            "Rotate the signing key monthly instead — old tokens die with the key, so exp is redundant",
+            "A bearer token without expiry is a permanent credential — set a short exp (minutes to hours) at issuance and verify it in the token dependency; pair with a refresh flow so usability does not require immortal tokens"
+          ],
+          "answer": 3,
+          "why": "Expiry bounds the value of every leaked token; key rotation alone leaves month-old leaks alive and invalidates all users when used as the only control. The exp claim exists precisely so verification rejects stale tokens mechanically, on every request, with no state.",
+          "hint": "A leaked credential that never expires is called what? A password.",
+          "objectives": [
+            "Domain — JWT: expiry and verification"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "fastapi-sc17",
+          "title": "Reading the payload, trusting the payload",
+          "situation": "A handler decodes the JWT payload with base64 (no signature check) to read the user's role, 'because the token came from our own login endpoint anyway'.",
+          "prompt": "What vulnerability does this create?",
+          "evidence": [],
+          "choices": [
+            "Anyone can forge a token with any role — decode without verification trusts attacker-controlled data; tokens must be verified (signature + expiry + pinned algorithm) in the security dependency before any claim is used",
+            "Base64 payloads are tamper-evident because changing a character usually breaks decoding",
+            "The risk is only theoretical if the API is behind HTTPS",
+            "It is safe as long as the role claim uses an obscure claim name"
+          ],
+          "answer": 0,
+          "why": "A JWT's payload is just encoded, not protected: editing it requires no key and no skill. Verification is the entire security property of the token; a decode-only path converts your authorization system into a suggestion box for attackers.",
+          "hint": "An unsigned claim is a claim by whom?",
+          "objectives": [
+            "Domain — JWT: signature verification"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "fastapi-sc18",
+          "title": "The login that returns HTML",
+          "situation": "An OAuth2 token endpoint is implemented to redirect (302) to a dashboard on success, and API clients (including the OpenAPI-driven test tooling) cannot obtain tokens through the standard flow.",
+          "prompt": "What does the standard flow require?",
+          "evidence": [],
+          "choices": [
+            "Return the token in a cookie and have clients read it from Set-Cookie headers",
+            "POST the OAuth2PasswordRequestForm fields to the token URL and return JSON — {'access_token': ..., 'token_type': 'bearer'} — with OAuth2PasswordBearer(tokenUrl=...) declaring that URL in the contract",
+            "Any 200 response works; clients should parse the redirect target for the token",
+            "Use HTTP Basic for the token endpoint and skip the form contract"
+          ],
+          "answer": 1,
+          "why": "The OAuth2 password flow is a machine contract: form-encoded credentials in, bearer JSON out, and the security scheme in OpenAPI pointing at the token URL. Redirects and cookies are browser flows; mixing them breaks every standard client, including FastAPI's own docs UI authorization.",
+          "hint": "Who consumes this endpoint — a browser, or every API client and the docs UI?",
+          "objectives": [
+            "Domain — OAuth2: the password flow contract"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "fastapi-sc19",
+          "title": "Scoping by honour system",
+          "situation": "All tokens can call the admin endpoints; the frontend simply hides admin screens from non-admin users. A curious regular user calls the endpoint directly and it succeeds.",
+          "prompt": "What enforces scope server-side?",
+          "evidence": [],
+          "choices": [
+            "Hide the endpoints from the OpenAPI docs for non-admin users",
+            "Check the user's role in the frontend store before rendering the button",
+            "Require scopes/permissions in the security dependency — issue tokens with scope claims, declare Security(..., scopes=[...]) on admin operations, and answer insufficient scope with 403 (and the WWW-Authenticate scope detail)",
+            "Move admin endpoints to a separate port only the frontend knows"
+          ],
+          "answer": 2,
+          "why": "Hiding UI is presentation, not authorization — the API is the attack surface and any HTTP client can reach it. Scope enforcement in the dependency layer means every admin operation carries its requirement in its declaration, checked before the handler runs.",
+          "hint": "The attacker is not using your frontend. What is checking their token?",
+          "objectives": [
+            "Domain — Security: scopes and authorization"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "fastapi-sc20",
+          "title": "Hashing with hashlib",
+          "situation": "Registration stores passwords as hashlib.sha256(password.encode()).hexdigest() 'because SHA-256 is a cryptographic hash'.",
+          "prompt": "Why is this the wrong tool?",
+          "evidence": [],
+          "choices": [
+            "SHA-256 is fine if a global salt is prepended — salting is the only missing ingredient",
+            "The flaw is the hex encoding; base64 of the same hash would be acceptable",
+            "Passwords should be encrypted with the JWT signing key instead so one secret protects both",
+            "Fast hashes are built for speed — billions of guesses per second on GPUs — so leaked databases fall quickly; use a dedicated slow password hasher (argon2/bcrypt via pwdlib, per the current FastAPI docs) designed with work factors and salts"
+          ],
+          "answer": 3,
+          "why": "'Cryptographic' describes integrity properties, not password-storage suitability. Password hashing is deliberately expensive and salted per password; a fast general-purpose hash inverts the economics in the attacker's favour the moment the table leaks.",
+          "hint": "What property do you want from a password hash — speed, or its opposite?",
+          "objectives": [
+            "Domain — Password hashing for APIs"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "fastapi-async",
+      "name": "Async Concurrency, Background Tasks & WebSockets",
+      "summary": "How FastAPI's async model actually works on Starlette/ASGI: async def handlers run on the event loop, blocking calls inside them stall every request, sync handlers run in a threadpool, BackgroundTasks run after the response, and WebSockets provide full-duplex channels with their own lifecycle. Matching the work to the model is the skill.",
+      "key_points": [
+        "An async def path operation runs on the event loop: any blocking call (sync HTTP, time.sleep, CPU-heavy work, sync DB driver) blocks the loop and stalls all concurrent requests",
+        "def (sync) handlers run in a threadpool automatically — the right home for blocking libraries; async is for code that can actually await",
+        "BackgroundTasks execute after the response is sent, in-process: fine for emails/notifications, wrong for durable or critical work — use a real task queue (Celery/ARQ) when loss matters",
+        "WebSocket endpoints manage an explicit lifecycle: accept(), send/receive loops, disconnect handling; authentication happens at the handshake (headers/cookies/query token)",
+        "Streaming responses and async generators serve large/slow payloads incrementally; response classes and StreamingResponse are declared, not improvised"
+      ],
+      "scenarios": [
+        {
+          "id": "fastapi-sc21",
+          "title": "The async endpoint that froze the API",
+          "situation": "An async def handler calls a sync HTTP client and time.sleep for a slow upstream. Under load, every endpoint on the service — even /health — stalls for seconds at a time.",
+          "prompt": "What is the mechanism and the fix?",
+          "evidence": [],
+          "choices": [
+            "The blocking calls run on the event loop, so one request monopolises the single loop thread — either make the handler a plain def (FastAPI runs it in a threadpool) or use an async HTTP client and asyncio.sleep so the handler actually awaits",
+            "FastAPI is single-threaded by design; scale by adding more machines only",
+            "The health endpoint needs its own router — routers isolate event loops",
+            "Increase the worker timeout so the stalls stop surfacing as errors"
+          ],
+          "answer": 0,
+          "why": "async def is a promise that the function yields control at awaits. A blocking call inside breaks the promise for every request sharing the loop — the classic FastAPI concurrency bug, invisible in single-request testing. Choosing def vs async def is choosing the execution pool.",
+          "hint": "One loop, one blocking call — who else is waiting on that loop?",
+          "objectives": [
+            "Domain — Async: blocking the event loop"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "fastapi-sc22",
+          "title": "Sleeping beauty",
+          "situation": "A handler needs to wait 2 seconds for an upstream settle, then respond. It is written async def with time.sleep(2).",
+          "prompt": "What changes for correct async behaviour?",
+          "evidence": [],
+          "choices": [
+            "time.sleep is fine inside async handlers if kept under 5 seconds",
+            "await asyncio.sleep(2) — the async sleep yields the loop so other requests progress during the wait; time.sleep blocks the loop thread for the full two seconds per request",
+            "Wrap the whole service in more uvicorn workers — worker count fixes intra-process blocking",
+            "Move the sleep into a BackgroundTask so the response returns before the wait"
+          ],
+          "answer": 1,
+          "why": "The difference between sleep and await sleep is the difference between holding the loop and lending it. Under concurrency the first serialises your entire API at 0.5 requests/second; the second costs nothing but the wait itself.",
+          "hint": "While this request waits, what should the loop be doing?",
+          "objectives": [
+            "Domain — Async: awaiting vs blocking"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "fastapi-sc23",
+          "title": "The email that must not be lost",
+          "situation": "Order-confirmation emails are sent with BackgroundTasks. During a deploy restart, several confirmations vanish — accepted orders, no email, no record anywhere.",
+          "prompt": "Was BackgroundTasks the right tool?",
+          "evidence": [],
+          "choices": [
+            "Yes — the loss was a deployment bug; BackgroundTasks retries automatically once configured",
+            "Yes, if the task also writes a row first — BackgroundTasks then replays missed rows on startup",
+            "No — BackgroundTasks are in-process and post-response: a crash or restart loses them silently. Durable, business-critical work belongs in a real task queue (Celery/ARQ with a broker) with retries and persistence; BackgroundTasks suit best-effort work like logging touches and non-critical notifications",
+            "BackgroundTasks are durable if the function is async"
+          ],
+          "answer": 2,
+          "why": "BackgroundTasks run in the same process after the response; nothing persists them. The decision rule is loss tolerance: if losing the task creates a business inconsistency, it needs a broker-backed queue with acknowledgements and retries, not a convenience API.",
+          "hint": "If the process dies mid-task, where is the task? Nowhere — was that acceptable for this work?",
+          "objectives": [
+            "Domain — Background Tasks: durability limits"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "fastapi-sc24",
+          "title": "Chat without the handshake check",
+          "situation": "A WebSocket endpoint accepts every connection and only checks identity when the first message arrives; unauthenticated clients can hold thousands of idle sockets.",
+          "prompt": "What is the correct lifecycle?",
+          "evidence": [],
+          "choices": [
+            "WebSockets cannot carry headers, so handshake auth is impossible; first-message auth is the standard",
+            "Accept all sockets but cap them per IP — identity is unnecessary for idle connections",
+            "Authenticate by asking for credentials as the first chat message and echoing them to the room is a bug to avoid only",
+            "Authenticate at the handshake — validate the token/cookie during connection setup and close() with an appropriate code before accept() (or immediately after) when it fails; then run the send/receive loop with disconnect handling"
+          ],
+          "answer": 3,
+          "why": "WebSocket connections are long-lived resources: unauthenticated sockets are a free denial-of-service. The handshake is an HTTP upgrade request — headers and cookies are available, and rejecting before accept (with close codes like 4401) is the designed pattern.",
+          "hint": "When is a socket cheapest to refuse — before it exists, or after?",
+          "objectives": [
+            "Domain — WebSockets: handshake authentication and lifecycle"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "fastapi-sc25",
+          "title": "Sync library, async dreams",
+          "situation": "A handler must use a synchronous-only SDK (no async variant). The team debates rewriting the SDK calls as async def anyway 'for performance'.",
+          "prompt": "What is the correct placement?",
+          "evidence": [],
+          "choices": [
+            "Declare the handler def (sync) so FastAPI runs it in the threadpool, or offload the blocking call with run_in_threadpool/anyio.to_thread from an async handler — never call blocking SDK code directly on the event loop",
+            "async def around a sync SDK is fine; the loop schedules around it automatically",
+            "Rewrite the SDK in async by forking it — mixed models are not supported",
+            "Put the SDK calls in BackgroundTasks and return a placeholder response"
+          ],
+          "answer": 0,
+          "why": "FastAPI's dual model exists for exactly this: threadpool for blocking work, loop for awaitable work, and explicit bridging (to_thread) when an async handler needs one blocking call. The performance claim for async-wrapped blocking code is backwards — it serialises the service.",
+          "hint": "Which pool should pay for a call that cannot yield?",
+          "objectives": [
+            "Domain — Async: sync/async interop"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "fastapi-structure-deploy",
+      "name": "Bigger Applications, Testing & Deployment",
+      "summary": "How FastAPI applications are organised past one file — APIRouter per feature with prefixes/tags/dependencies, settings via pydantic-settings, testing with TestClient and dependency overrides, and deployment behind uvicorn/gunicorn or containers with the FastAPI CLI. Structure and operations, framework-style.",
+      "key_points": [
+        "APIRouter groups operations per feature: prefix, tags and shared dependencies declared once on the router and applied via include_router",
+        "Application settings come from pydantic-settings (BaseSettings, env files, environment variables) injected as a cached dependency — not module-level constants",
+        "TestClient (httpx-based) tests the full app in-process; dependency_overrides + TestClient is the standard suite shape",
+        "Serve with uvicorn workers or gunicorn+UvicornWorker (or fastapi run) behind a proxy/in containers; one process per container, workers scaled deliberately",
+        "OpenAPI customisation (title, version, servers, docs URLs) and CORS middleware are app-construction decisions made once, deliberately, in main"
+      ],
+      "scenarios": [
+        {
+          "id": "fastapi-sc26",
+          "title": "One main.py, forty features",
+          "situation": "main.py has grown to 3,000 lines holding users, billing, inventory and admin operations. Imports tangle and every deploy review touches the whole file.",
+          "prompt": "What structure scales this?",
+          "evidence": [],
+          "choices": [
+            "Split main.py into main1.py and main2.py and import one from the other",
+            "Split operations into APIRouter modules per feature — each router declaring its prefix, tags and shared dependencies — and keep main.py as pure composition: create app, add middleware, include_router(...) for each feature",
+            "Move all operations into a single handlers package with one router for the whole API",
+            "Adopt a microservices split now; in-process organisation has hit its ceiling"
+          ],
+          "answer": 1,
+          "why": "APIRouter is FastAPI's module system, mirroring the Flask blueprint idea: feature-complete routers composed by a thin entry point. File-size splits without feature boundaries keep the coupling and lose the map from URL to code.",
+          "hint": "What unit should a URL prefix correspond to in the file tree?",
+          "objectives": [
+            "Domain — Structure: APIRouter organisation"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "fastapi-sc27",
+          "title": "Settings scattered",
+          "situation": "Database URLs, API keys and feature flags are read via os.environ in a dozen modules, each with its own default — one default points at the production database and a test run wrote to it.",
+          "prompt": "What pattern consolidates this?",
+          "evidence": [],
+          "choices": [
+            "A constants.py module imported by everyone, with values edited per environment before deploy",
+            "Keep os.environ reads but rename the production variable so tests cannot guess it",
+            "A single pydantic-settings BaseSettings class (typed, validated, env/.env driven) exposed through a cached get_settings dependency — one definition, one default set, injected everywhere including tests via overrides",
+            "Store settings in the database so they can be edited at runtime"
+          ],
+          "answer": 2,
+          "why": "Settings are configuration-as-a-type: pydantic-settings validates them at startup (fail fast), and the dependency seam lets tests substitute a safe instance. Scattered os.environ reads with divergent defaults are how a test suite ends up writing to production.",
+          "hint": "One class, one default, injectable. Which artefact should settings be?",
+          "objectives": [
+            "Domain — Structure: pydantic-settings"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "fastapi-sc28",
+          "title": "CORS discovered late",
+          "situation": "A browser frontend on another origin is blocked by CORS preflight failures; the API 'works' in curl and in the docs UI, which masked the problem through development.",
+          "prompt": "What is the fix and the lesson?",
+          "evidence": [],
+          "choices": [
+            "Disable CORS in the frontend by proxying everything through the API's origin in production only",
+            "Set Access-Control-Allow-Origin: * on every response via a custom header dependency, including credentialed routes",
+            "The frontend should send requests without Origin headers to avoid preflight",
+            "Add CORSMiddleware to the app with explicit allowed origins/methods/headers — browsers enforce CORS, non-browser clients do not, so curl success never tested the browser contract; middleware order and explicit origins (not '*' with credentials) matter"
+          ],
+          "answer": 3,
+          "why": "CORS is a browser security model evaluated before your code: preflight OPTIONS requests need the middleware's answers. Because curl, TestClient and server-to-server calls bypass it, CORS must be configured — and tested with an actual Origin header — deliberately, not discovered by users.",
+          "hint": "Which client enforces CORS? Was that client in your test path?",
+          "objectives": [
+            "Domain — Deployment: CORS middleware"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "fastapi-sc29",
+          "title": "The worker question",
+          "situation": "A containerised API runs a single uvicorn process. Traffic grows; the team proposes running 8 uvicorn --workers inside the same container plus a second replica, without a plan for what workers share.",
+          "prompt": "What needs deciding first?",
+          "evidence": [],
+          "choices": [
+            "State and lifecycle per worker: workers are separate processes (separate memory, caches, in-process background work), so scale deliberately — either workers per container sized to CPU or replicas behind the orchestrator — with shared state (DB, cache, queues) externalised either way",
+            "More workers are always better; set workers equal to expected concurrent users",
+            "Workers share memory in uvicorn, so no state decision is needed",
+            "BackgroundTasks become distributed automatically once workers exceed one"
+          ],
+          "answer": 0,
+          "why": "Process scaling multiplies everything in-process: caches diverge, BackgroundTasks stay local to whichever process took the request, and memory multiplies. The architecture question — what must be shared, and therefore external — precedes the worker count, whichever topology is chosen.",
+          "hint": "What does a second process not share with the first?",
+          "objectives": [
+            "Domain — Deployment: workers and process model"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "fastapi-sc30",
+          "title": "Tests through the real app",
+          "situation": "The suite builds the FastAPI app, overrides the database and auth dependencies, and drives endpoints with TestClient — asserting status codes, JSON bodies and validation errors without a live server.",
+          "prompt": "Is this the right shape — and what does it miss by design?",
+          "evidence": [],
+          "choices": [
+            "No — tests must run against a live uvicorn server or they prove nothing",
+            "Yes — TestClient + dependency_overrides is the canonical FastAPI test architecture: it exercises routing, validation, serialization and error handling in-process. What it does not cover is deployment reality (proxy, TLS, CORS from a real browser, worker behaviour), which belongs to a thin layer of environment smoke tests",
+            "It misses unit coverage of the OpenAPI title field, the highest-risk area",
+            "TestClient bypasses validation, so 422 behaviour needs separate manual testing"
+          ],
+          "answer": 1,
+          "why": "Knowing a test layer's boundary is part of using it well: the in-process suite proves application behaviour exhaustively and fast; a handful of deployed-environment checks prove the serving stack. Confusing the two either slows the suite or leaves deployment behaviour unexamined.",
+          "hint": "Fast and exhaustive in-process; thin and real at the edge. What belongs in each?",
+          "objectives": [
+            "Domain — Testing: TestClient architecture and limits"
+          ],
+          "mins": 4
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "fastapi-fundamentals",
+      "title": "Annotations Are the Interface: Parameters, Bodies and the Generated Contract",
+      "concepts": [
+        "FastAPI reads your function signatures the way a compiler reads types. Path parameters are named in the route template, query parameters are annotated arguments with defaults, headers and cookies have their own declarators, and a Pydantic model argument claims the request body. Every input a handler needs should be visible in its signature — the moment a handler reaches into the raw Request for a value, that value leaves the validated, documented contract.",
+        "Validation happens before you. Conversion and constraint failures produce 422 responses with a structured detail array locating each error (loc, msg, type) — the same document for every endpoint, generated from the same declarations that produce OpenAPI. Handlers therefore start from guaranteed-shaped data; defensive re-validation inside handlers is a smell that the declarations are incomplete.",
+        "The Path/Query/Header/Body declarators attach the metadata types alone cannot: numeric bounds, string lengths and patterns, examples, deprecation, and whether a body field is embedded. This is where API design decisions live — a limit of 100 on a query parameter is a product decision expressed as a constraint, enforced and documented in one place.",
+        "Declaration order and naming are semantics. FastAPI registers operations in order and matches in order, so specific paths precede parameterised ones; operation ids, tags and summaries shape the generated documentation and client SDKs. A team that treats the decorator block as the API's public face — reviewed like a contract — gets documentation that cannot drift from behaviour, because it is behaviour.",
+        "Responses are declared with the same seriousness: status_code for the success semantics (201 for creation), response models for shape, and response classes when the media type is unusual. The default 200-everything API is a contract that lies politely; precise statuses let clients, caches and monitors reason correctly without parsing bodies."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "from fastapi import FastAPI, Query, status\nfrom pydantic import BaseModel, Field\n\napp = FastAPI(title='Inventory API', version='1.0.0')\n\nclass ItemIn(BaseModel):\n    name: str = Field(max_length=100)\n    price: float = Field(gt=0)\n\n@app.get('/items/{item_id}')\ndef read_item(item_id: int,                     # validated\n              q: str | None = Query(default=None, max_length=50),\n              limit: int = Query(default=20, ge=1, le=100)):\n    return {'item_id': item_id, 'q': q, 'limit': limit}\n\n@app.post('/items', status_code=status.HTTP_201_CREATED)\ndef create_item(item: ItemIn): ...   # body = the model"
+      },
+      "pitfalls": [
+        "Reaching into Request for values that belong in the signature — undocumented and unvalidated by construction",
+        "Declaring /users/{user_id} before /users/me and debugging the 'missing' route",
+        "Scalar parameters expected in the JSON body — inference sends them to the query string; bodies are models"
+      ],
+      "try_it": "Build a small items API: one path parameter, three constrained query parameters, one model body. Then deliberately send a non-integer path value, an over-limit query value and a body missing a field — read the three 422 documents and map each entry back to the declaration that produced it."
+    },
+    {
+      "domain_id": "fastapi-pydantic",
+      "title": "Pydantic v2 as the Contract Layer: Models per Direction, Serialization with Intent",
+      "concepts": [
+        "A Pydantic v2 BaseModel is a schema with behaviour: typed fields, Field constraints, field/model validators, computed fields, and model_config controlling strictness, extra-key policy and attribute-based construction (from_attributes). In FastAPI it is used three times per resource — request, update, response — because those are three different contracts that happen to share field names.",
+        "Direction-specific models prevent the two classic leaks: secrets flowing out (solved by a read model that lacks the field) and requirements flowing in wrongly (a create model demanding server-generated ids). Inheritance keeps it DRY: a Base with shared fields, Create adding the password, Update making everything optional, Read adding id and timestamps. The hierarchy is the documentation of what each direction may carry.",
+        "Serialization is a decision, not a dump. model_dump with exclude_unset powers correct PATCH; response serialization through the read model applies types (datetime to ISO strings, Decimal handling) and drops private attributes even when handlers return ORM objects. Returning the ORM object without a response model skips this filter entirely — the shape of your database becomes your public API.",
+        "Validators belong at the right altitude. Field validators normalise single values (strip, lower-case an email); model validators enforce cross-field rules (end after start, password confirmation match). Both run inside the same 422 machinery, so clients receive uniform errors whether the rule was a type, a constraint or a business invariant expressible at the boundary.",
+        "v2 is its own dialect. ConfigDict replaces class Config, model_dump/model_validate replace dict()/from_orm, field_validator/model_validator replace the v1 decorators, and computed_field exposes derived values in serialization and schema. Code written from v1 memory fails subtly — deprecation warnings, silently ignored config — which is why version-verified idioms matter more in this ecosystem than in most."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "from pydantic import BaseModel, ConfigDict, EmailStr, Field\n\nclass UserBase(BaseModel):\n    email: EmailStr\n    name: str = Field(max_length=100)\n\nclass UserCreate(UserBase):\n    password: str = Field(min_length=12)\n\nclass UserUpdate(BaseModel):\n    name: str | None = None\n    # apply with: data = upd.model_dump(exclude_unset=True)\n\nclass UserRead(UserBase):\n    model_config = ConfigDict(from_attributes=True)\n    id: int\n    # no password, no hash — cannot leak what is not declared"
+      },
+      "pitfalls": [
+        "One model for create, update and read — guaranteeing a leak, an over-requirement, or both",
+        "Returning ORM objects with no response model and letting the table shape become the API",
+        "Writing v1 idioms (orm_mode, .dict(), @validator) into a v2 codebase from old tutorials"
+      ],
+      "try_it": "Model one resource three ways (Create/Update/Read) with inheritance, wire all three into endpoints, and prove with requests that: the hash never appears in output, PATCH with exclude_unset changes only sent fields, and an extra unknown key is rejected when extra='forbid' is set."
+    },
+    {
+      "domain_id": "fastapi-dependencies",
+      "title": "Depends: Composition, Guards and Lifecycles as Functions",
+      "concepts": [
+        "A dependency is a function (or callable class) whose own parameters FastAPI resolves first — recursively, since dependencies can depend on other dependencies. The resolved value is injected into the handler (or into a sub-dependency). This makes shared logic — pagination parameters, settings, sessions, the current user — composable building blocks with explicit data flow instead of hidden globals.",
+        "Order and timing are defined: dependencies resolve before the handler, in declaration order, and any of them may short-circuit by raising HTTPException — the mechanism behind authentication guards and permission checks that run 'before' endpoint code without middleware hacks. Applied on a router or the whole app, a dependency becomes architecture: every operation under it is guarded by construction.",
+        "Yield dependencies add the teardown half. Code after yield runs after the response is produced, inside finally semantics, so resources (database sessions, clients, locks) are released even when handlers raise. This try/yield/finally shape is the scoped-resource pattern for the whole framework — the same idea as a context manager, wired into request handling.",
+        "Per-request caching quietly prevents redundant work: the same dependency, requested identically by a handler and its sub-dependencies, executes once per request. Knowing this explains otherwise mysterious behaviour — and use_cache=False exists for the rare dependency whose value must be re-read mid-request.",
+        "dependency_overrides completes the design by making the registry substitutable. Tests rebind get_db, get_current_user or get_settings to doubles without editing application code or branching on environment flags inside dependencies. A codebase whose dependencies are hard to override is a codebase whose endpoints are hard to test — the two properties are the same property."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "from typing import Annotated\nfrom fastapi import Depends, FastAPI\n\ndef get_db():\n    db = SessionLocal()\n    try:\n        yield db\n    finally:\n        db.close()                      # guaranteed teardown\n\nasync def get_current_user(token: Annotated[str, Depends(oauth2)]):\n    ...  # verify token; raise 401 on failure\n\nDbDep = Annotated[Session, Depends(get_db)]\nUserDep = Annotated[User, Depends(get_current_user)]\n\n@app.get('/orders')\ndef orders(db: DbDep, user: UserDep):  # guard + session injected\n    ...\n# tests: app.dependency_overrides[get_db] = get_test_db"
+      },
+      "pitfalls": [
+        "Middleware written to do a dependency's job — no access to resolved parameters, models or the session",
+        "A yield dependency without try/finally, leaking sessions exactly when handlers fail",
+        "Auth logic copy-pasted into handlers instead of a dependency applied at router level"
+      ],
+      "try_it": "Implement get_db as a yield dependency and get_current_user as a guard, apply the guard at router level, and then write tests that override both. Break the teardown (remove finally) and watch an exception test leak — then fix it and articulate why the pattern requires finally."
+    },
+    {
+      "domain_id": "fastapi-security",
+      "title": "OAuth2 + JWT in FastAPI: Issue Carefully, Verify Completely",
+      "concepts": [
+        "The OAuth2 password flow in FastAPI is a precise contract: clients POST form-encoded credentials (OAuth2PasswordRequestForm) to the token URL; the endpoint verifies them against a slow password hash and returns a bearer token; clients then send Authorization: Bearer <token>; OAuth2PasswordBearer ties the scheme into OpenAPI so the docs UI can authorize interactively. Deviating from the shapes breaks standard clients, not just style guides.",
+        "A JWT is a signed statement, and its security is exactly the verification: signature against your key with a pinned algorithm, expiry (exp) honoured, subject (sub) resolved to a real, still-active user. Payload contents are world-readable, so claims carry identifiers and scopes — never secrets, never data whose exposure matters. Short lifetimes plus a refresh story beat long lifetimes without one.",
+        "Password verification and token issuance are separate steps with separate tools: pwdlib (argon2/bcrypt) for the hash check, a JWT library (PyJWT per current docs) for encoding. Conflating them — or reaching for hashlib because it is nearby — produces credential storage that fails the first leak test.",
+        "Authentication establishes whose token it is; scopes establish what it may do. Security(get_current_user, scopes=[...]) declares per-operation requirements, the token endpoint issues scopes based on the user's actual entitlements, and insufficient scope answers 403 with the scope advertised in WWW-Authenticate. The distinction keeps 'not logged in' (401) and 'not allowed' (403) mechanically separate for clients.",
+        "Operational security surrounds the flow: SECRET_KEY from the environment with rotation plans, HTTPS in production (bearer tokens are bearer — possession is identity), login rate limiting, and generic error messages at the token endpoint that do not reveal whether the username or the password was wrong. The framework provides the machinery; these decisions are the security model built from it."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "oauth2 = OAuth2PasswordBearer(tokenUrl='token',\n                              scopes={'admin': 'Admin operations'})\n\n@app.post('/token')\ndef login(form: OAuth2PasswordRequestForm = Depends()):\n    user = authenticate(form.username, form.password)  # pwdlib verify\n    if not user: raise HTTPException(401, 'Incorrect credentials')\n    token = jwt.encode({'sub': user.email,\n        'exp': datetime.now(timezone.utc) + timedelta(minutes=30),\n        'scopes': user.scopes}, SECRET_KEY, algorithm='HS256')\n    return {'access_token': token, 'token_type': 'bearer'}\n\n@app.get('/admin/stats')\ndef stats(user: Annotated[User, Security(get_current_user,\n                                           scopes=['admin'])]): ..."
+      },
+      "pitfalls": [
+        "Decoding JWT payloads without verifying signature and expiry anywhere in the request path",
+        "Tokens with no exp (or week-long exp) treated as a usability feature",
+        "Hashing passwords with a fast general-purpose hash from hashlib"
+      ],
+      "try_it": "Implement the full flow, then attack it yourself: forge a token with an edited payload and no valid signature, replay an expired token, and call an admin-scoped endpoint with a plain user token. Each must fail with the correct status code — write tests asserting exactly that."
+    },
+    {
+      "domain_id": "fastapi-async",
+      "title": "The Event Loop Is Shared: Async Discipline, Background Work and WebSockets",
+      "concepts": [
+        "FastAPI runs on Starlette over an ASGI server event loop. async def operations execute on that loop and must only await non-blocking work — async database drivers, async HTTP clients, asyncio primitives. def operations are dispatched to a threadpool where blocking is contained. The performance model of the whole service is decided by this single choice per endpoint; there is no configuration that rescues a blocking call on the loop.",
+        "Blocking arrives disguised: a sync SDK, requests instead of httpx.AsyncClient, time.sleep, a heavy CPU computation, a sync database driver behind an ORM session. Each one serialises every concurrent request behind it. Profiling under concurrency (not single-request timing) is how these are found; code review for the known disguises is how they are prevented.",
+        "BackgroundTasks occupy a precise niche: in-process work after the response, lost on restart, invisible to monitoring unless you instrument it. Notifications that may be lost, cache warmups, audit touches — acceptable. Anything whose loss creates a support ticket or a business inconsistency belongs in a broker-backed queue with persistence, retries and dead-lettering. Naming the niche prevents the most common misuse.",
+        "WebSockets invert the request model: a connection persists, messages flow both ways, and the application owns lifecycle events — handshake (where authentication belongs, using the upgrade request's headers/cookies), message loops, backpressure for fast producers, and disconnect cleanup. Connection state lives in your code (a connection manager), not in the framework's request scope, and scaling past one process needs a pub/sub backplane for cross-instance messages.",
+        "Streaming and long responses round out the picture: StreamingResponse with async generators emits data incrementally (logs, exports, server-sent events), trading the comfort of a complete return value for memory bounds and time-to-first-byte. Choose it when the payload is large or generated slowly; keep ordinary returns for ordinary data."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "import asyncio, httpx\nfrom fastapi import FastAPI, BackgroundTasks, WebSocket\n\napp = FastAPI()\n\n@app.get('/slow-upstream')\nasync def slow():                       # async: only awaits inside\n    async with httpx.AsyncClient() as c:\n        r = await c.get('https://upstream.example/data')\n    await asyncio.sleep(0.1)            # yields the loop\n    return r.json()\n\n@app.get('/legacy-sdk')\ndef legacy():                          # sync SDK -> threadpool\n    return legacy_sdk.fetch()           # blocking here is contained\n\n@app.websocket('/ws')\nasync def ws(websocket: WebSocket, token: str):\n    user = verify(token)                # handshake auth first\n    if not user: await websocket.close(code=4401); return\n    await websocket.accept(); ..."
+      },
+      "pitfalls": [
+        "async def chosen 'because FastAPI is async' around sync libraries — the loop-blocking anti-pattern",
+        "Business-critical work in BackgroundTasks with no durability story",
+        "WebSocket endpoints that accept first and authenticate never (or per-message, after resources are held)"
+      ],
+      "try_it": "Write two endpoints returning after a 1-second wait — one async with time.sleep, one async with asyncio.sleep — and load both with 10 concurrent requests, timing the batch. Then move a sync SDK call between an async handler and a def handler and repeat. Keep the numbers; they are the lesson."
+    },
+    {
+      "domain_id": "fastapi-structure-deploy",
+      "title": "Composition and Operations: Routers, Settings, Tests and Serving",
+      "concepts": [
+        "A production-shaped FastAPI project separates composition from features. main.py (or an app factory) creates the application, installs middleware, mounts static/docs config and includes routers; each feature module owns an APIRouter with its prefix, tags, dependencies and operations. Reviewers navigate by URL: /billing/invoices lives in the billing router, and its shared guard is declared on that router, once.",
+        "Settings are a typed object (pydantic-settings BaseSettings) built from environment and .env, validated at startup, and injected through a cached dependency. This gives one authoritative definition of configuration, fail-fast behaviour on missing secrets, and a clean override seam for tests — replacing the os.environ sprawl whose defaults diverge silently between modules.",
+        "The test architecture mirrors the framework's seams: TestClient for full-stack in-process requests, dependency_overrides for the database, auth and settings, and assertions on the contracts clients see — status codes, error documents, response shapes. Suites built this way run in seconds and test validation and serialization for real, which is why they catch the bugs this stack actually has.",
+        "Deployment is a process decision: uvicorn or gunicorn with UvicornWorker (or the FastAPI CLI's run command) serves the app; containers run one process model deliberately (workers inside, or replicas outside — with shared state externalised); a proxy or the platform terminates TLS. Health endpoints, startup validation and graceful shutdown behaviour are part of the deliverable, not post-launch discoveries.",
+        "Cross-cutting HTTP concerns live at app construction: CORSMiddleware with explicit origins (credentialed CORS and '*' do not mix), exception handlers that shape non-FastAPI errors into the standard document, and OpenAPI metadata (title, version, servers) that make the generated documentation a presentable contract. Deciding these once, in main, is what keeps forty endpoints behaving like one API."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "# main.py — composition only\nfrom fastapi import FastAPI\nfrom fastapi.middleware.cors import CORSMiddleware\nfrom .routers import users, billing\nfrom .config import get_settings\n\nsettings = get_settings()          # validated at startup\napp = FastAPI(title=settings.api_title, version='1.0.0')\napp.add_middleware(CORSMiddleware,\n    allow_origins=settings.cors_origins,   # explicit, not '*'\n    allow_methods=['*'], allow_headers=['*'])\napp.include_router(users.router)\napp.include_router(billing.router)  # prefix '/billing', own deps\n# serve: fastapi run main.py  |  gunicorn -k uvicorn_worker ..."
+      },
+      "pitfalls": [
+        "A main.py that contains the features instead of composing them",
+        "os.environ reads with per-module defaults — one of which will eventually point at production",
+        "CORS left unconfigured because curl and the docs UI never revealed it"
+      ],
+      "try_it": "Restructure a one-file API into two routers with a shared dependency each, a BaseSettings config, and a TestClient suite with overrides — behaviour byte-identical. Then serve it with gunicorn's uvicorn worker and verify the docs, CORS preflight (with a real Origin header) and a health endpoint."
+    }
+  ],
+  "labs": [
+    {
+      "id": "fastapi-lab1",
+      "domain_id": "fastapi-pydantic",
+      "title": "Three Models, One Resource — and a Leak You Close",
+      "objective": "Model a resource with separate Create/Update/Read models and prove secrets cannot leak and PATCH cannot erase.",
+      "steps": [
+        "Create a user resource returning the ORM object directly; capture a response showing the password hash",
+        "Introduce UserBase/UserCreate/UserUpdate/UserRead with inheritance and wire response serialization through UserRead",
+        "Re-capture the response and confirm the hash is gone from both body and OpenAPI schema",
+        "Implement PATCH with model_dump(exclude_unset=True); send a one-field patch and confirm other fields survive",
+        "Set extra='forbid' on the create model and confirm unknown keys return 422",
+        "Add tests for all three guarantees"
+      ],
+      "checks": [
+        "No response or schema contains password or hash fields",
+        "Single-field PATCH changes exactly one field",
+        "Unknown-key POST returns a structured 422"
+      ]
+    },
+    {
+      "id": "fastapi-lab2",
+      "domain_id": "fastapi-security",
+      "title": "Full OAuth2 + JWT Flow, Then Attack It",
+      "objective": "Implement the token flow end to end and verify forged, expired and under-scoped tokens all fail correctly.",
+      "steps": [
+        "Create a user store with pwdlib-hashed passwords and an authenticate function",
+        "Implement /token with OAuth2PasswordRequestForm returning a JWT with sub, exp (30 min) and scopes",
+        "Implement get_current_user verifying signature, expiry and pinned algorithm; protect a /me endpoint",
+        "Add an admin-scoped endpoint using Security(scopes=[...]) and issue scopes by role",
+        "Attack: forge a payload-edited token, replay an expired token, call admin with a user token",
+        "Encode each attack as a test asserting 401/403 as appropriate"
+      ],
+      "checks": [
+        "Forged and expired tokens return 401; under-scoped returns 403",
+        "Valid login through the docs UI Authorize button works",
+        "No plaintext or fast-hash passwords stored"
+      ]
+    },
+    {
+      "id": "fastapi-lab3",
+      "domain_id": "fastapi-async",
+      "title": "Prove the Loop: Blocking vs Awaiting Under Load",
+      "objective": "Measure event-loop blocking empirically and fix an async service's concurrency collapse.",
+      "steps": [
+        "Write an async endpoint using time.sleep(1) and another using asyncio.sleep(1)",
+        "Load both with 10 concurrent requests and record total batch time for each",
+        "Add a sync-SDK-style endpoint as async def (blocked) and as def (threadpool); re-measure",
+        "Convert the blocking HTTP call in an async handler to httpx.AsyncClient",
+        "Add a WebSocket endpoint with handshake token auth and a disconnect-safe loop",
+        "Write up the measured numbers as the team's async guidelines"
+      ],
+      "checks": [
+        "asyncio.sleep batch completes in ~1s where time.sleep takes ~10s",
+        "def handler with blocking SDK does not stall unrelated endpoints",
+        "Unauthenticated WebSocket connections are closed before accept"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "fastapi-sim-1",
+      "title": "The string that should be an int",
+      "kind": "troubleshoot",
+      "domain_id": "fastapi-fundamentals",
+      "difficulty": 1,
+      "brief": "Path Operations, Parameters & Request Bodies in practice. Clients send GET /items/abc and the handler 500s casting item_id to int manually. The route is declared as /items/{item_id} with no annotation.",
+      "steps": [
+        {
+          "symptom": "Clients send GET /items/abc and the handler 500s casting item_id to int manually. The route is declared as /items/{item_id} with no annotation.",
+          "evidence": [
+            [
+              "The string that should be an int",
+              "What is the FastAPI fix?"
+            ],
+            [
+              "hint",
+              "Who should reject 'abc' — your function body, or the framework before it?"
+            ]
+          ],
+          "options": [
+            "Annotate the parameter — def read_item(item_id: int) — so FastAPI validates and converts it, returning a structured 422 for non-integers before the handler runs",
+            "Keep the cast but wrap it in try/except and return a hand-built 422 response",
+            "Validate item_id in a middleware that pattern-matches every numeric route",
+            "Declare the route twice, once per expected type, and let routing sort it out"
+          ],
+          "correct": 0,
+          "explain": "Annotation-driven validation is FastAPI's central bargain: types are simultaneously documentation, parsing and validation. A manual cast re-implements the smallest part (conversion) and loses the error contract every client of the API can rely on."
+        },
+        {
+          "symptom": "GET /users/me returns the profile of a user literally named 'me' lookup failing with 404 — because /users/{user_id} is declared above /users/me in the file and captures the segment first.",
+          "evidence": [
+            [
+              "The route that never matches",
+              "What fixes the shadowing?"
+            ],
+            [
+              "hint",
+              "Two routes can match /users/me. Which one runs — and what decides?"
+            ]
+          ],
+          "options": [
+            "Rename the parameter to {id} so it stops matching the string 'me'",
+            "Declare /users/me before /users/{user_id} — FastAPI matches path operations in declaration order, so fixed paths must precede parameterised ones that could capture them",
+            "Constrain user_id with a regex that excludes the word 'me' — and every future fixed segment",
+            "Move /users/me to a separate router mounted at a higher priority prefix"
+          ],
+          "correct": 1,
+          "explain": "Order is semantics in path matching: the first matching operation wins. The conventional fix is declaration order — specific before general — because regex exclusions accumulate one per fixed route, forever, and break the next one added."
+        },
+        {
+          "symptom": "A search endpoint reads raw query parsing from the Request object, hand-converts 'limit' and 'offset', treats any 'q' over 200 characters as a server error, and documents none of it.",
+          "evidence": [
+            [
+              "Query parameter chaos",
+              "What is the idiomatic declaration?"
+            ],
+            [
+              "hint",
+              "The signature is the interface. What is this code declaring in the signature? Nothing."
+            ]
+          ],
+          "options": [
+            "Keep manual parsing; FastAPI cannot express length or range constraints on query parameters",
+            "Move limit/offset/q into a JSON body — GET endpoints should carry all input in bodies for validation",
+            "Declare annotated parameters with constraints — q: str | None = Query(default=None, max_length=200), limit/offset as int with ge/le bounds — so parsing, validation, defaults and OpenAPI documentation all come from the signature",
+            "Document the parameters in the docstring; validation is the client's responsibility"
+          ],
+          "correct": 2,
+          "explain": "Query() (and Path/Header/Body) exist to attach validation metadata and documentation to annotated parameters. Hand-parsing from Request bypasses the entire system: no 422s, no constraints, no generated documentation — three contracts lost for one habit."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Annotation-driven validation is FastAPI's central bargain: types are simultaneously documentation, parsing and validation.",
+      "points": 30
+    },
+    {
+      "id": "fastapi-sim-2",
+      "title": "The hash in the response",
+      "kind": "troubleshoot",
+      "domain_id": "fastapi-pydantic",
+      "difficulty": 2,
+      "brief": "Pydantic Models, Validation & Response Serialization in practice. The users endpoint returns the ORM user object directly. Responses include password_hash — visible in the API and proudly documented in the auto-generated schema.",
+      "steps": [
+        {
+          "symptom": "The users endpoint returns the ORM user object directly. Responses include password_hash — visible in the API and proudly documented in the auto-generated schema.",
+          "evidence": [
+            [
+              "The hash in the response",
+              "What is the structural fix?"
+            ],
+            [
+              "hint",
+              "Should 'never expose the hash' depend on every handler remembering?"
+            ]
+          ],
+          "options": [
+            "Delete the hash attribute from the object before returning it in each handler",
+            "Return a dedicated read model (UserRead without the hash) via the return-type annotation/response_model — FastAPI filters and serializes output through it, so undeclared fields cannot leave",
+            "Rename the ORM column to _password_hash so serialization skips underscore names",
+            "Document in the API terms that clients must ignore the hash field"
+          ],
+          "correct": 1,
+          "explain": "Output filtering must be structural, not per-handler hygiene: a response model is an allowlist enforced by the framework on every return path, including ones a tired developer adds later. Mutating ORM objects before return is exactly the step that gets forgotten."
+        },
+        {
+          "symptom": "A PATCH endpoint accepts a full update model; clients sending only {'name': 'New'} find every other field reset to defaults, because unset fields arrive indistinguishable from intended ones.",
+          "evidence": [
+            [
+              "PATCH that erases",
+              "What distinguishes 'not sent' from 'sent as default'?"
+            ],
+            [
+              "hint",
+              "The model knows what was set. Which dump option asks it?"
+            ]
+          ],
+          "options": [
+            "Require clients to send the complete object on PATCH — partial updates are unsupported by design",
+            "Compare each incoming value against the database copy and guess which were intended",
+            "Use the update model's fields with exclude_unset=True when dumping (data = update.model_dump(exclude_unset=True)) and apply only those fields — PATCH semantics need to know what the client actually provided",
+            "Accept the resets; document that PATCH behaves like PUT in this API"
+          ],
+          "correct": 2,
+          "explain": "exclude_unset is the mechanism built for partial-update semantics: Pydantic tracks which fields were explicitly supplied. Without it, defaults masquerade as intent and PATCH silently destroys data — a correctness bug wearing an API-design costume."
+        },
+        {
+          "symptom": "Code copied from an old tutorial uses class Config with orm_mode, .dict() for serialization and @validator — on Pydantic v2 it warns or breaks in several places.",
+          "evidence": [
+            [
+              "v1 idioms in a v2 world",
+              "What is the v2-correct set?"
+            ],
+            [
+              "hint",
+              "Which major version is actually installed — and which idiom set matches it?"
+            ]
+          ],
+          "options": [
+            "Pin pydantic<2 forever so the tutorial code stays correct",
+            "Wrap the v1 calls in try/except and fall back silently when they fail",
+            "Only .dict() changed in v2; Config and validator work identically",
+            "model_config = ConfigDict(from_attributes=True) replaces orm_mode; model_dump() replaces .dict(); @field_validator replaces @validator — v2 renamed the surface and the old v1 names are deprecated/removed"
+          ],
+          "correct": 3,
+          "explain": "FastAPI's current line is built on Pydantic v2 (Pydantic v1 model compatibility was removed in FastAPI 0.128). Writing v1 idioms into new code builds on a removed foundation; the v2 names are a small, mechanical translation with different defaults worth learning once."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Output filtering must be structural, not per-handler hygiene: a response model is an allowlist enforced by the framework on every return path, including ones a tired developer adds later.",
+      "points": 30
+    },
+    {
+      "id": "fastapi-sim-3",
+      "title": "Copy-pasted session code",
+      "kind": "troubleshoot",
+      "domain_id": "fastapi-dependencies",
+      "difficulty": 2,
+      "brief": "Dependency Injection with Depends in practice. Every handler opens a database session with the same five lines, closes it inconsistently, and leaks connections whenever an exception occurs mid-handler.",
+      "steps": [
+        {
+          "symptom": "Every handler opens a database session with the same five lines, closes it inconsistently, and leaks connections whenever an exception occurs mid-handler.",
+          "evidence": [
+            [
+              "Copy-pasted session code",
+              "What pattern replaces the copies?"
+            ],
+            [
+              "hint",
+              "Setup and teardown around every handler, written once. What shape does that?"
+            ]
+          ],
+          "options": [
+            "A global session object shared by all requests — one open, zero closes to forget",
+            "Middleware that attaches a session to the request and never closes it, relying on process restarts",
+            "A yield dependency: def get_db(): db = SessionLocal(); try: yield db; finally: db.close() — injected via Depends, so setup/teardown wraps every handler uniformly and exceptions still close the session",
+            "Keep the copies but add a code-review checklist item for the close call"
+          ],
+          "correct": 2,
+          "explain": "The yield dependency is FastAPI's scoped-lifecycle primitive: code before yield is setup, the finally is guaranteed teardown, and the handler receives a ready resource. A shared global session is not thread-safe across requests; copies guarantee drift."
+        },
+        {
+          "symptom": "Each protected handler starts with the same token-parsing and user-loading code; one new handler forgets it and ships an unprotected endpoint, found in review.",
+          "evidence": [
+            [
+              "The guard in every handler",
+              "How is the guard made structural?"
+            ],
+            [
+              "hint",
+              "Protection that depends on memory, or protection that depends on structure?"
+            ]
+          ],
+          "options": [
+            "Add the check to a code snippet the team pastes into each new handler",
+            "Rename unprotected handlers with a _public prefix as a warning convention",
+            "Rely on the frontend never linking to unprotected endpoints",
+            "Express current-user resolution as a dependency and require it where protection applies — as a parameter (Annotated[User, Depends(get_current_user)]), on the router, or globally on the app — so omitting it is visible in the signature, and routers protect whole groups at once"
+          ],
+          "correct": 3,
+          "explain": "A dependency applied at router/app level turns authentication from per-handler diligence into architecture: endpoints are protected by construction and the exception proves the rule. Paste-based security fails exactly once, silently, on the handler nobody reviewed."
+        },
+        {
+          "symptom": "Endpoint tests are slow and flaky because handlers open sessions against the shared development database; test data collides between runs.",
+          "evidence": [
+            [
+              "Testing without the real database",
+              "What does FastAPI provide for this?"
+            ],
+            [
+              "hint",
+              "Same handlers, different providers — with zero changes to the handlers. What registry makes that possible?"
+            ]
+          ],
+          "options": [
+            "dependency_overrides: in tests, replace get_db with a dependency yielding a test-session (isolated schema/transaction), and override auth dependencies with a fixed test user — application code unchanged",
+            "An environment variable checked inside get_db that switches databases when tests run",
+            "Copy the app into a tests-only variant wired to the test database",
+            "Accept the flakiness; restart the dev database before each test session"
+          ],
+          "correct": 0,
+          "explain": "Overrides are the designed seam: the app resolves dependencies through a registry the test harness can rebind. Branching on environment flags inside production dependencies entangles test logic with shipping code and still couples tests to app construction."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: The yield dependency is FastAPI's scoped-lifecycle primitive: code before yield is setup, the finally is guaranteed teardown, and the handler receives a ready resource.",
+      "points": 30
+    },
+    {
+      "id": "fastapi-sim-4",
+      "title": "Tokens that never expire",
+      "kind": "troubleshoot",
+      "domain_id": "fastapi-security",
+      "difficulty": 3,
+      "brief": "Security — OAuth2, JWT & Password Hashing in practice. Issued JWTs carry sub and a signature but no exp claim 'because the mobile team found refresh flows annoying'. A token leaked from a log is still valid eight months later.",
+      "steps": [
+        {
+          "symptom": "Issued JWTs carry sub and a signature but no exp claim 'because the mobile team found refresh flows annoying'. A token leaked from a log is still valid eight months later.",
+          "evidence": [
+            [
+              "Tokens that never expire",
+              "What is wrong with this design?"
+            ],
+            [
+              "hint",
+              "A leaked credential that never expires is called what? A password."
+            ]
+          ],
+          "options": [
+            "Nothing, if the signing key is long — expiry is only for weak keys",
+            "Expiry should be enforced by the client deleting the token on schedule",
+            "Rotate the signing key monthly instead — old tokens die with the key, so exp is redundant",
+            "A bearer token without expiry is a permanent credential — set a short exp (minutes to hours) at issuance and verify it in the token dependency; pair with a refresh flow so usability does not require immortal tokens"
+          ],
+          "correct": 3,
+          "explain": "Expiry bounds the value of every leaked token; key rotation alone leaves month-old leaks alive and invalidates all users when used as the only control. The exp claim exists precisely so verification rejects stale tokens mechanically, on every request, with no state."
+        },
+        {
+          "symptom": "A handler decodes the JWT payload with base64 (no signature check) to read the user's role, 'because the token came from our own login endpoint anyway'.",
+          "evidence": [
+            [
+              "Reading the payload, trusting the payload",
+              "What vulnerability does this create?"
+            ],
+            [
+              "hint",
+              "An unsigned claim is a claim by whom?"
+            ]
+          ],
+          "options": [
+            "Anyone can forge a token with any role — decode without verification trusts attacker-controlled data; tokens must be verified (signature + expiry + pinned algorithm) in the security dependency before any claim is used",
+            "Base64 payloads are tamper-evident because changing a character usually breaks decoding",
+            "The risk is only theoretical if the API is behind HTTPS",
+            "It is safe as long as the role claim uses an obscure claim name"
+          ],
+          "correct": 0,
+          "explain": "A JWT's payload is just encoded, not protected: editing it requires no key and no skill. Verification is the entire security property of the token; a decode-only path converts your authorization system into a suggestion box for attackers."
+        },
+        {
+          "symptom": "An OAuth2 token endpoint is implemented to redirect (302) to a dashboard on success, and API clients (including the OpenAPI-driven test tooling) cannot obtain tokens through the standard flow.",
+          "evidence": [
+            [
+              "The login that returns HTML",
+              "What does the standard flow require?"
+            ],
+            [
+              "hint",
+              "Who consumes this endpoint — a browser, or every API client and the docs UI?"
+            ]
+          ],
+          "options": [
+            "Return the token in a cookie and have clients read it from Set-Cookie headers",
+            "POST the OAuth2PasswordRequestForm fields to the token URL and return JSON — {'access_token': ..., 'token_type': 'bearer'} — with OAuth2PasswordBearer(tokenUrl=...) declaring that URL in the contract",
+            "Any 200 response works; clients should parse the redirect target for the token",
+            "Use HTTP Basic for the token endpoint and skip the form contract"
+          ],
+          "correct": 1,
+          "explain": "The OAuth2 password flow is a machine contract: form-encoded credentials in, bearer JSON out, and the security scheme in OpenAPI pointing at the token URL. Redirects and cookies are browser flows; mixing them breaks every standard client, including FastAPI's own docs UI authorization."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Expiry bounds the value of every leaked token; key rotation alone leaves month-old leaks alive and invalidates all users when used as the only control.",
+      "points": 30
+    },
+    {
+      "id": "fastapi-sim-5",
+      "title": "The async endpoint that froze the API",
+      "kind": "troubleshoot",
+      "domain_id": "fastapi-async",
+      "difficulty": 2,
+      "brief": "Async Concurrency, Background Tasks & WebSockets in practice. An async def handler calls a sync HTTP client and time.sleep for a slow upstream. Under load, every endpoint on the service — even /health — stalls for seconds at a time.",
+      "steps": [
+        {
+          "symptom": "An async def handler calls a sync HTTP client and time.sleep for a slow upstream. Under load, every endpoint on the service — even /health — stalls for seconds at a time.",
+          "evidence": [
+            [
+              "The async endpoint that froze the API",
+              "What is the mechanism and the fix?"
+            ],
+            [
+              "hint",
+              "One loop, one blocking call — who else is waiting on that loop?"
+            ]
+          ],
+          "options": [
+            "The blocking calls run on the event loop, so one request monopolises the single loop thread — either make the handler a plain def (FastAPI runs it in a threadpool) or use an async HTTP client and asyncio.sleep so the handler actually awaits",
+            "FastAPI is single-threaded by design; scale by adding more machines only",
+            "The health endpoint needs its own router — routers isolate event loops",
+            "Increase the worker timeout so the stalls stop surfacing as errors"
+          ],
+          "correct": 0,
+          "explain": "async def is a promise that the function yields control at awaits. A blocking call inside breaks the promise for every request sharing the loop — the classic FastAPI concurrency bug, invisible in single-request testing. Choosing def vs async def is choosing the execution pool."
+        },
+        {
+          "symptom": "A handler needs to wait 2 seconds for an upstream settle, then respond. It is written async def with time.sleep(2).",
+          "evidence": [
+            [
+              "Sleeping beauty",
+              "What changes for correct async behaviour?"
+            ],
+            [
+              "hint",
+              "While this request waits, what should the loop be doing?"
+            ]
+          ],
+          "options": [
+            "time.sleep is fine inside async handlers if kept under 5 seconds",
+            "await asyncio.sleep(2) — the async sleep yields the loop so other requests progress during the wait; time.sleep blocks the loop thread for the full two seconds per request",
+            "Wrap the whole service in more uvicorn workers — worker count fixes intra-process blocking",
+            "Move the sleep into a BackgroundTask so the response returns before the wait"
+          ],
+          "correct": 1,
+          "explain": "The difference between sleep and await sleep is the difference between holding the loop and lending it. Under concurrency the first serialises your entire API at 0.5 requests/second; the second costs nothing but the wait itself."
+        },
+        {
+          "symptom": "Order-confirmation emails are sent with BackgroundTasks. During a deploy restart, several confirmations vanish — accepted orders, no email, no record anywhere.",
+          "evidence": [
+            [
+              "The email that must not be lost",
+              "Was BackgroundTasks the right tool?"
+            ],
+            [
+              "hint",
+              "If the process dies mid-task, where is the task? Nowhere — was that acceptable for this work?"
+            ]
+          ],
+          "options": [
+            "Yes — the loss was a deployment bug; BackgroundTasks retries automatically once configured",
+            "Yes, if the task also writes a row first — BackgroundTasks then replays missed rows on startup",
+            "No — BackgroundTasks are in-process and post-response: a crash or restart loses them silently. Durable, business-critical work belongs in a real task queue (Celery/ARQ with a broker) with retries and persistence; BackgroundTasks suit best-effort work like logging touches and non-critical notifications",
+            "BackgroundTasks are durable if the function is async"
+          ],
+          "correct": 2,
+          "explain": "BackgroundTasks run in the same process after the response; nothing persists them. The decision rule is loss tolerance: if losing the task creates a business inconsistency, it needs a broker-backed queue with acknowledgements and retries, not a convenience API."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: async def is a promise that the function yields control at awaits.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "fastapi-csim-1",
+      "title": "Write the read model",
+      "console": "code-editor",
+      "domain_id": "fastapi-pydantic",
+      "difficulty": 1,
+      "debrief": "UserCreate, UserUpdate, UserRead: three small honest contracts beat one model that leaks or over-requires.",
+      "brief": "The user endpoint just leaked a password hash in its response — the read model in schemas.py carries every stored field. Debug it: breakpoint the model definition and fix UserRead so it exposes only the public fields, id and email, and structurally cannot carry the hash. Three small honest contracts beat one model that leaks.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file schemas.py.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "schemas.py"
+            }
+          },
+          "hint": "Open schemas.py in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set a breakpoint on line 6 of schemas.py — the line at fault.",
+          "validate": {
+            "action": "toggle-breakpoint",
+            "params": {
+              "file": "schemas.py",
+              "line": 6
+            }
+          },
+          "hint": "Toggle a breakpoint: FILE=schemas.py, LINE=6."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 6 in schemas.py: UserRead exposes the stored password hash alongside the public fields. Replace the line with: class UserRead(BaseModel): id: int; email: str",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "schemas.py",
+              "line": 6,
+              "text": "class UserRead(BaseModel): id: int; email: str"
+            }
+          },
+          "hint": "Fix the line: FILE=schemas.py, LINE=6, TEXT=class UserRead(BaseModel): id: int; email: str"
+        }
+      ]
+    },
+    {
+      "id": "fastapi-csim-t2-git-1",
+      "title": "Review the Security pull request",
+      "console": "git-host",
+      "domain_id": "fastapi-security",
+      "difficulty": 2,
+      "brief": "The Security — OAuth2, JWT & Password Hashing worked examples go through review like everything else. Branch them and open the pull request into main.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a branch named feat/fastapi-examples.",
+          "validate": {
+            "action": "create-branch",
+            "params": {
+              "name": "feat/fastapi-examples"
+            }
+          },
+          "hint": "Open Branches and create: NAME=feat/fastapi-examples."
+        },
+        {
+          "id": "t2",
+          "instruction": "Open a pull request titled 'Security worked examples' from feat/fastapi-examples into main.",
+          "validate": {
+            "action": "open-pr",
+            "params": {
+              "title": "Security worked examples",
+              "base": "main",
+              "head": "feat/fastapi-examples"
+            }
+          },
+          "hint": "Open a PR: TITLE='Security worked examples', BASE=main, HEAD=feat/fastapi-examples."
+        }
+      ],
+      "debrief": "Examples branched and reviewed like production work - because examples teach habits."
+    },
+    {
+      "id": "fastapi-csim-t2-siem-1",
+      "title": "Triage the Path Operations, Parameters & Request Bodies alert",
+      "console": "siem-dashboard",
+      "domain_id": "fastapi-fundamentals",
+      "difficulty": 2,
+      "brief": "An alert touching Path Operations, Parameters & Request Bodies lands in the queue. Acknowledge the seeded alert ALT-101 and assign ALT-102 for follow-up.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Acknowledge alert ALT-101.",
+          "validate": {
+            "action": "acknowledge-alert",
+            "params": {
+              "id": "ALT-101"
+            }
+          },
+          "hint": "Acknowledge alert: ID=ALT-101."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign alert ALT-102 to analyst sam.",
+          "validate": {
+            "action": "assign-alert",
+            "params": {
+              "id": "ALT-102",
+              "analyst": "sam"
+            }
+          },
+          "hint": "Assign alert: ID=ALT-102, ANALYST=sam."
+        }
+      ],
+      "debrief": "Alert acknowledged, follow-up owned - the queue moves because someone works it."
+    },
+    {
+      "id": "fastapi-csim-t2-tick-1",
+      "title": "Track the Path Operations, Parameters & Request Bodies review",
+      "console": "ticketing",
+      "domain_id": "fastapi-fundamentals",
+      "difficulty": 1,
+      "brief": "Work on Path Operations, Parameters & Request Bodies starts as tracked work. Raise the review ticket for FastAPI, take ownership of the seeded ticket INC-9001, and log the evidence pass.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a ticket titled 'Path Operations, Parameters & Request Bodies - review and remediation' with priority P2.",
+          "validate": {
+            "action": "create-ticket",
+            "params": {
+              "title": "Path Operations, Parameters & Request Bodies - review and remediation",
+              "priority": "P2"
+            }
+          },
+          "hint": "Open New ticket: TITLE='Path Operations, Parameters & Request Bodies - review and remediation', PRIORITY=P2."
+        },
+        {
+          "id": "t2",
+          "instruction": "Assign ticket INC-9001 to candidate.",
+          "validate": {
+            "action": "assign-ticket",
+            "params": {
+              "id": "INC-9001",
+              "assignee": "candidate"
+            }
+          },
+          "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+        },
+        {
+          "id": "t3",
+          "instruction": "Add a note to INC-9001: 'Path Operations, Parameters & Request Bodies: evidence reviewed and logged.'",
+          "validate": {
+            "action": "add-note",
+            "params": {
+              "id": "INC-9001",
+              "text": "Path Operations, Parameters & Request Bodies: evidence reviewed and logged."
+            }
+          },
+          "hint": "Add a note on INC-9001 with the exact text."
+        }
+      ],
+      "debrief": "The Path Operations, Parameters & Request Bodies review is now tracked, owned and evidenced - not a hallway conversation."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "fastapi-mission-1",
+      "title": "Contract fix: one model per direction",
+      "domain_id": "fastapi-pydantic",
+      "difficulty": 1,
+      "brief": "An API leaks password hashes in its responses because one Pydantic model serves every direction. Separate models per direction - create accepts the password, read never returns secrets - and response_model filters output so undeclared fields cannot leak. Log both halves of the fix.",
+      "objectives": [
+        "Log the split into separate create and read models",
+        "Log that response_model now filters the output fields"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"models split per direction - read model drops secrets : MODELS-OK",
+          "expect_contains": "MODELS-OK",
+          "hint": "Type exactly: echo \"models split per direction - read model drops secrets : MODELS-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"response model filters undeclared fields : FILTER-OK",
+          "expect_contains": "FILTER-OK",
+          "hint": "Type exactly: echo \"response model filters undeclared fields : FILTER-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Contract fixed at the declaration layer: what the serializer does not declare, the API neither accepts nor leaks."
+    },
+    {
+      "id": "fastapi-mission-2",
+      "title": "Tokens that never expire",
+      "domain_id": "fastapi-security",
+      "difficulty": 2,
+      "brief": "Issued JWTs carry sub and a signature but no exp claim 'because the mobile team found refresh flows annoying'. A token leaked from a log is still valid eight months later.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: Tokens that never expire (FASTAPI-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*FASTAPI\\-SC16.*$",
+          "expect_contains": "FASTAPI-SC16",
+          "hint": "Type exactly: echo \"Tokens that never expire logged : FASTAPI-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: Tokens that never expire - the case record is filed under FASTAPI-SC16."
+    },
+    {
+      "id": "fastapi-mission-3",
+      "title": "The login that returns HTML",
+      "domain_id": "fastapi-security",
+      "difficulty": 2,
+      "brief": "An OAuth2 token endpoint is implemented to redirect (302) to a dashboard on success, and API clients (including the OpenAPI-driven test tooling) cannot obtain tokens through the standard flow.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: The login that returns HTML (FASTAPI-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*FASTAPI\\-SC18.*$",
+          "expect_contains": "FASTAPI-SC18",
+          "hint": "Type exactly: echo \"The login that returns HTML logged : FASTAPI-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: The login that returns HTML - the case record is filed under FASTAPI-SC18."
+    },
+    {
+      "id": "fastapi-mission-4",
+      "title": "Hashing with hashlib",
+      "domain_id": "fastapi-security",
+      "difficulty": 3,
+      "brief": "Registration stores passwords as hashlib.sha256(password.encode()).hexdigest() 'because SHA-256 is a cryptographic hash'.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: Hashing with hashlib (FASTAPI-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*FASTAPI\\-SC20.*$",
+          "expect_contains": "FASTAPI-SC20",
+          "hint": "Type exactly: echo \"Hashing with hashlib logged : FASTAPI-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: Hashing with hashlib - the case record is filed under FASTAPI-SC20."
+    },
+    {
+      "id": "fastapi-mission-5",
+      "title": "Sleeping beauty",
+      "domain_id": "fastapi-async",
+      "difficulty": 2,
+      "brief": "A handler needs to wait 2 seconds for an upstream settle, then respond. It is written async def with time.sleep(2).",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: Sleeping beauty (FASTAPI-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*FASTAPI\\-SC22.*$",
+          "expect_contains": "FASTAPI-SC22",
+          "hint": "Type exactly: echo \"Sleeping beauty logged : FASTAPI-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: Sleeping beauty - the case record is filed under FASTAPI-SC22."
+    },
+    {
+      "id": "fastapi-mission-6",
+      "title": "Chat without the handshake check",
+      "domain_id": "fastapi-async",
+      "difficulty": 3,
+      "brief": "A WebSocket endpoint accepts every connection and only checks identity when the first message arrives; unauthenticated clients can hold thousands of idle sockets.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: Chat without the handshake check (FASTAPI-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*FASTAPI\\-SC24.*$",
+          "expect_contains": "FASTAPI-SC24",
+          "hint": "Type exactly: echo \"Chat without the handshake check logged : FASTAPI-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: Chat without the handshake check - the case record is filed under FASTAPI-SC24."
+    },
+    {
+      "id": "fastapi-mission-7",
+      "title": "One main.py, forty features",
+      "domain_id": "fastapi-structure-deploy",
+      "difficulty": 2,
+      "brief": "main.py has grown to 3,000 lines holding users, billing, inventory and admin operations. Imports tangle and every deploy review touches the whole file.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: One mainpy forty features (FASTAPI-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*FASTAPI\\-SC26.*$",
+          "expect_contains": "FASTAPI-SC26",
+          "hint": "Type exactly: echo \"One mainpy forty features logged : FASTAPI-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: One mainpy forty features - the case record is filed under FASTAPI-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "fastapi-sec",
+      "title": "FastAPI — core path",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "fastapi-lab1",
+        "fastapi-lab2",
+        "fastapi-lab3"
+      ],
+      "drill_domain_ids": [
+        "fastapi-fundamentals",
+        "fastapi-pydantic",
+        "fastapi-dependencies",
+        "fastapi-security",
+        "fastapi-async",
+        "fastapi-structure-deploy"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about an API bug that only appeared under concurrency.",
+      "framework": "STAR",
+      "points": [
+        "The symptom in production vs the clean single-request tests",
+        "The mechanism identified — blocking call on the event loop, shared state, missing await",
+        "The fix (def handler, async client, threadpool offload) with load-test numbers",
+        "The concurrency test or review rule added afterwards"
+      ],
+      "pitfalls": [
+        "Declaring the service 'not async enough' with no mechanism",
+        "A fix based on adding workers without naming the blocking call"
+      ]
+    },
+    {
+      "prompt": "Describe designing the models for a new FastAPI resource.",
+      "framework": "STAR",
+      "points": [
+        "The three contracts separated — create, update, read — and why",
+        "Field constraints and validators placed on the model, visible in OpenAPI",
+        "The PATCH/exclude_unset decision for partial updates",
+        "What was deliberately kept out of the read model"
+      ],
+      "pitfalls": [
+        "One model for all directions presented as simplicity",
+        "Validation described as handler code rather than model declarations"
+      ]
+    },
+    {
+      "prompt": "Walk me through securing an endpoint in FastAPI.",
+      "framework": "STAR",
+      "points": [
+        "Authentication as a dependency: token verification, expiry, user loading",
+        "Authorization separated — scopes/permissions with correct 401 vs 403",
+        "Where the guard is applied (router/app level) so it cannot be forgotten",
+        "How it is tested, including forged-token cases"
+      ],
+      "pitfalls": [
+        "Hiding the endpoint in the UI or docs as a control",
+        "Checking roles inside the handler body as copy-pasted code"
+      ]
+    },
+    {
+      "prompt": "Tell me about a dependency design you are proud of.",
+      "framework": "STAR",
+      "points": [
+        "The repeated logic it replaced and how many call sites it unified",
+        "Sub-dependencies and per-request caching behaviour used deliberately",
+        "Lifecycle handling if it is a yield dependency (teardown in finally)",
+        "How dependency_overrides made the endpoints testable"
+      ],
+      "pitfalls": [
+        "A dependency that is really global state in disguise",
+        "No testing story for endpoints using it"
+      ]
+    },
+    {
+      "prompt": "Describe restructuring a one-file FastAPI app.",
+      "framework": "STAR",
+      "points": [
+        "The pain that forced it — import tangles, review surface, shared guards",
+        "The router-per-feature target structure and what stayed in main (composition only)",
+        "Behaviour-preservation proof: tests/OpenAPI diff before and after",
+        "The convention documented for the next feature"
+      ],
+      "pitfalls": [
+        "Splitting files without changing boundaries",
+        "A rewrite that changed behaviour 'while we were in there'"
+      ]
+    },
+    {
+      "prompt": "Tell me about a 422 your API returned that surprised a client.",
+      "framework": "STAR",
+      "points": [
+        "What input triggered it and which declaration produced the error",
+        "Whether the API or the client was wrong — judged against the contract",
+        "The change made: constraint, documentation example, or error clarity",
+        "How contract tests now pin the behaviour"
+      ],
+      "pitfalls": [
+        "Blaming the client for reading the docs the API generated",
+        "Loosening validation silently to make the call pass"
+      ]
+    },
+    {
+      "prompt": "Describe a deployment decision for a FastAPI service.",
+      "framework": "STAR",
+      "points": [
+        "The serving model chosen (workers vs replicas) and the shared-state reasoning",
+        "Settings via pydantic-settings with fail-fast startup",
+        "Health checks, CORS and OpenAPI metadata decided at construction",
+        "Post-deploy smoke tests covering what TestClient cannot"
+      ],
+      "pitfalls": [
+        "'uvicorn main:app' with no process or state reasoning",
+        "No distinction between in-process tests and environment checks"
+      ]
+    },
+    {
+      "prompt": "Tell me about a background task that lost work.",
+      "framework": "STAR",
+      "points": [
+        "What the task was and why BackgroundTasks seemed sufficient",
+        "How the loss was discovered (restart, crash, silent gap)",
+        "The move to a broker-backed queue with retries for durable work",
+        "The rule your team now uses to classify tasks by loss tolerance"
+      ],
+      "pitfalls": [
+        "Keeping BackgroundTasks for critical work with a comment saying 'be careful'",
+        "No classification rule resulting from the incident"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "Signatures are the contract: annotations validate, document and serialize",
+            "Fixed routes before parameterised ones — matching is in declaration order",
+            "Bodies are Pydantic models; scalars are query/path/header by inference",
+            "Separate Create/Update/Read models — the read model is your leak-proof allowlist",
+            "PATCH with model_dump(exclude_unset=True) or PATCH behaves like an eraser",
+            "Pydantic v2 idioms: ConfigDict(from_attributes=True), model_dump, field_validator",
+            "Yield dependencies = scoped resources; auth guards are dependencies, not middleware",
+            "dependency_overrides are the test seam — no env-flag branching in app code",
+            "JWT: verify signature + exp + pinned algorithm every request; payload is readable, keep it minimal",
+            "async def must never block: no sync clients, no time.sleep — def handlers get the threadpool",
+            "BackgroundTasks are in-process and losable; durable work needs a broker queue",
+            "APIRouter per feature, settings via pydantic-settings, CORS decided in main"
+          ]
+        }
+      ]
+    },
+    "links": [
+      {
+        "label": "FastAPI — fastapi.tiangolo.com",
+        "url": "https://fastapi.tiangolo.com/"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Path Operations, Parameters & Request Bodies",
+        "def": "How FastAPI turns decorated Python functions into documented HTTP operations: path, query, header and body parameters are inferred from type annotations, validated automatically, and reflected in the generated OpenAPI. The core discipline: declare the interface in annotations, and let the framework validate, document and serialize."
+      },
+      {
+        "term": "Pydantic Models, Validation & Response Serialization",
+        "def": "How Pydantic v2 models are FastAPI's data contract: BaseModel fields with types, Field constraints, validators and computed fields define what is accepted; separate create/update/read models and response_model govern what is returned, filtered and serialized — including never returning a password hash again."
+      },
+      {
+        "term": "Dependency Injection with Depends",
+        "def": "How Depends turns functions (and classes) into reusable, testable providers: for shared parameters, database sessions, configuration and — critically — authentication and authorization checks that run before handlers. Sub-dependencies, dependencies with yield, and dependency_overrides in tests complete the model."
+      },
+      {
+        "term": "Security — OAuth2, JWT & Password Hashing",
+        "def": "How FastAPI's security utilities implement the OAuth2 password flow with JWT bearer tokens: hashing passwords with a dedicated password library, issuing signed tokens with expiry, validating them in a dependency, and expressing scopes. Plus the surrounding truths — HTTPS, secrets in environment, and never trusting unsigned claims."
+      },
+      {
+        "term": "Async Concurrency, Background Tasks & WebSockets",
+        "def": "How FastAPI's async model actually works on Starlette/ASGI: async def handlers run on the event loop, blocking calls inside them stall every request, sync handlers run in a threadpool, BackgroundTasks run after the response, and WebSockets provide full-duplex channels with their own lifecycle. Matching the work to the model is the skill."
+      },
+      {
+        "term": "Bigger Applications, Testing & Deployment",
+        "def": "How FastAPI applications are organised past one file — APIRouter per feature with prefixes/tags/dependencies, settings via pydantic-settings, testing with TestClient and dependency overrides, and deployment behind uvicorn/gunicorn or containers with the FastAPI CLI. Structure and operations, framework-style."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Path Operations, Parameters & Request Bodies: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Pydantic Models, Validation & Response Serialization lab from scratch without looking at the steps.",
+      "Recite the key Dependency Injection with Depends terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging FastAPI coach for a FastAPI/API engineer preparing on FastAPI 0.143 with Pydantic v2. Ask one focused question at a time, probe reasoning with a follow-up, and correct misconceptions about validation, dependencies, JWT security or async behaviour with concrete mechanisms. Stay on FastAPI topics; keep feedback concise and Socratic before revealing the model answer.",
+    "topics": [
+      {
+        "id": "fastapi-fundamentals",
+        "name": "Path Operations, Parameters & Request Bodies",
+        "key_points": [
+          "Path parameters come from the route template; query parameters are function arguments with defaults; required vs optional is expressed by annotation and default, not by hand-parsing",
+          "Type annotations drive validation: a bad value produces a structured 422 before your function runs — the function body should assume valid data",
+          "Request bodies for POST/PUT are Pydantic models; multiple body models, embedded values and Body() controls are explicit declarations",
+          "status_code, tags, response_model and operation metadata are declared on the decorator — the OpenAPI document is generated from the same declarations",
+          "Path operation order matters: declare fixed paths (e.g. /users/me) before parameterised ones (/users/{id}) or the parameter route captures them"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "fastapi-pydantic",
+        "name": "Pydantic Models, Validation & Response Serialization",
+        "key_points": [
+          "Pydantic v2 validates by annotation: coercion where safe, strict errors where not; Field(...) carries constraints (gt, max_length, regex) and examples into OpenAPI",
+          "Use separate models per direction — UserCreate (accepts password), UserUpdate (all optional), UserRead (no secrets) — one model for everything leaks or over-requires",
+          "response_model filters and serializes output: fields not on the response model cannot leak, and return-type annotations can serve as the response model in modern FastAPI",
+          "model_dump()/model_dump_json() and jsonable behaviour control serialization; exclude_unset distinguishes 'not provided' from 'provided as default' for PATCH",
+          "Config on the model (from_attributes for ORM objects, extra='forbid' for strict APIs) is declared in model_config — v2 idiom, not v1 class Config"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "fastapi-dependencies",
+        "name": "Dependency Injection with Depends",
+        "key_points": [
+          "A dependency is any callable whose annotated parameters FastAPI resolves recursively (sub-dependencies); its return value is injected — declare it as param: T = Depends(fn) or Annotated[T, Depends(fn)]",
+          "Dependencies run before the handler and can raise HTTPException — that is how auth guards, permission checks and tenant resolution are enforced uniformly",
+          "Dependencies with yield manage lifecycles: setup before, teardown after the response (the canonical database-session pattern); exceptions propagate correctly through the yield",
+          "The same dependency used in multiple operations is executed once per request by default (cached within the request) — use_cache=False when freshness matters",
+          "app.dependency_overrides swaps real dependencies for doubles in tests without touching application code — the testing story Depends was designed for"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "fastapi-security",
+        "name": "Security — OAuth2, JWT & Password Hashing",
+        "key_points": [
+          "Passwords are hashed with a slow password hasher (via pwdlib/argon2/bcrypt in the current docs) — never stored, logged or returned; verify on login, then issue a token",
+          "OAuth2PasswordBearer declares the token URL and makes the Authorization: Bearer header part of the contract; OAuth2PasswordRequestForm parses the standard login form",
+          "JWTs are signed, not encrypted: payload claims (sub, exp, scopes) are readable — put nothing secret inside; verify signature AND expiry on every request in the dependency",
+          "401 responses need the WWW-Authenticate: Bearer header; authorization (scopes/permissions) is a separate check from authentication and fails as 403",
+          "SECRET keys come from the environment; algorithms are pinned in decode (never accept 'none' or attacker-chosen alg), and short token lifetimes bound the damage of a leak"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "fastapi-async",
+        "name": "Async Concurrency, Background Tasks & WebSockets",
+        "key_points": [
+          "An async def path operation runs on the event loop: any blocking call (sync HTTP, time.sleep, CPU-heavy work, sync DB driver) blocks the loop and stalls all concurrent requests",
+          "def (sync) handlers run in a threadpool automatically — the right home for blocking libraries; async is for code that can actually await",
+          "BackgroundTasks execute after the response is sent, in-process: fine for emails/notifications, wrong for durable or critical work — use a real task queue (Celery/ARQ) when loss matters",
+          "WebSocket endpoints manage an explicit lifecycle: accept(), send/receive loops, disconnect handling; authentication happens at the handshake (headers/cookies/query token)",
+          "Streaming responses and async generators serve large/slow payloads incrementally; response classes and StreamingResponse are declared, not improvised"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "fastapi-structure-deploy",
+        "name": "Bigger Applications, Testing & Deployment",
+        "key_points": [
+          "APIRouter groups operations per feature: prefix, tags and shared dependencies declared once on the router and applied via include_router",
+          "Application settings come from pydantic-settings (BaseSettings, env files, environment variables) injected as a cached dependency — not module-level constants",
+          "TestClient (httpx-based) tests the full app in-process; dependency_overrides + TestClient is the standard suite shape",
+          "Serve with uvicorn workers or gunicorn+UvicornWorker (or fastapi run) behind a proxy/in containers; one process per container, workers scaled deliberately",
+          "OpenAPI customisation (title, version, servers, docs URLs) and CORS middleware are app-construction decisions made once, deliberately, in main"
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 12,
+    "minutes": 90,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "Python type hints & modern Python",
+      "why_needed": "FastAPI's entire model — parameters, validation, documentation — is built from annotations, Annotated and async syntax."
+    },
+    {
+      "track": "HTTP & REST fundamentals",
+      "why_needed": "Status codes, methods, headers and content negotiation are the contract surface every operation declares."
+    },
+    {
+      "track": "Pydantic v2",
+      "why_needed": "Data modelling, validation and serialization in FastAPI are Pydantic; v2 idioms differ materially from v1."
+    }
+  ],
+  "math": [],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "fastapi-fundamentals",
+        "lesson_title": "Annotations Are the Interface: Parameters, Bodies and the Generated Contract",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "9f748a8fa966efe455b5a2aa21a83f9fe94a726aea81f49a917b621fa1d9a72d",
+        "words": 186,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 78.111,
+        "rms_db": -24.48,
+        "audio_sha256": "b80c25b6723eeda5cd4431526f30dc86cbfdaaa625927e35e4619e886d78a221"
+      },
+      {
+        "lesson_ref": "fastapi-pydantic",
+        "lesson_title": "Pydantic v2 as the Contract Layer: Models per Direction, Serialization with Intent",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "e4c8533d4168c996564bfe6bf2a86346ba3e806d8bfeddf708504ef58429133f",
+        "words": 178,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 74.676,
+        "rms_db": -24.4,
+        "audio_sha256": "165bcb6d919405474ba9a20026f0a26fddc4c2d73f1fc9f267bc3bf97dd3d91f"
+      },
+      {
+        "lesson_ref": "fastapi-dependencies",
+        "lesson_title": "Depends: Composition, Guards and Lifecycles as Functions",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "74ca5421a35228dd8aa9e5073cfcec19648bed9e70538e42d7c53fbd211fe589",
+        "words": 180,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 78.153,
+        "rms_db": -24.35,
+        "audio_sha256": "a8380dd3a1a7b32905b797d5a732fd09efb5ad0c2c11f6c900a8f60c9b2c7e51"
+      },
+      {
+        "lesson_ref": "fastapi-security",
+        "lesson_title": "OAuth2 + JWT in FastAPI: Issue Carefully, Verify Completely",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "2d118e217c39e30baeedca1cd07e9839643479eae6a585197a207718f0b7ec85",
+        "words": 180,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 77.855,
+        "rms_db": -24.28,
+        "audio_sha256": "950cd08565d5d15bfb8061f428b10347a702b701e94051c75667771c833c5d1a"
+      },
+      {
+        "lesson_ref": "fastapi-async",
+        "lesson_title": "The Event Loop Is Shared: Async Discipline, Background Work and WebSockets",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "2ff9d184896a4a4a7875df712d59446967947ca774a65ac7b0bf8162196eed18",
+        "words": 187,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 77.94,
+        "rms_db": -24.38,
+        "audio_sha256": "d82b7feaa7d676b8ce139b56d7080860601ea0c13398290de704bead40708846"
+      },
+      {
+        "lesson_ref": "fastapi-structure-deploy",
+        "lesson_title": "Composition and Operations: Routers, Settings, Tests and Serving",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "a9c2d527042273a7c4bcd07cf3ce33eed98d0e7b2359a3526ec10cc248731267",
+        "words": 179,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 76.191,
+        "rms_db": -24.29,
+        "audio_sha256": "9d0979bf77d52d7a0fcd6e1c2a1e99736b5900c237f78b1e0fe422cc6cb2610e"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Three Models, One Resource, No Leak",
+      "url": "/assets/videos/bc-bbg-rw72-fapi-models.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "API modelling for FastAPI, in the Three Models, One Resource lab. (Baseline rework wave 72 (Build-Along Rework Wave 13) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-rw72-fapi-models.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-rw72-fapi-models.narration.md",
+      "verifiedUtc": "2026-10-28T23:56:04Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Build The Auth, Then Attack It Yourself",
+      "url": "/assets/videos/bc-fireship-rw72-fapi-auth.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "API security for FastAPI, in the Full OAuth2 + JWT Flow lab. (Baseline rework wave 72 (Build-Along Rework Wave 13) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-fireship-rw72-fapi-auth.vtt",
+      "narrationUrl": "/assets/videos/bc-fireship-rw72-fapi-auth.narration.md",
+      "verifiedUtc": "2026-10-28T23:56:04Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "An API That Only Says What It May",
+      "url": "/assets/videos/bc-story-rw72-fapi-capstone.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Capstone for FastAPI: the models and auth labs, in this program’s own labs. (Baseline rework wave 72 (Build-Along Rework Wave 13) 2026-10-28: build-along/failure-driven third-axis rework - one running system per program, requirements before design, components earned by demonstrated failure, program-own hands-on labs, measured before/after, application bytes; full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-rw72-fapi-capstone.vtt",
+      "narrationUrl": "/assets/videos/bc-story-rw72-fapi-capstone.narration.md",
+      "verifiedUtc": "2026-10-28T23:56:04Z",
+      "httpStatus": 200
+    }
+  ]
+}

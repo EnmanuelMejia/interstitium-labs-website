@@ -1,0 +1,34 @@
+# Green Light, Then Defense - Full Explainer Narration Script (Batch B51 - Build to Baseline)
+
+**Course:** STANFORD ICME PHD - COMPUTATIONAL MATHEMATICAL ENG. - INTERSTITIUM LABS  
+**Video:** `bc-story-b51-cme-greenlight.mp4` (narrated final, 176s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V50, 2026-10-31. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) and Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.9 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Most degrees end with a scramble: write frantically, beg a committee for dates, defend on hope. ICME ends with a traffic light. There is a formal meeting, months before any defense, whose only job is to say whether the light is green - and this closing lesson walks the whole road from the qualifying gate to that light.
+
+**[2 - Plain-English definition]** In plain English, the road has published mile markers. The qualifying examinations are written, held at the end of year one in June and again in September, and each may be attempted twice - with the sharp edge stated in the record: failing two or more ends the doctoral path, so the attempts are a budget, not a subscription. Year two closes with the second-year research forum presentation - your work, presented to the institute - and candidacy filed by the end of spring, the university deadline that converts a student into a candidate with a program. Then the long research middle: 60 units of dissertation research, the degree's true centre of mass, dwarfing every course that came before. The final phase is procedural in the best sense. The Reading Committee is formed and filed before TGR approval; and at least six months before the defense, the Green Light Meeting convenes - candidate and committee reviewing whether the dissertation is genuinely on a defensible trajectory, while there is still time to change it. Only a green light schedules the defense. Every checkpoint exists to make the final examination the least surprising day of the degree.
+
+**[3 - Where you already use it]** You already know this discipline from aviation and construction: nobody pours the concrete or schedules the landing slot before the inspection sign-off, because the cost of discovering a structural problem rises by the month - the inspection is scheduled while fixes are still cheap.
+
+**[4 - Honest trade-off]** The honest trade-off: gates this explicit can feel bureaucratic, and a twice-only qualifying budget concentrates real fear into the first summer. The program's answer is that ambiguity is not kindness - every requirement you can read in year zero is a requirement that cannot ambush you in year four.
+
+**[5 - Sticky analogy]** Think of the Green Light as the degree's final act of honesty: a room where the people who will judge the dissertation must say, on the record and in time to matter, whether what exists can become what is promised.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: a core that is the exam, programming with a grade on it, rotations that choose by evidence, and a light that must turn green before the defense is scheduled. That is the ICME doctorate the Interstitium Labs way - the AI-run university of our charter, creating uncontested space by teaching the degree as published, rule by rule. Take the next program on your map; we will be there.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Attempts are a budget
+- `[0:08-0:12]` Candidacy by end of spring
+- `[0:12-0:16]` Inspect while fixes are cheap
+- `[0:16-0:20]` Ambiguity is not kindness
+- `[0:20-0:23]` The final act of honesty
+- `[0:23-0:26]` Synthesis: core, craft, evidence, light
+
+## Full script (continuous)
+
+Most degrees end with a scramble: write frantically, beg a committee for dates, defend on hope. ICME ends with a traffic light. There is a formal meeting, months before any defense, whose only job is to say whether the light is green - and this closing lesson walks the whole road from the qualifying gate to that light. In plain English, the road has published mile markers. The qualifying examinations are written, held at the end of year one in June and again in September, and each may be attempted twice - with the sharp edge stated in the record: failing two or more ends the doctoral path, so the attempts are a budget, not a subscription. Year two closes with the second-year research forum presentation - your work, presented to the institute - and candidacy filed by the end of spring, the university deadline that converts a student into a candidate with a program. Then the long research middle: 60 units of dissertation research, the degree's true centre of mass, dwarfing every course that came before. The final phase is procedural in the best sense. The Reading Committee is formed and filed before TGR approval; and at least six months before the defense, the Green Light Meeting convenes - candidate and committee reviewing whether the dissertation is genuinely on a defensible trajectory, while there is still time to change it. Only a green light schedules the defense. Every checkpoint exists to make the final examination the least surprising day of the degree. You already know this discipline from aviation and construction: nobody pours the concrete or schedules the landing slot before the inspection sign-off, because the cost of discovering a structural problem rises by the month - the inspection is scheduled while fixes are still cheap. The honest trade-off: gates this explicit can feel bureaucratic, and a twice-only qualifying budget concentrates real fear into the first summer. The program's answer is that ambiguity is not kindness - every requirement you can read in year zero is a requirement that cannot ambush you in year four. Think of the Green Light as the degree's final act of honesty: a room where the people who will judge the dissertation must say, on the record and in time to matter, whether what exists can become what is promised. So the synthesis, from both of us - Noah and Genesis: a core that is the exam, programming with a grade on it, rotations that choose by evidence, and a light that must turn green before the defense is scheduled. That is the ICME doctorate the Interstitium Labs way - the AI-run university of our charter, creating uncontested space by teaching the degree as published, rule by rule. Take the next program on your map; we will be there.

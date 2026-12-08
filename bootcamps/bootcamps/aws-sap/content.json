@@ -1,0 +1,2001 @@
+{
+ "slug": "aws-sap",
+ "title": "AWS Solutions Architect Professional (SAP-C02)",
+ "tagline": "Professional-level AWS architecture training for sprawling estates: multi-account governance, active-active design trade-offs, measurable improvement of running systems, and migrations planned well enough to finish on schedule.",
+ "vendor": {
+  "name": "Amazon Web Services",
+  "certs": [
+   "SAP-C02"
+  ],
+  "docs": [
+   "https://aws.amazon.com/certification/certified-solutions-architect-professional/"
+  ]
+ },
+ "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public exam objectives of AWS Solutions Architect Professional (SAP-C02). Not affiliated with, endorsed by, or sponsored by Amazon Web Services. Confers no certificate. All scenarios and lessons are original practice content; no exam content is reproduced. The SAP-C02 exam is succeeded by SAP-C03, whose exam guide AWS has published; this CBT remains aligned to SAP-C02.",
+ "accent": "#ff9900",
+ "domains": [
+  {
+   "id": "sap-org-complexity",
+   "name": "Design Solutions for Organizational Complexity",
+   "summary": "This domain, weighted at 26% of SAP-C02, tests whether you can impose order on a sprawling estate: many accounts, overlapping networks, competing business units, and strict regulatory boundaries. Expect questions where the technical answer is easy and the organizational answer — who owns it, how it is governed, and how it scales to the next hundred accounts — is the real test.",
+   "key_points": [
+    "Use AWS Organizations with OUs modelled on function and risk, not on the org chart alone; apply SCPs as guardrails at the OU level and keep the management account free of workloads.",
+    "Centralize shared services — DNS, logging, security tooling, and network egress — in dedicated accounts so workload teams inherit controls instead of rebuilding them inconsistently.",
+    "For cross-account access prefer IAM roles with permission boundaries and Identity Center permission sets over long-lived keys; an explicit deny anywhere in the SCP, boundary, or policy chain wins.",
+    "Design hybrid DNS deliberately: Route 53 Resolver endpoints and forwarding rules decide which names resolve where, and ambiguous split-horizon zones are a leading cause of 'random' outages.",
+    "Tagging, AWS Config rules, and conformance packs turn governance from a document into evidence; without enforced tags, cost allocation and asset inventory both fail."
+   ],
+   "scenarios": [
+    {
+     "id": "aws-sap-sc1",
+     "title": "Forty accounts, one DNS mess",
+     "situation": "A financial firm runs 40 accounts. Each team created its own Route 53 private hosted zones for the same internal domain, so records disagree and a payments service intermittently resolves to a retired address in another account. Leadership wants one authoritative internal DNS design without forcing every lookup across a VPN.",
+     "prompt": "Which design fixes the inconsistency?",
+     "evidence": [],
+     "choices": [
+      "Create one shared private hosted zone in a central network account and associate it with every VPC that needs it, with Resolver rules for on-premises names — one authoritative zone ends the conflicting copies",
+      "Ask each team to sync its zone files nightly with a script — copies still diverge between syncs",
+      "Move internal names into a public hosted zone with obscure record names — internal records become internet-visible",
+      "Give every VPC its own zone but document that teams must be careful — documentation does not remove the conflict"
+     ],
+     "answer": 0,
+     "why": "A single shared private hosted zone associated with all relevant VPCs gives one source of truth, while Resolver forwarding handles on-premises namespaces cleanly. Nightly syncs and good intentions preserve the divergence that caused the incident, and a public zone leaks internal topology.",
+     "hint": "Think about how many authoritative copies of the same zone should exist.",
+     "objectives": [
+      "Domain 1.1 — Design network segmentation and DNS strategies for complex organizations"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-sc2",
+     "title": "The business unit that needs its own keys",
+     "situation": "A healthcare business unit inside a large group must prove to auditors that no administrator outside the unit — including group IT — can decrypt its patient data, even though the accounts sit in the same Organization.",
+     "prompt": "Which control delivers that isolation?",
+     "evidence": [],
+     "choices": [
+      "Share one organization-wide KMS key but ask group IT not to use it — a request is not an enforceable boundary",
+      "Use a dedicated customer managed KMS key in the unit's accounts with a key policy granting use only to that unit's roles, plus an SCP denying kms actions on that key from outside principals — key policy and SCP together make the boundary enforceable",
+      "Encrypt with SSE-S3 using AWS managed keys and rely on bucket policies — AWS managed keys cannot be scoped this tightly by key policy",
+      "Store the key material in Secrets Manager in the management account — centralizing it gives group IT more access, not less"
+     ],
+     "answer": 1,
+     "why": "KMS key policies are the primary access control for a key, and pairing a restrictive key policy with an SCP creates an auditable, enforceable cryptographic boundary even inside one Organization. AWS managed keys do not allow custom key policies, and promises or central storage do not satisfy an auditor.",
+     "hint": "Which policy layer is unique to KMS keys and cannot be delegated away?",
+     "objectives": [
+      "Domain 1.2 — Design security and governance controls across multiple accounts"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-sc3",
+     "title": "Egress bill explodes across regions",
+     "situation": "Three regions each grew their own NAT gateways, internet-facing proxies, and Direct Connect paths. Finance reports egress tooling costs rival compute costs, and security cannot tell which flow left through which exit. The firm wants one inspected exit per region.",
+     "prompt": "Which architecture best balances cost, inspection, and resilience?",
+     "evidence": [],
+     "choices": [
+      "Keep every VPC's own NAT gateway and add more proxy instances — this preserves the sprawl that caused the cost",
+      "Route all traffic through a single region's egress to save money — cross-region backhaul adds latency and creates a single point of failure",
+      "Build a central egress VPC per region with a Transit Gateway, Gateway Load Balancer inspection appliances, and NAT in the egress VPC — workload VPCs route 0.0.0.0/0 to the hub, giving one inspected, auditable exit per region",
+      "Remove NAT entirely and assign public IPs inside private subnets behind security groups — this exposes workloads and removes the inspection point"
+     ],
+     "answer": 2,
+     "why": "A per-region egress hub behind Transit Gateway consolidates NAT and inspection, cuts duplicate per-VPC charges, and gives security a single flow record per region. Backhauling everything to one region trades the cost problem for latency and resilience problems, and public IPs in private subnets defeat the design.",
+     "hint": "Centralize the exit, but how far should traffic travel to reach it?",
+     "objectives": [
+      "Domain 1.1 — Design network segmentation for complex organizations"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "aws-sap-sc4",
+     "title": "New subsidiary, different identity provider",
+     "situation": "Your company acquires a subsidiary that runs its own Okta tenant and insists staff keep using it for six months, while the parent uses AWS IAM Identity Center with a different IdP. Both sides need access to a shared data platform account on day one.",
+     "prompt": "Which identity design works without merging the IdPs immediately?",
+     "evidence": [],
+     "choices": [
+      "Create IAM users with passwords in the shared account for subsidiary staff — long-lived local users bypass both IdPs and fail audit",
+      "Force the subsidiary onto the parent IdP on day one — the brief explicitly rules this out for six months",
+      "Federate both IdPs: configure Identity Center with the parent IdP and a separate SAML/OIDC trust for the subsidiary IdP into scoped IAM roles in the shared account — each population authenticates at home and assumes least-privilege roles",
+      "Share one break-glass admin credential between both IT teams — a shared credential destroys attribution"
+     ],
+     "answer": 2,
+     "why": "Federation lets each population keep its home IdP while assuming scoped roles in the shared account, preserving attribution and least privilege during the transition. IAM users and shared credentials solve the access problem by creating a worse audit problem, and a forced IdP migration ignores a stated constraint.",
+     "hint": "What mechanism lets two different IdPs reach the same account without local users?",
+     "objectives": [
+      "Domain 1.2 — Design cross-account access and identity federation strategies"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-sc5",
+     "title": "SCP that broke production",
+     "situation": "An engineer attaches a new SCP intended to deny unencrypted S3 uploads. Within an hour, unrelated deployments in three OUs fail because the policy also implicitly blocks services that were never explicitly allowed anywhere in the inheritance chain. The CISO still wants the guardrail live today.",
+     "prompt": "What is the safest path to reinstate it?",
+     "evidence": [],
+     "choices": [
+      "Delete the SCP and abandon the guardrail — the control was required by the CISO",
+      "Attach the SCP only to the management account — SCPs do not affect the management account, so it would do nothing",
+      "Re-apply the SCP to a single test OU first, confirm the full effective policy allows required services, then promote OU by OU — staged rollout proves the allow-list chain before it can break production again",
+      "Leave it attached and tell teams to request exceptions per deployment — this keeps production broken while adding ticket load"
+     ],
+     "answer": 2,
+     "why": "SCPs act as a filter: if a service is not allowed at every level of the hierarchy, it is denied, so a careless SCP silently becomes a broad deny. Testing in one OU and promoting gradually restores the guardrail without repeating the outage.",
+     "hint": "Remember that an SCP is a ceiling, not a grant — what happens to anything not under the ceiling?",
+     "objectives": [
+      "Domain 1.3 — Apply governance controls and troubleshoot SCP effects"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-x1",
+     "title": "Sixty teams, sixty snowflakes",
+     "domain_id": "sap-org-complexity",
+     "situation": "A holding company runs 60 AWS accounts built by hand over five years. Auditors cannot find complete logs for 11 accounts, three teams run their own Transit Gateways, and datasets are copied between accounts as ungoverned CSV exports. The CIO wants one governed estate without slowing team delivery.",
+     "prompt": "Which target operating model addresses all three findings?",
+     "choices": [
+      "Rebuild the landing zone with Control Tower guardrails and Account Factory vending, centralize Transit Gateway in a network account shared via RAM, aggregate logs in a dedicated Log Archive account, and share governed datasets with Lake Formation LF-TBAC instead of CSV copies",
+      "Hire two more cloud administrators to review each account's configuration monthly",
+      "Consolidate all 60 accounts into one large account to simplify governance",
+      "Mandate a naming-and-tagging standard and re-audit in six months"
+     ],
+     "answer": 0,
+     "why": "Each finding maps to a mechanism, not an exhortation: Control Tower makes guardrails the default at account creation, RAM sharing ends Transit Gateway duplication, a Log Archive account makes log completeness structural, and Lake Formation tag-based sharing replaces ungoverned exports with permissioned access. Headcount and standards documents do not change defaults; consolidation destroys the isolation the estate needs.",
+     "hint": "Count the findings (three) and check that your answer carries a mechanism for each.",
+     "objectives": [
+      "SAP-C02 Domain 1.4 — Design a multi-account governance strategy",
+      "Domain 1.1 — Design network connectivity for organizational complexity"
+     ],
+     "mins": 12,
+     "evidence": [
+      [
+       "Estate",
+       "60 hand-built accounts; logs incomplete in 11"
+      ],
+      [
+       "Duplication",
+       "3 team-owned Transit Gateways; CSV dataset copies"
+      ]
+     ]
+    },
+    {
+     "id": "aws-sap-x4",
+     "title": "Showback before chargeback",
+     "domain_id": "sap-org-complexity",
+     "situation": "An estate of forty accounts has never allocated cloud cost: the central bill is paid from IT's budget and workload teams treat AWS as free. Finance now demands full chargeback — every dollar billed back to business units — starting next month. The architect reviews the data and finds cost allocation tags were never activated, so the last two quarters of CUR contain no tag dimensions at all.",
+     "prompt": "What is the correct first move?",
+     "choices": [
+      "Activate the allocation tags and the CUR pipeline now, run showback for the first periods — business units see their amortized cost per account and unit cost with no money moving — while tag coverage is driven up and the untagged remainder is reported as its own owned line; move to chargeback only when the allocation is reproducible and trusted",
+      "Allocate the last two quarters retroactively using account names and resource naming conventions so chargeback can start on schedule with complete history",
+      "Charge back by account ownership alone — each account's total goes to its owning unit, tags are unnecessary detail",
+      "Delay all reporting until tag coverage reaches 100%, since a partial baseline would confuse stakeholders"
+     ],
+     "answer": 0,
+     "why": "Chargeback on unreproducible numbers destroys the FinOps function's credibility in its first month. Allocation tags cannot be back-filled — activation is not retroactive — so any 'complete history' would be invented allocation. Showback builds the shared fact base (amortized, per account, unit cost visible) and the social trust while coverage improves; account-total chargeback punishes shared-service consumers arbitrarily; and waiting for perfection forfeits exactly the visibility that drives coverage up.",
+     "hint": "Sequence the money: visibility, trust, then chargeback.",
+     "objectives": [
+      "SAP-C02 Task 1.5 — Cost optimization and visibility strategies (tagging strategy mapping costs to business units)",
+      "Exceed E2 — Estate FinOps: showback/chargeback sequencing and allocation integrity"
+     ],
+     "mins": 8,
+     "evidence": [
+      [
+       "Constraint",
+       "Allocation tags never activated; two quarters of CUR have no tag dimensions"
+      ],
+      [
+       "Governing fact",
+       "Tag activation is not retroactive"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sap-new-solutions",
+   "name": "Design for New Solutions",
+   "summary": "Weighted at 29%, the largest share of SAP-C02, this domain covers green-field architecture under real constraints: availability targets, data residency, latency budgets, and a cost ceiling that all have to hold at once. The professional-level twist is that two designs usually 'work' — you must pick the one whose failure modes, limits, and operational burden best fit the stated requirement.",
+   "key_points": [
+    "Match the availability design to the failure unit: Multi-AZ absorbs an AZ loss, multi-Region active-active absorbs a Region loss but demands conflict handling and data replication design, not just DNS.",
+    "Choose data stores by access pattern first — key lookups, relational joins, graph traversal, time-series, or full-text search — then check consistency, scale, and operational cost against that pattern.",
+    "Decouple with the right primitive: SQS for work that must not be lost, SNS for fan-out notifications, EventBridge for content-filtered routing, Step Functions when the workflow itself needs visible state.",
+    "Design for limits on day one: account quotas, Lambda concurrency, API Gateway throttles, and DynamoDB partition throughput are architecture inputs, not surprises to discover in load testing.",
+    "Cost is a design output: Reserved Instances and Savings Plans, S3 storage classes with lifecycle rules, and right-sized compute change the bill more than any post-launch cleanup."
+   ],
+   "scenarios": [
+    {
+     "id": "aws-sap-sc6",
+     "title": "Payments that must survive a Region",
+     "situation": "A payments platform must keep accepting transactions if an entire Region is lost, with an RPO under one minute and no manual steps. Writes originate in both Regions during normal operation, and the business will accept assigning each customer account a single home Region if that is what consistency requires.",
+     "prompt": "Which design meets the brief?",
+     "evidence": [],
+     "choices": [
+      "Single-Region RDS with hourly snapshots copied cross-Region — restore takes far longer than the RPO allows",
+      "Assign each account a home Region as its single writer, replicate its data read-only to the other Region with Aurora Global Database or DynamoDB global tables, and fail account ownership over automatically on Region loss — single-writer per account removes write conflicts while both Regions keep serving their own accounts",
+      "Dual-writer Aurora in both Regions with no conflict rule — Aurora Global Database does not provide true simultaneous dual-primary writes",
+      "Accept writes in both Regions against one shared database over a cross-Region link — Region loss and link latency both break this design"
+     ],
+     "answer": 1,
+     "why": "The credible active-active pattern is to remove the conflict instead of pretending a single-writer database is dual-writer: each account has one home-Region writer, data replicates continuously for reads and failover, and ownership moves automatically when a Region is lost, meeting the sub-minute RPO. Snapshots cannot meet the RPO, and cross-Region synchronous writes collapse exactly when a Region fails.",
+     "hint": "If simultaneous writes to the same record are the problem, what assignment rule makes them impossible?",
+     "objectives": [
+      "Domain 2.1 — Design highly available and fault-tolerant architectures"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "aws-sap-sc7",
+     "title": "Ten million devices checking in",
+     "situation": "A manufacturer launches a device fleet that will grow to ten million units, each sending a small status message every minute and occasionally receiving a command. The backend team of four wants the least infrastructure to operate while keeping per-device credentials revocable.",
+     "prompt": "Which ingestion design fits best?",
+     "evidence": [],
+     "choices": [
+      "Ten million persistent connections terminated on a fleet of EC2 instances behind an NLB — the team must patch, scale, and rebalance connections itself",
+      "A single Kinesis shard per region with devices writing directly using shared IAM keys — shared keys cannot be revoked per device",
+      "An API Gateway REST endpoint that each device polls once a minute — polling ten million devices wastes requests and still needs a separate command channel",
+      "AWS IoT Core with per-device X.509 certificates and MQTT topics, rules routing messages to Lambda, SQS, or Kinesis — managed connection scale, per-device identity, and revocable certificates match the fleet shape"
+     ],
+     "answer": 3,
+     "why": "IoT Core exists precisely for this shape: millions of long-lived MQTT connections, per-device certificates that can be revoked individually, and a rules engine that fans messages into AWS services without servers to run. Rolling your own connection fleet on EC2 hands a four-person team exactly the operational burden the brief says to avoid.",
+     "hint": "Which service was built for per-device identity at this scale?",
+     "objectives": [
+      "Domain 2.2 — Design scalable solutions for ingestion and device connectivity"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-sc8",
+     "title": "Search that is not a database feature",
+     "situation": "A retailer's product catalog needs shoppers to filter by brand, price range, and free-text description with typo tolerance, returning results in under 100 ms. The team proposes adding more indexes and full-text functions to the overloaded Aurora cluster that also processes orders.",
+     "prompt": "What should you recommend?",
+     "evidence": [],
+     "choices": [
+      "Add the indexes to Aurora and increase its instance class — search load will keep competing with order transactions",
+      "Replicate catalog data into Amazon OpenSearch Service with a purpose-built index, keeping Aurora as the system of record for orders — separating search from transactions gives typo-tolerant, faceted queries without endangering checkout",
+      "Run nightly exports to S3 and let shoppers query with Athena — Athena latency is seconds to minutes, not under 100 ms",
+      "Cache every possible filter combination in ElastiCache — the combination space is effectively unbounded"
+     ],
+     "answer": 1,
+     "why": "Search is a distinct access pattern: inverted indexes, relevance ranking, faceting, and typo tolerance belong in OpenSearch, fed from the transactional store, not bolted onto it. Athena is an analytics engine with the wrong latency profile, and pre-caching an unbounded filter space cannot work.",
+     "hint": "Separate the workload whose access pattern the primary store was never built for.",
+     "objectives": [
+      "Domain 2.2 — Select purpose-built data stores by access pattern"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-sc9",
+     "title": "Burst traffic, steady budget",
+     "situation": "A ticketing site is idle most of the month, then sells out an event in nine minutes with 80 times normal request volume. Leadership refuses to pay for peak capacity year-round, and dropped checkouts during the spike are unacceptable.",
+     "prompt": "Which compute and queueing design fits?",
+     "evidence": [],
+     "choices": [
+      "Provision EC2 capacity for peak all month — leadership explicitly rejected paying for peak year-round",
+      "Add a waiting-room page that discards requests after 30 seconds — discarding checkouts violates the requirement",
+      "Use a single large RDS instance so the spike has headroom — the database is not the scaling bottleneck described",
+      "Put checkouts behind an SQS queue with Lambda and DynamoDB on-demand behind it, using API Gateway as the front door — serverless components scale with the burst and fall to near-zero cost when idle, while the queue prevents lost checkouts"
+     ],
+     "answer": 3,
+     "why": "A queue in front of elastic, pay-per-use compute and an on-demand database absorbs an 80x burst without owning peak capacity, and SQS durability means a request accepted is a checkout that will complete. Provisioning for peak contradicts the budget constraint, and shedding the very requests the business wants defeats the purpose.",
+     "hint": "What combination scales to both 80x and near-zero without owning servers?",
+     "objectives": [
+      "Domain 2.3 — Design cost-effective architectures for variable demand"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-sc10",
+     "title": "Data residency with global reporting",
+     "situation": "A European SaaS company must keep EU customer data inside EU Regions, yet headquarters needs a single daily global report combining EU and US data. Individual customer records must never leave the EU; only aggregated, anonymized totals may cross the border.",
+     "prompt": "Which design satisfies both sides?",
+     "evidence": [],
+     "choices": [
+      "Replicate the full EU database to the US nightly for reporting — raw records would leave the EU, breaching residency",
+      "Run reporting queries directly against both production databases from headquarters — this couples reporting load to production and still moves raw data",
+      "Aggregate and anonymize inside the EU Region with Glue or EMR, then export only the aggregated results to the central reporting store — residency holds because raw records never leave, and headquarters still gets its global totals",
+      "Refuse the global report as impossible — aggregation inside the boundary makes it possible"
+     ],
+     "answer": 2,
+     "why": "The professional move is to move the computation to the data: aggregate and anonymize within the residency boundary, then export only what the rules allow to cross. Full replication and cross-border raw queries both breach the constraint that defines the problem.",
+     "hint": "Can the report be produced from data that is allowed to travel, instead of data that is not?",
+     "objectives": [
+      "Domain 2.4 — Design solutions meeting data residency and compliance requirements"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-x3",
+     "title": "Partners whitelist IPs; DNS failover is too slow",
+     "domain_id": "sap-new-solutions",
+     "situation": "A payments platform serves partners who must whitelist the platform's addresses in their firewalls. During a Regional impairment, Route 53 failover took 25 minutes to converge because partner resolvers cached records aggressively. Leadership demands static addresses and sub-minute traffic shift.",
+     "prompt": "Which design delivers both requirements?",
+     "choices": [
+      "AWS Global Accelerator: two static anycast IPs partners whitelist once, endpoint groups in both Regions with health-based steering over the AWS backbone and traffic dials for controlled shift — no DNS TTL in the failover path",
+      "Route 53 failover with TTL lowered to 60 seconds and a runbook asking partners to flush caches",
+      "An ALB in each Region behind CloudFront with origin failover groups",
+      "Active-active writes with DynamoDB global tables so either Region can serve when DNS converges"
+     ],
+     "answer": 0,
+     "why": "Only Global Accelerator provides static anycast IPs independent of Region plus health-driven steering that does not depend on client resolver behavior. Lower TTLs do not bind non-compliant resolvers; CloudFront origin failover still resolves names and adds no static partner-facing IPs; data replication fixes data availability, not the traffic path partners cannot reach.",
+     "hint": "Two hard requirements — static IPs and no TTL dependence. Strike every option containing DNS.",
+     "objectives": [
+      "SAP-C02 Domain 2.4 — Design for reliability and global reach",
+      "Domain 2.2 — Design business-continuity and failover mechanisms"
+     ],
+     "mins": 12,
+     "evidence": [
+      [
+       "Failure",
+       "25-minute failover convergence from partner DNS caching"
+      ],
+      [
+       "Requirement",
+       "Whitelistable static addresses; sub-minute shift"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sap-continuous-improvement",
+   "name": "Continuous Improvement for Existing Solutions",
+   "summary": "At 25% of SAP-C02, this domain hands you a running system with a symptom — rising cost, creeping latency, flaky deploys, or a security finding — and asks for the improvement with the best return for the least risk. It rewards architects who measure first, change the binding constraint, and can prove the fix worked.",
+   "key_points": [
+    "Improve the constraint you measured, not the one you assumed: CloudWatch, X-Ray, VPC Flow Logs, and Cost Explorer with cost allocation tags turn opinions about bottlenecks into evidence.",
+    "Reliability improvements compound: retry with exponential backoff and jitter, circuit breakers, bulkheads, and health-based routing stop one slow dependency from becoming a total outage.",
+    "Cost optimization is architectural: delete idle resources, right-size from utilization data, move data down S3 storage classes, and commit via Savings Plans only after the footprint is stable.",
+    "Operational excellence means the fix ships safely — canary or blue/green deployments, feature flags, automated rollback on alarm, and runbooks wired to EventBridge and Systems Manager Automation.",
+    "Security improvement is continuous too: rotate long-lived credentials to roles, close findings from Security Hub and GuardDuty by root cause, and verify with Config rules rather than one-off console checks."
+   ],
+   "scenarios": [
+    {
+     "id": "aws-sap-sc11",
+     "title": "The bill grew, traffic did not",
+     "situation": "Over six months an account's monthly bill rose 45% while request volume stayed flat. Cost Explorer shows the growth concentrated in data transfer and a fleet of previous-generation instances running at 8% average CPU. The CFO wants the largest saving first with no reliability change.",
+     "prompt": "What is the highest-value first move?",
+     "evidence": [],
+     "choices": [
+      "Renegotiate the support plan — support is a small fraction and does not explain transfer growth",
+      "Right-size the underused fleet from CloudWatch utilization data and fix the chatty cross-AZ traffic pattern driving transfer charges — this attacks both measured drivers without changing the reliability model",
+      "Buy three-year Reserved Instances for the current fleet immediately — committing to an oversized fleet locks in the waste",
+      "Migrate everything to a cheaper Region — data residency and latency were not part of the finding"
+     ],
+     "answer": 1,
+     "why": "Disciplined optimization follows the evidence: the two named drivers are idle compute and transfer, so right-sizing plus removing wasteful cross-AZ chatter wins first. Committing to reservations before right-sizing is the classic error — it discounts the waste instead of removing it.",
+     "hint": "Let the cost breakdown, not habit, choose the first fix.",
+     "objectives": [
+      "Domain 3.1 — Improve cost performance of existing architectures"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-sc12",
+     "title": "One slow vendor, total outage",
+     "situation": "Your checkout calls a third-party fraud API synchronously. Twice this quarter that API slowed to 20-second responses; threads piled up waiting, and the entire storefront — including pages that never call the vendor — went down with it.",
+     "prompt": "Which change most improves resilience?",
+     "evidence": [],
+     "choices": [
+      "Increase the thread pool so more requests can wait at once — this lets even more work pile up behind the slow dependency",
+      "Add retries that fire immediately three times on timeout — immediate retries multiply load on an already struggling dependency",
+      "Isolate the vendor call behind its own thread pool with timeouts, exponential backoff with jitter, and a circuit breaker that fails to a cached risk decision — bulkheading contains the failure so unrelated pages keep serving",
+      "Remove the fraud check entirely — this trades an availability problem for a fraud problem"
+     ],
+     "answer": 2,
+     "why": "Bulkheads, bounded timeouts, jittered backoff, and a circuit breaker convert a dependency failure into a degraded feature instead of a site outage. Bigger pools and aggressive retries amplify the pile-up, and deleting the control ignores why it exists.",
+     "hint": "How do you stop one dependency's failure from consuming shared resources?",
+     "objectives": [
+      "Domain 3.2 — Improve reliability of existing architectures"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-sc13",
+     "title": "Deploys everyone dreads",
+     "situation": "Releases ship monthly because deployment means a two-hour maintenance window and manual steps across 30 servers; the last three releases each caused an incident. The team can adopt managed tooling but cannot rewrite the application this quarter.",
+     "prompt": "Which improvement gives the most risk reduction soonest?",
+     "evidence": [],
+     "choices": [
+      "Move to blue/green deployments with CodeDeploy and an ALB, automating the existing build and adding automatic rollback on CloudWatch alarms — deployment risk falls without an application rewrite",
+      "Deploy more often using the same manual process to get practice — frequency without automation multiplies incident chances",
+      "Rewrite the application as microservices first — explicitly out of scope this quarter",
+      "Add a second manual reviewer to each step — more eyes on a fragile manual process does not remove the fragility"
+     ],
+     "answer": 0,
+     "why": "Blue/green deployment with automated rollback attacks the actual risk — irreversible, all-at-once manual change — using managed tooling around the existing application. Practice and extra reviewers leave the process fragile, and the rewrite is unavailable by the brief's own constraint.",
+     "hint": "Which change makes a bad release cheap to undo?",
+     "objectives": [
+      "Domain 3.3 — Improve operational excellence and deployment safety"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-sc14",
+     "title": "Logs everywhere, answers nowhere",
+     "situation": "After an incident, engineers spent five hours grepping logs across 12 accounts and still could not trace one failed order end to end. Each team logs in its own format, there is no shared request identifier, and metrics live in a separate tool nobody opened.",
+     "prompt": "What improvement most shortens the next investigation?",
+     "evidence": [],
+     "choices": [
+      "Buy more log storage and keep everything for seven years — volume was never the problem; correlation was",
+      "Reduce logging to errors only — less data would hide the sequence that explains failures",
+      "Require engineers to paste relevant logs into the incident ticket — manual collation does not scale and loses context",
+      "Standardize structured logging with a propagated correlation ID, centralize logs in a log archive account, and add X-Ray tracing across services — the next failed order becomes one query instead of twelve scavenger hunts"
+     ],
+     "answer": 3,
+     "why": "Observability fails on correlation, not volume: a shared correlation ID, structured logs, centralized aggregation, and distributed tracing make a single request reconstructable across accounts. Keeping more unindexed data or logging less both move away from the fix.",
+     "hint": "What single identifier would let you follow one order across every service?",
+     "objectives": [
+      "Domain 3.4 — Improve observability of existing solutions"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-sc15",
+     "title": "Findings that keep coming back",
+     "situation": "Security Hub shows the same three findings regenerated every month: open security groups re-created by a CloudFormation stack, an unencrypted EBS volume from an old launch template, and a public S3 bucket policy a partner script re-applies. Previous teams closed each finding manually.",
+     "prompt": "Which approach stops the recurrence?",
+     "evidence": [],
+     "choices": [
+      "Fix the sources — correct the stack, launch template, and partner script — and add Config rules with Systems Manager Automation remediation plus an SCP denying the public policy — closing the generator and adding auto-remediation ends the cycle",
+      "Keep closing findings manually but assign a rota — the generators keep recreating them",
+      "Suppress the findings in Security Hub so the dashboard is green — suppression hides risk without changing it",
+      "Move the workloads to a new account and leave the templates behind — the same templates would be reused and recreate the findings"
+     ],
+     "answer": 0,
+     "why": "Recurring findings mean the source artifact is broken; fixing templates and scripts, then adding detective rules with automated remediation and a preventive SCP, addresses cause and recurrence together. Manual closure and suppression treat the dashboard, not the architecture.",
+     "hint": "Are you fixing the finding, or the thing that keeps creating it?",
+     "objectives": [
+      "Domain 3.5 — Improve security posture continuously"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-x5",
+     "title": "Right-size before you commit",
+     "domain_id": "sap-continuous-improvement",
+     "situation": "A platform team proposes an immediate 3-year, all-upfront Compute Savings Plan sized on the last quarter's on-demand spend — the largest discount on the menu. The same quarter's Compute Optimizer report recommends right-sizing away 18% of that fleet, a storage lifecycle change is pending, and one covered workload is scheduled for modernization (to a managed service) within the year.",
+     "prompt": "What should the architect do?",
+     "choices": [
+      "Refuse the sizing, not the instrument: execute the right-sizing and lifecycle changes first, exclude the modernizing workload, then commit in tranches against the measured steady-state remainder with explicit coverage and utilization targets — modeling each tranche's break-even utilization in the Pricing Calculator with figures labeled as modeled estimates",
+      "Sign as proposed — the 3-year all-upfront discount is the largest available, and right-sizing can still proceed afterward inside the commitment",
+      "Split the difference: take the 3-year plan at half the proposed size immediately and right-size later",
+      "Reject commitments entirely and stay on-demand, since utilization risk outweighs any discount"
+     ],
+     "answer": 0,
+     "why": "A commitment is a floor under future spend. Sized on pre-right-sizing usage, it fossilizes the waste it was meant to discount: once right-sizing ships, utilization collapses and the estate pays for discount coverage on instances that no longer exist — for three years. The modernizing workload must never be committed at all. Tranching against measured steady state, with coverage/utilization targets and modeled break-even figures labeled as modeled, captures the discount at the risk posture finance actually chose. Staying fully on-demand forfeits real savings on genuinely steady usage.",
+     "hint": "Commitments insure the steady state you measured — never the shape you have not fixed yet.",
+     "objectives": [
+      "SAP-C02 Task 2.6 / 3.5 — Cost optimization strategy; identify opportunities for cost optimizations",
+      "Exceed E2 — Commitment negotiation: coverage, utilization, and sequencing discipline"
+     ],
+     "mins": 8,
+     "evidence": [
+      [
+       "Pressure",
+       "Largest headline discount expires with the quarter"
+      ],
+      [
+       "Evidence",
+       "Compute Optimizer: 18% right-size headroom; one workload modernizing away"
+      ]
+     ]
+    },
+    {
+     "id": "aws-sap-x6",
+     "title": "Close the pipeline item to realized",
+     "domain_id": "sap-continuous-improvement",
+     "situation": "At the monthly FinOps review, a team lead reports: 'Our right-sizing item saved $6,000 this month — the instance change shipped three weeks ago.' The CUR analyst notes the workload's traffic grew sharply in the same period, and no one has compared amortized cost before and after. Finance asks whether the $6,000 can be booked as a realized saving.",
+     "prompt": "What is the correct FinOps answer?",
+     "choices": [
+      "Not yet: a saving is realized only when verified in the CUR — compare the workload's amortized cost and its unit cost for a full comparable period after the change; if traffic growth consumed the efficiency gain, the honest report is 'unit cost fell, total held by growth' with the pipeline item still short of realized until the evidence shows otherwise",
+      "Yes — the change shipped and the per-instance price difference is arithmetic; book the $6,000 and move on",
+      "Book half — splitting the difference between the team's figure and zero is a reasonable compromise for the report",
+      "Remove the item from the pipeline entirely — traffic growth makes the saving unprovable, so the work should not be reported at all"
+     ],
+     "answer": 0,
+     "why": "The pipeline's terminal state — realized — is an evidence standard, not a ceremony: amortized CUR cost and unit cost over a full comparable period, against the traffic the workload actually served. Booking per-instance arithmetic books a hypothesis; splitting the difference invents a number; deleting the item hides real efficiency work whose truthful form is the unit-cost line (efficiency gained, total consumed by growth) — which is precisely the report a stakeholder can act on.",
+     "hint": "Realized means CUR-verified, amortized, full-period — everything else is pipeline.",
+     "objectives": [
+      "SAP-C02 Task 3.5 — Identify opportunities for cost optimizations (usage/cost reporting)",
+      "Exceed E2/E4 (BX-JD) — Savings pipeline integrity and the stakeholder FinOps report"
+     ],
+     "mins": 8,
+     "evidence": [
+      [
+       "Claim",
+       "$6,000 saved, three weeks after the change, no before/after CUR comparison"
+      ],
+      [
+       "Standard",
+       "Amortized + unit cost, full comparable period, traffic accounted for"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sap-migration",
+   "name": "Accelerate Workload Migration and Modernization",
+   "summary": "This domain carries 20% of SAP-C02 and covers moving real estates to AWS and modernizing them once they land: portfolio discovery, the 7 Rs, migration tooling, and the cutover discipline that decides whether a migration is a project or an incident. Questions stress sequencing, dependency mapping, and choosing the least migration pattern that meets the business deadline.",
+   "key_points": [
+    "Start with discovery: AWS Application Discovery Service, Migration Evaluator, and a CMDB reconciliation build the portfolio facts — servers, dependencies, utilization — that every migration decision depends on.",
+    "Assign each workload a pattern from the 7 Rs (rehost, replatform, repurchase, refactor, relocate, retain, retire); most portfolios are mostly rehost and replatform, with refactor reserved for workloads that earn it.",
+    "A lift-and-shift at scale runs through Application Migration Service (MGN) with wave planning by dependency group, test launches before cutover, and a rehearsed rollback window.",
+    "Database migration pairs DMS replication with Schema Conversion Tool assessment; plan for data-type gaps, ongoing replication lag, and a cutover that validates row counts, not just a green task status.",
+    "Modernization after landing is where value compounds: containers on ECS/EKS, serverless for spiky services, and managed databases replace undifferentiated operations once stability is proven."
+   ],
+   "scenarios": [
+    {
+     "id": "aws-sap-sc16",
+     "title": "Two hundred servers, one deadline",
+     "situation": "A company must exit its data center in nine months. Discovery shows 200 servers in clear dependency groups, most running standard operating systems and databases AWS supports directly. The board cares about the exit date far more than about cloud-native redesign this year.",
+     "prompt": "Which migration approach best fits?",
+     "evidence": [],
+     "choices": [
+      "Refactor all 200 servers to serverless before moving — redesign at this scale puts the fixed deadline at risk",
+      "Move servers in alphabetical order to keep the plan simple — ignoring dependencies breaks applications at cutover",
+      "Retire the entire estate and rebuild in a year — the business still needs these systems running",
+      "Rehost in dependency-ordered waves with AWS Application Migration Service, test-launching each wave before cutover — this meets the exit date with the least change per workload"
+     ],
+     "answer": 3,
+     "why": "When the deadline is the dominant constraint, rehosting with MGN in dependency-ordered waves, each rehearsed with test launches, is the professional pattern. Refactoring everything first confuses the migration goal with the modernization goal, which belongs after landing.",
+     "hint": "Separate 'get out on time' from 'redesign everything' — which comes first?",
+     "objectives": [
+      "Domain 4.1 — Select migration strategies and plan waves"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-sc17",
+     "title": "The database nobody can take offline",
+     "situation": "An Oracle database underpinning order processing can tolerate at most 15 minutes of downtime for cutover. The target is Aurora PostgreSQL. Schema differences are known to exist, and the data set is 4 TB.",
+     "prompt": "Which migration plan is credible?",
+     "evidence": [],
+     "choices": [
+      "Use SCT to convert and remediate the schema, then DMS full load plus ongoing CDC replication to Aurora PostgreSQL, cutting over during the low-traffic window once replication lag is near zero — continuous replication shrinks the final cutover to minutes",
+      "Export to CSV on a weekend and import — 4 TB will not move and validate inside 15 minutes of downtime",
+      "Take the database offline for two days and apologize — the brief caps downtime at 15 minutes",
+      "Copy daily backups to S3 and restore the newest one — backup age alone can exceed the downtime and data-loss budget"
+     ],
+     "answer": 0,
+     "why": "SCT handles the schema translation work and DMS change data capture keeps the target synchronized while the source stays live, so cutover becomes a brief pause to drain lag and switch endpoints. Bulk export/import cannot compress 4 TB into the allowed window.",
+     "hint": "How do you move the data before the cutover window opens?",
+     "objectives": [
+      "Domain 4.2 — Migrate databases with minimal downtime"
+     ],
+     "mins": 4
+    },
+    {
+     "id": "aws-sap-sc18",
+     "title": "Mainframe batch that runs the night",
+     "situation": "A nightly mainframe batch estate processes claims in COBOL jobs that finish at 5 AM for a 6 AM business deadline. Leadership asks for the fastest credible route off the mainframe contract, which expires in 14 months, with replatforming preferred over a multi-year rewrite.",
+     "prompt": "Which route should you propose?",
+     "evidence": [],
+     "choices": [
+      "Rewrite every COBOL job as Lambda functions this year — a rewrite of a full batch estate inside the contract window is the highest-risk option",
+      "Replatform with AWS Mainframe Modernization using a managed runtime for the existing COBOL, or rehost the batch environment first while converting job by job — keeping the code and changing the platform meets the contract deadline",
+      "Extend the mainframe contract indefinitely — this abandons the stated objective",
+      "Move the batch to spot instances with no scheduling changes — batch timing dependencies, not raw compute, are the risk"
+     ],
+     "answer": 1,
+     "why": "Mainframe Modernization's replatform pattern runs existing COBOL/JCL workloads on a managed runtime, trading a risky rewrite for a platform change that fits a contract deadline. Spot instances ignore the job-scheduling and data dependencies that make batch migration hard.",
+     "hint": "Which R changes the platform while keeping the code?",
+     "objectives": [
+      "Domain 4.3 — Plan modernization of legacy and mainframe workloads"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-sc19",
+     "title": "Wave three depends on wave one",
+     "situation": "Migration waves one and two landed cleanly. Wave three's applications turn out — via traffic analysis — to call a forgotten reporting server scheduled for wave six, and that server holds the only copy of a licensing dongle service that cannot be virtualized.",
+     "prompt": "What is the correct response?",
+     "evidence": [],
+     "choices": [
+      "Cut over wave three anyway and troubleshoot in production — the hidden dependency is already known to break it",
+      "Decommission the reporting server early to force the issue — destroying the only copy of a needed service creates the outage you are avoiding",
+      "Cancel the migration — one dependency surprise does not justify abandoning a working program",
+      "Re-sequence: move the reporting server earlier with wave three, and plan a retain or workaround for the dongle service on premises — dependency evidence should rewrite the wave plan before cutover, not after"
+     ],
+     "answer": 3,
+     "why": "Dependency discovery is iterative: flow-log and traffic evidence that surfaces late must feed back into wave sequencing, and non-virtualizable components get an explicit retain strategy. Proceeding on a stale plan converts a known risk into a certain incident.",
+     "hint": "What should new dependency evidence change — the schedule, or the post-mortem?",
+     "objectives": [
+      "Domain 4.1 — Use dependency mapping to sequence migration waves"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-sc20",
+     "title": "Modernize, but prove it first",
+     "situation": "After landing, a monolith's image-resizing function causes most of its scaling pain: CPU-bound, bursty, and scaling the whole application for one hot feature. The team wants a first modernization step that is reversible and measurable within one sprint.",
+     "prompt": "Which step fits?",
+     "evidence": [],
+     "choices": [
+      "Extract image resizing behind the existing ALB path rule into Lambda with S3 triggers, keeping the monolith for everything else — a strangler step that is independently scalable, measurable, and reversible",
+      "Rewrite the monolith as 30 microservices — irreversible scope for a first step",
+      "Move the monolith to a bigger instance family — this scales the whole application for one feature, the original problem",
+      "Containerize the monolith unchanged and call it modernized — packaging alone does not fix the scaling mismatch"
+     ],
+     "answer": 0,
+     "why": "The strangler pattern earns modernization incrementally: carve the one bursty, CPU-bound capability onto Lambda where it scales and bills independently, measure the result, and keep the exit open. A big-bang rewrite and vertical scaling both fail the reversible-and-measurable test.",
+     "hint": "Which single capability, extracted first, proves the pattern with least risk?",
+     "objectives": [
+      "Domain 4.4 — Modernize workloads incrementally after migration"
+     ],
+     "mins": 3
+    },
+    {
+     "id": "aws-sap-x2",
+     "title": "Four hundred servers, one portfolio decision",
+     "domain_id": "sap-migration",
+     "situation": "A manufacturer must exit two data centers in 18 months: 400 servers, 60 applications, tangled dependencies, and a board that will fund modernization only for applications that differentiate the business. The CIO asks for the migration approach, not a tool list.",
+     "prompt": "Which plan is professionally correct?",
+     "choices": [
+      "Assess with Migration Evaluator and discovery tooling, disposition every application across the 7 Rs, sequence dependency-ordered waves (rehost the commodity majority first to exit on schedule), and reserve refactor funding for the differentiating applications — tracked in Migration Hub",
+      "Rehost all 400 servers in the first quarter, then decide what to modernize later",
+      "Refactor all 60 applications to containers during the move to avoid touching them twice",
+      "Migrate alphabetically by application name so progress is easy to report"
+     ],
+     "answer": 0,
+     "why": "Domain 4 at Professional level is portfolio management: discovery data drives 7-Rs dispositions, waves respect dependencies, and the exit deadline is met by rehosting the undifferentiated majority while modernization money follows business value. Rehost-everything strands the exit if discovery is skipped; refactor-everything cannot meet 18 months; alphabetical order ignores dependencies entirely.",
+     "hint": "The stem gives you a deadline AND a funding rule — the plan must honor both.",
+     "objectives": [
+      "SAP-C02 Domain 4.1 — Determine a migration strategy (7 Rs, portfolio assessment)",
+      "Domain 4.2 — Plan and execute migration in waves"
+     ],
+     "mins": 12,
+     "evidence": [
+      [
+       "Scope",
+       "400 servers, 60 applications, 18-month data-center exit"
+      ],
+      [
+       "Funding rule",
+       "Modernization only for differentiating applications"
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "lessons": [
+  {
+   "domain_id": "sap-org-complexity",
+   "title": "Governing an Estate That Outgrew One Account",
+   "concepts": [
+    "Multi-account design starts from blast radius and ownership, not convenience. Group accounts into Organizational Units by function and risk — security, infrastructure, production workloads, development, sandbox — so that a Service Control Policy attached to one OU expresses one coherent risk appetite. The management account holds the organization and billing and nothing else: any workload there inherits a position no SCP can restrict, which is why auditors ask about it first.",
+    "SCPs are ceilings, not grants. A permission survives only if every layer allows it: the SCP chain from root to account, any permission boundary, the identity policy, and the resource policy. This explains the classic outage where a new SCP that merely fails to mention a service silently denies it everywhere below. Design SCPs as short deny-lists of dangerous actions plus explicit guardrails, test them in a sandbox OU, and promote them gradually.",
+    "Shared services belong in dedicated accounts that workload teams consume but do not administer. A network account owns Transit Gateway, Resolver endpoints, and egress inspection; a security account aggregates GuardDuty, Security Hub, and CloudTrail logs; a logging account stores them immutably. This separation means a compromised workload account cannot delete its own evidence or rewire the network it runs on.",
+    "Identity at scale is federation plus roles. IAM Identity Center assigns permission sets to groups synchronized from the corporate IdP, and humans authenticate there rather than holding IAM users. For machine access, roles with short-lived credentials replace access keys; permission boundaries let platform teams delegate role creation without delegating the ability to create an administrator.",
+    "Governance only counts when it produces evidence automatically. Enforced tagging with tag policies, AWS Config rules aggregated into the security account, and conformance packs mapped to a framework turn 'we follow least privilege' into queryable facts. When a control cannot be checked by a rule, assume it will quietly stop being true within a year."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Organization layout (worked example)\nRoot\n|- Security OU:  security-tooling, log-archive\n|- Infra OU:     network (TGW, DNS), shared-services\n|- Workloads OU\n|  |- Prod OU:   SCP: deny unencrypted storage, deny leaving Org\n|  |- Dev OU:    SCP: deny expensive instance families\n|- Sandbox OU:   SCP: deny all except one Region, auto-expire\nRule check: ec2:RunInstances must be allowed by\nroot SCP -> OU SCP -> boundary -> identity policy.\nMissing at any layer = denied."
+   },
+   "pitfalls": [
+    "Treating an SCP as if it grants permission — it only limits what identity policies may grant, and it never applies to the management account.",
+    "Letting each team build its own DNS zones, logging, and egress, then discovering during an incident that none of them agree.",
+    "Delegating IAM administration without permission boundaries, which quietly delegates full administrator creation."
+   ],
+   "try_it": "In a sandbox Organization (or on paper with your real estate), draw your OU tree and write one SCP that denies S3 bucket creation without default encryption. Trace three real API calls through the SCP chain, boundary, and identity policy, noting where each is allowed, then move the SCP from a test OU to a second OU and record what you verified before promoting it."
+  },
+  {
+   "domain_id": "sap-new-solutions",
+   "title": "Designing New Systems That Survive Their Own Success",
+   "concepts": [
+    "Begin from failure units and numbers. An availability target means nothing until you name what may fail — a process, an AZ, a Region, a vendor — and what the user experiences in each case. Multi-AZ designs are comparatively cheap and should be the default; multi-Region active-active roughly doubles data-design difficulty because every write now needs a conflict story, so reserve it for requirements that truly name Region loss with tight RPO.",
+    "Data store selection is the decision you cannot easily undo, so make it from the access pattern outward. Write the five most important queries first. If they are key lookups, DynamoDB fits; if they are joins over changing relationships, a relational engine fits; if they are traversals, full-text, or time-series, a purpose-built store earns its operational cost. Choosing by familiarity instead of by query shape is how teams end up scanning tables in production.",
+    "Decoupling buys independent scaling and failure isolation, but each primitive behaves differently. SQS guarantees work waits safely; SNS broadcasts without caring who listens; EventBridge routes by content; Step Functions makes multi-step workflows inspectable and resumable. Pick by the semantics the flow needs — durability, fan-out, filtering, or visible state — not by which icon the team used last.",
+    "Limits and quotas are part of the design surface. Lambda account concurrency, API Gateway request rates, DynamoDB per-partition throughput, and ALB targets per group all have ceilings that a successful launch will find. Calculate expected peak against each limit, request increases before launch, and add back-pressure — queues, caching, and token buckets — where a limit protects a fragile downstream system.",
+    "Design the cost model alongside the architecture diagram. For each component, name what drives its bill at ten times current traffic: requests, gigabytes stored, gigabytes transferred, or provisioned capacity. That exercise routinely changes the design — lifecycle rules appear, chatty cross-AZ calls get batched, and provisioned capacity is reserved only for the stable baseline."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "New checkout service — design checks\nFailure units: AZ (Multi-AZ ALB/ASG), Region (accepted\n  risk, RPO 1h via backups - stated, not hidden)\nTop queries: get order by id (DynamoDB), pay (Aurora),\n  search products (OpenSearch) - three patterns, three stores\nPeak math: 12k req/s launch day\n  Lambda concurrency needed ~3,000 (quota: request raise)\n  SQS in front of payment webhook consumer (back-pressure)\nCost driver at 10x: data transfer > requests > storage\n  -> batch status updates, cache product reads at CloudFront"
+   },
+   "pitfalls": [
+    "Claiming multi-Region active-active while choosing a single-writer database and never naming the conflict-resolution rule.",
+    "Sizing for launch-day averages instead of peaks, then discovering quotas and partition limits during the event that mattered.",
+    "Adding a cache, a queue, and a second database 'for scale' before identifying which bottleneck each one removes."
+   ],
+   "try_it": "Pick a system you know and write its five most important queries, its failure-unit table (process, AZ, Region), and its peak-load math against three service quotas. Then identify the single component whose bill grows fastest at 10x traffic and redesign just that component on paper."
+  },
+  {
+   "domain_id": "sap-continuous-improvement",
+   "title": "Improving Running Systems Without Breaking Them",
+   "concepts": [
+    "Improvement work starts with a measured symptom and a hypothesis, because running systems punish intuition. A latency complaint might be a noisy-neighbor disk, a missing index, a chatty N+1 query pattern, or DNS — each has a different fix and a different cost. CloudWatch metrics narrow the layer, X-Ray traces narrow the service, and VPC Flow Logs settle arguments about whether traffic even arrived.",
+    "Reliability patterns are mostly about containing other people's failures. Timeouts bound how long you wait, retries with exponential backoff and jitter handle transient faults without synchronizing a thundering herd, circuit breakers stop calling a dependency that is clearly down, and bulkheads give critical paths their own resources. Applied together they convert outages into degradations, which is usually the realistic goal.",
+    "Cost improvement follows a strict order: eliminate, right-size, then commit. Delete idle and orphaned resources first, right-size from at least two weeks of utilization data second, and only then buy Savings Plans or Reserved Instances against the stable remainder. Reversing that order — the most common enterprise mistake — discounts waste for one to three years.",
+    "Safe change is a system property, not a personality trait. Blue/green and canary deployments, health-gated promotion, feature flags that separate deployment from release, and automatic rollback tied to alarms mean a bad change costs minutes. If rollback requires a hero, the pipeline is the defect, regardless of who shipped the bug.",
+    "Security improvement closes loops at the source. A finding that regenerates monthly is a template, pipeline, or script defect wearing a finding's clothes. Fix the generator, add a Config rule to detect regression, attach automated remediation where it is safe, and use SCPs for the small set of actions that must be impossible rather than merely discouraged."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Improvement loop (worked example)\nSymptom: p99 checkout latency 900ms -> target 300ms\nMeasure: X-Ray shows 620ms inside one downstream call\nHypothesis: vendor API slow under our retry pattern\nChange: timeout 800ms->2s budget review, backoff+jitter,\n  circuit breaker opens at 50% errors/10s, cached fallback\nShip: canary 5% -> alarm on p99 and error rate -> promote\nProve: p99 240ms at 7 days, breaker opened 3x, zero\n  checkout outages during vendor degradation"
+   },
+   "pitfalls": [
+    "Buying Reserved Instances or Savings Plans before right-sizing, thereby committing to the waste you meant to remove.",
+    "Adding retries without backoff, jitter, or a cap, which turns a struggling dependency's problem into a self-inflicted denial of service.",
+    "Declaring an improvement done at deployment time instead of after a measured observation window against the original symptom."
+   ],
+   "try_it": "Take one recurring cost, latency, or reliability symptom in a system you can observe. Write the measured baseline, one hypothesis, and one change; define the alarm that would roll it back and the seven-day metric that would prove it worked. If you cannot name the proof metric, redesign the change until you can."
+  },
+  {
+   "domain_id": "sap-migration",
+   "title": "Migrations That Finish: Discovery, Waves, and Cutover Discipline",
+   "concepts": [
+    "Every credible migration plan is built on discovered facts: the actual server inventory, real utilization rather than nameplate capacity, and dependency edges proven by traffic, not by interviews alone. Application Discovery Service, Migration Evaluator, and flow data routinely contradict the CMDB in both directions — servers nobody owns and dependencies nobody remembers — and both kinds of surprise are cheaper in discovery than at cutover.",
+    "The 7 Rs are a portfolio triage, not a slogan. Most estates rehost or replatform the majority, repurchase commodity SaaS-shaped tools, retire a surprising fraction outright (10-20% is common in discovery), retain what regulation or hardware forbids moving, and reserve refactor effort for the few workloads whose business value justifies it. Arguing the pattern workload by workload, with criteria written down, prevents both gold-plating and recklessness.",
+    "Waves are dependency groups with a rehearsal attached. Group applications that must move together, order waves so shared services land early, and use MGN test launches to prove each wave boots and integrates before its cutover window. The rollback plan is part of the wave definition: how long the source stays authoritative, and what decision point ends the option to go back.",
+    "Database migration is two problems wearing one name. Schema conversion (SCT) deals with data types, stored procedures, and dialect differences; data movement (DMS) deals with full load plus change capture and the discipline of watching replication lag, not just task status. Cutover validation means row counts, checksums on critical tables, and application-level smoke transactions — a green console is not validation.",
+    "Modernization is deliberately sequenced after stability. Landing first with minimal change isolates migration risk; then strangler-pattern extractions, containerization, and managed-service substitutions proceed one measurable step at a time against a system whose baseline behavior is known. Teams that refactor during the move cannot tell which change broke something, and they find out at the worst moment."
+   ],
+   "example": {
+    "lang": "text",
+    "code": "Wave plan sketch (200-server estate)\nDiscovery: 214 found, 31 retire, 9 retain (dongle, latency)\nWave 0: landing zone, AD/DNS, backup, monitoring\nWave 1: stateless web tier (MGN, test launch, cutover 2h)\nWave 2: app tier + Oracle->Aurora PG (SCT + DMS CDC,\n         lag <1s for 48h before cutover window)\nWave 3: reporting cluster (dependency found in Wave 1\n         traffic -> pulled forward from Wave 5)\nEach wave: entry criteria, test evidence, rollback point,\n  comms plan, hypercare owner."
+   },
+   "pitfalls": [
+    "Sequencing waves alphabetically, by org chart, or by enthusiasm instead of by proven dependency groups.",
+    "Trusting a DMS task's green status without validating row counts, lag behavior under peak load, and application smoke tests.",
+    "Refactoring during the move, which doubles the change surface and destroys the ability to attribute failures."
+   ],
+   "try_it": "Inventory a small estate you know — even a home lab or a handful of services — and assign each component one of the 7 Rs with a one-line justification. Draw the dependency edges, group the components into waves, and write the entry criteria and rollback point for wave one."
+  },
+  {
+   "title": "Landing Zones That Govern Themselves: Control Tower, RAM, and Shared Services",
+   "domain_id": "sap-org-complexity",
+   "concepts": [
+    "SAP-C02 Domain 1 is graded on whether governance scales without ticket queues. AWS Control Tower operationalizes the multi-account strategy: an Account Factory that vends accounts with guardrails already applied (preventive SCPs, detective Config rules and conformance packs), a landing zone with centralized logging and audit accounts, and lifecycle actions when accounts drift",
+    "AWS Resource Access Manager (RAM) is the sharing primitive the Professional exam loves: share Transit Gateway, subnets, Aurora clusters, License Manager configurations, and resolver rules with the organization instead of duplicating them per account — sharing with guardrails beats copying with drift",
+    "Centralized network and data services follow the same pattern: a network account owns Transit Gateway, Direct Connect, and Route 53 Resolver endpoints shared via RAM; a data platform on Lake Formation shares governed datasets cross-account with LF-TBAC (tag-based access control) so 40 accounts query one governed lake instead of exporting 40 ungoverned copies",
+    "Identity completes the estate: IAM Identity Center with permission sets as the only human door, federation from the corporate IdP, SCPs that deny leaving full AWS access, deny disabling CloudTrail, and deny work outside approved Regions — every control expressed as code and tested like code",
+    "Migration at estate scale is a portfolio discipline: Migration Evaluator quantifies the on-premises baseline, the 7 Rs disposition every application, and waves sequence by dependency and business value — SAP-C02 Domain 4 scenarios fail candidates who plan servers instead of waves"
+   ],
+   "example": {
+    "code": "Estate skeleton:\n  Management account (billing + Organizations only, no workloads)\n  |- Security OU: Log Archive account + Audit account (read-only aggregators)\n  |- Infrastructure OU: Network account (TGW + DX + Resolver, shared via RAM), Shared Services\n  |- Workloads OU: SCP(deny unapproved Regions, deny disabling CloudTrail) -> Prod / PreProd accounts\n  Control Tower guardrails + Account Factory vend every new account into this shape by default.",
+    "lang": "text",
+    "walkthrough": "Professional scenarios hide the answer in an organizational verb: 'each of 60 teams built its own...' signals centralize-and-share (RAM, Control Tower); 'auditors need one place...' signals the Log Archive/Audit account pattern; 'a new subsidiary must be onboarded in a day' signals Account Factory vending, not a migration project."
+   },
+   "pitfalls": [
+    "Letting teams request accounts by ticket and configure guardrails afterwards — drift is designed in",
+    "Duplicating Transit Gateways and datasets per account because sharing 'felt complicated' — RAM exists to remove exactly this",
+    "Running workloads in the management account, collapsing the billing/governance boundary the whole model depends on"
+   ],
+   "try_it": "Sketch your estate on one page: OUs, shared services with their sharing mechanism (RAM), and the three SCPs you would never ship without."
+  },
+  {
+   "title": "Reach and Resilience at the Edge: Global Accelerator, PrivateLink, and Recovery Control",
+   "domain_id": "sap-new-solutions",
+   "concepts": [
+    "Global Accelerator is the Professional-tier answer to global user performance and fast regional failover: two anycast static IPs, traffic steered over the AWS backbone by latency and health, endpoint groups per Region with traffic dials — unlike Route 53 DNS failover, there is no TTL cache between a failure and the shift",
+    "PrivateLink interface endpoints and endpoint services design how estates consume each other: a platform team publishes a service once behind an NLB; hundreds of workload VPCs consume it privately with endpoint policies scoping exactly which principals may connect — no peering mesh, no route-table explosion, no public exposure",
+    "Resilience is proven, not asserted: Amazon Application Recovery Controller (ARC) readiness checks continuously verify that recovery capacity, quotas, and configuration in the standby Region match production, and its routing controls move traffic with safety rules that prevent failing over into an unready Region",
+    "Hybrid connectivity at this tier is redundant by construction: Direct Connect with a backup VPN or a second DX location, Direct Connect gateways associating multiple VGWs/TGWs across Regions, and MACsec or IPsec layering when compliance requires encryption over the private path",
+    "Data gravity decisions close Domain 2 designs: Aurora Global Database (one writer, fast cross-Region replica promotion), DynamoDB global tables (multi-writer), and S3 Multi-Region Access Points (one global endpoint, active-active buckets) each encode a different consistency-and-failover contract the architect must choose deliberately"
+   ],
+   "example": {
+    "code": "Global entry decision table:\n  Need static IPs + instant health-based shift, users global      -> Global Accelerator\n  Need DNS-policy routing (geo, weighted experiments)             -> Route 53 (accept TTL behavior)\n  Need one private consumption point for an internal service      -> PrivateLink endpoint service\n  Need multi-Region failover with proven readiness                 -> ARC readiness checks + routing controls",
+    "lang": "text",
+    "walkthrough": "The Professional differentiator is naming the failure each choice survives: DNS answers survive everything except TTL staleness; Accelerator survives Region loss in seconds; ARC survives the 'standby was never actually ready' failure that ends real DR programs. Stems that mention client DNS caching or whitelisted static IPs are pointing at Global Accelerator."
+   },
+   "pitfalls": [
+    "Using Route 53 failover where clients must whitelist IPs — DNS names cannot give partners two static anycast addresses",
+    "Building VPC peering meshes between dozens of VPCs instead of Transit Gateway plus PrivateLink consumption",
+    "Declaring a standby Region ready because replication lag is low, without ARC-style readiness verification of quotas and capacity"
+   ],
+   "try_it": "For one global workload, write the failover timeline minute by minute under DNS failover and under Global Accelerator + ARC — the difference is the lesson."
+  },
+  {
+   "title": "See Every Dollar: The Cost and Usage Report, Allocation Tags, and Unit Cost",
+   "domain_id": "sap-org-complexity",
+   "concepts": [
+    "Visibility starts with the Cost and Usage Report (CUR): the CUR is the estate's itemized bill — one line per resource per hour (or per day) with the pricing dimensions that produced the charge — delivered to S3 and queried with Athena or QuickSight; Cost Explorer is the summary you glance at, the CUR is the evidence you argue from, and at Professional scale every FinOps claim that cannot be traced to CUR lines is an opinion",
+    "Read cost the way finance reads it: unblended cost is what a line item cost at the rate in effect when it ran; amortized cost spreads upfront and recurring commitment fees across the usage they cover, so a Reserved Instance or Savings Plan does not make its first month look catastrophic and its later months look free; blended cost averages an Organization's rates across accounts and actively hides which account consumed what — estate reporting is amortized, per account, or it is fiction",
+    "Cost allocation tags are the map from dollars to business units that Task 1.5 demands: user-defined and AWS-generated tags must be ACTIVATED in Billing preferences before they appear in the CUR at all (and activation is not retroactive — the days before activation are permanently untagged), split cost allocation does the same job for shared container and batch costs that no single tag can carry, and AWS Billing Conductor lets you build custom billing groups so a business unit's pro-forma bill reflects the pricing rules you negotiated for it, not the raw payer account's",
+    "A tagging strategy fails socially before it fails technically: the estate pattern is a small mandatory key set (owner, cost-center, environment, workload) enforced by tag policies and SCPs at account vending time in Control Tower, a named owner per key, and a weekly untagged-cost report whose audience is the workload owners themselves — untagged spend is reported as its own line, never silently spread across the tagged majority, because hidden untagged cost is how allocation quietly becomes fiction",
+    "Unit cost is the number that turns cost management into engineering: pick the business unit the workload exists to serve — cost per order, cost per transaction, cost per active account — divide the workload's fully loaded amortized cost (including its share of shared services: networking, security tooling, the landing zone itself) by that unit count for the same period, and track the ratio, not the total; a bill that grows 10% while orders grow 30% is a unit-cost victory, and a bill that falls while unit cost rises is a shrinking business, not an optimization",
+    "The supporting instruments close the loop: AWS Cost Anomaly Detection watches spend against learned baselines and alerts on the spike the day it starts rather than at month-end; AWS Budgets turns thresholds into actions (alert, then enforce); and the forecast — Cost Explorer's forecast or your own CUR trend — is a decision input with a stated confidence band, never a promise; Trusted Advisor and AWS Compute Optimizer feed the same cycle from the resource side (idle and underutilized findings, right-sizing recommendations with projected savings), and the Cost Optimization Hub consolidates those recommendations across accounts so the estate works one queue, not forty consoles"
+   ],
+   "example": {
+    "code": "The visibility stack (Task 1.5):\n  Evidence:  CUR -> S3 -> Athena/QuickSight (amortized, per account, per tag)\n  Map:       allocation tags ACTIVATED (not retroactive) + split cost allocation + Billing Conductor groups\n  Govern:    tag policies + SCPs at vending; untagged spend reported as its own line, owned weekly\n  Measure:   unit cost = fully loaded amortized workload cost / business units served (same period)\n  Watch:     Cost Anomaly Detection (spikes) + Budgets (thresholds/actions) + forecast (banded, not promised)\n  Feed:      Trusted Advisor + Compute Optimizer + Cost Optimization Hub -> one estate recommendation queue",
+    "lang": "text",
+    "walkthrough": "Worked pattern: the exam's Task 1.5 phrase 'developing an effective tagging strategy that maps costs to business units' and the job's 'establish a clear AWS cost baseline by service, account, environment, and owner using CUR' are the same motion at two depths — on the exam you pick CUR + activated allocation tags; on the job you build the pipeline, survive the discovery that activation is not retroactive, and defend an amortized unit-cost baseline a finance partner can reproduce line by line."
+   },
+   "pitfalls": [
+    "Arguing from Cost Explorer screenshots — Explorer aggregates and rounds; the CUR is the reproducible evidence, and the first time a stakeholder cannot reproduce your number, every later number is doubted",
+    "Activating allocation tags the week the report is due — activation is not retroactive, so the honest report names the untagged window instead of back-filling an allocation that never existed",
+    "Reporting blended cost per account inside an Organization — blending averages away exactly the account-level truth the baseline exists to show; use amortized",
+    "Celebrating a falling total bill — totals move with the business; only the unit-cost ratio separates engineering efficiency from demand change"
+   ],
+   "try_it": "In your sandbox (or on a published CUR sample), compute one unit cost end to end: choose a workload, total its amortized cost for a period including one shared-service allocation, divide by its business units, and write the one sentence you would defend to finance — naming the cost basis (amortized) and the period."
+  },
+  {
+   "title": "Negotiate the Estate's Money: Commitments, Forecasts, and the Savings Pipeline",
+   "domain_id": "sap-continuous-improvement",
+   "concepts": [
+    "Commitments — Savings Plans and Reserved Instances — trade flexibility for price: you promise a dollar-per-hour floor for one or three years and AWS discounts the usage that floor covers; the two numbers that govern every commitment decision are COVERAGE (the share of eligible usage the commitment pays for) and UTILIZATION (the share of the commitment actually consumed), and a healthy estate runs high on both — high coverage with collapsing utilization means you bought discounts for workloads that left, high utilization with low coverage means money is still on the table",
+    "Sequence is the whole discipline: right-size FIRST from Compute Optimizer evidence, delete the idle, lifecycle the storage — and only then commit, against the measured steady-state remainder; committing first locks the oversized shape into a one-to-three-year floor, and the classic estate failure is a beautifully negotiated Savings Plan covering instances the next quarter's right-sizing sprint deletes; volatile, spiky, or soon-to-be-modernized workloads stay on-demand or on Spot (where the workload tolerates interruption) no matter how attractive the commitment discount looks",
+    "Negotiation at estate scale is a portfolio decision, not a purchase: Compute Savings Plans maximize flexibility (any family, size, Region, and several services), EC2 Instance Savings Plans and Reserved Instances pay more for narrower promises; terms trade 1-year flexibility against 3-year depth, and payment options trade cash timing against a few more points of discount — the architect's job is to model the portfolio in the Pricing Calculator against CUR history, state the break-even utilization for each tranche, and let finance choose the risk posture with the numbers visible; every figure in that model is a modeled estimate and is labeled modeled, never presented as a realized saving",
+    "The savings pipeline is how FinOps becomes an operating rhythm instead of a quarterly panic: every opportunity is a line that moves identified -> validated (the owner confirms the change is safe) -> implemented (the change ships) -> REALIZED (the saving is verified in the CUR after the fact, at amortized cost, for a full period); only realized lines count in the stakeholder report, because identified savings are hypotheses and implemented savings that nobody re-measured have a habit of being consumed by the next traffic spike",
+    "The stakeholder cadence is the deliverable the JDs name ('provide regular cost optimization recommendations to stakeholders'): a monthly pack with the unit-cost trend, the commitment coverage/utilization position, the forecast against budget with its band, the anomalies and what was done about them, and the pipeline with owners and dates — argued in business units (cost per order, cost per active account), because 'we saved $40k' invites the reply 'spend less' while 'unit cost fell 8% while volume grew 20%, and here is the next three pipeline items' is an engineering report",
+    "Currency note for this program's exam: SAP-C02 remains the live exam through November 16, 2026, and SAP-C03 takes over from November 17, 2026 (AWS September 2026 update) — if you are already prepared, sit C02 by the deadline; if you are starting now, target SAP-C03 instead (the estate's sap-c03 program covers it) — the FinOps discipline in this lesson is version-independent and is examined in both, under C03's cost-optimized architecture domain"
+   ],
+   "example": {
+    "code": "The commitment + pipeline loop (Tasks 2.6 / 3.5):\n  Order:    right-size (Compute Optimizer) -> delete idle -> lifecycle -> THEN commit the steady-state remainder\n  Govern:   coverage (eligible usage covered) + utilization (commitment consumed) — high on BOTH or re-tune\n  Model:    Pricing Calculator on CUR history; break-even utilization per tranche; figures labeled MODELED\n  Pipeline: identified -> validated (owner confirms) -> implemented -> REALIZED (verified in CUR, amortized, full period)\n  Report:   monthly pack — unit-cost trend, coverage/utilization, forecast vs budget, anomalies, pipeline with owners/dates",
+    "lang": "text",
+    "walkthrough": "Worked example: CUR history shows a fleet costing $18,200/month amortized, of which Compute Optimizer supports right-sizing away $2,600 and $900 is idle. The negotiated plan commits only to the post-right-sizing steady state (~$13,500/month of eligible usage at a 90% coverage target), models the commitment saving with the Pricing Calculator labeled as a modeled estimate, and reports success one full period later only if the CUR shows the realized amortized saving — the difference between that discipline and 'we bought a 3-year plan' is the difference between FinOps and shopping."
+   },
+   "pitfalls": [
+    "Committing before right-sizing — the commitment floor fossilizes the oversized shape, and utilization collapses the moment the deferred right-sizing finally ships",
+    "Chasing 100% coverage — the last tranche of coverage insures the most volatile usage; a deliberate uncovered margin for spiky workloads is risk management, not waste",
+    "Reporting identified or implemented savings as results — only CUR-verified, full-period, amortized savings are realized; everything earlier is pipeline, and stakeholders learn to discount reports that blur the line",
+    "Presenting Pricing Calculator output as measured fact — modeled numbers labeled as measurements destroy the pack's credibility the first time finance reconciles one line"
+   ],
+   "try_it": "Take one workload you know: write its savings-pipeline line now — opportunity, owner, the validation question that owner must answer, and the CUR check (amortized, full period) that will prove it realized — then state the coverage/utilization target you would propose for its steady state and why."
+  }
+ ],
+ "labs": [
+  {
+   "id": "aws-sap-lab1",
+   "domain_id": "sap-org-complexity",
+   "title": "Build a Guardrailed Multi-Account Sandbox",
+   "objective": "Create an Organizations structure with SCPs and centralized logging that you can prove blocks a dangerous action.",
+   "steps": [
+    "Create a sandbox AWS Organization (or use an existing sandbox) with three member accounts grouped into Prod, Dev, and Security OUs.",
+    "Attach an SCP to the Dev OU denying S3 bucket creation without default encryption and denying actions outside one chosen Region.",
+    "Enable CloudTrail organization-wide from the Security account and deliver logs to an S3 bucket there with log file validation.",
+    "Create an Identity Center permission set for a read-only auditor role and assign it to a test user or group.",
+    "Attempt the denied actions from a Dev account role and capture the explicit-deny errors.",
+    "Add an AWS Config rule in each account checking for unencrypted buckets and confirm the aggregator view in the Security account."
+   ],
+   "checks": [
+    "The denied S3 and out-of-Region actions fail with an SCP explicit deny, and the error is attributable to the policy.",
+    "CloudTrail logs from all three accounts appear in the central bucket and validate successfully.",
+    "The Config aggregator shows the test rule's compliance status for every account in one view."
+   ]
+  },
+  {
+   "id": "aws-sap-lab2",
+   "domain_id": "sap-new-solutions",
+   "title": "Design and Load-Test a Burst-Proof Checkout Path",
+   "objective": "Build a queue-backed serverless checkout path and demonstrate it absorbing a burst without lost requests.",
+   "steps": [
+    "Create an API Gateway endpoint that writes incoming orders to an SQS queue and returns a tracking ID immediately.",
+    "Add a Lambda consumer that writes orders to a DynamoDB table using on-demand capacity, with a dead-letter queue configured.",
+    "Set Lambda reserved concurrency and SQS visibility timeout deliberately, and record the quota math for your expected peak.",
+    "Drive a burst with a load script (for example hey or a small Python loop) at roughly 50 times your baseline rate for two minutes.",
+    "Watch queue depth, Lambda errors, and DLQ depth in CloudWatch while the burst drains.",
+    "Kill the consumer mid-burst, restore it, and confirm no accepted order was lost."
+   ],
+   "checks": [
+    "Every accepted tracking ID appears exactly once as a completed order after the queue drains.",
+    "The DLQ stays empty during the healthy burst and captures messages only during the induced failure.",
+    "A short report states measured peak throughput and the first quota you would hit at 10x that rate."
+   ]
+  },
+  {
+   "id": "aws-sap-lab3",
+   "domain_id": "sap-migration",
+   "title": "Rehearse a Database Migration with CDC",
+   "objective": "Run an SCT-style assessment and a DMS full-load plus CDC replication between two databases, then rehearse cutover.",
+   "steps": [
+    "Provision a small source database (for example MySQL on RDS or in Docker) with a sample orders schema and seed data.",
+    "Create a target database of a different engine (for example Aurora PostgreSQL or PostgreSQL in Docker).",
+    "Document the schema differences you must remediate: data types, auto-increment behavior, and any stored logic.",
+    "Configure a DMS task (or an equivalent CDC tool in the lab) for full load plus ongoing replication.",
+    "Insert, update, and delete rows on the source and observe replication lag and target state.",
+    "Rehearse cutover: pause writes, let lag reach zero, validate row counts and checksums on key tables, and point a test query at the target."
+   ],
+   "checks": [
+    "Row counts and checksums match between source and target after the CDC catch-up period.",
+    "Measured cutover pause fits inside a 15-minute window with the steps timed and written down.",
+    "A rollback note states exactly how long the source remains authoritative and what would trigger going back."
+   ]
+  },
+  {
+   "id": "aws-sap-lab-x1",
+   "title": "Estate in a Weekend: Landing Zone, Shared Network, Governed Data",
+   "objective": "Stand up the skeleton of a governed multi-account estate: Control Tower-style guardrails, a RAM-shared Transit Gateway, centralized logging, and one Lake Formation-governed dataset shared cross-account.",
+   "steps": [
+    "Create an organization with Security, Infrastructure, and Workloads OUs; attach SCPs denying unapproved Regions and denying CloudTrail disablement.",
+    "Build a Transit Gateway in the network account and share it with the organization via RAM; attach two workload VPCs without any peering.",
+    "Aggregate CloudTrail and Config delivery into a dedicated log-archive bucket in a separate account and prove a workload-account event is queryable there.",
+    "Register one S3 dataset in Lake Formation and share it to a second account using LF-TBAC tags; query it from the consumer account with Athena.",
+    "Vend one new account through your account-factory checklist and verify every guardrail is present before any workload lands."
+   ],
+   "checks": [
+    {
+     "command_pattern": "RAM",
+     "expect_contains": "Transit Gateway",
+     "hint": "The Transit Gateway must be RAM-shared, not duplicated per account"
+    },
+    {
+     "command_pattern": "SCP",
+     "expect_contains": "deny",
+     "hint": "SCPs must deny unapproved Regions and CloudTrail disablement"
+    },
+    {
+     "command_pattern": "Lake Formation",
+     "expect_contains": "LF-TBAC",
+     "hint": "The dataset share must be tag-based (LF-TBAC), not a bucket-policy copy"
+    }
+   ],
+   "success_message": "You have operated the four mechanisms SAP-C02 Domain 1 scenarios are built from — vending, sharing, aggregating, governing — instead of only reading about them."
+  },
+  {
+   "id": "aws-sap-lab-x2",
+   "title": "Estate FinOps Month: Baseline, Unit Cost, One Commitment, One Honest Report",
+   "objective": "Run one complete estate FinOps cycle — the named substitute for negotiating a real estate's commitments against real finance counterparts — on a sandbox Organization or a published CUR sample: an amortized baseline by owner, a unit-cost worksheet, one commitment decision modeled and defended, one anomaly/forecast exercise, and a stakeholder pack in which every projected figure is labeled modeled.",
+   "steps": [
+    "Build the evidence base: enable (or load) the Cost and Usage Report into S3 and query it with Athena; confirm cost allocation tags are activated for your mandatory keys — and if you are working from a sample or a fresh sandbox, write down the date allocation data begins, because activation is not retroactive and your baseline must name its untagged window honestly.",
+    "Produce the baseline: total amortized cost by account, by service, and by owner tag for one full period; report untagged spend as its own line with a named owner for fixing it; reconcile your total against the payer account's bill until the difference is zero or explained line by line.",
+    "Build the unit-cost worksheet: choose one workload and one business unit (orders, transactions, active accounts); compute its fully loaded unit cost — direct amortized cost plus its stated share of shared services — for the period; then recompute it excluding one identified waste item (idle or oversized) and label that second figure as the modeled opportunity, not a saving.",
+    "Make one commitment decision: take the workload's steady-state usage from the worksheet, right-size it on paper from Compute Optimizer-style evidence first, then model a Savings Plan tranche in the Pricing Calculator — record the coverage target, the utilization floor you are promising, and the break-even utilization; write the one-paragraph recommendation you would send finance, with every projected figure labeled a modeled estimate.",
+    "Run the watch: set one AWS Budget with an alert threshold and one Cost Anomaly Detection monitor (in the sandbox, or as reviewed configuration plus a worked example on sample data); take the Cost Explorer forecast for next period and record it with its band next to the budget — forecast as decision input, not promise.",
+    "Close the month with the stakeholder pack (one page): unit-cost trend (or baseline, first month), commitment coverage/utilization position, forecast vs budget, the anomaly story, and the savings pipeline — every opportunity listed as identified, validated, implemented, or realized, with an owner and a date, and only CUR-verified items allowed to say realized. This page is the artifact the JDs mean by regular cost optimization recommendations to stakeholders."
+   ],
+   "checks": [
+    {
+     "command_pattern": "Cost and Usage Report",
+     "expect_contains": "amortized",
+     "hint": "The baseline must be built from the CUR at amortized cost, per account and owner"
+    },
+    {
+     "command_pattern": "unit cost",
+     "expect_contains": "modeled",
+     "hint": "The unit-cost worksheet must label every projected figure as a modeled estimate"
+    },
+    {
+     "command_pattern": "coverage",
+     "expect_contains": "utilization",
+     "hint": "The commitment recommendation must state both a coverage target and a utilization floor"
+    },
+    {
+     "command_pattern": "identified",
+     "expect_contains": "realized",
+     "hint": "The stakeholder pack's pipeline must use the identified-to-realized stages, with realized reserved for CUR-verified savings"
+    }
+   ],
+   "success_message": "You have run the full estate FinOps cycle — evidence, baseline, unit economics, a defended commitment, and a stakeholder report whose numbers finance can reproduce — the E2/E4 exceed loop for SAP-C02."
+  }
+ ],
+ "simulations": [
+  {
+   "id": "aws-sap-sim-1",
+   "title": "Forty accounts, one DNS mess",
+   "kind": "troubleshoot",
+   "domain_id": "sap-org-complexity",
+   "difficulty": 1,
+   "brief": "This domain, weighted at 26% of SAP-C02, tests whether you can impose order on a sprawling estate: many accounts, overlapping networks, competing business units, and strict regulatory boundaries. Work the three cases in order; each turns on a distinction this domain teaches.",
+   "steps": [
+    {
+     "symptom": "A financial firm runs 40 accounts. Each team created its own Route 53 private hosted zones for the same internal domain, so records disagree and a payments service intermittently resolves to a retired address in another account. Leadership wants one authoritative internal DNS design without forcing every lookup across a VPN.",
+     "evidence": [
+      [
+       "Course note",
+       "Use AWS Organizations with OUs modelled on function and risk, not on the org chart alone; apply SCPs as guardrails at the OU level and keep the management account free of workloads."
+      ],
+      [
+       "Prompt",
+       "Which design fixes the inconsistency?"
+      ]
+     ],
+     "options": [
+      "Create one shared private hosted zone in a central network account and associate it with every VPC that needs it, with Resolver rules for on-premises names — one authoritative zone ends the conflicting copies",
+      "Ask each team to sync its zone files nightly with a script — copies still diverge between syncs",
+      "Move internal names into a public hosted zone with obscure record names — internal records become internet-visible",
+      "Give every VPC its own zone but document that teams must be careful — documentation does not remove the conflict"
+     ],
+     "correct": 0,
+     "explain": "A single shared private hosted zone associated with all relevant VPCs gives one source of truth, while Resolver forwarding handles on-premises namespaces cleanly. Nightly syncs and good intentions preserve the divergence that caused the incident, and a public zone leaks internal topology."
+    },
+    {
+     "symptom": "A healthcare business unit inside a large group must prove to auditors that no administrator outside the unit — including group IT — can decrypt its patient data, even though the accounts sit in the same Organization.",
+     "evidence": [
+      [
+       "Course note",
+       "Centralize shared services — DNS, logging, security tooling, and network egress — in dedicated accounts so workload teams inherit controls instead of rebuilding them inconsistently."
+      ],
+      [
+       "Prompt",
+       "Which control delivers that isolation?"
+      ]
+     ],
+     "options": [
+      "Share one organization-wide KMS key but ask group IT not to use it — a request is not an enforceable boundary",
+      "Use a dedicated customer managed KMS key in the unit's accounts with a key policy granting use only to that unit's roles, plus an SCP denying kms actions on that key from outside principals — key policy and SCP together make the boundary enforceable",
+      "Encrypt with SSE-S3 using AWS managed keys and rely on bucket policies — AWS managed keys cannot be scoped this tightly by key policy",
+      "Store the key material in Secrets Manager in the management account — centralizing it gives group IT more access, not less"
+     ],
+     "correct": 1,
+     "explain": "KMS key policies are the primary access control for a key, and pairing a restrictive key policy with an SCP creates an auditable, enforceable cryptographic boundary even inside one Organization. AWS managed keys do not allow custom key policies, and promises or central storage do not satisfy an auditor."
+    },
+    {
+     "symptom": "Three regions each grew their own NAT gateways, internet-facing proxies, and Direct Connect paths. Finance reports egress tooling costs rival compute costs, and security cannot tell which flow left through which exit. The firm wants one inspected exit per region.",
+     "evidence": [
+      [
+       "Course note",
+       "For cross-account access prefer IAM roles with permission boundaries and Identity Center permission sets over long-lived keys; an explicit deny anywhere in the SCP, boundary, or policy chain wins."
+      ],
+      [
+       "Prompt",
+       "Which architecture best balances cost, inspection, and resilience?"
+      ]
+     ],
+     "options": [
+      "Keep every VPC's own NAT gateway and add more proxy instances — this preserves the sprawl that caused the cost",
+      "Route all traffic through a single region's egress to save money — cross-region backhaul adds latency and creates a single point of failure",
+      "Build a central egress VPC per region with a Transit Gateway, Gateway Load Balancer inspection appliances, and NAT in the egress VPC — workload VPCs route 0.0.0.0/0 to the hub, giving one inspected, auditable exit per region",
+      "Remove NAT entirely and assign public IPs inside private subnets behind security groups — this exposes workloads and removes the inspection point"
+     ],
+     "correct": 2,
+     "explain": "A per-region egress hub behind Transit Gateway consolidates NAT and inspection, cuts duplicate per-VPC charges, and gives security a single flow record per region. Backhauling everything to one region trades the cost problem for latency and resilience problems, and public IPs in private subnets defeat the design."
+    }
+   ],
+   "debrief": "Use AWS Organizations with OUs modelled on function and risk, not on the org chart alone; apply SCPs as guardrails at the OU level and keep the management account free of workloads.",
+   "points": 30
+  },
+  {
+   "id": "aws-sap-sim-2",
+   "title": "Payments that must survive a Region",
+   "kind": "troubleshoot",
+   "domain_id": "sap-new-solutions",
+   "difficulty": 2,
+   "brief": "Weighted at 29%, the largest share of SAP-C02, this domain covers green-field architecture under real constraints: availability targets, data residency, latency budgets, and a cost ceiling that all have to hold at once. Work the three cases in order; each turns on a distinction this domain teaches.",
+   "steps": [
+    {
+     "symptom": "A payments platform must keep accepting transactions if an entire Region is lost, with an RPO under one minute and no manual steps. Writes originate in both Regions during normal operation, and the business will accept assigning each customer account a single home Region if that is what consistency requires.",
+     "evidence": [
+      [
+       "Course note",
+       "Match the availability design to the failure unit: Multi-AZ absorbs an AZ loss, multi-Region active-active absorbs a Region loss but demands conflict handling and data replication design, not just DNS."
+      ],
+      [
+       "Prompt",
+       "Which design meets the brief?"
+      ]
+     ],
+     "options": [
+      "Single-Region RDS with hourly snapshots copied cross-Region — restore takes far longer than the RPO allows",
+      "Assign each account a home Region as its single writer, replicate its data read-only to the other Region with Aurora Global Database or DynamoDB global tables, and fail account ownership over automatically on Region loss — single-writer per account removes write conflicts while both Regions keep serving their own accounts",
+      "Dual-writer Aurora in both Regions with no conflict rule — Aurora Global Database does not provide true simultaneous dual-primary writes",
+      "Accept writes in both Regions against one shared database over a cross-Region link — Region loss and link latency both break this design"
+     ],
+     "correct": 1,
+     "explain": "The credible active-active pattern is to remove the conflict instead of pretending a single-writer database is dual-writer: each account has one home-Region writer, data replicates continuously for reads and failover, and ownership moves automatically when a Region is lost, meeting the sub-minute RPO. Snapshots cannot meet the RPO, and cross-Region synchronous writes collapse exactly when a Region fails."
+    },
+    {
+     "symptom": "A manufacturer launches a device fleet that will grow to ten million units, each sending a small status message every minute and occasionally receiving a command. The backend team of four wants the least infrastructure to operate while keeping per-device credentials revocable.",
+     "evidence": [
+      [
+       "Course note",
+       "Choose data stores by access pattern first — key lookups, relational joins, graph traversal, time-series, or full-text search — then check consistency, scale, and operational cost against that pattern."
+      ],
+      [
+       "Prompt",
+       "Which ingestion design fits best?"
+      ]
+     ],
+     "options": [
+      "Ten million persistent connections terminated on a fleet of EC2 instances behind an NLB — the team must patch, scale, and rebalance connections itself",
+      "A single Kinesis shard per region with devices writing directly using shared IAM keys — shared keys cannot be revoked per device",
+      "An API Gateway REST endpoint that each device polls once a minute — polling ten million devices wastes requests and still needs a separate command channel",
+      "AWS IoT Core with per-device X.509 certificates and MQTT topics, rules routing messages to Lambda, SQS, or Kinesis — managed connection scale, per-device identity, and revocable certificates match the fleet shape"
+     ],
+     "correct": 3,
+     "explain": "IoT Core exists precisely for this shape: millions of long-lived MQTT connections, per-device certificates that can be revoked individually, and a rules engine that fans messages into AWS services without servers to run. Rolling your own connection fleet on EC2 hands a four-person team exactly the operational burden the brief says to avoid."
+    },
+    {
+     "symptom": "A retailer's product catalog needs shoppers to filter by brand, price range, and free-text description with typo tolerance, returning results in under 100 ms. The team proposes adding more indexes and full-text functions to the overloaded Aurora cluster that also processes orders.",
+     "evidence": [
+      [
+       "Course note",
+       "Decouple with the right primitive: SQS for work that must not be lost, SNS for fan-out notifications, EventBridge for content-filtered routing, Step Functions when the workflow itself needs visible state."
+      ],
+      [
+       "Prompt",
+       "What should you recommend?"
+      ]
+     ],
+     "options": [
+      "Add the indexes to Aurora and increase its instance class — search load will keep competing with order transactions",
+      "Replicate catalog data into Amazon OpenSearch Service with a purpose-built index, keeping Aurora as the system of record for orders — separating search from transactions gives typo-tolerant, faceted queries without endangering checkout",
+      "Run nightly exports to S3 and let shoppers query with Athena — Athena latency is seconds to minutes, not under 100 ms",
+      "Cache every possible filter combination in ElastiCache — the combination space is effectively unbounded"
+     ],
+     "correct": 1,
+     "explain": "Search is a distinct access pattern: inverted indexes, relevance ranking, faceting, and typo tolerance belong in OpenSearch, fed from the transactional store, not bolted onto it. Athena is an analytics engine with the wrong latency profile, and pre-caching an unbounded filter space cannot work."
+    }
+   ],
+   "debrief": "Match the availability design to the failure unit: Multi-AZ absorbs an AZ loss, multi-Region active-active absorbs a Region loss but demands conflict handling and data replication design, not just DNS.",
+   "points": 30
+  },
+  {
+   "id": "aws-sap-sim-3",
+   "title": "The bill grew, traffic did not",
+   "kind": "troubleshoot",
+   "domain_id": "sap-continuous-improvement",
+   "difficulty": 2,
+   "brief": "At 25% of SAP-C02, this domain hands you a running system with a symptom — rising cost, creeping latency, flaky deploys, or a security finding — and asks for the improvement with the best return for the least risk. Work the three cases in order; each turns on a distinction this domain teaches.",
+   "steps": [
+    {
+     "symptom": "Over six months an account's monthly bill rose 45% while request volume stayed flat. Cost Explorer shows the growth concentrated in data transfer and a fleet of previous-generation instances running at 8% average CPU. The CFO wants the largest saving first with no reliability change.",
+     "evidence": [
+      [
+       "Course note",
+       "Improve the constraint you measured, not the one you assumed: CloudWatch, X-Ray, VPC Flow Logs, and Cost Explorer with cost allocation tags turn opinions about bottlenecks into evidence."
+      ],
+      [
+       "Prompt",
+       "What is the highest-value first move?"
+      ]
+     ],
+     "options": [
+      "Renegotiate the support plan — support is a small fraction and does not explain transfer growth",
+      "Right-size the underused fleet from CloudWatch utilization data and fix the chatty cross-AZ traffic pattern driving transfer charges — this attacks both measured drivers without changing the reliability model",
+      "Buy three-year Reserved Instances for the current fleet immediately — committing to an oversized fleet locks in the waste",
+      "Migrate everything to a cheaper Region — data residency and latency were not part of the finding"
+     ],
+     "correct": 1,
+     "explain": "Disciplined optimization follows the evidence: the two named drivers are idle compute and transfer, so right-sizing plus removing wasteful cross-AZ chatter wins first. Committing to reservations before right-sizing is the classic error — it discounts the waste instead of removing it."
+    },
+    {
+     "symptom": "Your checkout calls a third-party fraud API synchronously. Twice this quarter that API slowed to 20-second responses; threads piled up waiting, and the entire storefront — including pages that never call the vendor — went down with it.",
+     "evidence": [
+      [
+       "Course note",
+       "Reliability improvements compound: retry with exponential backoff and jitter, circuit breakers, bulkheads, and health-based routing stop one slow dependency from becoming a total outage."
+      ],
+      [
+       "Prompt",
+       "Which change most improves resilience?"
+      ]
+     ],
+     "options": [
+      "Increase the thread pool so more requests can wait at once — this lets even more work pile up behind the slow dependency",
+      "Add retries that fire immediately three times on timeout — immediate retries multiply load on an already struggling dependency",
+      "Isolate the vendor call behind its own thread pool with timeouts, exponential backoff with jitter, and a circuit breaker that fails to a cached risk decision — bulkheading contains the failure so unrelated pages keep serving",
+      "Remove the fraud check entirely — this trades an availability problem for a fraud problem"
+     ],
+     "correct": 2,
+     "explain": "Bulkheads, bounded timeouts, jittered backoff, and a circuit breaker convert a dependency failure into a degraded feature instead of a site outage. Bigger pools and aggressive retries amplify the pile-up, and deleting the control ignores why it exists."
+    },
+    {
+     "symptom": "Releases ship monthly because deployment means a two-hour maintenance window and manual steps across 30 servers; the last three releases each caused an incident. The team can adopt managed tooling but cannot rewrite the application this quarter.",
+     "evidence": [
+      [
+       "Course note",
+       "Cost optimization is architectural: delete idle resources, right-size from utilization data, move data down S3 storage classes, and commit via Savings Plans only after the footprint is stable."
+      ],
+      [
+       "Prompt",
+       "Which improvement gives the most risk reduction soonest?"
+      ]
+     ],
+     "options": [
+      "Move to blue/green deployments with CodeDeploy and an ALB, automating the existing build and adding automatic rollback on CloudWatch alarms — deployment risk falls without an application rewrite",
+      "Deploy more often using the same manual process to get practice — frequency without automation multiplies incident chances",
+      "Rewrite the application as microservices first — explicitly out of scope this quarter",
+      "Add a second manual reviewer to each step — more eyes on a fragile manual process does not remove the fragility"
+     ],
+     "correct": 0,
+     "explain": "Blue/green deployment with automated rollback attacks the actual risk — irreversible, all-at-once manual change — using managed tooling around the existing application. Practice and extra reviewers leave the process fragile, and the rewrite is unavailable by the brief's own constraint."
+    }
+   ],
+   "debrief": "Improve the constraint you measured, not the one you assumed: CloudWatch, X-Ray, VPC Flow Logs, and Cost Explorer with cost allocation tags turn opinions about bottlenecks into evidence.",
+   "points": 30
+  },
+  {
+   "id": "aws-sap-sim-4",
+   "title": "Two hundred servers, one deadline",
+   "kind": "troubleshoot",
+   "domain_id": "sap-migration",
+   "difficulty": 3,
+   "brief": "This domain carries 20% of SAP-C02 and covers moving real estates to AWS and modernizing them once they land: portfolio discovery, the 7 Rs, migration tooling, and the cutover discipline that decides whether a migration is a project or an incident. Work the three cases in order; each turns on a distinction this domain teaches.",
+   "steps": [
+    {
+     "symptom": "A company must exit its data center in nine months. Discovery shows 200 servers in clear dependency groups, most running standard operating systems and databases AWS supports directly. The board cares about the exit date far more than about cloud-native redesign this year.",
+     "evidence": [
+      [
+       "Course note",
+       "Start with discovery: AWS Application Discovery Service, Migration Evaluator, and a CMDB reconciliation build the portfolio facts — servers, dependencies, utilization — that every migration decision depends on."
+      ],
+      [
+       "Prompt",
+       "Which migration approach best fits?"
+      ]
+     ],
+     "options": [
+      "Refactor all 200 servers to serverless before moving — redesign at this scale puts the fixed deadline at risk",
+      "Move servers in alphabetical order to keep the plan simple — ignoring dependencies breaks applications at cutover",
+      "Retire the entire estate and rebuild in a year — the business still needs these systems running",
+      "Rehost in dependency-ordered waves with AWS Application Migration Service, test-launching each wave before cutover — this meets the exit date with the least change per workload"
+     ],
+     "correct": 3,
+     "explain": "When the deadline is the dominant constraint, rehosting with MGN in dependency-ordered waves, each rehearsed with test launches, is the professional pattern. Refactoring everything first confuses the migration goal with the modernization goal, which belongs after landing."
+    },
+    {
+     "symptom": "An Oracle database underpinning order processing can tolerate at most 15 minutes of downtime for cutover. The target is Aurora PostgreSQL. Schema differences are known to exist, and the data set is 4 TB.",
+     "evidence": [
+      [
+       "Course note",
+       "Assign each workload a pattern from the 7 Rs (rehost, replatform, repurchase, refactor, relocate, retain, retire); most portfolios are mostly rehost and replatform, with refactor reserved for workloads that earn it."
+      ],
+      [
+       "Prompt",
+       "Which migration plan is credible?"
+      ]
+     ],
+     "options": [
+      "Use SCT to convert and remediate the schema, then DMS full load plus ongoing CDC replication to Aurora PostgreSQL, cutting over during the low-traffic window once replication lag is near zero — continuous replication shrinks the final cutover to minutes",
+      "Export to CSV on a weekend and import — 4 TB will not move and validate inside 15 minutes of downtime",
+      "Take the database offline for two days and apologize — the brief caps downtime at 15 minutes",
+      "Copy daily backups to S3 and restore the newest one — backup age alone can exceed the downtime and data-loss budget"
+     ],
+     "correct": 0,
+     "explain": "SCT handles the schema translation work and DMS change data capture keeps the target synchronized while the source stays live, so cutover becomes a brief pause to drain lag and switch endpoints. Bulk export/import cannot compress 4 TB into the allowed window."
+    },
+    {
+     "symptom": "A nightly mainframe batch estate processes claims in COBOL jobs that finish at 5 AM for a 6 AM business deadline. Leadership asks for the fastest credible route off the mainframe contract, which expires in 14 months, with replatforming preferred over a multi-year rewrite.",
+     "evidence": [
+      [
+       "Course note",
+       "A lift-and-shift at scale runs through Application Migration Service (MGN) with wave planning by dependency group, test launches before cutover, and a rehearsed rollback window."
+      ],
+      [
+       "Prompt",
+       "Which route should you propose?"
+      ]
+     ],
+     "options": [
+      "Rewrite every COBOL job as Lambda functions this year — a rewrite of a full batch estate inside the contract window is the highest-risk option",
+      "Replatform with AWS Mainframe Modernization using a managed runtime for the existing COBOL, or rehost the batch environment first while converting job by job — keeping the code and changing the platform meets the contract deadline",
+      "Extend the mainframe contract indefinitely — this abandons the stated objective",
+      "Move the batch to spot instances with no scheduling changes — batch timing dependencies, not raw compute, are the risk"
+     ],
+     "correct": 1,
+     "explain": "Mainframe Modernization's replatform pattern runs existing COBOL/JCL workloads on a managed runtime, trading a risky rewrite for a platform change that fits a contract deadline. Spot instances ignore the job-scheduling and data dependencies that make batch migration hard."
+    }
+   ],
+   "debrief": "Start with discovery: AWS Application Discovery Service, Migration Evaluator, and a CMDB reconciliation build the portfolio facts — servers, dependencies, utilization — that every migration decision depends on.",
+   "points": 30
+  },
+  {
+   "id": "aws-sap-sim-5",
+   "title": "Capstone — New subsidiary, different identity provider",
+   "kind": "troubleshoot",
+   "domain_id": "sap-org-complexity",
+   "difficulty": 2,
+   "brief": "This domain, weighted at 26% of SAP-C02, tests whether you can impose order on a sprawling estate: many accounts, overlapping networks, competing business units, and strict regulatory boundaries. This capstone works three cases drawn from across the course; each turns on a distinction its own domain teaches, and the three together map the whole subject.",
+   "steps": [
+    {
+     "symptom": "Your company acquires a subsidiary that runs its own Okta tenant and insists staff keep using it for six months, while the parent uses AWS IAM Identity Center with a different IdP. Both sides need access to a shared data platform account on day one.",
+     "evidence": [
+      [
+       "Course note",
+       "Use AWS Organizations with OUs modelled on function and risk, not on the org chart alone; apply SCPs as guardrails at the OU level and keep the management account free of workloads."
+      ],
+      [
+       "Prompt",
+       "Which identity design works without merging the IdPs immediately?"
+      ]
+     ],
+     "options": [
+      "Create IAM users with passwords in the shared account for subsidiary staff — long-lived local users bypass both IdPs and fail audit",
+      "Force the subsidiary onto the parent IdP on day one — the brief explicitly rules this out for six months",
+      "Federate both IdPs: configure Identity Center with the parent IdP and a separate SAML/OIDC trust for the subsidiary IdP into scoped IAM roles in the shared account — each population authenticates at home and assumes least-privilege roles",
+      "Share one break-glass admin credential between both IT teams — a shared credential destroys attribution"
+     ],
+     "correct": 2,
+     "explain": "Federation lets each population keep its home IdP while assuming scoped roles in the shared account, preserving attribution and least privilege during the transition. IAM users and shared credentials solve the access problem by creating a worse audit problem, and a forced IdP migration ignores a stated constraint."
+    },
+    {
+     "symptom": "A ticketing site is idle most of the month, then sells out an event in nine minutes with 80 times normal request volume. Leadership refuses to pay for peak capacity year-round, and dropped checkouts during the spike are unacceptable.",
+     "evidence": [
+      [
+       "Course note",
+       "Choose data stores by access pattern first — key lookups, relational joins, graph traversal, time-series, or full-text search — then check consistency, scale, and operational cost against that pattern."
+      ],
+      [
+       "Prompt",
+       "Which compute and queueing design fits?"
+      ]
+     ],
+     "options": [
+      "Provision EC2 capacity for peak all month — leadership explicitly rejected paying for peak year-round",
+      "Add a waiting-room page that discards requests after 30 seconds — discarding checkouts violates the requirement",
+      "Use a single large RDS instance so the spike has headroom — the database is not the scaling bottleneck described",
+      "Put checkouts behind an SQS queue with Lambda and DynamoDB on-demand behind it, using API Gateway as the front door — serverless components scale with the burst and fall to near-zero cost when idle, while the queue prevents lost checkouts"
+     ],
+     "correct": 3,
+     "explain": "A queue in front of elastic, pay-per-use compute and an on-demand database absorbs an 80x burst without owning peak capacity, and SQS durability means a request accepted is a checkout that will complete. Provisioning for peak contradicts the budget constraint, and shedding the very requests the business wants defeats the purpose."
+    },
+    {
+     "symptom": "After an incident, engineers spent five hours grepping logs across 12 accounts and still could not trace one failed order end to end. Each team logs in its own format, there is no shared request identifier, and metrics live in a separate tool nobody opened.",
+     "evidence": [
+      [
+       "Course note",
+       "Cost optimization is architectural: delete idle resources, right-size from utilization data, move data down S3 storage classes, and commit via Savings Plans only after the footprint is stable."
+      ],
+      [
+       "Prompt",
+       "What improvement most shortens the next investigation?"
+      ]
+     ],
+     "options": [
+      "Buy more log storage and keep everything for seven years — volume was never the problem; correlation was",
+      "Reduce logging to errors only — less data would hide the sequence that explains failures",
+      "Require engineers to paste relevant logs into the incident ticket — manual collation does not scale and loses context",
+      "Standardize structured logging with a propagated correlation ID, centralize logs in a log archive account, and add X-Ray tracing across services — the next failed order becomes one query instead of twelve scavenger hunts"
+     ],
+     "correct": 3,
+     "explain": "Observability fails on correlation, not volume: a shared correlation ID, structured logs, centralized aggregation, and distributed tracing make a single request reconstructable across accounts. Keeping more unindexed data or logging less both move away from the fix."
+    }
+   ],
+   "debrief": "Use AWS Organizations with OUs modelled on function and risk, not on the org chart alone; apply SCPs as guardrails at the OU level and keep the management account free of workloads.",
+   "points": 30
+  }
+ ],
+ "consoleSims": [
+  {
+   "id": "aws-sap-csim-1",
+   "title": "Stand up the migration lead identity",
+   "console": "aws-iam",
+   "domain_id": "sap-org-complexity",
+   "difficulty": 2,
+   "brief": "Cross-account migration work needs a named identity that operates through roles and permission sets instead of long-lived keys. Create a user named migration-lead for the migration programme, then enable MFA on it before any permission set is attached.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create a user named migration-lead.",
+     "validate": {
+      "action": "create-user",
+      "params": {
+       "name": "migration-lead"
+      }
+     },
+     "hint": "Open Users and create a user: NAME=migration-lead."
+    },
+    {
+     "id": "t2",
+     "instruction": "Enable MFA for migration-lead.",
+     "validate": {
+      "action": "enable-mfa",
+      "params": {
+       "user": "migration-lead"
+      }
+     },
+     "hint": "Enable MFA on the migration-lead user - find the MFA action on the user row."
+    }
+   ],
+   "debrief": "A named, MFA-protected identity now fronts the migration - cross-account access flows through roles, and the audit trail has an owner."
+  },
+  {
+   "id": "aws-sap-csim-tick-1",
+   "title": "Open the Design Solutions for Organizational… case",
+   "console": "ticketing",
+   "domain_id": "sap-org-complexity",
+   "difficulty": 1,
+   "brief": "The Design Solutions for Organizational Complexity review needs an owner and a paper trail. Open it as a P2 ticket and take ownership of the seeded ticket INC-9001.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create a ticket titled 'AWS Solutions Architect Professional (SAP-C02): Design Solutions for…' with priority P2.",
+     "validate": {
+      "action": "create-ticket",
+      "params": {
+       "title": "AWS Solutions Architect Professional (SAP-C02): Design Solutions for…",
+       "priority": "P2"
+      }
+     },
+     "hint": "Open New ticket: TITLE='AWS Solutions Architect Professional (SAP-C02): Design Solutions for…', PRIORITY=P2."
+    },
+    {
+     "id": "t2",
+     "instruction": "Assign ticket INC-9001 to candidate.",
+     "validate": {
+      "action": "assign-ticket",
+      "params": {
+       "id": "INC-9001",
+       "assignee": "candidate"
+      }
+     },
+     "hint": "Assign INC-9001: ID=INC-9001, ASSIGNEE=candidate."
+    }
+   ],
+   "debrief": "The review is now tracked work with an owner — not a hallway intention."
+  },
+  {
+   "id": "aws-sap-csim-tick-2",
+   "title": "Close the Design for New Solutions case",
+   "console": "ticketing",
+   "domain_id": "sap-new-solutions",
+   "difficulty": 2,
+   "brief": "The Design for New Solutions review is done. Advance INC-9001, log the outcome, and resolve it with the result recorded.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Set ticket INC-9001 status to in-progress.",
+     "validate": {
+      "action": "update-status",
+      "params": {
+       "id": "INC-9001",
+       "status": "in-progress"
+      }
+     },
+     "hint": "Update INC-9001: STATUS=in-progress."
+    },
+    {
+     "id": "t2",
+     "instruction": "Add a note to INC-9001: 'Design for New Solutions review completed and evidence attached.'",
+     "validate": {
+      "action": "add-note",
+      "params": {
+       "id": "INC-9001",
+       "text": "Design for New Solutions review completed and evidence attached."
+      }
+     },
+     "hint": "Add a note on INC-9001 with the exact text."
+    },
+    {
+     "id": "t3",
+     "instruction": "Resolve INC-9001 with resolution 'Design for New Solutions baseline approved.'",
+     "validate": {
+      "action": "resolve-ticket",
+      "params": {
+       "id": "INC-9001",
+       "resolution": "Design for New Solutions baseline approved."
+      }
+     },
+     "hint": "Resolve INC-9001 with the exact resolution text."
+    }
+   ],
+   "debrief": "Findings logged, outcome recorded — the case closes audit-ready."
+  },
+  {
+   "id": "aws-sap-csim-git-1",
+   "title": "Branch the Continuous Improvement for Existing… work",
+   "console": "git-host",
+   "domain_id": "sap-continuous-improvement",
+   "difficulty": 2,
+   "brief": "The Continuous Improvement for Existing Solutions materials belong in version control — reviewed, not emailed. Create the branch and open the pull request into main.",
+   "tasks": [
+    {
+     "id": "t1",
+     "instruction": "Create a branch named feat/sap-continuous-improvement.",
+     "validate": {
+      "action": "create-branch",
+      "params": {
+       "name": "feat/sap-continuous-improvement"
+      }
+     },
+     "hint": "Open Branches and create: NAME=feat/sap-continuous-improvement."
+    },
+    {
+     "id": "t2",
+     "instruction": "Open a pull request titled 'Continuous Improvement for Existing Solutions materials' from feat/sap-continuous-improvement into main.",
+     "validate": {
+      "action": "open-pr",
+      "params": {
+       "title": "Continuous Improvement for Existing Solutions materials",
+       "base": "main",
+       "head": "feat/sap-continuous-improvement"
+      }
+     },
+     "hint": "Open a PR: TITLE='Continuous Improvement for Existing Solutions materials', BASE=main, HEAD=feat/sap-continuous-improvement."
+    }
+   ],
+   "debrief": "The work now arrives with a diff, a history and a review — like every durable change."
+  }
+ ],
+ "terminalMissions": [
+  {
+   "id": "aws-sap-mission-1",
+   "title": "Publish the migration wave plan",
+   "domain_id": "sap-migration",
+   "difficulty": 2,
+   "brief": "The portfolio review finished discovery and leadership wants the wave plan in writing before funding the move. Log the two commitments the plan stands on: every workload carries a pattern from the 7 Rs, with most of the portfolio rehost and replatform and refactor reserved for workloads that earn it, and the database cutover pairs DMS replication with a validation that checks row counts rather than trusting a green task status.",
+   "objectives": [
+    "Log the pattern decision: 7 Rs assigned per workload from discovery facts, not by team preference.",
+    "Log the cutover rule: DMS replication is only done when row counts validate on both sides."
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+ec2\\s+describe-instances$",
+     "expect_contains": "ilb-web-01",
+     "hint": "Type exactly: aws ec2 describe-instances"
+    },
+    {
+     "command_pattern": "^aws\\s+ec2\\s+describe-vpcs$",
+     "expect_contains": "vpc-0a1b2c3d",
+     "hint": "Type exactly: aws ec2 describe-vpcs"
+    }
+   ],
+   "success_message": "Wave plan published. Every workload has a pattern, a wave, and a cutover test that can actually fail."
+  },
+  {
+   "id": "aws-sap-mission-2",
+   "title": "AWS Solutions Architect Professional (SAP-C02): verify the bucket inventory",
+   "domain_id": "sap-new-solutions",
+   "difficulty": 1,
+   "brief": "Architecture work in Design for New Solutions starts from observed state, not assumptions. Use the AWS CLI to verify the bucket inventory for this account, exactly as the terminal reports it.",
+   "objectives": [
+    "Verify the bucket inventory with the AWS CLI"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+s3\\s+ls$",
+     "expect_contains": "ilb-artifacts",
+     "hint": "Type exactly: aws s3 ls"
+    }
+   ],
+   "success_message": "Buckets listed: ilb-artifacts is on the record. Inventory before architecture."
+  },
+  {
+   "id": "aws-sap-mission-3",
+   "title": "AWS Solutions Architect Professional (SAP-C02): verify the instance inventory",
+   "domain_id": "sap-continuous-improvement",
+   "difficulty": 1,
+   "brief": "Architecture work in Continuous Improvement for Existing Solutions starts from observed state, not assumptions. Use the AWS CLI to verify the instance inventory for this account, exactly as the terminal reports it.",
+   "objectives": [
+    "Verify the instance inventory with the AWS CLI"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+ec2\\s+describe-instances$",
+     "expect_contains": "ilb-web-01",
+     "hint": "Type exactly: aws ec2 describe-instances"
+    }
+   ],
+   "success_message": "Instances described: ilb-web-01 running, ilb-db-01 stopped. State before change."
+  },
+  {
+   "id": "aws-sap-mission-4",
+   "title": "AWS Solutions Architect Professional (SAP-C02): verify the user inventory",
+   "domain_id": "sap-migration",
+   "difficulty": 2,
+   "brief": "Architecture work in Accelerate Workload Migration and Modernization starts from observed state, not assumptions. Use the AWS CLI to verify the user inventory for this account, exactly as the terminal reports it.",
+   "objectives": [
+    "Verify the user inventory with the AWS CLI"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+iam\\s+list-users$",
+     "expect_contains": "deploy-bot",
+     "hint": "Type exactly: aws iam list-users"
+    }
+   ],
+   "success_message": "Users listed: candidate and deploy-bot. Human and automation identities, side by side."
+  },
+  {
+   "id": "aws-sap-mission-5",
+   "title": "AWS Solutions Architect Professional (SAP-C02): verify the network inventory",
+   "domain_id": "sap-org-complexity",
+   "difficulty": 2,
+   "brief": "Architecture work in Design Solutions for Organizational Complexity starts from observed state, not assumptions. Use the AWS CLI to verify the network inventory for this account, exactly as the terminal reports it.",
+   "objectives": [
+    "Verify the network inventory with the AWS CLI"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+ec2\\s+describe-vpcs$",
+     "expect_contains": "10.0.0.0/16",
+     "hint": "Type exactly: aws ec2 describe-vpcs"
+    }
+   ],
+   "success_message": "VPCs described: the 10.0.0.0/16 default VPC is available. Networks are design decisions."
+  },
+  {
+   "id": "aws-sap-mission-6",
+   "title": "AWS Solutions Architect Professional (SAP-C02): verify the role inventory",
+   "domain_id": "sap-new-solutions",
+   "difficulty": 2,
+   "brief": "Architecture work in Design for New Solutions starts from observed state, not assumptions. Use the AWS CLI to verify the role inventory for this account, exactly as the terminal reports it.",
+   "objectives": [
+    "Verify the role inventory with the AWS CLI"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+iam\\s+list-roles$",
+     "expect_contains": "ilb-lambda-exec",
+     "hint": "Type exactly: aws iam list-roles"
+    }
+   ],
+   "success_message": "Roles listed: ilb-ec2-role and ilb-lambda-exec. Workloads act through roles, not people."
+  },
+  {
+   "id": "aws-sap-mission-7",
+   "title": "AWS Solutions Architect Professional (SAP-C02): verify the CLI configuration",
+   "domain_id": "sap-continuous-improvement",
+   "difficulty": 3,
+   "brief": "Architecture work in Continuous Improvement for Existing Solutions starts from observed state, not assumptions. Use the AWS CLI to verify the CLI configuration for this account, exactly as the terminal reports it.",
+   "objectives": [
+    "Verify the CLI configuration with the AWS CLI"
+   ],
+   "checks": [
+    {
+     "command_pattern": "^aws\\s+configure\\s+list$",
+     "expect_contains": "us-east-1",
+     "hint": "Type exactly: aws configure list"
+    }
+   ],
+   "success_message": "Configuration read: region us-east-1. Know where your commands land before they land."
+  }
+ ],
+ "sections": [
+  {
+   "id": "aws-sap-sec",
+   "title": "AWS Solutions Architect Professional — core path",
+   "kind": "path",
+   "lectures": [],
+   "lab_ids": [
+    "aws-sap-lab1",
+    "aws-sap-lab2",
+    "aws-sap-lab3"
+   ],
+   "drill_domain_ids": [
+    "sap-org-complexity",
+    "sap-new-solutions",
+    "sap-continuous-improvement",
+    "sap-migration"
+   ]
+  }
+ ],
+ "behavioral": [
+  {
+   "prompt": "Tell me about a time you had to impose governance on teams that resisted it.",
+   "framework": "STAR",
+   "points": [
+    "Names the risk the governance addressed in business terms, not just policy language",
+    "Shows controls implemented as guardrails teams could work inside, with an exception path",
+    "Includes evidence the control was verified, not merely announced",
+    "Describes how resistant teams were brought along with data or a pilot"
+   ],
+   "pitfalls": [
+    "Framing governance as blocking people rather than bounding risk",
+    "No measurable outcome — adoption, findings closed, or incidents prevented"
+   ]
+  },
+  {
+   "prompt": "Describe an architecture you designed where two requirements directly conflicted. How did you decide?",
+   "framework": "STAR",
+   "points": [
+    "States both requirements and why they genuinely conflicted",
+    "Shows the trade-off made explicit to stakeholders with options and costs",
+    "Explains the decision rule used, not just the decision reached",
+    "Includes how the outcome was validated after launch"
+   ],
+   "pitfalls": [
+    "Pretending there was no real trade-off",
+    "Deciding unilaterally without surfacing the conflict"
+   ]
+  },
+  {
+   "prompt": "Tell me about a production system you improved measurably. What was the baseline and what changed?",
+   "framework": "STAR",
+   "points": [
+    "Gives a concrete baseline metric before the change",
+    "Identifies the binding constraint with evidence, not assumption",
+    "Describes a safe rollout with rollback criteria",
+    "Reports the after metric over a real observation window"
+   ],
+   "pitfalls": [
+    "Claiming improvement with no before-and-after numbers",
+    "Changing many things at once so nothing can be attributed"
+   ]
+  },
+  {
+   "prompt": "Describe a migration or cutover that did not go to plan. What did you do?",
+   "framework": "STAR",
+   "points": [
+    "Shows rehearsal or testing that limited the blast radius",
+    "Describes a clear rollback or fix-forward decision point and who decided",
+    "Communicates impact and timeline honestly to stakeholders",
+    "Extracts a process change that prevented recurrence"
+   ],
+   "pitfalls": [
+    "Blaming the tooling or another team without owning a decision",
+    "No mention of validation before declaring success"
+   ]
+  },
+  {
+   "prompt": "Tell me about a time you reduced cloud cost without reducing reliability.",
+   "framework": "STAR",
+   "points": [
+    "Traces the saving to measured waste — idle, oversized, or mispriced resources",
+    "Sequences eliminate, right-size, then commit in that order",
+    "Shows reliability was monitored through the change",
+    "Quantifies the saving and over what period"
+   ],
+   "pitfalls": [
+    "Leading with Reserved Instance purchases before right-sizing",
+    "Savings that quietly transferred cost or risk elsewhere"
+   ]
+  },
+  {
+   "prompt": "Describe a disagreement with a stakeholder about a design you believed was risky.",
+   "framework": "STAR",
+   "points": [
+    "States the risk concretely — failure mode, blast radius, likelihood",
+    "Presents alternatives with costed trade-offs rather than a veto",
+    "Records the decision and any accepted risk explicitly",
+    "Maintains the relationship while refusing to hide the risk"
+   ],
+   "pitfalls": [
+    "Escalating to authority instead of evidence",
+    "Quietly complying while documenting nothing"
+   ]
+  },
+  {
+   "prompt": "Tell me about the hardest cross-account or multi-team technical problem you have solved.",
+   "framework": "STAR",
+   "points": [
+    "Maps the ownership boundaries that made the problem hard",
+    "Shows a shared source of truth — DNS, logging, identity — being established",
+    "Describes verification across every affected account or team",
+    "Notes what was standardized so the problem class disappeared"
+   ],
+   "pitfalls": [
+    "A hero fix inside one account that left the system inconsistent",
+    "No durable standard or automation left behind"
+   ]
+  },
+  {
+   "prompt": "Describe a time you had to learn an unfamiliar service or domain quickly to deliver.",
+   "framework": "STAR",
+   "points": [
+    "Shows a deliberate learning plan tied to the delivery deadline",
+    "Uses official documentation and hands-on experiments, not summaries alone",
+    "Validates understanding by building or testing something real",
+    "Shares the knowledge back with the team in a usable form"
+   ],
+   "pitfalls": [
+    "Claiming expertise that a follow-up question would expose as shallow",
+    "Learning in isolation and becoming a single point of failure"
+   ]
+  }
+ ],
+ "resources": {
+  "cheatsheet": {
+   "title": "Cheat sheet",
+   "sections": [
+    {
+     "heading": "Key points",
+     "items": [
+      "SCP = ceiling, not grant: SCP chain + boundary + identity + resource policy must all allow; explicit deny anywhere wins.",
+      "Management account holds no workloads — SCPs cannot restrict it.",
+      "Shared services (DNS, logging, egress, security) live in dedicated accounts workload teams consume but cannot alter.",
+      "Multi-Region active-active requires a store that truly writes in both Regions plus a named conflict rule; single-writer Aurora is not that.",
+      "Pick data stores from the five most important queries outward: keys, joins, traversal, search, time-series.",
+      "SQS = work must not be lost; SNS = broadcast; EventBridge = filtered routing; Step Functions = visible workflow state.",
+      "Cost order is eliminate, right-size from utilization, then commit with Savings Plans — never commit first.",
+      "Retries need timeouts, exponential backoff, and jitter; add circuit breakers and bulkheads for shared dependencies.",
+      "Migrations: discovery facts, 7 Rs triage, dependency-ordered waves, MGN test launches, rehearsed rollback.",
+      "DMS cutover proof = lag near zero plus row counts and checksums, not a green task status.",
+      "Recurring Security Hub findings mean the template or script is broken — fix the generator, add Config detection and remediation."
+     ]
+    }
+   ]
+  },
+  "links": [
+   {
+    "label": "Amazon Web Services — aws.amazon.com",
+    "url": "https://aws.amazon.com/certification/certified-solutions-architect-professional/"
+   }
+  ],
+  "glossary": [
+   {
+    "term": "Design Solutions for Organizational Complexity",
+    "def": "This domain, weighted at 26% of SAP-C02, tests whether you can impose order on a sprawling estate: many accounts, overlapping networks, competing business units, and strict regulatory boundaries. Expect questions where the technical answer is easy and the organizational answer — who owns it, how it is governed, and how it scales to the next hundred accounts — is the real test."
+   },
+   {
+    "term": "Design for New Solutions",
+    "def": "Weighted at 29%, the largest share of SAP-C02, this domain covers green-field architecture under real constraints: availability targets, data residency, latency budgets, and a cost ceiling that all have to hold at once. The professional-level twist is that two designs usually 'work' — you must pick the one whose failure modes, limits, and operational burden best fit the stated requirement."
+   },
+   {
+    "term": "Continuous Improvement for Existing Solutions",
+    "def": "At 25% of SAP-C02, this domain hands you a running system with a symptom — rising cost, creeping latency, flaky deploys, or a security finding — and asks for the improvement with the best return for the least risk. It rewards architects who measure first, change the binding constraint, and can prove the fix worked."
+   },
+   {
+    "term": "Accelerate Workload Migration and Modernization",
+    "def": "This domain carries 20% of SAP-C02 and covers moving real estates to AWS and modernizing them once they land: portfolio discovery, the 7 Rs, migration tooling, and the cutover discipline that decides whether a migration is a project or an incident. Questions stress sequencing, dependency mapping, and choosing the least migration pattern that meets the business deadline."
+   }
+  ],
+  "checklist": [
+   "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+   "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+   "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+   "Read every question twice before scanning the answer choices.",
+   "Flag uncertain questions and move on — return with fresh eyes at the end.",
+   "Eliminate the obviously wrong answers first, then compare the survivors.",
+   "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+   "Re-run your weakest-domain drill until mastery is at least 80%.",
+   "For Design Solutions for Organizational Complexity: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+   "Redo one Design for New Solutions lab from scratch without looking at the steps.",
+   "Recite the key Continuous Improvement for Existing Solutions terms from the glossary aloud from memory."
+  ]
+ },
+ "chat": {
+  "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging SAP-C02 coach who has architected multi-account estates and migrations for a living. You teach by probing: after every explanation, ask a follow-up that tests judgment under constraints — cost, blast radius, RPO, or a quota. You stay strictly on SAP-C02 topics, correct plausible-but-wrong shortcuts by name, and demand numbers before accepting a design as sound.",
+  "topics": [
+   {
+    "id": "sap-org-complexity",
+    "name": "Design Solutions for Organizational Complexity",
+    "key_points": [
+     "Use AWS Organizations with OUs modelled on function and risk, not on the org chart alone; apply SCPs as guardrails at the OU level and keep the management account free of workloads.",
+     "Centralize shared services — DNS, logging, security tooling, and network egress — in dedicated accounts so workload teams inherit controls instead of rebuilding them inconsistently.",
+     "For cross-account access prefer IAM roles with permission boundaries and Identity Center permission sets over long-lived keys; an explicit deny anywhere in the SCP, boundary, or policy chain wins.",
+     "Design hybrid DNS deliberately: Route 53 Resolver endpoints and forwarding rules decide which names resolve where, and ambiguous split-horizon zones are a leading cause of 'random' outages.",
+     "Tagging, AWS Config rules, and conformance packs turn governance from a document into evidence; without enforced tags, cost allocation and asset inventory both fail."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "sap-new-solutions",
+    "name": "Design for New Solutions",
+    "key_points": [
+     "Match the availability design to the failure unit: Multi-AZ absorbs an AZ loss, multi-Region active-active absorbs a Region loss but demands conflict handling and data replication design, not just DNS.",
+     "Choose data stores by access pattern first — key lookups, relational joins, graph traversal, time-series, or full-text search — then check consistency, scale, and operational cost against that pattern.",
+     "Decouple with the right primitive: SQS for work that must not be lost, SNS for fan-out notifications, EventBridge for content-filtered routing, Step Functions when the workflow itself needs visible state.",
+     "Design for limits on day one: account quotas, Lambda concurrency, API Gateway throttles, and DynamoDB partition throughput are architecture inputs, not surprises to discover in load testing.",
+     "Cost is a design output: Reserved Instances and Savings Plans, S3 storage classes with lifecycle rules, and right-sized compute change the bill more than any post-launch cleanup."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "sap-continuous-improvement",
+    "name": "Continuous Improvement for Existing Solutions",
+    "key_points": [
+     "Improve the constraint you measured, not the one you assumed: CloudWatch, X-Ray, VPC Flow Logs, and Cost Explorer with cost allocation tags turn opinions about bottlenecks into evidence.",
+     "Reliability improvements compound: retry with exponential backoff and jitter, circuit breakers, bulkheads, and health-based routing stop one slow dependency from becoming a total outage.",
+     "Cost optimization is architectural: delete idle resources, right-size from utilization data, move data down S3 storage classes, and commit via Savings Plans only after the footprint is stable.",
+     "Operational excellence means the fix ships safely — canary or blue/green deployments, feature flags, automated rollback on alarm, and runbooks wired to EventBridge and Systems Manager Automation.",
+     "Security improvement is continuous too: rotate long-lived credentials to roles, close findings from Security Hub and GuardDuty by root cause, and verify with Config rules rather than one-off console checks."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   },
+   {
+    "id": "sap-migration",
+    "name": "Accelerate Workload Migration and Modernization",
+    "key_points": [
+     "Start with discovery: AWS Application Discovery Service, Migration Evaluator, and a CMDB reconciliation build the portfolio facts — servers, dependencies, utilization — that every migration decision depends on.",
+     "Assign each workload a pattern from the 7 Rs (rehost, replatform, repurchase, refactor, relocate, retain, retire); most portfolios are mostly rehost and replatform, with refactor reserved for workloads that earn it.",
+     "A lift-and-shift at scale runs through Application Migration Service (MGN) with wave planning by dependency group, test launches before cutover, and a rehearsed rollback window.",
+     "Database migration pairs DMS replication with Schema Conversion Tool assessment; plan for data-type gaps, ongoing replication lag, and a cutover that validates row counts, not just a green task status.",
+     "Modernization after landing is where value compounds: containers on ECS/EKS, serverless for spiky services, and managed databases replace undifferentiated operations once stability is proven."
+    ],
+    "followups": [
+     "Can you give an example?",
+     "How would you explain that to a stakeholder?"
+    ]
+   }
+  ]
+ },
+ "simulation": {
+  "items": 12,
+  "minutes": 150,
+  "evidence_cost_mins": 2
+ },
+ "media": [],
+ "foundations": [
+  {
+   "track": "AWS Solutions Architect Associate depth",
+   "why_needed": "SAP-C02 assumes fluent associate-level service knowledge and spends its questions on trade-offs between services you already know."
+  },
+  {
+   "track": "Multi-account and networking fundamentals",
+   "why_needed": "Organizations, SCPs, Transit Gateway, and hybrid DNS appear in every domain and cannot be learned during scenario practice alone."
+  },
+  {
+   "track": "Cost and observability literacy",
+   "why_needed": "Continuous-improvement questions require reading Cost Explorer, CloudWatch, and X-Ray evidence and arguing from the numbers."
+  }
+ ],
+ "math": [
+  "cost-math"
+ ],
+ "narration": {
+  "provider": "noah",
+  "engine": "kokoro-onnx",
+  "voice": "am_michael",
+  "speed": 1.0,
+  "status": "complete",
+  "lessons": [
+   {
+    "lesson_ref": "sap-org-complexity",
+    "lesson_title": "Governing an Estate That Outgrew One Account",
+    "script_file": "lesson-1.txt",
+    "script_sha256": "c09cbfd8b460ecd615bc7e4f9c8bf62439a43f02510c0299232d5f47efee1bcf",
+    "words": 185,
+    "audio": "assets/narration/lesson-1.mp3",
+    "duration_s": 76.724,
+    "rms_db": -24.38,
+    "audio_sha256": "5411ecbf70a12b1e20dd0e13b35e8e48334c91d4d73cf191d5d50c2ae0abae02"
+   },
+   {
+    "lesson_ref": "sap-new-solutions",
+    "lesson_title": "Designing New Systems That Survive Their Own Success",
+    "script_file": "lesson-2.txt",
+    "script_sha256": "e5369ffb209ededaf0f7ba1e786e02a766ef9a72e0422aa446dcc98dd43a47d7",
+    "words": 179,
+    "audio": "assets/narration/lesson-2.mp3",
+    "duration_s": 77.742,
+    "rms_db": -24.18,
+    "audio_sha256": "363bf63ab7a2b2b5abd9467c1d0dada58c81c520e7362d4a1527d6ec78954760"
+   },
+   {
+    "lesson_ref": "sap-continuous-improvement",
+    "lesson_title": "Improving Running Systems Without Breaking Them",
+    "script_file": "lesson-3.txt",
+    "script_sha256": "cea258581309fc707e4ba86a2b3b01743fedc39fdde8775111c9efde69b1f3c3",
+    "words": 160,
+    "audio": "assets/narration/lesson-3.mp3",
+    "duration_s": 67.082,
+    "rms_db": -24.35,
+    "audio_sha256": "87058e9b996be6795c96e5711a6f234fddfe367dc43d5eac13e2f9d0e0fa2878"
+   },
+   {
+    "lesson_ref": "sap-migration",
+    "lesson_title": "Migrations That Finish: Discovery, Waves, and Cutover Discipline",
+    "script_file": "lesson-4.txt",
+    "script_sha256": "aa65d99cf6f0f02d4f3cf032b71b709ce20325e97b6ae229256162a903eca88b",
+    "words": 171,
+    "audio": "assets/narration/lesson-4.mp3",
+    "duration_s": 79.433,
+    "rms_db": -24.35,
+    "audio_sha256": "89fedf66883b616491e8edc4d2d66bb66a71c5ac5a747a67130bffb3abb12f21"
+   }
+  ]
+ },
+ "videos": [
+  {
+   "title": "Forty Accounts, One Coherent Risk",
+   "url": "/assets/videos/bc-bbg-rw46-sap-accounts.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "Organisation design for AWS Solutions Architect Professional: OUs and SCPs, in the Guardrailed Multi-Account Sandbox lab. (Baseline rework wave 46 (Soul Rework Wave 6) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 1,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-bbg-rw46-sap-accounts.vtt",
+   "narrationUrl": "/assets/videos/bc-bbg-rw46-sap-accounts.narration.md",
+   "verifiedUtc": "2026-10-27T14:33:23Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "Identity Without Access Keys",
+   "url": "/assets/videos/bc-primer-rw46-sap-identity.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "Identity and governance for AWS Solutions Architect Professional: federation and evidence, in the Sandbox and Checkout laboratories. (Baseline rework wave 46 (Soul Rework Wave 6) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 2,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-primer-rw46-sap-identity.vtt",
+   "narrationUrl": "/assets/videos/bc-primer-rw46-sap-identity.narration.md",
+   "verifiedUtc": "2026-10-27T14:33:23Z",
+   "httpStatus": 200
+  },
+  {
+   "title": "Payments That Must Survive a Region",
+   "url": "/assets/videos/bc-story-rw46-sap-capstone.mp4",
+   "source": "Interstitium Labs",
+   "blurb": "The AWS Solutions Architect Professional capstone arc: the enterprise estate composed, in the Burst-Proof Checkout and CDC Migration laboratories. (Baseline rework wave 46 (Soul Rework Wave 6) 2026-10-27: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover not yet burned in.)",
+   "durationMin": 1,
+   "order": 3,
+   "preview": true,
+   "captionsUrl": "/assets/videos/bc-story-rw46-sap-capstone.vtt",
+   "narrationUrl": "/assets/videos/bc-story-rw46-sap-capstone.narration.md",
+   "verifiedUtc": "2026-10-27T14:33:23Z",
+   "httpStatus": 200
+  }
+ ]
+}

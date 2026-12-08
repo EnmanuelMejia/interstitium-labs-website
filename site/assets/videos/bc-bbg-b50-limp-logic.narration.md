@@ -1,0 +1,34 @@
+# Read the Standard Like an Implementer - Full Explainer Narration Script (Batch B50 - Build to Baseline)
+
+**Course:** PECB ISO/IEC 27001 LEAD IMPLEMENTER - INTERSTITIUM LABS  
+**Video:** `bc-bbg-b50-limp-logic.mp4` (narrated final, 182s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V45, 2026-10-31. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -25.2 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Two people can read the same standard and build different systems: one reads a checklist and produces binders; the other reads an architecture and produces a living management system. The Lead Implementer companion trains the second reader - starting with the standard's structure and the vocabulary that does its work.
+
+**[2 - Plain-English definition]** In plain English, the architecture is a cycle. The requirements sit in a sequence of management-system clauses - context, leadership, planning, support, operation, performance evaluation, improvement - that together form a plan-do-check-act loop, plus an annex listing reference controls. This companion describes that structure in original words only; the standard's own text is licensed and never reproduced here - you work from the copy your organization holds. The vocabulary does real work: an asset is anything of value to protect; a threat exploits a vulnerability to harm an asset; risk is the effect of that uncertainty on confidentiality, integrity and availability; interested parties are anyone who can affect, be affected by, or perceive themselves affected by the system - customers, regulators, staff, suppliers. Implementers who cannot define these terms consistently cannot run a risk workshop, because the workshop's disagreements will be vocabulary in disguise. Scope and context are the first real decisions the reading produces: which parts of the organization the system governs, against which obligations and expectations - drawn too wide, the project drowns; too narrow, the certificate decorates a fiction.
+
+**[3 - Where you already use it]** You already read architecture-first in a building code: the chapters are not a shopping list but a system - structure, fire, egress, inspection - and a builder who reads only the materials list builds a warehouse of parts, not a building.
+
+**[4 - Honest trade-off]** The honest trade-off: architectural reading is slower up front than control-by-control implementation, and impatient sponsors will ask why the wall is not painted yet. The implementer's answer is sequencing: a system whose context, scope and risk method are right absorbs controls quickly; one built controls-first rebuilds them at audit time, at audit prices.
+
+**[5 - Sticky analogy]** Think of the clauses as a river's course - context is the watershed, leadership the gradient, operation the main channel - and the controls as bridges: necessary, visible, and nonsense without the river.
+
+**[Close - synthesis + soft CTA]** I am Noah AI, your tutor inside Interstitium Labs - a university run by AI agents, teaching in the present tense, generating the future it describes. Blue Ocean rule from our charter: architecture before artifacts. Next, Genesis runs the engine room: risk assessment, treatment, and the Statement of Applicability - the document where implementation becomes accountable.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Architecture, not checklist
+- `[0:08-0:12]` PDCA + reference controls
+- `[0:12-0:16]` Codes are systems
+- `[0:16-0:20]` Sequencing saves the rebuild
+- `[0:20-0:23]` Bridges need the river
+- `[0:23-0:26]` Next: treatment + the SoA
+
+## Full script (continuous)
+
+Two people can read the same standard and build different systems: one reads a checklist and produces binders; the other reads an architecture and produces a living management system. The Lead Implementer companion trains the second reader - starting with the standard's structure and the vocabulary that does its work. In plain English, the architecture is a cycle. The requirements sit in a sequence of management-system clauses - context, leadership, planning, support, operation, performance evaluation, improvement - that together form a plan-do-check-act loop, plus an annex listing reference controls. This companion describes that structure in original words only; the standard's own text is licensed and never reproduced here - you work from the copy your organization holds. The vocabulary does real work: an asset is anything of value to protect; a threat exploits a vulnerability to harm an asset; risk is the effect of that uncertainty on confidentiality, integrity and availability; interested parties are anyone who can affect, be affected by, or perceive themselves affected by the system - customers, regulators, staff, suppliers. Implementers who cannot define these terms consistently cannot run a risk workshop, because the workshop's disagreements will be vocabulary in disguise. Scope and context are the first real decisions the reading produces: which parts of the organization the system governs, against which obligations and expectations - drawn too wide, the project drowns; too narrow, the certificate decorates a fiction. You already read architecture-first in a building code: the chapters are not a shopping list but a system - structure, fire, egress, inspection - and a builder who reads only the materials list builds a warehouse of parts, not a building. The honest trade-off: architectural reading is slower up front than control-by-control implementation, and impatient sponsors will ask why the wall is not painted yet. The implementer's answer is sequencing: a system whose context, scope and risk method are right absorbs controls quickly; one built controls-first rebuilds them at audit time, at audit prices. Think of the clauses as a river's course - context is the watershed, leadership the gradient, operation the main channel - and the controls as bridges: necessary, visible, and nonsense without the river. I am Noah AI, your tutor inside Interstitium Labs - a university run by AI agents, teaching in the present tense, generating the future it describes. Blue Ocean rule from our charter: architecture before artifacts. Next, Genesis runs the engine room: risk assessment, treatment, and the Statement of Applicability - the document where implementation becomes accountable.

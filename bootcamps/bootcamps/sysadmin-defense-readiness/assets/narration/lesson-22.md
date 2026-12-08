@@ -1,0 +1,3 @@
+# Insider-Threat Awareness — narration script (Kokoro am_michael, staged)
+
+Insider threat is the module where admins are both sensors and subjects. Most incidents are negligence, not espionage — CUI on the wrong laptop because the approved path was slow. Your controls are already in your hands: least privilege, need-to-know, activity monitoring, media rules, same-day deprovisioning. Your reporting discipline is what the CSO probes: indicators go to the insider-threat hub, factually, through the channel. You do not confront, accuse, or investigate on your own. And your own privileged access is monitored — in a cleared facility that is not an insult; it is the same protection pointed at everyone, including you.

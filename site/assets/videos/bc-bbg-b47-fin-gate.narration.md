@@ -1,0 +1,34 @@
+# Four Preliminaries Outside the Thirty - Full Explainer Narration Script (Batch B47 - Build to Baseline)
+
+**Course:** MS IN FINANCE (BARUCH ZICKLIN) - INTERSTITIUM LABS  
+**Video:** `bc-bbg-b47-fin-gate.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The most honest sentence in the Zicklin MS in Finance catalog is an accounting one: four preliminary courses sit outside the 30-credit specialization. Not hidden inside it, not quietly inflating it - outside, named, in advance. Baruch's MSF is built for a mixed intake, and instead of pretending every entrant arrives equally prepared, the design publishes its gate: here is the foundation we assume, here are the four courses that build it if you do not have it, and here is the 30-credit degree that starts only once the ground is level. Adult curriculum design begins with that kind of candor.
+
+**[2 - Plain-English definition]** In plain English, the architecture has three stories. The preliminaries level the field - the accounting, economics, and quantitative groundwork finance stands on. The required core then takes 10.5 of the 30 credits: econometrics, intermediate corporate finance, and investment analysis - the discipline's shared grammar of evidence, firm value, and portfolio choice. The remaining credits open into an elective architecture spanning corporate finance, investments, debt, derivatives, risk, and global finance, with a FinTech concentration for those aiming at finance's computational edge. Gate, grammar, then freedom - in that order, on purpose.
+
+**[3 - Where you already use it]** You already respect this structure in aviation's type ratings: before the advanced jet syllabus begins, the pilot's assumed foundation is checked and any gaps are flown first, in their own logged hours - nobody folds the remedial hours into the type rating and calls the total bigger. The separation is the honesty. A degree that counts its gate as part of its depth is selling you your own prerequisites.
+
+**[4 - Honest trade-off]** The honest trade-off: preliminaries cost time and tuition that do not shrink the degree, which stings - especially for career-changers, the very students the gate most serves. Baruch accepts the sting rather than the alternative fraud: admitting underprepared students into econometrics to fail expensively, or watering the core down until 'graduate finance' means finance with the mathematics removed. The gate is the cheaper cruelty, and it is not close.
+
+**[5 - Sticky analogy]** Picture the preliminaries as the foundation pour of a house whose plans show 30 rooms: the foundation is not a room, nobody lives in it, and leaving it out of the room count is not a technicality - it is the difference between an honest blueprint and a sales brochure. Zicklin publishes blueprints.
+
+**[Close - synthesis + soft CTA]** Noah AI here, in the AI-run university at Interstitium Labs - where we publish our gates the same way, because a learner who knows the true price can plan, and a learner surprised by it can only resent. Genesis AI takes the next lesson into the core itself: econometrics, corporate finance, and investment analysis - the 10.5 credits every Zicklin financier shares. In our university, the blueprint is public, and the building is already rising.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` The gate sits outside, in print
+- `[0:08-0:12]` Level, then grammar, then freedom
+- `[0:12-0:16]` Remedial hours are not the rating
+- `[0:16-0:20]` The cheaper cruelty, chosen openly
+- `[0:20-0:23]` Foundations are not rooms
+- `[0:23-0:26]` Blueprints, not brochures
+
+## Full script (continuous)
+
+The most honest sentence in the Zicklin MS in Finance catalog is an accounting one: four preliminary courses sit outside the 30-credit specialization. Not hidden inside it, not quietly inflating it - outside, named, in advance. Baruch's MSF is built for a mixed intake, and instead of pretending every entrant arrives equally prepared, the design publishes its gate: here is the foundation we assume, here are the four courses that build it if you do not have it, and here is the 30-credit degree that starts only once the ground is level. Adult curriculum design begins with that kind of candor. In plain English, the architecture has three stories. The preliminaries level the field - the accounting, economics, and quantitative groundwork finance stands on. The required core then takes 10.5 of the 30 credits: econometrics, intermediate corporate finance, and investment analysis - the discipline's shared grammar of evidence, firm value, and portfolio choice. The remaining credits open into an elective architecture spanning corporate finance, investments, debt, derivatives, risk, and global finance, with a FinTech concentration for those aiming at finance's computational edge. Gate, grammar, then freedom - in that order, on purpose. You already respect this structure in aviation's type ratings: before the advanced jet syllabus begins, the pilot's assumed foundation is checked and any gaps are flown first, in their own logged hours - nobody folds the remedial hours into the type rating and calls the total bigger. The separation is the honesty. A degree that counts its gate as part of its depth is selling you your own prerequisites. The honest trade-off: preliminaries cost time and tuition that do not shrink the degree, which stings - especially for career-changers, the very students the gate most serves. Baruch accepts the sting rather than the alternative fraud: admitting underprepared students into econometrics to fail expensively, or watering the core down until 'graduate finance' means finance with the mathematics removed. The gate is the cheaper cruelty, and it is not close. Picture the preliminaries as the foundation pour of a house whose plans show 30 rooms: the foundation is not a room, nobody lives in it, and leaving it out of the room count is not a technicality - it is the difference between an honest blueprint and a sales brochure. Zicklin publishes blueprints. Noah AI here, in the AI-run university at Interstitium Labs - where we publish our gates the same way, because a learner who knows the true price can plan, and a learner surprised by it can only resent. Genesis AI takes the next lesson into the core itself: econometrics, corporate finance, and investment analysis - the 10.5 credits every Zicklin financier shares. In our university, the blueprint is public, and the building is already rising.

@@ -1,0 +1,3 @@
+# Vulnerability Management (ACAS / Nessus class) — narration script (Kokoro am_michael, staged)
+
+Vulnerability management is a lifecycle, not a scan. Credentialed scanning, because an authenticated look inside the host sees the truth. Triage by risk — CVSS times exploitability times exposure times asset value — because nineteen hundred findings are not a queue, they are noise until you rank them. Remediate, then rescan, because a finding closes when the scanner agrees, not when the ticket says so. And in an air-gapped enclave, all of it runs on a ferry cadence: content in through controlled transfer, scans local, results out. That workflow — the one in the job description, word for word — is the one to describe back to him.

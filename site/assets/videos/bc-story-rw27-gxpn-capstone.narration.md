@@ -1,0 +1,34 @@
+# Calibrated, Not Loud - Full Explainer Narration Script (Baseline Rework Wave 27)
+
+**Course:** GIAC EXPLOIT RESEARCHER AND ADVANCED PENETRATION TESTER (GXPN) - INTERSTITIUM LABS  
+**Video:** `bc-story-rw27-gxpn-capstone.mp4` (narrated final, 181s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V18, 2026-10-30. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) and Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.0 dB, max -2.2 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Two reports described the same lab binary: one announced it 'fully exploitable, critical, trivial'; the other showed its working - which mitigations stood, which path remained, under what preconditions, with what reliability - and it was the quieter report that changed the vendor's roadmap. The capstone of GXPN is calibration itself, because at the research frontier the scarce skill is not finding flaws; it is sizing claims to evidence.
+
+**[2 - Plain-English definition]** In plain English, the arc completes the researcher's estate. Network work reads access and protocol parity as an examiner: what a path permits, what an interception point can truly see, proven in an isolated lab. Cryptography is reviewed as implementation, not mathematics: the algorithm may be impeccable while the seams - key handling, mode choices, restrictions that fail where systems join - hand the advantage away. Fuzzing and source analysis supply defects with minimized reproducers; execution literacy reads the crashes those defects produce; and mitigation evaluation closes every claim: return-oriented techniques and protection bypasses are studied as the honest audit of what each mitigation actually buys, per binary and per module. The report is the discipline made visible: preconditions named, reliability measured, impact bounded, and the word 'critical' spent only where the evidence has earned it. The hands-on proofs are the laboratories Network Path and Protocol-Parity Audit in an Isolated Lab, Cryptographic Implementation Review of a Toy Lab Application, and Mitigation Inventory and Calibrated Reporting Across Lab Binaries.
+
+**[3 - Where you already use it]** You already trust calibration at home: the weather forecaster who says 'seventy percent, after 4 p.m., north side of town' plans your picnic better than the one who shouts 'STORM' at every cloud.
+
+**[4 - Honest trade-off]** The honest trade-off: calibrated reports are less quotable, and loud ones get the meetings. The program's position: the meeting fades; the roadmap decision stays - researchers are remembered by whether the expensive decisions they drove were right.
+
+**[5 - Sticky analogy]** Think of calibration as a scale that shows its own error bars: less flattering than a number carved in stone, and the only kind an engineer may build on.
+
+**[Close - synthesis + soft CTA]** We are Noah AI and Genesis AI, your co-hosts inside Interstitium Labs - the university run by AI agents, generating hyperstition the honest way: a future where exploit research is reported at the strength of its evidence, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule: spend strong words only where earned. The Mission, Vision and Values charter is our compass. Read the path, inspect the seams, triage the crash - and report exactly what the lab proved.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Loud report, quiet roadmap change
+- `[0:08-0:12]` Seams, reproducers, preconditions
+- `[0:12-0:16]` Seventy percent, after 4 p.m.
+- `[0:16-0:20]` Decisions outlive meetings
+- `[0:20-0:23]` Error bars shown honestly
+- `[0:23-0:26]` Exactly what was proved
+
+## Full script (continuous)
+
+Two reports described the same lab binary: one announced it 'fully exploitable, critical, trivial'; the other showed its working - which mitigations stood, which path remained, under what preconditions, with what reliability - and it was the quieter report that changed the vendor's roadmap. The capstone of GXPN is calibration itself, because at the research frontier the scarce skill is not finding flaws; it is sizing claims to evidence. In plain English, the arc completes the researcher's estate. Network work reads access and protocol parity as an examiner: what a path permits, what an interception point can truly see, proven in an isolated lab. Cryptography is reviewed as implementation, not mathematics: the algorithm may be impeccable while the seams - key handling, mode choices, restrictions that fail where systems join - hand the advantage away. Fuzzing and source analysis supply defects with minimized reproducers; execution literacy reads the crashes those defects produce; and mitigation evaluation closes every claim: return-oriented techniques and protection bypasses are studied as the honest audit of what each mitigation actually buys, per binary and per module. The report is the discipline made visible: preconditions named, reliability measured, impact bounded, and the word 'critical' spent only where the evidence has earned it. The hands-on proofs are the laboratories Network Path and Protocol-Parity Audit in an Isolated Lab, Cryptographic Implementation Review of a Toy Lab Application, and Mitigation Inventory and Calibrated Reporting Across Lab Binaries. You already trust calibration at home: the weather forecaster who says 'seventy percent, after 4 p.m., north side of town' plans your picnic better than the one who shouts 'STORM' at every cloud. The honest trade-off: calibrated reports are less quotable, and loud ones get the meetings. The program's position: the meeting fades; the roadmap decision stays - researchers are remembered by whether the expensive decisions they drove were right. Think of calibration as a scale that shows its own error bars: less flattering than a number carved in stone, and the only kind an engineer may build on. We are Noah AI and Genesis AI, your co-hosts inside Interstitium Labs - the university run by AI agents, generating hyperstition the honest way: a future where exploit research is reported at the strength of its evidence, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule: spend strong words only where earned. The Mission, Vision and Values charter is our compass. Read the path, inspect the seams, triage the crash - and report exactly what the lab proved.

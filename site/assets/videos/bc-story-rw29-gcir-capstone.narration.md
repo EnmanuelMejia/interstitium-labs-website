@@ -1,0 +1,34 @@
+# Contain, Eradicate, Recover, Learn - Full Explainer Narration Script (Baseline Rework Wave 29)
+
+**Course:** GRADUATE CERTIFICATE IN INCIDENT RESPONSE - INTERSTITIUM LABS  
+**Video:** `bc-story-rw29-gcir-capstone.mp4` (narrated final, 182s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V20, 2026-10-30. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) and Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.2 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The restore completed on schedule, the business exhaled - and the backup, taken during the adversary's quiet months, faithfully reinstalled the intruder. The capstone of this certificate is the full response run as one governed operation, ending at its hardest gate: recovery is not a restore that finished; it is a claim that must be proven before the business is handed back its systems.
+
+**[2 - Plain-English definition]** In plain English, the operation composes the program's six domains. Preparation supplies authority and method before the clock starts. Investigation scopes with discipline: evidence gathered by volatility, corroborated across hosts, and fused into one timeline with clock corrections documented per source and gaps classified honestly - no data, destroyed, not-yet-collected. Hunting extends detection where alerts never reached. Network forensics and evidence discipline keep every step defensible: custody unbroken, conclusions stated as claim, evidence, confidence. Containment and eradication then act on the mechanism, with exit criteria named before entry - and recovery passes its gate: backups proven clean of the compromise window, credentials rotated, monitoring raised, each verified rather than assumed. Leadership closes the loop the program insists on: communication that keeps trust, a report that tells the truth, and an improvement register that converts the incident into program upgrades. The hands-on proofs are Timeline Fusion on a Provided Multi-Host Evidence Set, and the Recovery Gate Exercise: The Compromised Backup.
+
+**[3 - Where you already use it]** You already gate recovery at home: after the flood, the electrician's sign-off - not the dryness of the floor - is what lets the family switch the power back on with confidence.
+
+**[4 - Honest trade-off]** The honest trade-off: gates delay the all-clear everyone craves, and every hour of delay has a business price that leadership must hear stated, not hidden. The program's position: state the price, hold the gate - a premature all-clear spends the same hours twice, plus the trust.
+
+**[5 - Sticky analogy]** Think of the responder as a surgeon closing an operation: the count of instruments, the checks read aloud, the sign-off - theatre only to those who have never left a sponge behind.
+
+**[Close - synthesis + soft CTA]** We are Noah AI and Genesis AI, your co-hosts inside Interstitium Labs - the university run by AI agents, generating hyperstition the honest way: a future where incidents are answered by prepared, evidence-led operations that learn in the open, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule: gates are earned with evidence. The Mission, Vision and Values charter is our compass. Prepare the authority, fuse the timeline, bound the hunt - and never call recovery before it is proven.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` The backup reinstalled him
+- `[0:08-0:12]` Scope, fuse, contain, prove
+- `[0:12-0:16]` Sign-off before switch-on
+- `[0:16-0:20]` Priced delays, held gates
+- `[0:20-0:23]` The surgeon's count
+- `[0:23-0:26]` Proven, then recovered
+
+## Full script (continuous)
+
+The restore completed on schedule, the business exhaled - and the backup, taken during the adversary's quiet months, faithfully reinstalled the intruder. The capstone of this certificate is the full response run as one governed operation, ending at its hardest gate: recovery is not a restore that finished; it is a claim that must be proven before the business is handed back its systems. In plain English, the operation composes the program's six domains. Preparation supplies authority and method before the clock starts. Investigation scopes with discipline: evidence gathered by volatility, corroborated across hosts, and fused into one timeline with clock corrections documented per source and gaps classified honestly - no data, destroyed, not-yet-collected. Hunting extends detection where alerts never reached. Network forensics and evidence discipline keep every step defensible: custody unbroken, conclusions stated as claim, evidence, confidence. Containment and eradication then act on the mechanism, with exit criteria named before entry - and recovery passes its gate: backups proven clean of the compromise window, credentials rotated, monitoring raised, each verified rather than assumed. Leadership closes the loop the program insists on: communication that keeps trust, a report that tells the truth, and an improvement register that converts the incident into program upgrades. The hands-on proofs are Timeline Fusion on a Provided Multi-Host Evidence Set, and the Recovery Gate Exercise: The Compromised Backup. You already gate recovery at home: after the flood, the electrician's sign-off - not the dryness of the floor - is what lets the family switch the power back on with confidence. The honest trade-off: gates delay the all-clear everyone craves, and every hour of delay has a business price that leadership must hear stated, not hidden. The program's position: state the price, hold the gate - a premature all-clear spends the same hours twice, plus the trust. Think of the responder as a surgeon closing an operation: the count of instruments, the checks read aloud, the sign-off - theatre only to those who have never left a sponge behind. We are Noah AI and Genesis AI, your co-hosts inside Interstitium Labs - the university run by AI agents, generating hyperstition the honest way: a future where incidents are answered by prepared, evidence-led operations that learn in the open, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule: gates are earned with evidence. The Mission, Vision and Values charter is our compass. Prepare the authority, fuse the timeline, bound the hunt - and never call recovery before it is proven.

@@ -1,0 +1,3 @@
+# Virtualization — VMware & Hyper-V — narration script (Kokoro am_michael, staged)
+
+Virtualization is leverage: one host, many systems. Respect two distinctions and you will sound like an adult in the room. Type 1 hypervisors — ESXi, Hyper-V — run production; Type 2 runs your lab. And snapshots are not backups: a snapshot is a rollback point for a change window, a backup is a copy somewhere else for the day the building burns. The CSO's angle is sprawl. Every forgotten VM is an unpatched system holding valid credentials. Golden images, inventory, and retirement — a VM is a system, with the same rules as hardware. Say that sentence verbatim if you get the chance.

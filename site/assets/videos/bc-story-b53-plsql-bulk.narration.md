@@ -1,0 +1,34 @@
+# Bulk First, Bind Always, Measure - Full Explainer Narration Script (Batch B53 - Build to Baseline)
+
+**Course:** PL/SQL - ORACLE AI DATABASE 26AI - INTERSTITIUM LABS  
+**Video:** `bc-story-b53-plsql-bulk.mp4` (narrated final, 181s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V51, 2026-10-31. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) and Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.8 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Somewhere in every Oracle shop is a batch job everyone schedules around: correct, trusted, and slow enough to own the night window. This program's final lesson takes that job apart the failure-driven way - no component is introduced on faith; each one is earned by a measurement, and the last one is adopted only if the numbers say so.
+
+**[2 - Plain-English definition]** In plain English, the diagnosis comes first, because requirements precede design here as everywhere in this build. A row-by-row PL/SQL loop pays a toll on every iteration: each embedded SQL statement crosses between the PL/SQL engine and the SQL engine - a context switch - and a million rows means a million crossings, which profiling shows dominating the runtime. The bulk answer removes the crossings: BULK COLLECT fetches a whole set into a collection in one crossing, and FORALL sends a whole set of DML statements - inserts, updates, deletes - in one crossing the other way. Dynamic SQL, where a report's table name arrives at runtime, keeps its second rule: bind always - pass values as bound variables rather than gluing text together, which is both the performance-correct and the injection-safe construction. Native compilation - translating PL/SQL to native code - is the lesson's discipline test: the program's own title says measure before compiling, because compilation speeds the procedural arithmetic, not the SQL, and adopting it unmeasured is folklore. The hands-on proof is the Bulk Rewrite lab: the same job, rewritten from row-by-row to FORALL, with timings taken before and after - the design is the delta between two measurements.
+
+**[3 - Where you already use it]** You already know this toll from a warehouse run: carrying one box per trip across the yard versus loading the forklift once - the walking was never the work; the crossings were the cost.
+
+**[4 - Honest trade-off]** The honest trade-off: bulk collections hold sets in memory, so the design must size its batches against the machine it runs on, and a bulk rewrite touches trusted code that was, however slowly, correct. The program's answer is not recklessness - it is measurement at every step, so the risk is bought with evidence.
+
+**[5 - Sticky analogy]** Think of context switches as border crossings with a stamp per traveller: bulk processing is the sealed train that clears customs once for everyone aboard.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: anatomy before cleverness, the right fetch for the promise, truth-telling exceptions, and bulk adopted on measurements. That is PL/SQL the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and creating Blue Ocean space by teaching the language as its own Reference writes it. Take the next program on your map; we will be there.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Crossings were the cost
+- `[0:08-0:12]` BULK COLLECT + FORALL
+- `[0:12-0:16]` The forklift, not the walking
+- `[0:16-0:20]` Memory sized, risk measured
+- `[0:20-0:23]` The sealed train clears once
+- `[0:23-0:26]` Synthesis: anatomy, truth, bulk
+
+## Full script (continuous)
+
+Somewhere in every Oracle shop is a batch job everyone schedules around: correct, trusted, and slow enough to own the night window. This program's final lesson takes that job apart the failure-driven way - no component is introduced on faith; each one is earned by a measurement, and the last one is adopted only if the numbers say so. In plain English, the diagnosis comes first, because requirements precede design here as everywhere in this build. A row-by-row PL/SQL loop pays a toll on every iteration: each embedded SQL statement crosses between the PL/SQL engine and the SQL engine - a context switch - and a million rows means a million crossings, which profiling shows dominating the runtime. The bulk answer removes the crossings: BULK COLLECT fetches a whole set into a collection in one crossing, and FORALL sends a whole set of DML statements - inserts, updates, deletes - in one crossing the other way. Dynamic SQL, where a report's table name arrives at runtime, keeps its second rule: bind always - pass values as bound variables rather than gluing text together, which is both the performance-correct and the injection-safe construction. Native compilation - translating PL/SQL to native code - is the lesson's discipline test: the program's own title says measure before compiling, because compilation speeds the procedural arithmetic, not the SQL, and adopting it unmeasured is folklore. The hands-on proof is the Bulk Rewrite lab: the same job, rewritten from row-by-row to FORALL, with timings taken before and after - the design is the delta between two measurements. You already know this toll from a warehouse run: carrying one box per trip across the yard versus loading the forklift once - the walking was never the work; the crossings were the cost. The honest trade-off: bulk collections hold sets in memory, so the design must size its batches against the machine it runs on, and a bulk rewrite touches trusted code that was, however slowly, correct. The program's answer is not recklessness - it is measurement at every step, so the risk is bought with evidence. Think of context switches as border crossings with a stamp per traveller: bulk processing is the sealed train that clears customs once for everyone aboard. So the synthesis, from both of us - Noah and Genesis: anatomy before cleverness, the right fetch for the promise, truth-telling exceptions, and bulk adopted on measurements. That is PL/SQL the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and creating Blue Ocean space by teaching the language as its own Reference writes it. Take the next program on your map; we will be there.

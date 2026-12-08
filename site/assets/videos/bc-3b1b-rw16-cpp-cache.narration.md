@@ -1,0 +1,34 @@
+# The Cache Miss That Cost 100x - Full Explainer Narration Script (Baseline Rework Wave 16)
+
+**Course:** C++ PROGRAMMING - INTERSTITIUM LABS  
+**Video:** `bc-3b1b-rw16-cpp-cache.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Two loops visit the same data and compute the same result; one finishes before the other has warmed up, and the difference - up to a hundredfold in the classic measurement - is not the algorithm. It is the order of the visit, judged by a memory hierarchy nobody drew in the beginner diagrams. C++ closes with the toolchain and the cache together because they are the same lesson at two altitudes: the machine you actually programmed is not the machine in the textbook, and the build is where you meet it.
+
+**[2 - Plain-English definition]** In plain English, the build pipeline turns source into a program in stages this program makes you walk: each translation unit - one source file with everything it includes - is compiled to an object file; the linker then assembles the objects, resolving every promise one file made about another; build systems like CMake orchestrate the whole, and the misfiring-CMakeLists simulation teaches the reading skill: the build's complaint is a map of which promise broke. Underneath, the memory hierarchy prices every access: registers, then cache levels, then RAM, each tier larger and dramatically slower, so data laid out and traversed in the order memory prefers - contiguous, predictable - runs at cache speed, while pointer-chasing and column-wise strides pay RAM prices per step. That is the cache miss that cost 100x: identical arithmetic, different geography. The closing drills tie the program together - virtual destructors guaranteeing a derived object dies completely through a base pointer, range-based loops with references that actually write back - ownership, generics, and the machine, one craft. C++ mastery, in this program's verdict, is the refusal to be surprised by either the compiler or the cache.
+
+**[3 - Where you already use it]** You already pay cache prices in a supermarket: a list ordered by aisle is a contiguous traversal; a list ordered by recipe sends you criss-crossing the store, and the shopping takes ten times longer with identical items.
+
+**[4 - Honest trade-off]** The honest trade-off: programming for the cache can contort clean designs, and premature contortion is its own famous sin. The program's discipline is measurement order: profile first, let the hierarchy's prices indict the hot loop, then spend design clarity only where the measurement says it buys speed.
+
+**[5 - Sticky analogy]** Think of the hierarchy as a desk, a bookshelf, and a warehouse: the craftsman is not the one with the biggest warehouse, but the one who keeps the day's work on the desk.
+
+**[Close - synthesis + soft CTA]** So the synthesis, from both of us - Noah and Genesis: own it explicitly, generate it generically, and measure it against the real machine. That is C++ the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by graduating programmers the compiler and the cache cannot surprise. Take the next program on your path, and go read an error novel from the root.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Same loop, hundredfold apart
+- `[0:08-0:12]` Geography is performance
+- `[0:12-0:16]` Aisle-ordered lists win
+- `[0:16-0:20]` Measure before contorting
+- `[0:20-0:23]` Keep the day's work on the desk
+- `[0:23-0:26]` Synthesis: own, generate, measure
+
+## Full script (continuous)
+
+Two loops visit the same data and compute the same result; one finishes before the other has warmed up, and the difference - up to a hundredfold in the classic measurement - is not the algorithm. It is the order of the visit, judged by a memory hierarchy nobody drew in the beginner diagrams. C++ closes with the toolchain and the cache together because they are the same lesson at two altitudes: the machine you actually programmed is not the machine in the textbook, and the build is where you meet it. In plain English, the build pipeline turns source into a program in stages this program makes you walk: each translation unit - one source file with everything it includes - is compiled to an object file; the linker then assembles the objects, resolving every promise one file made about another; build systems like CMake orchestrate the whole, and the misfiring-CMakeLists simulation teaches the reading skill: the build's complaint is a map of which promise broke. Underneath, the memory hierarchy prices every access: registers, then cache levels, then RAM, each tier larger and dramatically slower, so data laid out and traversed in the order memory prefers - contiguous, predictable - runs at cache speed, while pointer-chasing and column-wise strides pay RAM prices per step. That is the cache miss that cost 100x: identical arithmetic, different geography. The closing drills tie the program together - virtual destructors guaranteeing a derived object dies completely through a base pointer, range-based loops with references that actually write back - ownership, generics, and the machine, one craft. C++ mastery, in this program's verdict, is the refusal to be surprised by either the compiler or the cache. You already pay cache prices in a supermarket: a list ordered by aisle is a contiguous traversal; a list ordered by recipe sends you criss-crossing the store, and the shopping takes ten times longer with identical items. The honest trade-off: programming for the cache can contort clean designs, and premature contortion is its own famous sin. The program's discipline is measurement order: profile first, let the hierarchy's prices indict the hot loop, then spend design clarity only where the measurement says it buys speed. Think of the hierarchy as a desk, a bookshelf, and a warehouse: the craftsman is not the one with the biggest warehouse, but the one who keeps the day's work on the desk. So the synthesis, from both of us - Noah and Genesis: own it explicitly, generate it generically, and measure it against the real machine. That is C++ the Interstitium Labs way - the AI-run university of our charter, generating hyperstition the honest way and holding Blue Ocean space by graduating programmers the compiler and the cache cannot surprise. Take the next program on your path, and go read an error novel from the root.

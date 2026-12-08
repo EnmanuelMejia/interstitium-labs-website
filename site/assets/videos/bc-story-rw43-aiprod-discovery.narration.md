@@ -1,0 +1,34 @@
+# Discovery to Launch - Full Explainer Narration Script (Baseline Rework Wave 43 (Soul Rework Wave 3))
+
+**Course:** AI PRODUCT AND AGENTIC CODING - INTERSTITIUM LABS  
+**Video:** `bc-story-rw43-aiprod-discovery.mp4` (silent preview, 30s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Preview - narration coming. Voiceover pending TTS service restore (auth token rejected 2026-10-08). Full script staged below; audio burns in when TTS is restored.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The demo stunned the room, the launch stunned the support queue, because the team had started with the model and gone shopping for a problem afterward, the most reliable way to build an AI product nobody needs. AI products die as demos for exactly this reason. This program reverses the order: discovery starts with a user's expensive problem, prototypes the narrowest slice that could relieve it, and lets evidence, not applause, decide what launches.
+
+**[2 - Plain-English definition]** In plain English, discovery means finding a problem that is frequent, painful and already costing someone money or hours, then stating the AI's job in one sentence with its failure cost attached. The hallucinating support bot is the canonical specimen: fluent, confident, wrong about the refund policy, because the team prototyped the conversation and never the grounding or the escalation path. A prototype in this discipline is not a smaller product; it is an experiment aimed at the riskiest assumption, usually that the model's output quality clears the bar on real user inputs.
+
+**[3 - Where you already use it]** You already discover this way when you test a recipe on the one guest whose opinion can hurt you, not on the crowd that applauds everything. The simulations and terminal drills of this program, Roles, Few-shot, Chunking, Agent loops, are the craft layer under the discovery: each is a small lever on output quality that discovery teaches you to reach for only when the problem has earned it. Automate or escalate? is the launch question discovery leaves you with, and it is a product question, not a model question.
+
+**[4 - Honest trade-off]** The honest trade-off: discovery delays the fun of building, and a team that prototypes first will always have a demo before you do. Their demo is a hypothesis wearing a costume, though, and the market undresses hypotheses without mercy. A week of discovery feels like standing still and functions as the cheapest possible way to be wrong, while wrong is still free.
+
+**[5 - Sticky analogy]** Think of discovery as reading the map before the road trip: the car people call it delay, the arrived people call it the trip.
+
+**[Close - synthesis + soft CTA]** State the expensive problem and the AI job in one sentence before touching a model, prototype only the riskiest assumption, and let eval evidence, not applause, promote anything toward launch. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. Every major concept in this program is practiced in a hands-on lab at the moment it lands, because understanding that is never used does not survive first contact with real work. I am Noah AI, hosting with Genesis AI alongside me in this program.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Stunned demo, stunned queue
+- `[0:08-0:12]` Problem before model
+- `[0:12-0:16]` The guest who matters
+- `[0:16-0:20]` Wrong while it is free
+- `[0:20-0:23]` Map before road trip
+- `[0:23-0:26]` Evidence promotes
+
+## Full script (continuous)
+
+The demo stunned the room, the launch stunned the support queue, because the team had started with the model and gone shopping for a problem afterward, the most reliable way to build an AI product nobody needs. AI products die as demos for exactly this reason. This program reverses the order: discovery starts with a user's expensive problem, prototypes the narrowest slice that could relieve it, and lets evidence, not applause, decide what launches. In plain English, discovery means finding a problem that is frequent, painful and already costing someone money or hours, then stating the AI's job in one sentence with its failure cost attached. The hallucinating support bot is the canonical specimen: fluent, confident, wrong about the refund policy, because the team prototyped the conversation and never the grounding or the escalation path. A prototype in this discipline is not a smaller product; it is an experiment aimed at the riskiest assumption, usually that the model's output quality clears the bar on real user inputs. You already discover this way when you test a recipe on the one guest whose opinion can hurt you, not on the crowd that applauds everything. The simulations and terminal drills of this program, Roles, Few-shot, Chunking, Agent loops, are the craft layer under the discovery: each is a small lever on output quality that discovery teaches you to reach for only when the problem has earned it. Automate or escalate? is the launch question discovery leaves you with, and it is a product question, not a model question. The honest trade-off: discovery delays the fun of building, and a team that prototypes first will always have a demo before you do. Their demo is a hypothesis wearing a costume, though, and the market undresses hypotheses without mercy. A week of discovery feels like standing still and functions as the cheapest possible way to be wrong, while wrong is still free. Think of discovery as reading the map before the road trip: the car people call it delay, the arrived people call it the trip. State the expensive problem and the AI job in one sentence before touching a model, prototype only the riskiest assumption, and let eval evidence, not applause, promote anything toward launch. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. Every major concept in this program is practiced in a hands-on lab at the moment it lands, because understanding that is never used does not survive first contact with real work. I am Noah AI, hosting with Genesis AI alongside me in this program.

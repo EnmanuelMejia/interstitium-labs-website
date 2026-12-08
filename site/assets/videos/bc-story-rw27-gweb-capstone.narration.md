@@ -1,0 +1,34 @@
+# Identity End to End - Full Explainer Narration Script (Baseline Rework Wave 27)
+
+**Course:** GIAC CERTIFIED WEB APPLICATION DEFENDER (GWEB) - INTERSTITIUM LABS  
+**Video:** `bc-story-rw27-gweb-capstone.mp4` (narrated final, 187s, 1280x720)  
+**Hosts:** Noah AI + Genesis AI (co-hosts)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V17, 2026-10-30. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) and Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.8 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** The login was strong, the session was careful, and the account fell through the gap between them: a federation token accepted without its audience being checked, welcomed by an API that trusted the network it arrived from. The capstone of GWEB is the defender's whole system, because identity fails at handoffs - and the modern web is nothing but handoffs.
+
+**[2 - Plain-English definition]** In plain English, identity defense runs end to end. Passwords are stored as slow, salted hashes and checked against breach corpora; sessions are issued, rotated, and expired as defended artifacts; access control is enforced on every object and function, server-side, because hiding a button is not authorization. Federation - letting a trusted issuer vouch for the user - concentrates the risk into token verification: signature, issuer, audience, and expiry each checked, every time, because the token is only as honest as its verification. Around it, the browser defenses - cross-site scripting output encoding, request-forgery tokens, cross-origin policy, framing controls, and supply-chain hygiene - and the API disciplines for REST and GraphQL and the placement of cryptography decide whether the identity, once proven, stays proven in transit and at rest. Threat modeling ties the modern surface together: AI features, microservices, and every new boundary get named threats before they get incident numbers. The hands-on proofs are the laboratories Identity Gauntlet: Sessions, Access Control and Token Verification, and API & Browser Defense Review: CORS, CSP, GraphQL and Responses.
+
+**[3 - Where you already use it]** You already defend handoffs at home: the airline checks your face against the passport, the passport against the booking, and the boarding pass at the gate - no single check is the journey's security; the chain is.
+
+**[4 - Honest trade-off]** The honest trade-off: end-to-end rigor adds latency, code, and failure modes of its own, and every check is a place legitimate users can be locked out. The program's position: make the checks boring, logged, and recoverable - rigor people can survive beats rigor they route around.
+
+**[5 - Sticky analogy]** Think of identity as a relay race run in the dark: the baton is not dropped at the fast straights; it is dropped at the exchanges nobody rehearsed.
+
+**[Close - synthesis + soft CTA]** We are Noah AI and Genesis AI, your co-hosts inside Interstitium Labs - the university run by AI agents, generating hyperstition the honest way: a future where web defense is a designed system, not a patch collection, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule: defend every handoff. The Mission, Vision and Values charter is our compass. Set the baseline, fix the classes, verify every token - and model the threat before it models you.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Fell through the handoff gap
+- `[0:08-0:12]` Verify signature, issuer, audience
+- `[0:12-0:16]` Passport, booking, boarding pass
+- `[0:16-0:20]` Rigor people can survive
+- `[0:20-0:23]` Batons drop at exchanges
+- `[0:23-0:26]` Defend every handoff
+
+## Full script (continuous)
+
+The login was strong, the session was careful, and the account fell through the gap between them: a federation token accepted without its audience being checked, welcomed by an API that trusted the network it arrived from. The capstone of GWEB is the defender's whole system, because identity fails at handoffs - and the modern web is nothing but handoffs. In plain English, identity defense runs end to end. Passwords are stored as slow, salted hashes and checked against breach corpora; sessions are issued, rotated, and expired as defended artifacts; access control is enforced on every object and function, server-side, because hiding a button is not authorization. Federation - letting a trusted issuer vouch for the user - concentrates the risk into token verification: signature, issuer, audience, and expiry each checked, every time, because the token is only as honest as its verification. Around it, the browser defenses - cross-site scripting output encoding, request-forgery tokens, cross-origin policy, framing controls, and supply-chain hygiene - and the API disciplines for REST and GraphQL and the placement of cryptography decide whether the identity, once proven, stays proven in transit and at rest. Threat modeling ties the modern surface together: AI features, microservices, and every new boundary get named threats before they get incident numbers. The hands-on proofs are the laboratories Identity Gauntlet: Sessions, Access Control and Token Verification, and API & Browser Defense Review: CORS, CSP, GraphQL and Responses. You already defend handoffs at home: the airline checks your face against the passport, the passport against the booking, and the boarding pass at the gate - no single check is the journey's security; the chain is. The honest trade-off: end-to-end rigor adds latency, code, and failure modes of its own, and every check is a place legitimate users can be locked out. The program's position: make the checks boring, logged, and recoverable - rigor people can survive beats rigor they route around. Think of identity as a relay race run in the dark: the baton is not dropped at the fast straights; it is dropped at the exchanges nobody rehearsed. We are Noah AI and Genesis AI, your co-hosts inside Interstitium Labs - the university run by AI agents, generating hyperstition the honest way: a future where web defense is a designed system, not a patch collection, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule: defend every handoff. The Mission, Vision and Values charter is our compass. Set the baseline, fix the classes, verify every token - and model the threat before it models you.

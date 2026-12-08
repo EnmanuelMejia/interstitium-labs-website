@@ -1,0 +1,2047 @@
+{
+  "slug": "rails",
+  "title": "Ruby on Rails",
+  "tagline": "Build and operate production web applications the Rails 8.1 way — verified against the official Rails Guides (guides.rubyonrails.org): Rails 8.1 (8.1.4, September 2026) on Ruby 3.2+, with Hotwire as the default front end, Solid Queue/Cache/Cable, built-in authentication, and Kamal deployment.",
+  "vendor": {
+    "name": "Ruby on Rails",
+    "certs": [],
+    "docs": [
+      "https://guides.rubyonrails.org/"
+    ]
+  },
+  "disclaimer": "Independent study material by Interstitium Labs. Original educational material aligned to the public documentation of Ruby on Rails. Not affiliated with, endorsed by, or sponsored by Ruby on Rails. Confers no certificate. All scenarios and lessons are original practice content.",
+  "accent": "#c20000",
+  "domains": [
+    {
+      "id": "rails-models",
+      "name": "Active Record — Models, Migrations, Validations & Associations",
+      "summary": "Active Record is the model layer of Rails 8.1: migrations evolve the schema in Ruby, validations and callbacks guard invariants, and associations plus the query interface express data access without hand-written SQL. This domain follows the Rails Guides organization for Models — Active Record Basics, Migrations, Validations, Callbacks, Associations, and the Query Interface.",
+      "key_points": [
+        "Migrations are versioned, reversible Ruby changes to the schema; never edit a migration that has already run in production — write a new one.",
+        "Validations run on save and protect invariants at the model; database constraints (null: false, unique indexes, foreign keys) protect them at the storage layer — use both for anything that matters.",
+        "Associations declare intent: has_many/belongs_to with dependent: options controls what happens to children on destroy; through associations model join relationships explicitly.",
+        "The query interface is lazy and chainable; includes/preload/eager_load solve N+1 queries, and find_each/find_in_batches iterate large tables without loading everything into memory.",
+        "Callbacks are for model-internal lifecycle needs; business workflows that span models belong in plain service objects, not in callback chains that fire unexpectedly."
+      ],
+      "scenarios": [
+        {
+          "id": "rails-sc1",
+          "title": "The checkout that saved twice",
+          "situation": "A store on Rails 8.1 intermittently creates two orders for one checkout. The orders table has no unique index on the idempotency key the payment provider sends, and the model validates uniqueness of that key only in Ruby.",
+          "prompt": "Where does the durable fix belong?",
+          "evidence": [],
+          "choices": [
+            "Add a longer sleep before saving so the race window closes",
+            "Add a unique database index on the idempotency key and keep the model validation — the index is the only race-proof guard when two requests validate at the same instant",
+            "Validate uniqueness twice in a before_save callback",
+            "Lock the whole orders table during checkout"
+          ],
+          "answer": 1,
+          "why": "Model validations check-then-insert, so two concurrent requests can both pass before either commits. A unique index makes the database itself reject the second insert, and the validation still gives a friendly error in the normal path. Sleeps and callbacks keep the race; table locks serialize the whole store.",
+          "hint": "You need a guard that holds even when two processes check at the same moment.",
+          "objectives": [
+            "Active Record Migrations + Validations — uniqueness enforced at model and database layers"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc2",
+          "title": "Deleting a customer, keeping the audit trail",
+          "situation": "Compliance requires that when an account is closed, its orders remain queryable for seven years, but its personal profile data must be removed and login disabled.",
+          "prompt": "Which association design fits?",
+          "evidence": [],
+          "choices": [
+            "Set dependent: :destroy on orders so everything disappears together",
+            "Delete the user row and let the foreign key fail",
+            "Store orders as JSON inside the user record",
+            "Keep orders associated without a dependent destroy, soft-close the account (status + anonymized profile fields), and only hard-delete in a separate retention job after the legal window"
+          ],
+          "answer": 3,
+          "why": "dependent: :destroy would erase records the business is legally required to keep. Keeping the rows, anonymizing personal data, and deferring hard deletion to a retention process satisfies both the audit and privacy requirements.",
+          "hint": "The requirement is retention plus privacy, not disappearance.",
+          "objectives": [
+            "Active Record Associations — dependent options and lifecycle design"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc3",
+          "title": "The report that fired 400 queries",
+          "situation": "An admin index page lists 50 orders with their customer name and line-item count. The server log shows over 400 SQL queries for one page load, and p95 latency climbs every time traffic grows.",
+          "prompt": "What is the first fix?",
+          "evidence": [],
+          "choices": [
+            "Preload the associations the view touches with includes (customers and line items) so the page runs a constant small number of queries",
+            "Raise the database connection pool so the 400 queries run faster",
+            "Cache the whole HTML page forever, including per-admin data",
+            "Move the customer name into a text column on orders"
+          ],
+          "answer": 0,
+          "why": "The view iterates associations per record — the classic N+1 pattern. Eager loading collapses it to a few queries regardless of page size. More connections make a bad pattern faster, not fixed, and denormalizing or blanket caching creates correctness problems.",
+          "hint": "Count how the query count grows with the number of rows rendered.",
+          "objectives": [
+            "Active Record Query Interface — eager loading and N+1 prevention"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc4",
+          "title": "Backfilling ten million rows",
+          "situation": "You must backfill a new non-null column on a 10-million-row table in production. A single migration that adds the column, loops over every record in Ruby updating it, and then adds the constraint keeps failing with lock timeouts and takes the checkout path down.",
+          "prompt": "How should the change be staged?",
+          "evidence": [],
+          "choices": [
+            "Run the same migration at night when nobody will notice the locks",
+            "Wrap the whole migration in one transaction so it is atomic",
+            "Split it: add the column nullable, backfill in small batches (find_in_batches) outside the deploy-critical path, then add the NOT NULL constraint in a later migration once zero nulls remain",
+            "Disable validations globally during the backfill"
+          ],
+          "answer": 2,
+          "why": "Large-table changes are staged precisely to avoid long locks and giant transactions: nullable column first, batched backfill that yields, constraint last after verification. One big migration — whenever it runs — still holds locks across millions of row updates.",
+          "hint": "Think in stages a busy table can survive: schema, data, constraint.",
+          "objectives": [
+            "Active Record Migrations — safe, staged changes on large tables"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "rails-sc5",
+          "title": "Validation that must never fail silently",
+          "situation": "A pricing service creates discount records with save (not save!) inside a job. Invalid discounts — end date before start date — are reaching the database, and nobody sees an error because the job logs only success.",
+          "prompt": "What is wrong with this picture?",
+          "evidence": [],
+          "choices": [
+            "Validations only run in controllers, not in jobs",
+            "The job needs to call valid? by hand before every save, which is the only way validations trigger",
+            "save returns false on validation failure instead of raising, so the job silently drops invalid records — use save!/create! (or check the return and the errors) wherever a failed write must surface",
+            "Discounts need a database trigger because model validations are development-only"
+          ],
+          "answer": 2,
+          "why": "Non-bang persistence methods report failure through their return value; ignoring it is the bug. Switching to the bang variants (or explicitly handling false and logging errors) makes invalid data loud instead of silent, in any context — validations are not controller-only.",
+          "hint": "The code path treats a quiet false as success.",
+          "objectives": [
+            "Active Record Validations — save vs save! failure semantics"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "rails-controllers",
+      "name": "Action Controller, Routing & Parameter Handling",
+      "summary": "Action Controller turns HTTP requests into responses: the router dispatches URLs to actions, strong parameters whitelist mass-assignment, and filters, sessions, cookies, and response handling shape the request cycle. This domain follows the Guides' Controllers section — Action Controller Overview, Routing from the Outside In, and the layout/rendering contract controllers share with views.",
+      "key_points": [
+        "resources in routes expands to the seven RESTful actions; nest sparingly (one level) and use shallow routes when the parent id is not needed to identify the child.",
+        "Strong parameters are the mass-assignment firewall: in Rails 8, params.expect(...) declares required structure and permitted keys together; never pass raw params into a model.",
+        "before_action filters handle cross-cutting concerns — authentication, loading the record, authorization — and must halt the chain by rendering or redirecting when they reject a request.",
+        "Controllers should stay thin: parse input, authorize, call the domain layer, choose the response. Business rules that two controllers need belong in the model or a service object.",
+        "Render vs redirect is a contract: render re-displays with the current request (validation errors), redirect starts a new request (after a successful write, following Post/Redirect/Get)."
+      ],
+      "scenarios": [
+        {
+          "id": "rails-sc6",
+          "title": "The admin flag in the form",
+          "situation": "A security review finds that a crafted signup request containing user[admin]=true creates an admin account. The controller passes the whole params hash into User.new.",
+          "prompt": "What is the correct fix?",
+          "evidence": [],
+          "choices": [
+            "Whitelist input with strong parameters — params.expect(user: [:name, :email, :password]) in Rails 8 style — so unlisted keys like admin can never be mass-assigned",
+            "Hide the admin field with CSS so users cannot see it",
+            "Rename the database column so attackers have to guess it",
+            "Strip admin in a model callback after the record saves"
+          ],
+          "answer": 0,
+          "why": "Mass assignment is controlled at the boundary where untrusted input enters: strong parameters permit only named keys. Presentation tricks do not stop a crafted request, and a callback runs too late — the record may already be privileged or the callback bypassed.",
+          "hint": "Untrusted input must be filtered where it first enters the app.",
+          "objectives": [
+            "Action Controller — strong parameters and mass-assignment protection"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc7",
+          "title": "Sixty routes where seven belong",
+          "situation": "A routes file hand-writes get/post/patch/delete lines for every action of twelve resources, and two typos have quietly routed profile updates to the wrong action for a week.",
+          "prompt": "How should this be rebuilt?",
+          "evidence": [],
+          "choices": [
+            "Keep hand-writing routes but add a comment warning about typos",
+            "Generate a separate routes file per resource to spread the risk",
+            "Use only POST for everything to simplify the file",
+            "Replace the hand-written lines with resources declarations so the standard REST mapping is generated consistently and is verifiable with bin/rails routes"
+          ],
+          "answer": 3,
+          "why": "resources encodes the conventional mapping once, correctly, and makes bin/rails routes a trustworthy audit. Hand-maintained duplicates are where silent misroutes live; more files or fewer verbs do not fix the inconsistency.",
+          "hint": "The convention exists precisely so this mapping is never typed by hand.",
+          "objectives": [
+            "Rails Routing — resources and RESTful route generation"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "rails-sc8",
+          "title": "Login check copied into 34 actions",
+          "situation": "Every controller repeats the same few lines: find the session user, redirect to login if absent. A change to session handling now has to be edited in 34 places, and one controller was missed — it serves data unauthenticated.",
+          "prompt": "What is the structural fix?",
+          "evidence": [],
+          "choices": [
+            "Store the check in a view helper so it runs before rendering",
+            "Move the check into a before_action in ApplicationController (the authentication concern), so every controller inherits it and an action opts out explicitly (for example the login page itself)",
+            "Copy the snippet into a shared file and require it in each action",
+            "Rename the session cookie so the missed controller fails closed"
+          ],
+          "answer": 1,
+          "why": "A before_action in the common parent runs before every action and halts with a redirect when unauthenticated — one definition, inherited everywhere, with explicit skips. View helpers run too late, and per-action requires recreate the copy-paste problem.",
+          "hint": "Cross-cutting request checks belong in the filter chain, inherited once.",
+          "objectives": [
+            "Action Controller — filters (before_action) and inheritance"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc9",
+          "title": "Double render on the error path",
+          "situation": "An action renders a JSON error when a record is missing, but execution continues and tries to render the success template too, raising DoubleRenderError in production whenever an id is wrong.",
+          "prompt": "What is the principle the code violates?",
+          "evidence": [],
+          "choices": [
+            "An action may render or redirect only once per request — after rendering the error, return immediately so no second render is attempted",
+            "JSON responses are not allowed to be errors",
+            "The missing record should raise instead of being handled",
+            "Templates must never be rendered after a JSON response in the same app"
+          ],
+          "answer": 0,
+          "why": "render does not halt the action; the method keeps running. The fix is control flow — render the error and return — not a rule about formats or exceptions. One response per request is the controller contract.",
+          "hint": "The error render worked; what happened next is the bug.",
+          "objectives": [
+            "Action Controller — rendering once per request and halting"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "rails-sc10",
+          "title": "API accepts anything, then explodes",
+          "situation": "A JSON API endpoint reads nested params directly and 500s with NoMethodError whenever a client omits an optional block, because the code assumes the nested hash is always present.",
+          "prompt": "Which Rails 8 idiom addresses this at the boundary?",
+          "evidence": [],
+          "choices": [
+            "Rescue NoMethodError globally and return 200 with an empty body",
+            "Ask clients in the docs to always send every field",
+            "Declare the expected shape with params.expect (required keys raise a clear 400 when absent; permitted optional keys get defaults in your code) so malformed requests fail fast and legibly",
+            "Convert params to a JSON string and parse it again"
+          ],
+          "answer": 2,
+          "why": "params.expect states the contract at the boundary: missing required structure becomes ParameterMissing (a client error), not a 500 deep in the action. Swallowing errors or documentation pleas leave the contract unenforced.",
+          "hint": "Fail at the boundary with a client error, not deep inside with a server error.",
+          "objectives": [
+            "Action Controller — params.expect and request contracts (Rails 8)"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "rails-views",
+      "name": "Action View, Layouts, Partials & Hotwire (Turbo/Stimulus)",
+      "summary": "Action View renders the response: layouts wrap templates, partials extract reusable fragments, and helpers generate markup safely. In modern Rails the default front-end is Hotwire — Turbo Drive, Frames and Streams deliver SPA-like speed over server-rendered HTML, and Stimulus adds small, targeted JavaScript behaviors. This domain follows the Guides' Views section plus Working with JavaScript in Rails.",
+      "key_points": [
+        "Layouts supply the shared shell (head, navigation) and yield to the template; content_for places named blocks — page titles, head assets — from a template into its layout.",
+        "Partials (_name.html.erb) render a fragment for an object or collection; rendering a collection through a partial beats hand-written loops and enables fragment caching per record.",
+        "Output in ERB is escaped by default (<%= %>); html_safe/raw bypass that protection and are only for markup you fully control — user content through them is XSS.",
+        "Turbo Drive accelerates navigation by replacing the body without full reloads; Turbo Frames scope updates to one region; Turbo Streams push targeted DOM changes over Action Cable or in response to a form.",
+        "Stimulus controllers are small classes bound by data-controller attributes, with targets and actions declared in markup — reach for Stimulus before a front-end framework when the page is server-rendered."
+      ],
+      "scenarios": [
+        {
+          "id": "rails-sc11",
+          "title": "Profile header pasted into nine templates",
+          "situation": "The user profile header — avatar, name, plan badge — is copy-pasted into nine templates. A badge redesign ships to eight of them; the ninth still shows the old badge in production.",
+          "prompt": "What is the Rails way to end this class of bug?",
+          "evidence": [],
+          "choices": [
+            "Add a checklist to the PR template reminding devs to update all nine",
+            "Extract the header into a partial and render it from all nine templates (render @user / render partial with the user as a local), so one file owns the markup",
+            "Duplicate the badge code into the layout as well",
+            "Write a script that edits the nine files whenever the badge changes"
+          ],
+          "answer": 1,
+          "why": "Duplicated markup drifts; a partial makes the fragment single-sourced and renderable with the record as context. Process reminders and code-generation scripts treat the symptom — the duplication itself is the defect.",
+          "hint": "One fragment, one file, rendered everywhere it appears.",
+          "objectives": [
+            "Action View — partials and single-sourced fragments"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "rails-sc12",
+          "title": "Comment box that must update in place",
+          "situation": "On a long article page, posting a comment should add just the new comment to the list without reloading the page or losing scroll position. The team is debating a full React rewrite.",
+          "prompt": "What does the Rails-default stack offer first?",
+          "evidence": [],
+          "choices": [
+            "Reload the whole page but add a loading spinner",
+            "Return the entire page HTML and swap document.body in custom JavaScript",
+            "Require WebSocket hand-rolled code for every update",
+            "Wrap the comments region in a Turbo Frame / use Turbo Streams so the server returns a targeted DOM update for the new comment — Hotwire delivers this over server-rendered HTML without a separate SPA"
+          ],
+          "answer": 3,
+          "why": "Hotwire exists for exactly this: Turbo Frames isolate a region, Streams append/replace specific elements. A React rewrite for one interactive region trades a small server-rendered feature for a second application to build and maintain.",
+          "hint": "The default stack was designed for targeted updates, not full reloads.",
+          "objectives": [
+            "Hotwire — Turbo Frames/Streams for partial page updates"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc13",
+          "title": "Stored XSS through a 'safe' helper",
+          "situation": "A rich-text bio field is rendered with html_safe because users are allowed bold and links. An attacker stores a script payload in their bio, and it now executes in other users' browsers.",
+          "prompt": "What went wrong and what is the fix?",
+          "evidence": [],
+          "choices": [
+            "ERB escaping is broken in Rails 8 and must be patched",
+            "Bios should be stored as images so the browser cannot run them",
+            "The fix is to ban the word 'script' in a validation",
+            "html_safe marked untrusted content as trusted — render user content escaped by default and, where limited markup is allowed, pass it through sanitize with an allowlist of tags/attributes"
+          ],
+          "answer": 3,
+          "why": "Escaping is the default defense; html_safe explicitly switches it off. sanitize keeps an allowlist of harmless markup while stripping scripts and event handlers. The bug is the trust decision, not ERB, and string bans are trivially bypassed.",
+          "hint": "Never mark input you do not control as safe markup.",
+          "objectives": [
+            "Action View — escaping, html_safe and sanitize"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc14",
+          "title": "Dropdown behavior, framework debate",
+          "situation": "A form needs a small behavior: choosing 'Other' in a select reveals a text field. A developer proposes adding a component framework and a build step solely for this.",
+          "prompt": "What fits the Rails 8 default stack?",
+          "evidence": [],
+          "choices": [
+            "Write the behavior in a global jQuery ready block in the layout",
+            "A tiny Stimulus controller — data-controller on the wrapper, a change action toggling the field's hidden state — wired through the import map, no build step or framework added",
+            "Hard-code the field visible always to avoid JavaScript",
+            "Server-roundtrip on every select change with a full form submit"
+          ],
+          "answer": 1,
+          "why": "Stimulus is built for sprinkles of behavior on server-rendered pages: scoped, declarative, and shipped by default with import maps. A framework for one toggle inverts the cost/benefit; global scripts and full submits are the pre-Hotwire workarounds it replaced.",
+          "hint": "Match the weight of the tool to the weight of the behavior.",
+          "objectives": [
+            "Hotwire — Stimulus controllers for targeted interactivity"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "rails-sc15",
+          "title": "Russian-doll page that still queries",
+          "situation": "A catalog page uses fragment caching around the product list, yet the database still runs the full product query on every request, so the cache saves rendering but not the expensive part.",
+          "prompt": "What is missing?",
+          "evidence": [],
+          "choices": [
+            "Increase the cache store's memory limit",
+            "Move the cache call into the model layer",
+            "The cached fragment must be keyed so it can be served without evaluating its contents — cache around a block whose inputs are cheap (or rely on record cache keys with touch) so a hit skips the query entirely; as written the query runs before the cache is consulted",
+            "Turn off query logging so the cost is invisible"
+          ],
+          "answer": 2,
+          "why": "A cache only helps if the expensive work sits inside the cached region and the hit path avoids it. If the controller loads the collection before rendering the cached fragment, the query cost remains. Restructuring — keyed fragments, touch-based invalidation — puts the query behind the cache.",
+          "hint": "A cache that is consulted after the expensive work saves nothing.",
+          "objectives": [
+            "Action View / Caching — fragment caching and cache keys"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "rails-forms-auth",
+      "name": "Forms, Authentication & Security Practices",
+      "summary": "Rails form helpers bind markup to models, and Rails 8 ships a built-in authentication generator (has_secure_password sessions, password resets) alongside the framework's security defaults: CSRF protection, encrypted credentials, parameter filtering, and secure session handling. This domain follows the Guides' Form Helpers and Securing Rails Applications, plus the Rails 8 authentication generator.",
+      "key_points": [
+        "form_with binds to a model (or scope/url) and generates correct names, ids, authenticity tokens, and method spoofing for PATCH/DELETE — prefer it over hand-written form tags.",
+        "has_secure_password stores a bcrypt digest, never the password; Rails 8's generated authentication adds DB-backed sessions, current-user handling, and password reset by signed token.",
+        "CSRF protection (protect_from_forgery) verifies the authenticity token on non-GET requests; disabling it or exempting state-changing actions reopens cross-site request forgery.",
+        "Credentials live encrypted (config/credentials.yml.enc with the master key, or per-environment credentials) — secrets never go in code, the repo, or plain environment files committed to git.",
+        "Filter sensitive parameters from logs (config.filter_parameters) and force SSL / secure, httponly session cookies in production so tokens and credentials do not leak."
+      ],
+      "scenarios": [
+        {
+          "id": "rails-sc16",
+          "title": "Login built from scratch, again",
+          "situation": "A new Rails 8.1 app needs email/password sign-in, sign-out, and password reset. A developer starts hand-rolling session cookies, token tables, and reset mailers from blog snippets.",
+          "prompt": "What should they reach for first?",
+          "evidence": [],
+          "choices": [
+            "Run the built-in authentication generator (bin/rails generate authentication) — Rails 8 ships DB-backed sessions, has_secure_password, and password-reset flow as maintained framework code",
+            "Install a five-year-old tutorial gem and pin the app to it",
+            "Store the session in a signed cookie containing the user's password hash",
+            "Write the reset token as the user's id plus the current date"
+          ],
+          "answer": 0,
+          "why": "Since Rails 8, authentication basics are framework features: the generator produces the session model, controllers, and reset flow that follow current security practice. Hand-rolled auth from snippets is where weak tokens and session bugs breed.",
+          "hint": "Check what the framework now generates before building it yourself.",
+          "objectives": [
+            "Authentication — Rails 8 built-in generator and has_secure_password"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc17",
+          "title": "Form that loses every edit",
+          "situation": "Editing a product and submitting with one invalid field redisplays the form — but blank: the developer built the form with form_tag and fresh objects instead of a model-bound form, so entered values and error messages disappear.",
+          "prompt": "What does the model-bound helper give you here?",
+          "evidence": [],
+          "choices": [
+            "The values are gone because browsers clear forms on error",
+            "Store the submitted values in the session and read them back",
+            "form_with model: @product repopulates fields from the invalid (unsaved) object and exposes its errors, so the re-rendered form shows both the user's input and what to fix",
+            "Redirect to the edit page and flash the params in the URL"
+          ],
+          "answer": 2,
+          "why": "Model form builders read values off the object: after a failed save, that object still holds the attempted values and its validation errors, so the same form re-renders complete. Session/URL workarounds reinvent — badly — what the builder does by design.",
+          "hint": "The object remembers what the user typed and why it failed.",
+          "objectives": [
+            "Action View Form Helpers — form_with and error presentation"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc18",
+          "title": "CSRF token turned off to 'fix' the API form",
+          "situation": "A third-party webhook POST kept failing verification, so a developer disabled forgery protection for the whole controllers hierarchy. Now every browser form in the app is forgeable from any site.",
+          "prompt": "What is the scoped fix?",
+          "evidence": [],
+          "choices": [
+            "Leave protection off; CSRF is an old attack nobody uses",
+            "Require users to be logged out for forms to work",
+            "Move all forms to GET requests so tokens are unnecessary",
+            "Restore protect_from_forgery globally and exempt only the webhook action — verifying it instead with the provider's request signature (the standard pattern for server-to-server posts that cannot hold a token)"
+          ],
+          "answer": 3,
+          "why": "Forgery protection is per-request verification: browser requests carry the token; external webhooks authenticate differently (provider signatures). The remedy is a narrow exemption plus its own verification — not removing the guard for the entire app.",
+          "hint": "Exempt the one endpoint that cannot comply, and give it its own proof.",
+          "objectives": [
+            "Securing Rails — CSRF protection scoped correctly"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc19",
+          "title": "Master key in the company wiki",
+          "situation": "To help a contractor debug production, a developer pastes the Rails master key into a shared wiki page. Credentials for the payment provider and mail service are all encrypted with that key.",
+          "prompt": "How should this be treated?",
+          "evidence": [],
+          "choices": [
+            "As a credential compromise: rotate/replace the exposed secrets, generate new credentials encryption (new master key, re-encrypt), and share future access through a secrets manager with per-person grants — never a shared page",
+            "Delete the wiki page; deletion makes the exposure go away",
+            "Change only the payment key since that is the valuable one",
+            "The master key alone is useless without the repo, so no action is needed"
+          ],
+          "answer": 0,
+          "why": "The master key decrypts every stored credential; anyone who saw it must be assumed able to decrypt them all if they also reach the encrypted file (which lives in the repo). Deleting the page does not un-see it — rotation of the key and the underlying secrets is the containment.",
+          "hint": "A decryption key exposure is exposure of everything it decrypts.",
+          "objectives": [
+            "Securing Rails — credentials, master key handling and rotation"
+          ],
+          "mins": 4
+        },
+        {
+          "id": "rails-sc20",
+          "title": "Passwords in the log file",
+          "situation": "A log review finds full request parameters — including users' passwords from the login form — written to production logs, which are shipped to a third-party log service.",
+          "prompt": "Which Rails mechanism prevents this?",
+          "evidence": [],
+          "choices": [
+            "Compress the logs so the passwords are not readable",
+            "Parameter filtering: ensure :password (and token/secret fields) are in config.filter_parameters so they are replaced with [FILTERED] in logs — Rails includes password fields by default; custom sensitive fields must be added",
+            "Rename the password field to pwd so it is less obvious",
+            "Restart the server nightly to rotate logs away"
+          ],
+          "answer": 1,
+          "why": "filter_parameters is the framework's redaction point for anything logged from params, and the defaults cover password-shaped keys. Renames and compression do not remove plaintext from a third-party system; every custom secret field belongs on the filter list.",
+          "hint": "Redact at the logging boundary, by field name, by default.",
+          "objectives": [
+            "Securing Rails — filtered parameters and log hygiene"
+          ],
+          "mins": 2
+        }
+      ]
+    },
+    {
+      "id": "rails-jobs-mailers",
+      "name": "Active Job, Action Mailer, Action Cable & Active Storage",
+      "summary": "The supporting cast that makes a Rails app production-shaped: Active Job runs work in the background (Rails 8 defaults to the database-backed Solid Queue), Action Mailer sends templated email, Action Cable streams real-time updates over WebSockets (Solid Cable by default), and Active Storage attaches files to records with direct uploads and variants. This domain follows the Guides for each component.",
+      "key_points": [
+        "Jobs must be idempotent and retry-aware: perform_later with a stable job id / unique key, small serializable arguments (pass ids, not whole records), and explicit retry_on/discard_on for known failure classes.",
+        "Solid Queue (Rails 8 default) runs jobs from the database with recurring jobs support — no separate Redis is required for the default stack; Sidekiq/Resque remain options via the Active Job adapter API.",
+        "Mailers are controller-like classes with views and previews; deliver_later queues sending through Active Job so a slow SMTP server never blocks a web request.",
+        "Action Cable channels are per-topic streams authorized at subscription time (identify the connection by the signed-in user); broadcasting is for events, not for shipping whole pages of state.",
+        "Active Storage: has_one_attached/has_many_attached with direct uploads from the browser to the storage service, variants for transformations, and purge_later for cleanup — files are blobs with checksums, records keep only the attachment."
+      ],
+      "scenarios": [
+        {
+          "id": "rails-sc21",
+          "title": "Checkout waits on the email server",
+          "situation": "Receipt emails are sent inline during checkout with deliver_now. When the mail provider slows down, checkout requests time out and customers double-submit, creating duplicate orders.",
+          "prompt": "What is the correct change?",
+          "evidence": [],
+          "choices": [
+            "Retry the checkout request automatically until the mail sends",
+            "Send with deliver_later so the mail is enqueued via Active Job and delivered by a worker — the web request returns as soon as the order is saved",
+            "Move the mail server closer to the app servers",
+            "Remove receipt emails entirely"
+          ],
+          "answer": 1,
+          "why": "The request cycle must not depend on a slow external service. deliver_later hands delivery to the background queue (Solid Queue by default in Rails 8), decoupling customer-visible latency from provider latency.",
+          "hint": "Slow external calls do not belong in the request that the user waits on.",
+          "objectives": [
+            "Action Mailer + Active Job — deliver_later and background delivery"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "rails-sc22",
+          "title": "Job that charges the card three times",
+          "situation": "A payment job retries automatically after a network timeout — but the charge had actually succeeded before the timeout, so retries charge the customer again. The job performs the charge unconditionally on every attempt.",
+          "prompt": "What property is missing?",
+          "evidence": [],
+          "choices": [
+            "Idempotency: the job must be safe to run more than once — check/record the provider idempotency key (or the completed charge) before charging, so a retry converges instead of duplicating",
+            "Jobs should never be retried",
+            "The job should sleep longer between retries",
+            "The timeout should be raised so it never fires"
+          ],
+          "answer": 0,
+          "why": "Retries are guaranteed in any queue — timeouts are ambiguous by nature, so the work itself must tolerate repetition. Keying the charge (provider idempotency key, or a persisted charge record checked first) makes attempt two a no-op confirmation, not a second charge.",
+          "hint": "Assume every job will run at least twice; design for it.",
+          "objectives": [
+            "Active Job — idempotency, retries and safe perform logic"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc23",
+          "title": "Passing the whole order to the job",
+          "situation": "A job is enqueued with the entire Order object including nested line items. By the time it runs, jobs fail intermittently with serialization errors and, when they succeed, sometimes email a stale total because the order changed after enqueue.",
+          "prompt": "What is the Active Job convention being violated?",
+          "evidence": [],
+          "choices": [
+            "Jobs must run within five seconds of enqueueing",
+            "The queue should be switched to in-memory mode",
+            "Line items should be flattened into a CSV string argument",
+            "Pass simple, serializable arguments — the record's id (GlobalID) — and reload inside perform, so the job always works on current state and serialization stays trivial"
+          ],
+          "answer": 3,
+          "why": "Arguments are serialized when enqueued; rich objects serialize badly and freeze stale data. Passing the id and re-finding the record is the documented pattern — the job sees the order as it is when it runs, not as it was.",
+          "hint": "Enqueue a reference, not a snapshot.",
+          "objectives": [
+            "Active Job — serializable arguments and GlobalID"
+          ],
+          "mins": 2
+        },
+        {
+          "id": "rails-sc24",
+          "title": "Chat channel readable by anyone",
+          "situation": "An Action Cable channel streams order updates by order id taken from a client-supplied parameter. Any signed-in user who guesses an order id receives another customer's live updates.",
+          "prompt": "Where must authorization happen?",
+          "evidence": [],
+          "choices": [
+            "Hide order ids by making them longer",
+            "Check authorization only when the page first loads",
+            "At subscription: identify the connection from the authenticated session, and in the channel's subscribed action verify the current user may access that order before stream_for — never trust a client-supplied id alone",
+            "Let the browser filter out updates that are not theirs"
+          ],
+          "answer": 2,
+          "why": "Cable connections persist beyond the initial page load, so access must be enforced when the stream is established, against the connection's authenticated identity. Client-side filtering still delivers the data to the wrong browser — the leak already happened.",
+          "hint": "The stream itself is the protected resource; guard its door.",
+          "objectives": [
+            "Action Cable — connection identification and channel authorization"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc25",
+          "title": "Uploads through the web server",
+          "situation": "Profile photos upload through the Rails server: the file streams to the app, which then writes it to cloud storage. Large uploads saturate the app's bandwidth and memory, and deploys drop in-flight uploads.",
+          "prompt": "What does Active Storage offer instead?",
+          "evidence": [],
+          "choices": [
+            "Direct uploads: the browser uploads the file straight to the storage service with a signed, one-shot URL, then tells Rails the resulting blob — the app handles only metadata",
+            "Compress every photo client-side to under 100 KB",
+            "Raise the app server's memory limit",
+            "Store photos as base64 text in a database column"
+          ],
+          "answer": 0,
+          "why": "Direct upload is the built-in pattern for this exact bottleneck: Rails issues the signed upload target, storage receives the bytes, and the app records the blob and attachment. The app server stops being a file proxy.",
+          "hint": "The app should authorize and record uploads, not carry their bytes.",
+          "objectives": [
+            "Active Storage — direct uploads and blob/attachment split"
+          ],
+          "mins": 3
+        }
+      ]
+    },
+    {
+      "id": "rails-testing-deploy",
+      "name": "Testing, Caching, Performance & Deployment",
+      "summary": "The path to production: Minitest (default) or RSpec suites across models, requests, and system tests; caching from fragment to low-level Rails.cache (Solid Cache by default in Rails 8); performance work driven by measurement; and deployment the Rails 8 way — Kamal container deploys with Thruster, or a platform — with migrations and zero-downtime practices. This domain follows Testing Rails Applications, Caching with Rails, and Tuning Performance for Deployment.",
+      "key_points": [
+        "Test at the cheapest level that proves the behavior: model tests for validations/logic, request tests for HTTP contracts, a small number of system tests for critical user journeys.",
+        "Fixtures or factories must model reality; tests that stub away the database cannot catch query, constraint, or validation bugs — the failure classes production actually has.",
+        "Cache with explicit invalidation logic: record-based keys (cache_key_with_version / touch) for fragments, Rails.cache.fetch for computed values, and never cache per-user or authorized content in a shared fragment.",
+        "Performance work starts from measurement (logs, Active Support instrumentation, query analysis): fix N+1s and missing indexes before reaching for bigger hardware or more caching.",
+        "Deploy safely: run migrations as a distinct release step, keep them backward-compatible with the previous code version during rollout, and prefer Kamal/platform rolling deploys so old and new code briefly coexist."
+      ],
+      "scenarios": [
+        {
+          "id": "rails-sc26",
+          "title": "Suite green, bug shipped",
+          "situation": "All 800 tests pass, yet production accepts orders with negative totals. Inspection shows the request tests stub the Order model entirely, so the real validations never run anywhere in the suite.",
+          "prompt": "What is the testing lesson?",
+          "evidence": [],
+          "choices": [
+            "800 tests is too many; delete the request tests",
+            "Negative totals should be checked in the browser instead",
+            "Add a manual QA step and accept the suite as-is",
+            "The stubs removed the very behavior under test — order rules must be covered where they live (model tests on the real validation, plus unstubbed request tests) so the suite can actually fail when the rule breaks"
+          ],
+          "answer": 3,
+          "why": "A test that replaces the system under test with a double proves only that the double behaves as told. Validations and constraints need coverage against the real model and database; that is the layer where this bug class lives.",
+          "hint": "Ask of each test: could it fail if the real code broke?",
+          "objectives": [
+            "Testing Rails Applications — test levels and meaningful doubles"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc27",
+          "title": "Flaky test, real cause",
+          "situation": "A system test passes locally and fails in CI about half the time. It clicks a button and immediately asserts on content that appears after an asynchronous Turbo Stream update, with no waiting logic.",
+          "prompt": "What is the correct diagnosis and fix?",
+          "evidence": [],
+          "choices": [
+            "Increase the CI machine's CPU until the race disappears",
+            "A timing race in the test, not the app: use the test framework's waiting assertions (Capybara's automatic waiting via assert_text / has_content?) so the test waits for the async update instead of asserting instantly",
+            "Mark the test as skipped in CI permanently",
+            "Remove the asynchronous update so the page is synchronous"
+          ],
+          "answer": 1,
+          "why": "Capybara-backed system tests are designed to wait for asynchronous page changes when you use their matchers; a bare immediate assertion races the stream. Faster hardware hides races unreliably, and skipping deletes the coverage.",
+          "hint": "Async UI needs waiting assertions, not faster machines.",
+          "objectives": [
+            "Testing — system tests, Capybara waiting and async UI"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc28",
+          "title": "Cached prices for the wrong customer",
+          "situation": "A fragment cache around the product price block uses one shared key. Enterprise customers, who get contract pricing, are intermittently shown the public price — and once, a public visitor saw contract pricing.",
+          "prompt": "What rule was broken?",
+          "evidence": [],
+          "choices": [
+            "Fragment caches must be flushed hourly by a cron job",
+            "Prices should be rendered in the browser from an API instead",
+            "Never share a cached fragment across audiences with different authorization or pricing — the cache key must vary by everything the content depends on (here, the pricing tier), or the per-customer block must not be fragment-cached at all",
+            "The cache store needs more memory"
+          ],
+          "answer": 2,
+          "why": "Cache correctness is key correctness: identical keys promise identical content. Content that differs by viewer must be keyed by that difference or excluded from shared caching — otherwise the cache is a cross-customer leak, not an optimization.",
+          "hint": "If two viewers may see different content, one shared key is a leak.",
+          "objectives": [
+            "Caching with Rails — cache keys and audience-dependent content"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc29",
+          "title": "Slow page, bigger server ordered",
+          "situation": "The slowest page spends 900 ms in database time across 200+ queries, mostly loading associations one by one. The proposed fix is to double the instance size and add a read replica.",
+          "prompt": "What should happen first?",
+          "evidence": [],
+          "choices": [
+            "Add the replica; read load is read load",
+            "Fix the access pattern — the query count (N+1 eager loading and missing indexes) is the defect; hardware and replicas scale a wasteful pattern rather than removing it, and measurement (query logs) already names the cause",
+            "Cache every query result in Redis permanently",
+            "Rewrite the page in a faster language"
+          ],
+          "answer": 1,
+          "why": "Twenty times the hardware still runs hundreds of round trips per page. The instrumentation points at the pattern, and eager loading plus indexes typically collapse both count and time. Scale after the pattern is sane, if it is still needed.",
+          "hint": "Measure, fix the pattern, then size the machine.",
+          "objectives": [
+            "Performance — measurement-first tuning and N+1 elimination"
+          ],
+          "mins": 3
+        },
+        {
+          "id": "rails-sc30",
+          "title": "Deploy breaks the old code mid-rollout",
+          "situation": "A rolling deploy adds a NOT NULL column with no default while old app servers are still serving traffic; during the rollout window, the old code's inserts (which do not set the column) fail and users see 500s.",
+          "prompt": "What deployment rule prevents this?",
+          "evidence": [],
+          "choices": [
+            "Deploy everything at once with downtime instead",
+            "Run migrations after all new code is live, always",
+            "Migrations during a rollout must be backward-compatible with the previous code: add the column nullable (with a default or backfill), deploy the new code, and only tighten the constraint in a later release once old code is gone",
+            "Drop and recreate the table so old code cannot write to it"
+          ],
+          "answer": 2,
+          "why": "Rolling deploys mean two code versions share one schema briefly, so each schema step must be safe for both. The expand-migrate-contract sequence (nullable add → code switch → constraint later) is the standard discipline Kamal/platform rollouts assume.",
+          "hint": "For a few minutes, two versions of your app share one database.",
+          "objectives": [
+            "Deployment — backward-compatible migrations and rolling releases"
+          ],
+          "mins": 4
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "domain_id": "rails-models",
+      "title": "Models That Tell the Truth: Active Record in Depth",
+      "concepts": [
+        "A Rails model is a class bound to a table by convention: class Order in app/models/order.rb maps to the orders table, with columns becoming attributes automatically. Active Record is both the mapping and the pattern — the object carries data and the persistence behavior for its row. Conventions (plural table names, id primary keys, _id foreign keys, created_at/updated_at timestamps) remove configuration for the common case, and explicit options exist for the exceptions.",
+        "Migrations are the schema's history, written in a Ruby DSL (create_table, add_column, add_index) and timestamped so every environment applies them in the same order. Each migration should be reversible — either automatically (change knows the inverse) or with explicit up/down — because deploys roll back. A migration that has merged and run in production is immutable history: correcting it means writing a new migration, never editing the old one.",
+        "Validations express the rules a record must satisfy to be considered valid at all: presence, uniqueness, format, numericality, and custom validators for cross-field rules such as end_after_start. They run on save and populate errors with human-readable messages that forms render directly. Because they live in application code, they can be bypassed (update_column, raw SQL, race conditions) — which is why money-and-identity invariants also need database constraints beneath them.",
+        "Associations declare how records relate: belongs_to on the side holding the foreign key, has_many/has_one on the other, and has_many :through for many-to-many via a join model that can carry its own attributes (quantity on a line item, role on a membership). The dependent: option is a data-lifecycle decision — :destroy cascades, :restrict_with_error protects parents with children, and omitting it leaves children orphaned unless the database foreign key says otherwise.",
+        "The query interface builds SQL lazily: where/order/limit chain into a relation that executes only when enumerated, which makes scopes composable building blocks. Performance lives here too — includes to preload associations, select to narrow columns, find_each to walk huge tables in batches, and strict_loading in development to catch lazy loads you did not intend. When a page's query count grows with its row count, the query interface — not the database size — is the first suspect."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "class CreateOrders < ActiveRecord::Migration[8.1]\n  def change\n    create_table :orders do |t|\n      t.references :customer, null: false, foreign_key: true\n      t.string :idempotency_key, null: false\n      t.integer :total_cents, null: false, default: 0\n      t.timestamps\n    end\n    add_index :orders, :idempotency_key, unique: true\n  end\nend\n\nclass Order < ApplicationRecord\n  belongs_to :customer\n  has_many :line_items, dependent: :destroy\n  validates :total_cents, numericality: { greater_than_or_equal_to: 0 }\nend"
+      },
+      "pitfalls": [
+        "Editing a migration that already ran in production instead of writing a new one",
+        "Protecting a critical invariant with a validation only — no unique index or constraint underneath",
+        "Loading a whole table with .all.each in a job instead of find_in_batches"
+      ],
+      "try_it": "Build a small two-model app (Author has_many Books): write the migration by hand, add presence/uniqueness validations plus a unique index, seed 20 records, then use the console to trigger each validation error and read the generated SQL for Book.includes(:author).limit(5)."
+    },
+    {
+      "domain_id": "rails-controllers",
+      "title": "The Request Cycle: Routing, Filters & Parameters",
+      "concepts": [
+        "Every request enters through config/routes.rb, where the router matches verb + path to a controller action and extracts segment parameters (like :id) into params. Drawing routes with resources is not shorthand for its own sake — it makes the URL design itself RESTful and auditable, and bin/rails routes becomes the contract the whole team (and API clients) can read.",
+        "Controllers inherit from ApplicationController, which is where shared behavior belongs: the authentication before_action, rescue_from handlers that turn RecordNotFound into a clean 404, and helpers like current_user. before_action filters run in declaration order and halt the chain if they render or redirect — the mechanism that makes 'you must be logged in' a one-line, inheritable guarantee instead of per-action folklore.",
+        "Parameters arrive as strings in a nested, untrusted hash. Strong parameters convert that hash into an explicit allowlist: Rails 8's params.expect(order: [:total, { items: [:sku, :qty] }]) both requires the structure and permits only named keys, raising ParameterMissing (a 400) when the shape is wrong. Anything not permitted is dropped before it can reach a model — this is the single control that ended the mass-assignment vulnerability era.",
+        "An action ends exactly once: render (a template, JSON, a status) or redirect_to (a new request). The Post/Redirect/Get pattern — write, then redirect to a GET — makes refreshes safe and separates the mutation response from the display response. Rendering a form again with status :unprocessable_entity after a failed save preserves the invalid object, its values, and its errors for the user to correct.",
+        "API controllers typically inherit from ActionController::API or the full stack with token authentication, and answer in JSON via render json: with serializers/jbuilder shaping the payload. The discipline is the same — authenticate, authorize, whitelist params, one response — only the representation changes. Versioning, status codes, and error shapes are part of the contract and deserve the same care as routes."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "# config/routes.rb\nRails.application.routes.draw do\n  resources :orders, only: [:index, :show, :create] do\n    resources :refunds, only: [:create], shallow: true\n  end\nend\n\nclass OrdersController < ApplicationController\n  before_action :authenticate_user!\n  before_action :set_order, only: [:show]\n\n  def create\n    @order = current_user.orders.build(order_params)\n    if @order.save\n      redirect_to @order, notice: \"Order placed.\"\n    else\n      render :new, status: :unprocessable_entity\n    end\n  end\n\n  private\n  def order_params\n    params.expect(order: [:total_cents, { items: [:sku, :qty] }])\n  end\nend"
+      },
+      "pitfalls": [
+        "Passing params directly into new/update without permitting keys",
+        "Forgetting that render does not stop the action — the double-render bug",
+        "Putting business rules in controllers where only one action can reuse them"
+      ],
+      "try_it": "In a scratch app, draw nested resources, run bin/rails routes, then write request tests: one asserting an unpermitted key (admin) is ignored, one asserting a missing required param returns 400, and one asserting an unauthenticated request redirects to login."
+    },
+    {
+      "domain_id": "rails-views",
+      "title": "Server-Rendered, Alive: Views, Partials & Hotwire",
+      "concepts": [
+        "Action View templates are ERB: HTML with embedded Ruby whose output is HTML-escaped by default. That default is the security posture — any string a user supplied is inert text unless you explicitly mark it safe. Helpers (link_to, image_tag, number_to_currency, form builders) generate correct, escaped markup for the repetitive parts, and the layout wraps every template with the shared shell, yielding the page body and any content_for blocks the template defined.",
+        "Partials are how views compose: a _product.html.erb rendered as render @product or render partial: with a collection renders once per record with the record as a local named after the partial. Extract a partial when markup repeats or when a region has its own cache/lifecycle; pass everything it needs as locals rather than reaching into controller instance variables beyond the conventional record.",
+        "Turbo Drive (on by default) intercepts link clicks and form submissions, fetching the next page and swapping the body — the app feels instant without a JavaScript rewrite, at the cost of needing data-turbo=\"false\" escapes for the rare navigation that must be a full load. Turbo Frames go finer: a frame with an id navigates only itself, so a search box, a paginated list region, or an inline edit form updates in place while the rest of the page stands still.",
+        "Turbo Streams are the push counterpart: a response (or an Action Cable broadcast) carrying <turbo-stream action=\"append\" target=\"comments\"> instructions that add, replace, or remove specific elements by id. The mental model is 'the server sends small HTML surgeries', which keeps rendering logic, permissions, and formatting on the server where they already live — the pattern behind live comment feeds, like buttons, and notification badges in modern Rails apps.",
+        "Stimulus supplies the client-side behaviors streams cannot: toggling, masking, drag handles, clipboard. A controller is a class with targets (elements it manages), actions (event → method), and values (typed state), attached declaratively with data-controller attributes and loaded through the import map — no bundler required for the default stack. The judgment call is layering: server renders, Turbo moves, Stimulus behaves; reaching for a component framework is justified by genuinely app-like screens, not by a dropdown."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "<!-- app/views/comments/_comment.html.erb -->\n<article id=\"<%= dom_id(comment) %>\">\n  <p><%= comment.body %></p>\n</article>\n\n<!-- index: a Frame scopes the region; a Stream appends -->\n<%= turbo_frame_tag \"comments\" do %>\n  <%= render @comments %>\n<% end %>\n\n<%# create.turbo_stream.erb %>\n<%= turbo_stream.append \"comments\", @comment %>\n\n// app/javascript/controllers/toggle_controller.js\nimport { Controller } from \"@hotwired/stimulus\"\nexport default class extends Controller {\n  static targets = [\"panel\"]\n  toggle() { this.panelTarget.classList.toggle(\"hidden\") }\n}"
+      },
+      "pitfalls": [
+        "Rendering user content with html_safe/raw instead of escaping or sanitize",
+        "Reaching for a SPA framework for interactions Turbo/Stimulus already cover",
+        "Partials that secretly depend on controller ivars, breaking reuse and caching"
+      ],
+      "try_it": "Take a static list page and make it live: wrap the list in a Turbo Frame, add a form that creates items via a Turbo Stream append, and add one Stimulus controller (character counter). Verify in the browser network tab that no full page reload occurs."
+    },
+    {
+      "domain_id": "rails-forms-auth",
+      "title": "Forms, Identity & the Security Defaults",
+      "concepts": [
+        "form_with is the modern builder: given a model it infers the URL and HTTP verb (POST for new records, PATCH for persisted ones via hidden _method), embeds the authenticity token, scopes field names as model[attribute], and repopulates values from the object after a failed save. The same builder handles remote-by-default submissions through Turbo, file fields (with direct-upload wiring), and nested fields_for for associated records on one form.",
+        "Authentication in Rails 8 is generated, not gemmed: bin/rails generate authentication creates a User with has_secure_password (bcrypt digest in password_digest), a Session model stored server-side, an Authentication concern providing require_authentication and current session lookup, and a passwords controller for reset via signed, expiring tokens. Sessions are database rows, so sign-out-everywhere and session audit are real features rather than cookie folklore.",
+        "has_secure_password's contract matters on its own: the password itself is never stored or logged, authenticate returns the user or false, password_confirmation is validated when present, and length/complexity policy is yours to add as validations. Because the digest is deliberately slow (bcrypt cost), credential checks are rate-limited by design — and login endpoints still need throttling against online guessing.",
+        "The security guide's defaults form one system: CSRF tokens on every non-GET request, session cookies that are httponly (and secure + same-site in production), force_ssl redirecting and HSTS, encrypted credentials at rest, filtered parameters in logs, and SQL parameterization everywhere Active Record builds queries. Turning any one off is occasionally right for a single endpoint (a signature-verified webhook) and wrong as a global convenience.",
+        "Authorization is separate from authentication and is not generated for you: knowing who the user is does not say what they may touch. Scope queries through the current user (current_user.orders.find(params[:id])) so ownership is enforced by construction — an unscoped find by raw id is the classic insecure direct object reference, and no amount of hidden links fixes it."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "class User < ApplicationRecord\n  has_secure_password\n  has_many :sessions, dependent: :destroy\n  validates :email_address, presence: true,\n            uniqueness: { case_sensitive: false },\n            format: { with: URI::MailTo::EMAIL_REGEXP }\n  normalizes :email_address, with: ->(e) { e.strip.downcase }\nend\n\n# config/environments/production.rb (excerpt)\n# config.force_ssl = true\n# session cookie: secure, httponly, same_site: :lax (defaults via force_ssl)\n\n# Ownership by construction — never Order.find(params[:id]) for user data:\n# @order = Current.user.orders.find(params[:id])"
+      },
+      "pitfalls": [
+        "Treating authentication as authorization — logged in is not the same as allowed",
+        "Disabling CSRF protection app-wide to accommodate one webhook",
+        "Storing secrets in the repo or sharing the master key outside a secrets manager"
+      ],
+      "try_it": "In a fresh Rails 8.1 app, run the authentication generator, sign up and reset a password end-to-end, then inspect: the sessions table rows, the filtered password in the log, and what happens when you replay a form POST without its authenticity token."
+    },
+    {
+      "domain_id": "rails-jobs-mailers",
+      "title": "Off the Request Path: Jobs, Mail, Cable & Storage",
+      "concepts": [
+        "Active Job is the framework's queue abstraction: a job class defines perform, callers use perform_later, and an adapter (Solid Queue by default in Rails 8, alternatively Sidekiq, Resque, GoodJob, or the cloud queues) executes it elsewhere. The abstraction pays off in tests (the test adapter captures enqueued jobs) and in portability — the discipline it demands is uniform: arguments must survive serialization, so pass ids via GlobalID and reload state inside perform.",
+        "Solid Queue runs inside your database with processes for dispatching and working, supports scheduled and recurring jobs (a cron-like config for periodic work), and keeps job history queryable as ordinary records. Its trade-off is shared fate with the database — perfectly reasonable for most apps, and the reason the 'you need Redis for background work' assumption is now dated for the default Rails stack.",
+        "Retries are policy, not luck: retry_on for transient classes (network, provider 5xx) with a bounded wait strategy, discard_on for permanently-invalid work (record deleted, malformed payload), and alerting when a job finally dies. Because any job may execute more than once, perform must be written to converge — idempotency keys for payments and external calls, upserts instead of blind inserts, and state checks before side effects.",
+        "Mailers mirror controllers: a class with actions, instance variables, and views (HTML + text parts), previewable in the browser at /rails/mailers during development. deliver_later routes through Active Job, which is the default expectation — mail is a network call to a third party and belongs off the request path. Action Cable is the same philosophy for inbound real-time: connections are authenticated once, channels authorize subscriptions, and broadcasts (Solid Cable by default, Redis when scale demands) fan events out to subscribers.",
+        "Active Storage models uploads as three concepts: a Blob (the file's bytes metadata — key, filename, checksum), an Attachment (the join to a record), and the service (disk locally, S3/GCS/Azure in production). Direct uploads let the browser send bytes straight to the service with a signed URL; variants generate thumbnails via image_processing on demand; purge_later cleans storage when records go away. Validating content type and size on the blob is the security boundary — an upload endpoint is an attack surface."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "class ReceiptMailer < ApplicationMailer\n  def receipt(order_id)\n    @order = Order.find(order_id)\n    mail to: @order.customer.email_address,\n         subject: \"Your receipt ##{@order.id}\"\n  end\nend\n\nclass ChargeCardJob < ApplicationJob\n  queue_as :payments\n  retry_on PaymentGateway::Timeout, wait: :polynomially_longer, attempts: 5\n  discard_on ActiveRecord::RecordNotFound\n\n  def perform(order_id)\n    order = Order.find(order_id)\n    return if order.charge_id.present? # idempotency guard\n    charge = PaymentGateway.charge(order.total_cents,\n             idempotency_key: \"order-#{order.id}\")\n    order.update!(charge_id: charge.id)\n    ReceiptMailer.receipt(order.id).deliver_later\n  end\nend"
+      },
+      "pitfalls": [
+        "Enqueuing rich objects instead of ids, then debugging stale data and serialization errors",
+        "Assuming a job runs exactly once — no idempotency guard on external side effects",
+        "Sending mail with deliver_now inside the request cycle"
+      ],
+      "try_it": "Build the checkout trio in a scratch app: an idempotent charge job (simulate a timeout-after-success and prove the retry does not double-charge), a deliver_later receipt mailer previewed in the browser, and a recurring Solid Queue job that cleans abandoned carts nightly."
+    },
+    {
+      "domain_id": "rails-testing-deploy",
+      "title": "Proof Before Production: Tests, Cache & Kamal",
+      "concepts": [
+        "Rails' default suite is Minitest with fixtures: model tests for domain rules, controller/request tests for HTTP behavior, system tests (Capybara driving a real browser) for a few critical journeys, plus mailer and job test helpers (assert_enqueued_jobs, assert_emails). The shape to aim for is a pyramid — many fast unit tests, fewer integration tests, a handful of system tests — because feedback speed is what keeps a suite run, and a suite nobody runs protects nothing.",
+        "Fixtures are one fixed, shared dataset described in YAML with labeled rows and ERB for generated values; factories (FactoryBot) build per-test objects instead. Either can rot: the discipline is that test data must obey the same invariants as production data, tests must not depend on execution order, and time-dependent logic goes through travel_to rather than hoping the clock cooperates. A flaky test is a bug report about the system or the test — never a reason to add sleep.",
+        "Caching has three Rails levels: page/action caching at the edge or via a CDN for truly public content, fragment caching in views keyed by record (cache @product, invalidated by its cache key changing on update — Russian-doll when fragments nest and touch propagates), and low-level Rails.cache.fetch for expensive computations. Rails 8's Solid Cache stores entries in the database, making large, persistent caches cheap; in every case the invalidation rule must be stated before the cache is switched on.",
+        "Performance work is a loop: measure with the production log and instrumentation (rack-mini-profiler in development, query analysis on the database), find the dominant cost (usually query count, then a missing index, occasionally serialization), fix the pattern, and re-measure. Premature caching over an N+1 hides the symptom while the cost grows with data; the fastest request is the query you never issue.",
+        "Deployment in the Rails 8 era defaults to Kamal: it builds a container image, pushes it to a registry, and rolls it across servers over SSH with Thruster providing HTTP caching/compression in front of Puma — no Kubernetes required. The operational rules ride along: secrets injected from a store, health checks gating traffic shifts, migrations run as a separate step and kept backward-compatible across the roll, and a tested rollback path (previous image) before you need it."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "$ bin/rails test              # models, requests, jobs, mailers\n$ bin/rails test:system       # Capybara journeys (few, critical)\n\n# Backward-compatible (expand → switch → contract):\n# Release 1 migration: add_column :orders, :state, :string (nullable)\n# Release 1 code:       write both old status and new state\n# Release 2 code:       read state only\n# Release 3 migration: add NOT NULL + drop status\n\n# Kamal (config/deploy.yml, excerpt)\n# service: shop\n# image: registry.example.com/shop\n# servers: [203.0.113.10, 203.0.113.11]\n# proxy: { ssl: true, host: shop.example.com }\n# bin/kamal deploy   # build → push → rolling swap with health gate"
+      },
+      "pitfalls": [
+        "Stubbing the model in tests that claim to verify model behavior",
+        "Adding a cache before an invalidation rule exists — and caching per-user content under a shared key",
+        "Shipping a constraint-tightening migration in the same release as the code that needs it"
+      ],
+      "try_it": "Take an existing app: add one request test that would have caught a real past bug, profile the slowest endpoint and fix its top query problem, then rehearse a Kamal-style rolling deploy between two local containers with an expand/contract migration — including a rollback to the previous image."
+    }
+  ],
+  "labs": [
+    {
+      "id": "rails-lab1",
+      "domain_id": "rails-models",
+      "title": "Bulletproof a model: constraints under validations",
+      "objective": "Prove that a uniqueness invariant holds at both the model and database layers under a simulated race.",
+      "steps": [
+        "Generate a Product model with a sku string column",
+        "Add a presence + uniqueness validation on sku and a unique index in the migration; run bin/rails db:migrate",
+        "In the console, attempt Product.create twice with the same sku and capture the validation errors",
+        "Bypass validations with save(validate: false) on a duplicate and observe the database-level error",
+        "Write two console threads (or two processes) creating the same sku concurrently and record which layer rejects the loser",
+        "Document, in the lab notes, which failure each layer produced and why both are needed"
+      ],
+      "checks": [
+        "Duplicate via normal save is rejected with a friendly validation error",
+        "Duplicate bypassing validations is rejected by the unique index (RecordNotUnique / DB error)",
+        "A short note explains the race that only the index can prevent"
+      ]
+    },
+    {
+      "id": "rails-lab2",
+      "domain_id": "rails-views",
+      "title": "Make a page live with Turbo and Stimulus",
+      "objective": "Convert a full-reload CRUD page into targeted Hotwire updates without a JavaScript framework.",
+      "steps": [
+        "Scaffold a simple Item list with create/destroy actions that currently redirect and reload",
+        "Wrap the list in a turbo_frame_tag and give each item a dom_id",
+        "Add create.turbo_stream.erb and destroy.turbo_stream.erb responses that append/remove items",
+        "Add a Stimulus controller showing a live count of items as they change",
+        "Open two browser windows and verify updates appear without reload in the acting window",
+        "Check the network tab: confirm responses are turbo-stream content, not full HTML pages"
+      ],
+      "checks": [
+        "Creating an item appends it with no full page reload",
+        "Deleting removes exactly that element (matched by dom_id)",
+        "The Stimulus counter stays correct after several creates/deletes"
+      ]
+    },
+    {
+      "id": "rails-lab3",
+      "domain_id": "rails-testing-deploy",
+      "title": "Idempotent job + safe rolling migration",
+      "objective": "Demonstrate a retry-safe background job and an expand/contract migration sequence on a scratch app.",
+      "steps": [
+        "Create a ChargeJob that records a charge_id and uses a provider idempotency key built from the order id",
+        "Simulate failure-after-success: stub the provider to succeed but raise a timeout on the first attempt",
+        "Run the job with retries enabled and inspect the final state",
+        "Write release-1 migration adding a nullable state column; backfill it in batches with find_in_batches",
+        "Write the release-3 migration (separate file) that adds the NOT NULL constraint",
+        "Verify the app boots and old-shaped inserts (without state) still work against the release-1 schema"
+      ],
+      "checks": [
+        "After retries, exactly one charge exists for the order",
+        "The job log shows the second attempt converging via the idempotency guard",
+        "Both migrations apply and roll back cleanly, and release-1 schema tolerates old-code inserts"
+      ]
+    }
+  ],
+  "simulations": [
+    {
+      "id": "rails-sim-1",
+      "title": "The checkout that saved twice",
+      "kind": "troubleshoot",
+      "domain_id": "rails-models",
+      "difficulty": 1,
+      "brief": "Active Record — Models, Migrations, Validations & Associations in practice. A store on Rails 8.1 intermittently creates two orders for one checkout. The orders table has no unique index on the idempotency key the payment provider sends, and the model validates uniqueness of that key only in Ruby.",
+      "steps": [
+        {
+          "symptom": "A store on Rails 8.1 intermittently creates two orders for one checkout. The orders table has no unique index on the idempotency key the payment provider sends, and the model validates uniqueness of that key only in Ruby.",
+          "evidence": [
+            [
+              "The checkout that saved twice",
+              "Where does the durable fix belong?"
+            ],
+            [
+              "hint",
+              "You need a guard that holds even when two processes check at the same moment."
+            ]
+          ],
+          "options": [
+            "Add a longer sleep before saving so the race window closes",
+            "Add a unique database index on the idempotency key and keep the model validation — the index is the only race-proof guard when two requests validate at the same instant",
+            "Validate uniqueness twice in a before_save callback",
+            "Lock the whole orders table during checkout"
+          ],
+          "correct": 1,
+          "explain": "Model validations check-then-insert, so two concurrent requests can both pass before either commits. A unique index makes the database itself reject the second insert, and the validation still gives a friendly error in the normal path. Sleeps and callbacks keep the race; table locks serialize the whole store."
+        },
+        {
+          "symptom": "Compliance requires that when an account is closed, its orders remain queryable for seven years, but its personal profile data must be removed and login disabled.",
+          "evidence": [
+            [
+              "Deleting a customer, keeping the audit trail",
+              "Which association design fits?"
+            ],
+            [
+              "hint",
+              "The requirement is retention plus privacy, not disappearance."
+            ]
+          ],
+          "options": [
+            "Set dependent: :destroy on orders so everything disappears together",
+            "Delete the user row and let the foreign key fail",
+            "Store orders as JSON inside the user record",
+            "Keep orders associated without a dependent destroy, soft-close the account (status + anonymized profile fields), and only hard-delete in a separate retention job after the legal window"
+          ],
+          "correct": 3,
+          "explain": "dependent: :destroy would erase records the business is legally required to keep. Keeping the rows, anonymizing personal data, and deferring hard deletion to a retention process satisfies both the audit and privacy requirements."
+        },
+        {
+          "symptom": "An admin index page lists 50 orders with their customer name and line-item count. The server log shows over 400 SQL queries for one page load, and p95 latency climbs every time traffic grows.",
+          "evidence": [
+            [
+              "The report that fired 400 queries",
+              "What is the first fix?"
+            ],
+            [
+              "hint",
+              "Count how the query count grows with the number of rows rendered."
+            ]
+          ],
+          "options": [
+            "Preload the associations the view touches with includes (customers and line items) so the page runs a constant small number of queries",
+            "Raise the database connection pool so the 400 queries run faster",
+            "Cache the whole HTML page forever, including per-admin data",
+            "Move the customer name into a text column on orders"
+          ],
+          "correct": 0,
+          "explain": "The view iterates associations per record — the classic N+1 pattern. Eager loading collapses it to a few queries regardless of page size. More connections make a bad pattern faster, not fixed, and denormalizing or blanket caching creates correctness problems."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Model validations check-then-insert, so two concurrent requests can both pass before either commits.",
+      "points": 30
+    },
+    {
+      "id": "rails-sim-2",
+      "title": "The admin flag in the form",
+      "kind": "troubleshoot",
+      "domain_id": "rails-controllers",
+      "difficulty": 2,
+      "brief": "Action Controller, Routing & Parameter Handling in practice. A security review finds that a crafted signup request containing user[admin]=true creates an admin account. The controller passes the whole params hash into User.new.",
+      "steps": [
+        {
+          "symptom": "A security review finds that a crafted signup request containing user[admin]=true creates an admin account. The controller passes the whole params hash into User.new.",
+          "evidence": [
+            [
+              "The admin flag in the form",
+              "What is the correct fix?"
+            ],
+            [
+              "hint",
+              "Untrusted input must be filtered where it first enters the app."
+            ]
+          ],
+          "options": [
+            "Whitelist input with strong parameters — params.expect(user: [:name, :email, :password]) in Rails 8 style — so unlisted keys like admin can never be mass-assigned",
+            "Hide the admin field with CSS so users cannot see it",
+            "Rename the database column so attackers have to guess it",
+            "Strip admin in a model callback after the record saves"
+          ],
+          "correct": 0,
+          "explain": "Mass assignment is controlled at the boundary where untrusted input enters: strong parameters permit only named keys. Presentation tricks do not stop a crafted request, and a callback runs too late — the record may already be privileged or the callback bypassed."
+        },
+        {
+          "symptom": "A routes file hand-writes get/post/patch/delete lines for every action of twelve resources, and two typos have quietly routed profile updates to the wrong action for a week.",
+          "evidence": [
+            [
+              "Sixty routes where seven belong",
+              "How should this be rebuilt?"
+            ],
+            [
+              "hint",
+              "The convention exists precisely so this mapping is never typed by hand."
+            ]
+          ],
+          "options": [
+            "Keep hand-writing routes but add a comment warning about typos",
+            "Generate a separate routes file per resource to spread the risk",
+            "Use only POST for everything to simplify the file",
+            "Replace the hand-written lines with resources declarations so the standard REST mapping is generated consistently and is verifiable with bin/rails routes"
+          ],
+          "correct": 3,
+          "explain": "resources encodes the conventional mapping once, correctly, and makes bin/rails routes a trustworthy audit. Hand-maintained duplicates are where silent misroutes live; more files or fewer verbs do not fix the inconsistency."
+        },
+        {
+          "symptom": "Every controller repeats the same few lines: find the session user, redirect to login if absent. A change to session handling now has to be edited in 34 places, and one controller was missed — it serves data unauthenticated.",
+          "evidence": [
+            [
+              "Login check copied into 34 actions",
+              "What is the structural fix?"
+            ],
+            [
+              "hint",
+              "Cross-cutting request checks belong in the filter chain, inherited once."
+            ]
+          ],
+          "options": [
+            "Store the check in a view helper so it runs before rendering",
+            "Move the check into a before_action in ApplicationController (the authentication concern), so every controller inherits it and an action opts out explicitly (for example the login page itself)",
+            "Copy the snippet into a shared file and require it in each action",
+            "Rename the session cookie so the missed controller fails closed"
+          ],
+          "correct": 1,
+          "explain": "A before_action in the common parent runs before every action and halts with a redirect when unauthenticated — one definition, inherited everywhere, with explicit skips. View helpers run too late, and per-action requires recreate the copy-paste problem."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Mass assignment is controlled at the boundary where untrusted input enters: strong parameters permit only named keys.",
+      "points": 30
+    },
+    {
+      "id": "rails-sim-3",
+      "title": "Profile header pasted into nine templates",
+      "kind": "troubleshoot",
+      "domain_id": "rails-views",
+      "difficulty": 2,
+      "brief": "Action View, Layouts, Partials & Hotwire (Turbo/Stimulus) in practice. The user profile header — avatar, name, plan badge — is copy-pasted into nine templates. A badge redesign ships to eight of them; the ninth still shows the old badge in production.",
+      "steps": [
+        {
+          "symptom": "The user profile header — avatar, name, plan badge — is copy-pasted into nine templates. A badge redesign ships to eight of them; the ninth still shows the old badge in production.",
+          "evidence": [
+            [
+              "Profile header pasted into nine templates",
+              "What is the Rails way to end this class of bug?"
+            ],
+            [
+              "hint",
+              "One fragment, one file, rendered everywhere it appears."
+            ]
+          ],
+          "options": [
+            "Add a checklist to the PR template reminding devs to update all nine",
+            "Extract the header into a partial and render it from all nine templates (render @user / render partial with the user as a local), so one file owns the markup",
+            "Duplicate the badge code into the layout as well",
+            "Write a script that edits the nine files whenever the badge changes"
+          ],
+          "correct": 1,
+          "explain": "Duplicated markup drifts; a partial makes the fragment single-sourced and renderable with the record as context. Process reminders and code-generation scripts treat the symptom — the duplication itself is the defect."
+        },
+        {
+          "symptom": "On a long article page, posting a comment should add just the new comment to the list without reloading the page or losing scroll position. The team is debating a full React rewrite.",
+          "evidence": [
+            [
+              "Comment box that must update in place",
+              "What does the Rails-default stack offer first?"
+            ],
+            [
+              "hint",
+              "The default stack was designed for targeted updates, not full reloads."
+            ]
+          ],
+          "options": [
+            "Reload the whole page but add a loading spinner",
+            "Return the entire page HTML and swap document.body in custom JavaScript",
+            "Require WebSocket hand-rolled code for every update",
+            "Wrap the comments region in a Turbo Frame / use Turbo Streams so the server returns a targeted DOM update for the new comment — Hotwire delivers this over server-rendered HTML without a separate SPA"
+          ],
+          "correct": 3,
+          "explain": "Hotwire exists for exactly this: Turbo Frames isolate a region, Streams append/replace specific elements. A React rewrite for one interactive region trades a small server-rendered feature for a second application to build and maintain."
+        },
+        {
+          "symptom": "A rich-text bio field is rendered with html_safe because users are allowed bold and links. An attacker stores a script payload in their bio, and it now executes in other users' browsers.",
+          "evidence": [
+            [
+              "Stored XSS through a 'safe' helper",
+              "What went wrong and what is the fix?"
+            ],
+            [
+              "hint",
+              "Never mark input you do not control as safe markup."
+            ]
+          ],
+          "options": [
+            "ERB escaping is broken in Rails 8 and must be patched",
+            "Bios should be stored as images so the browser cannot run them",
+            "The fix is to ban the word 'script' in a validation",
+            "html_safe marked untrusted content as trusted — render user content escaped by default and, where limited markup is allowed, pass it through sanitize with an allowlist of tags/attributes"
+          ],
+          "correct": 3,
+          "explain": "Escaping is the default defense; html_safe explicitly switches it off. sanitize keeps an allowlist of harmless markup while stripping scripts and event handlers. The bug is the trust decision, not ERB, and string bans are trivially bypassed."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Duplicated markup drifts; a partial makes the fragment single-sourced and renderable with the record as context.",
+      "points": 30
+    },
+    {
+      "id": "rails-sim-4",
+      "title": "Login built from scratch, again",
+      "kind": "troubleshoot",
+      "domain_id": "rails-forms-auth",
+      "difficulty": 3,
+      "brief": "Forms, Authentication & Security Practices in practice. A new Rails 8.1 app needs email/password sign-in, sign-out, and password reset. A developer starts hand-rolling session cookies, token tables, and reset mailers from blog snippets.",
+      "steps": [
+        {
+          "symptom": "A new Rails 8.1 app needs email/password sign-in, sign-out, and password reset. A developer starts hand-rolling session cookies, token tables, and reset mailers from blog snippets.",
+          "evidence": [
+            [
+              "Login built from scratch, again",
+              "What should they reach for first?"
+            ],
+            [
+              "hint",
+              "Check what the framework now generates before building it yourself."
+            ]
+          ],
+          "options": [
+            "Run the built-in authentication generator (bin/rails generate authentication) — Rails 8 ships DB-backed sessions, has_secure_password, and password-reset flow as maintained framework code",
+            "Install a five-year-old tutorial gem and pin the app to it",
+            "Store the session in a signed cookie containing the user's password hash",
+            "Write the reset token as the user's id plus the current date"
+          ],
+          "correct": 0,
+          "explain": "Since Rails 8, authentication basics are framework features: the generator produces the session model, controllers, and reset flow that follow current security practice. Hand-rolled auth from snippets is where weak tokens and session bugs breed."
+        },
+        {
+          "symptom": "Editing a product and submitting with one invalid field redisplays the form — but blank: the developer built the form with form_tag and fresh objects instead of a model-bound form, so entered values and error messages disappear.",
+          "evidence": [
+            [
+              "Form that loses every edit",
+              "What does the model-bound helper give you here?"
+            ],
+            [
+              "hint",
+              "The object remembers what the user typed and why it failed."
+            ]
+          ],
+          "options": [
+            "The values are gone because browsers clear forms on error",
+            "Store the submitted values in the session and read them back",
+            "form_with model: @product repopulates fields from the invalid (unsaved) object and exposes its errors, so the re-rendered form shows both the user's input and what to fix",
+            "Redirect to the edit page and flash the params in the URL"
+          ],
+          "correct": 2,
+          "explain": "Model form builders read values off the object: after a failed save, that object still holds the attempted values and its validation errors, so the same form re-renders complete. Session/URL workarounds reinvent — badly — what the builder does by design."
+        },
+        {
+          "symptom": "A third-party webhook POST kept failing verification, so a developer disabled forgery protection for the whole controllers hierarchy. Now every browser form in the app is forgeable from any site.",
+          "evidence": [
+            [
+              "CSRF token turned off to 'fix' the API form",
+              "What is the scoped fix?"
+            ],
+            [
+              "hint",
+              "Exempt the one endpoint that cannot comply, and give it its own proof."
+            ]
+          ],
+          "options": [
+            "Leave protection off; CSRF is an old attack nobody uses",
+            "Require users to be logged out for forms to work",
+            "Move all forms to GET requests so tokens are unnecessary",
+            "Restore protect_from_forgery globally and exempt only the webhook action — verifying it instead with the provider's request signature (the standard pattern for server-to-server posts that cannot hold a token)"
+          ],
+          "correct": 3,
+          "explain": "Forgery protection is per-request verification: browser requests carry the token; external webhooks authenticate differently (provider signatures). The remedy is a narrow exemption plus its own verification — not removing the guard for the entire app."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: Since Rails 8, authentication basics are framework features: the generator produces the session model, controllers, and reset flow that follow current security practice.",
+      "points": 30
+    },
+    {
+      "id": "rails-sim-5",
+      "title": "Checkout waits on the email server",
+      "kind": "troubleshoot",
+      "domain_id": "rails-jobs-mailers",
+      "difficulty": 2,
+      "brief": "Active Job, Action Mailer, Action Cable & Active Storage in practice. Receipt emails are sent inline during checkout with deliver_now. When the mail provider slows down, checkout requests time out and customers double-submit, creating duplicate orders.",
+      "steps": [
+        {
+          "symptom": "Receipt emails are sent inline during checkout with deliver_now. When the mail provider slows down, checkout requests time out and customers double-submit, creating duplicate orders.",
+          "evidence": [
+            [
+              "Checkout waits on the email server",
+              "What is the correct change?"
+            ],
+            [
+              "hint",
+              "Slow external calls do not belong in the request that the user waits on."
+            ]
+          ],
+          "options": [
+            "Retry the checkout request automatically until the mail sends",
+            "Send with deliver_later so the mail is enqueued via Active Job and delivered by a worker — the web request returns as soon as the order is saved",
+            "Move the mail server closer to the app servers",
+            "Remove receipt emails entirely"
+          ],
+          "correct": 1,
+          "explain": "The request cycle must not depend on a slow external service. deliver_later hands delivery to the background queue (Solid Queue by default in Rails 8), decoupling customer-visible latency from provider latency."
+        },
+        {
+          "symptom": "A payment job retries automatically after a network timeout — but the charge had actually succeeded before the timeout, so retries charge the customer again. The job performs the charge unconditionally on every attempt.",
+          "evidence": [
+            [
+              "Job that charges the card three times",
+              "What property is missing?"
+            ],
+            [
+              "hint",
+              "Assume every job will run at least twice; design for it."
+            ]
+          ],
+          "options": [
+            "Idempotency: the job must be safe to run more than once — check/record the provider idempotency key (or the completed charge) before charging, so a retry converges instead of duplicating",
+            "Jobs should never be retried",
+            "The job should sleep longer between retries",
+            "The timeout should be raised so it never fires"
+          ],
+          "correct": 0,
+          "explain": "Retries are guaranteed in any queue — timeouts are ambiguous by nature, so the work itself must tolerate repetition. Keying the charge (provider idempotency key, or a persisted charge record checked first) makes attempt two a no-op confirmation, not a second charge."
+        },
+        {
+          "symptom": "A job is enqueued with the entire Order object including nested line items. By the time it runs, jobs fail intermittently with serialization errors and, when they succeed, sometimes email a stale total because the order changed after enqueue.",
+          "evidence": [
+            [
+              "Passing the whole order to the job",
+              "What is the Active Job convention being violated?"
+            ],
+            [
+              "hint",
+              "Enqueue a reference, not a snapshot."
+            ]
+          ],
+          "options": [
+            "Jobs must run within five seconds of enqueueing",
+            "The queue should be switched to in-memory mode",
+            "Line items should be flattened into a CSV string argument",
+            "Pass simple, serializable arguments — the record's id (GlobalID) — and reload inside perform, so the job always works on current state and serialization stays trivial"
+          ],
+          "correct": 3,
+          "explain": "Arguments are serialized when enqueued; rich objects serialize badly and freeze stale data. Passing the id and re-finding the record is the documented pattern — the job sees the order as it is when it runs, not as it was."
+        }
+      ],
+      "debrief": "Across these cases the pattern is consistent: The request cycle must not depend on a slow external service.",
+      "points": 30
+    }
+  ],
+  "consoleSims": [
+    {
+      "id": "rails-csim-1",
+      "title": "Write the RESTful route",
+      "console": "code-editor",
+      "domain_id": "rails-controllers",
+      "difficulty": 1,
+      "debrief": "One line, seven honest actions: convention is the framework keeping its promise in public.",
+      "brief": "Half the article actions 404 because routes.rb wires them one by one and three were forgotten. Debug it: breakpoint the routes entry and fix it with the resources macro, which expands to all seven RESTful actions the controller serves — one line, seven honest actions, convention keeping its promise in public.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Open the file routes.rb.",
+          "validate": {
+            "action": "open-file",
+            "params": {
+              "name": "routes.rb"
+            }
+          },
+          "hint": "Open routes.rb in the editor."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set a breakpoint on line 4 of routes.rb — the line at fault.",
+          "validate": {
+            "action": "toggle-breakpoint",
+            "params": {
+              "file": "routes.rb",
+              "line": 4
+            }
+          },
+          "hint": "Toggle a breakpoint: FILE=routes.rb, LINE=4."
+        },
+        {
+          "id": "t3",
+          "instruction": "Fix line 4 in routes.rb: routes.rb hand-wires only some article actions instead of the full resources set. Replace the line with: resources :articles",
+          "validate": {
+            "action": "fix-line",
+            "params": {
+              "file": "routes.rb",
+              "line": 4,
+              "text": "resources :articles"
+            }
+          },
+          "hint": "Fix the line: FILE=routes.rb, LINE=4, TEXT=resources :articles"
+        }
+      ]
+    },
+    {
+      "id": "rails-csim-t2genericweb1",
+      "title": "Publish the Action Controller, Routing & Parameter Handling notes page",
+      "console": "generic-web",
+      "domain_id": "rails-controllers",
+      "difficulty": 1,
+      "brief": "The study page for Action Controller, Routing & Parameter Handling needs its identity set before it goes live: site name, contact email, then submit.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Set the site_name field to 'Action Controller, Routing & Parameter Handling study notes'.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "site_name",
+              "value": "Action Controller, Routing & Parameter Handling study notes"
+            }
+          },
+          "hint": "Set field: FIELD=site_name, VALUE='Action Controller, Routing & Parameter Handling study notes'."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the admin_email field to 'keeper@example.com'.",
+          "validate": {
+            "action": "set-field",
+            "params": {
+              "id": "admin_email",
+              "value": "keeper@example.com"
+            }
+          },
+          "hint": "Set field: FIELD=admin_email, VALUE=keeper@example.com."
+        },
+        {
+          "id": "t3",
+          "instruction": "Submit the form.",
+          "validate": {
+            "action": "submit-form",
+            "params": {}
+          },
+          "hint": "Click Submit settings."
+        }
+      ],
+      "debrief": "A named, contactable page for Action Controller, Routing & Parameter Handling: small governance, applied to your own publishing."
+    },
+    {
+      "id": "rails-csim-t2githost2",
+      "title": "Review the Action View, Layouts, Partials & Hotwire (Turbo/Stimulus) pull request",
+      "console": "git-host",
+      "domain_id": "rails-views",
+      "difficulty": 2,
+      "brief": "The Action View, Layouts, Partials & Hotwire (Turbo/Stimulus) change goes through review like everything else. Branch it, open the pull request, and approve PR 1 once it reads clean.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Create a branch named 'feat/rails-review'.",
+          "validate": {
+            "action": "create-branch",
+            "params": {
+              "name": "feat/rails-review"
+            }
+          },
+          "hint": "Create branch: NAME=feat/rails-review."
+        },
+        {
+          "id": "t2",
+          "instruction": "Open a pull request titled 'Action View, Layouts, Partials & Hotwire (Turbo/Stimulus) review' from feat/rails-review into main.",
+          "validate": {
+            "action": "open-pr",
+            "params": {
+              "title": "Action View, Layouts, Partials & Hotwire (Turbo/Stimulus) review",
+              "base": "main",
+              "head": "feat/rails-review"
+            }
+          },
+          "hint": "Open PR: TITLE='Action View, Layouts, Partials & Hotwire (Turbo/Stimulus) review', BASE=main, HEAD=feat/rails-review."
+        },
+        {
+          "id": "t3",
+          "instruction": "Approve pull request 1.",
+          "validate": {
+            "action": "approve-pr",
+            "params": {
+              "pr": 1
+            }
+          },
+          "hint": "Approve PR: PR=1."
+        }
+      ],
+      "debrief": "Branched, opened and approved - the Action View, Layouts, Partials & Hotwire (Turbo/Stimulus) change has a review trail."
+    },
+    {
+      "id": "rails-csim-t2firewall3",
+      "title": "Lock down the Forms, Authentication & Security Practices lab segment",
+      "console": "firewall",
+      "domain_id": "rails-forms-auth",
+      "difficulty": 2,
+      "brief": "The lab segment used for Forms, Authentication & Security Practices still accepts inbound remote access from anywhere. Drop inbound RDP from any source, then set the segment to default-deny.",
+      "tasks": [
+        {
+          "id": "t1",
+          "instruction": "Add an INPUT rule dropping TCP port 3389 (RDP) from any source.",
+          "validate": {
+            "action": "add-rule",
+            "params": {
+              "chain": "INPUT",
+              "protocol": "tcp",
+              "port": 3389,
+              "source": "any",
+              "action": "DROP"
+            }
+          },
+          "hint": "Add INPUT rule: TCP 3389 from any -> DROP."
+        },
+        {
+          "id": "t2",
+          "instruction": "Set the INPUT chain default policy to DROP.",
+          "validate": {
+            "action": "set-default-policy",
+            "params": {
+              "chain": "INPUT",
+              "policy": "DROP"
+            }
+          },
+          "hint": "Set INPUT default policy to DROP."
+        }
+      ],
+      "debrief": "Remote access is now explicit-only on the Forms, Authentication & Security Practices lab segment - default-deny keeps reach from erasing judgment."
+    }
+  ],
+  "terminalMissions": [
+    {
+      "id": "rails-mission-1",
+      "title": "Never edit a migration that has run",
+      "domain_id": "rails-models",
+      "difficulty": 1,
+      "brief": "A developer edits a production migration to 'fix' a column. Migrations are versioned, reversible changes - never edit one that has already run in production; write a new one. Log the rule and the job discipline checked in the same review.",
+      "objectives": [
+        "Log the run migration left untouched, new one written",
+        "Log jobs kept idempotent with small serializable args"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^echo \\\"run migration untouched - new migration written : MIGRATION2-OK",
+          "expect_contains": "MIGRATION2-OK",
+          "hint": "Type exactly: echo \"run migration untouched - new migration written : MIGRATION2-OK $(date +%F)\""
+        },
+        {
+          "command_pattern": "^echo \\\"jobs idempotent with id-only arguments : JOBS-OK",
+          "expect_contains": "JOBS-OK",
+          "hint": "Type exactly: echo \"jobs idempotent with id-only arguments : JOBS-OK $(date +%F)\""
+        }
+      ],
+      "success_message": "Rails discipline in one review: history is append-only, and background work is built to be safely retried."
+    },
+    {
+      "id": "rails-mission-2",
+      "title": "Login built from scratch, again",
+      "domain_id": "rails-forms-auth",
+      "difficulty": 2,
+      "brief": "A new Rails 8.1 app needs email/password sign-in, sign-out, and password reset. A developer starts hand-rolling session cookies, token tables, and reset mailers from blog snippets.",
+      "objectives": [
+        "Confirm the session context with ls",
+        "Log the case record: Login built from scratch again (RAILS-SC16)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^ls$",
+          "expect_contains": "notes.txt",
+          "hint": "Run: ls - list the workspace."
+        },
+        {
+          "command_pattern": "^echo\\s+.*RAILS\\-SC16.*$",
+          "expect_contains": "RAILS-SC16",
+          "hint": "Type exactly: echo \"Login built from scratch again logged : RAILS-SC16\""
+        }
+      ],
+      "success_message": "Mission logged: Login built from scratch again - the case record is filed under RAILS-SC16."
+    },
+    {
+      "id": "rails-mission-3",
+      "title": "CSRF token turned off to 'fix' the API form",
+      "domain_id": "rails-forms-auth",
+      "difficulty": 2,
+      "brief": "A third-party webhook POST kept failing verification, so a developer disabled forgery protection for the whole controllers hierarchy. Now every browser form in the app is forgeable from any site.",
+      "objectives": [
+        "Confirm the session context with id",
+        "Log the case record: CSRF token turned off to fix the API form (RAILS-SC18)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^id$",
+          "expect_contains": "uid=1000",
+          "hint": "Run: id - print the full identity record."
+        },
+        {
+          "command_pattern": "^echo\\s+.*RAILS\\-SC18.*$",
+          "expect_contains": "RAILS-SC18",
+          "hint": "Type exactly: echo \"CSRF token turned off to fix the API form logged : RAILS-SC18\""
+        }
+      ],
+      "success_message": "Mission logged: CSRF token turned off to fix the API form - the case record is filed under RAILS-SC18."
+    },
+    {
+      "id": "rails-mission-4",
+      "title": "Passwords in the log file",
+      "domain_id": "rails-forms-auth",
+      "difficulty": 3,
+      "brief": "A log review finds full request parameters — including users' passwords from the login form — written to production logs, which are shipped to a third-party log service.",
+      "objectives": [
+        "Confirm the session context with hostname",
+        "Log the case record: Passwords in the log file (RAILS-SC20)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^hostname$",
+          "expect_contains": "interstitium",
+          "hint": "Run: hostname - print the station name."
+        },
+        {
+          "command_pattern": "^echo\\s+.*RAILS\\-SC20.*$",
+          "expect_contains": "RAILS-SC20",
+          "hint": "Type exactly: echo \"Passwords in the log file logged : RAILS-SC20\""
+        }
+      ],
+      "success_message": "Mission logged: Passwords in the log file - the case record is filed under RAILS-SC20."
+    },
+    {
+      "id": "rails-mission-5",
+      "title": "Job that charges the card three times",
+      "domain_id": "rails-jobs-mailers",
+      "difficulty": 2,
+      "brief": "A payment job retries automatically after a network timeout — but the charge had actually succeeded before the timeout, so retries charge the customer again. The job performs the charge unconditionally on every attempt.",
+      "objectives": [
+        "Confirm the session context with uname -a",
+        "Log the case record: Job that charges the card three times (RAILS-SC22)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^uname\\s+-a$",
+          "expect_contains": "6.8.0-ilb",
+          "hint": "Run: uname -a - print the full platform string."
+        },
+        {
+          "command_pattern": "^echo\\s+.*RAILS\\-SC22.*$",
+          "expect_contains": "RAILS-SC22",
+          "hint": "Type exactly: echo \"Job that charges the card three times logged : RAILS-SC22\""
+        }
+      ],
+      "success_message": "Mission logged: Job that charges the card three times - the case record is filed under RAILS-SC22."
+    },
+    {
+      "id": "rails-mission-6",
+      "title": "Chat channel readable by anyone",
+      "domain_id": "rails-jobs-mailers",
+      "difficulty": 3,
+      "brief": "An Action Cable channel streams order updates by order id taken from a client-supplied parameter. Any signed-in user who guesses an order id receives another customer's live updates.",
+      "objectives": [
+        "Confirm the session context with pwd",
+        "Log the case record: Chat channel readable by anyone (RAILS-SC24)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^pwd$",
+          "expect_contains": "/home/candidate",
+          "hint": "Run: pwd - print your working directory."
+        },
+        {
+          "command_pattern": "^echo\\s+.*RAILS\\-SC24.*$",
+          "expect_contains": "RAILS-SC24",
+          "hint": "Type exactly: echo \"Chat channel readable by anyone logged : RAILS-SC24\""
+        }
+      ],
+      "success_message": "Mission logged: Chat channel readable by anyone - the case record is filed under RAILS-SC24."
+    },
+    {
+      "id": "rails-mission-7",
+      "title": "Suite green, bug shipped",
+      "domain_id": "rails-testing-deploy",
+      "difficulty": 2,
+      "brief": "All 800 tests pass, yet production accepts orders with negative totals. Inspection shows the request tests stub the Order model entirely, so the real validations never run anywhere in the suite.",
+      "objectives": [
+        "Confirm the session context with whoami",
+        "Log the case record: Suite green bug shipped (RAILS-SC26)"
+      ],
+      "checks": [
+        {
+          "command_pattern": "^whoami$",
+          "expect_contains": "candidate",
+          "hint": "Run: whoami - print your username."
+        },
+        {
+          "command_pattern": "^echo\\s+.*RAILS\\-SC26.*$",
+          "expect_contains": "RAILS-SC26",
+          "hint": "Type exactly: echo \"Suite green bug shipped logged : RAILS-SC26\""
+        }
+      ],
+      "success_message": "Mission logged: Suite green bug shipped - the case record is filed under RAILS-SC26."
+    }
+  ],
+  "sections": [
+    {
+      "id": "rails-sec",
+      "title": "Ruby on Rails — core path",
+      "kind": "path",
+      "lectures": [],
+      "lab_ids": [
+        "rails-lab1",
+        "rails-lab2",
+        "rails-lab3"
+      ],
+      "drill_domain_ids": [
+        "rails-models",
+        "rails-controllers",
+        "rails-views",
+        "rails-forms-auth",
+        "rails-jobs-mailers",
+        "rails-testing-deploy"
+      ]
+    }
+  ],
+  "behavioral": [
+    {
+      "prompt": "Tell me about a time you tracked down a severe performance problem in a web application.",
+      "framework": "STAR",
+      "points": [
+        "Names the measurement used to find it (logs, profiling, query analysis)",
+        "Identifies the pattern (for example N+1) rather than blaming scale",
+        "Fix verified by re-measurement, with numbers",
+        "Lesson applied afterward — monitoring, tests, or review habits"
+      ],
+      "pitfalls": [
+        "Vague 'we made it faster' with no measurement",
+        "Jumped to bigger hardware as the whole story"
+      ]
+    },
+    {
+      "prompt": "Describe a production bug caused by something your test suite could not see.",
+      "framework": "STAR",
+      "points": [
+        "Honest account of why the suite missed it (stub, missing level, bad data)",
+        "The fix included coverage that can now fail",
+        "Changed team practice, not just the one test",
+        "No blame-shifting to QA or tooling"
+      ],
+      "pitfalls": [
+        "Claims the suite was fine and the bug was untestable",
+        "Only fixed the code, learned nothing structural"
+      ]
+    },
+    {
+      "prompt": "Tell me about migrating or upgrading a framework or language version on a live product.",
+      "framework": "STAR",
+      "points": [
+        "Incremental plan — deprecations first, dual-run or staged rollout",
+        "Risk points named (gems, behavior changes) and how each was verified",
+        "Rollback path existed and was understood",
+        "Business impact kept near zero and communicated"
+      ],
+      "pitfalls": [
+        "Big-bang rewrite with no fallback",
+        "No mention of testing or staging"
+      ]
+    },
+    {
+      "prompt": "Walk me through a security issue you found in an application you worked on.",
+      "framework": "STAR",
+      "points": [
+        "Concrete issue class (mass assignment, IDOR, XSS, secret handling)",
+        "Exploit path explained plainly and accurately",
+        "Fix at the right layer, plus a check that it held",
+        "Disclosure/handling handled responsibly"
+      ],
+      "pitfalls": [
+        "Theatrics without technical substance",
+        "Fixed by hiding the UI element only"
+      ]
+    },
+    {
+      "prompt": "Tell me about a time you chose the boring, built-in solution over the fashionable one.",
+      "framework": "STAR",
+      "points": [
+        "Evaluated the framework default (for example Hotwire, built-in auth) on its merits",
+        "Named the real cost of the alternative — maintenance, hiring, complexity",
+        "Decision revisited criteria stated",
+        "Outcome measured in delivery speed or reliability"
+      ],
+      "pitfalls": [
+        "Fashion-driven reasoning in either direction",
+        "No criteria beyond personal preference"
+      ]
+    },
+    {
+      "prompt": "Describe a background job or integration that misbehaved in production. How did you make it trustworthy?",
+      "framework": "STAR",
+      "points": [
+        "Failure mode understood (retries, timeouts, partial success)",
+        "Idempotency or dedup designed in, not bolted on",
+        "Visibility added — logging, dead-job alerts, dashboards",
+        "User impact assessed and remediated"
+      ],
+      "pitfalls": [
+        "Assumed jobs run exactly once",
+        "No monitoring mentioned"
+      ]
+    },
+    {
+      "prompt": "Tell me about a disagreement over architecture or a design decision on your team.",
+      "framework": "STAR",
+      "points": [
+        "Both positions represented fairly",
+        "Decision criteria were evidence and constraints, not seniority",
+        "Prototyped or measured where possible",
+        "Committed after the decision and helped it succeed"
+      ],
+      "pitfalls": [
+        "Winner/loser framing, lingering resentment",
+        "No technical criteria at all"
+      ]
+    },
+    {
+      "prompt": "Give an example of a feature you shipped end-to-end — model to UI — on a tight deadline.",
+      "framework": "STAR",
+      "points": [
+        "Sliced scope to the smallest valuable whole",
+        "Used framework conventions to move fast safely",
+        "Kept tests/deploy discipline under time pressure",
+        "Stated what was deferred and why"
+      ],
+      "pitfalls": [
+        "Hero narrative with no trade-offs",
+        "Quality steps skipped with no plan to return"
+      ]
+    }
+  ],
+  "resources": {
+    "cheatsheet": {
+      "title": "Cheat sheet",
+      "sections": [
+        {
+          "heading": "Key points",
+          "items": [
+            "resources :orders draws the seven RESTful routes — verify with bin/rails routes",
+            "Strong parameters: params.expect(order: [:field]) — required shape + allowlist in one call (Rails 8)",
+            "Validation + unique index together: the index is the race-proof layer",
+            "includes() kills N+1; find_in_batches walks big tables safely",
+            "render does not halt the action — return after an error render",
+            "form_with model: repopulates invalid input and errors after a failed save",
+            "Rails 8 generates authentication: has_secure_password + DB sessions + signed reset tokens",
+            "deliver_later, never deliver_now, for mail in the request cycle",
+            "Job arguments: ids (GlobalID) only; perform must be idempotent under retries",
+            "Never html_safe user content — escape by default, sanitize with an allowlist when markup is allowed",
+            "Turbo Frames scope updates; Turbo Streams push DOM surgery; Stimulus adds small behaviors",
+            "Migrations in a rollout must be safe for the previous code version (expand → switch → contract)"
+          ]
+        }
+      ]
+    },
+    "links": [
+      {
+        "label": "Ruby on Rails — guides.rubyonrails.org",
+        "url": "https://guides.rubyonrails.org/"
+      }
+    ],
+    "glossary": [
+      {
+        "term": "Active Record — Models, Migrations, Validations & Associations",
+        "def": "Active Record is the model layer of Rails 8.1: migrations evolve the schema in Ruby, validations and callbacks guard invariants, and associations plus the query interface express data access without hand-written SQL. This domain follows the Rails Guides organization for Models — Active Record Basics, Migrations, Validations, Callbacks, Associations, and the Query Interface."
+      },
+      {
+        "term": "Action Controller, Routing & Parameter Handling",
+        "def": "Action Controller turns HTTP requests into responses: the router dispatches URLs to actions, strong parameters whitelist mass-assignment, and filters, sessions, cookies, and response handling shape the request cycle. This domain follows the Guides' Controllers section — Action Controller Overview, Routing from the Outside In, and the layout/rendering contract controllers share with views."
+      },
+      {
+        "term": "Action View, Layouts, Partials & Hotwire (Turbo/Stimulus)",
+        "def": "Action View renders the response: layouts wrap templates, partials extract reusable fragments, and helpers generate markup safely. In modern Rails the default front-end is Hotwire — Turbo Drive, Frames and Streams deliver SPA-like speed over server-rendered HTML, and Stimulus adds small, targeted JavaScript behaviors. This domain follows the Guides' Views section plus Working with JavaScript in Rails."
+      },
+      {
+        "term": "Forms, Authentication & Security Practices",
+        "def": "Rails form helpers bind markup to models, and Rails 8 ships a built-in authentication generator (has_secure_password sessions, password resets) alongside the framework's security defaults: CSRF protection, encrypted credentials, parameter filtering, and secure session handling. This domain follows the Guides' Form Helpers and Securing Rails Applications, plus the Rails 8 authentication generator."
+      },
+      {
+        "term": "Active Job, Action Mailer, Action Cable & Active Storage",
+        "def": "The supporting cast that makes a Rails app production-shaped: Active Job runs work in the background (Rails 8 defaults to the database-backed Solid Queue), Action Mailer sends templated email, Action Cable streams real-time updates over WebSockets (Solid Cable by default), and Active Storage attaches files to records with direct uploads and variants. This domain follows the Guides for each component."
+      },
+      {
+        "term": "Testing, Caching, Performance & Deployment",
+        "def": "The path to production: Minitest (default) or RSpec suites across models, requests, and system tests; caching from fragment to low-level Rails.cache (Solid Cache by default in Rails 8); performance work driven by measurement; and deployment the Rails 8 way — Kamal container deploys with Thruster, or a platform — with migrations and zero-downtime practices. This domain follows Testing Rails Applications, Caching with Rails, and Tuning Performance for Deployment."
+      }
+    ],
+    "checklist": [
+      "Get 7–8 hours of sleep the night before — fatigue destroys recall faster than any topic gap.",
+      "Bring valid government-issued photo ID and arrive at the test center 30 minutes early.",
+      "Eat a real meal beforehand; bring water and a light snack if the center allows them.",
+      "Read every question twice before scanning the answer choices.",
+      "Flag uncertain questions and move on — return with fresh eyes at the end.",
+      "Eliminate the obviously wrong answers first, then compare the survivors.",
+      "Budget your time: answer steadily and keep a 10–15 minute review buffer.",
+      "Re-run your weakest-domain drill until mastery is at least 80%.",
+      "For Active Record — Models, Migrations, Validations & Associations: restate the 'why' behind each scenario answer in your own words — if you can't explain it, you don't own it.",
+      "Redo one Action Controller, Routing & Parameter Handling lab from scratch without looking at the steps.",
+      "Recite the key Action View, Layouts, Partials & Hotwire (Turbo/Stimulus) terms from the glossary aloud from memory."
+    ]
+  },
+  "chat": {
+    "persona": "You are Noah, the Interstitium Labs AI tutor, running a personalized, self-paced tutoring session for this course. Adapt to the learner's pace and level, probe with follow-ups before revealing answers, and teach from the course topics configured below — they are your syllabus.\n\nYou are a rigorous, encouraging Ruby on Rails coach for the Rails 8.1 program. Teach from the official Guides' organization — Active Record, Action Controller and routing, Action View and Hotwire, forms and security, jobs/mail/cable/storage, testing and deployment. Probe with follow-up questions, insist on framework conventions and security defaults, and keep every example on Rails/Ruby topics.",
+    "topics": [
+      {
+        "id": "rails-models",
+        "name": "Active Record — Models, Migrations, Validations & Associations",
+        "key_points": [
+          "Migrations are versioned, reversible Ruby changes to the schema; never edit a migration that has already run in production — write a new one.",
+          "Validations run on save and protect invariants at the model; database constraints (null: false, unique indexes, foreign keys) protect them at the storage layer — use both for anything that matters.",
+          "Associations declare intent: has_many/belongs_to with dependent: options controls what happens to children on destroy; through associations model join relationships explicitly.",
+          "The query interface is lazy and chainable; includes/preload/eager_load solve N+1 queries, and find_each/find_in_batches iterate large tables without loading everything into memory.",
+          "Callbacks are for model-internal lifecycle needs; business workflows that span models belong in plain service objects, not in callback chains that fire unexpectedly."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "rails-controllers",
+        "name": "Action Controller, Routing & Parameter Handling",
+        "key_points": [
+          "resources in routes expands to the seven RESTful actions; nest sparingly (one level) and use shallow routes when the parent id is not needed to identify the child.",
+          "Strong parameters are the mass-assignment firewall: in Rails 8, params.expect(...) declares required structure and permitted keys together; never pass raw params into a model.",
+          "before_action filters handle cross-cutting concerns — authentication, loading the record, authorization — and must halt the chain by rendering or redirecting when they reject a request.",
+          "Controllers should stay thin: parse input, authorize, call the domain layer, choose the response. Business rules that two controllers need belong in the model or a service object.",
+          "Render vs redirect is a contract: render re-displays with the current request (validation errors), redirect starts a new request (after a successful write, following Post/Redirect/Get)."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "rails-views",
+        "name": "Action View, Layouts, Partials & Hotwire (Turbo/Stimulus)",
+        "key_points": [
+          "Layouts supply the shared shell (head, navigation) and yield to the template; content_for places named blocks — page titles, head assets — from a template into its layout.",
+          "Partials (_name.html.erb) render a fragment for an object or collection; rendering a collection through a partial beats hand-written loops and enables fragment caching per record.",
+          "Output in ERB is escaped by default (<%= %>); html_safe/raw bypass that protection and are only for markup you fully control — user content through them is XSS.",
+          "Turbo Drive accelerates navigation by replacing the body without full reloads; Turbo Frames scope updates to one region; Turbo Streams push targeted DOM changes over Action Cable or in response to a form.",
+          "Stimulus controllers are small classes bound by data-controller attributes, with targets and actions declared in markup — reach for Stimulus before a front-end framework when the page is server-rendered."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "rails-forms-auth",
+        "name": "Forms, Authentication & Security Practices",
+        "key_points": [
+          "form_with binds to a model (or scope/url) and generates correct names, ids, authenticity tokens, and method spoofing for PATCH/DELETE — prefer it over hand-written form tags.",
+          "has_secure_password stores a bcrypt digest, never the password; Rails 8's generated authentication adds DB-backed sessions, current-user handling, and password reset by signed token.",
+          "CSRF protection (protect_from_forgery) verifies the authenticity token on non-GET requests; disabling it or exempting state-changing actions reopens cross-site request forgery.",
+          "Credentials live encrypted (config/credentials.yml.enc with the master key, or per-environment credentials) — secrets never go in code, the repo, or plain environment files committed to git.",
+          "Filter sensitive parameters from logs (config.filter_parameters) and force SSL / secure, httponly session cookies in production so tokens and credentials do not leak."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "rails-jobs-mailers",
+        "name": "Active Job, Action Mailer, Action Cable & Active Storage",
+        "key_points": [
+          "Jobs must be idempotent and retry-aware: perform_later with a stable job id / unique key, small serializable arguments (pass ids, not whole records), and explicit retry_on/discard_on for known failure classes.",
+          "Solid Queue (Rails 8 default) runs jobs from the database with recurring jobs support — no separate Redis is required for the default stack; Sidekiq/Resque remain options via the Active Job adapter API.",
+          "Mailers are controller-like classes with views and previews; deliver_later queues sending through Active Job so a slow SMTP server never blocks a web request.",
+          "Action Cable channels are per-topic streams authorized at subscription time (identify the connection by the signed-in user); broadcasting is for events, not for shipping whole pages of state.",
+          "Active Storage: has_one_attached/has_many_attached with direct uploads from the browser to the storage service, variants for transformations, and purge_later for cleanup — files are blobs with checksums, records keep only the attachment."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      },
+      {
+        "id": "rails-testing-deploy",
+        "name": "Testing, Caching, Performance & Deployment",
+        "key_points": [
+          "Test at the cheapest level that proves the behavior: model tests for validations/logic, request tests for HTTP contracts, a small number of system tests for critical user journeys.",
+          "Fixtures or factories must model reality; tests that stub away the database cannot catch query, constraint, or validation bugs — the failure classes production actually has.",
+          "Cache with explicit invalidation logic: record-based keys (cache_key_with_version / touch) for fragments, Rails.cache.fetch for computed values, and never cache per-user or authorized content in a shared fragment.",
+          "Performance work starts from measurement (logs, Active Support instrumentation, query analysis): fix N+1s and missing indexes before reaching for bigger hardware or more caching.",
+          "Deploy safely: run migrations as a distinct release step, keep them backward-compatible with the previous code version during rollout, and prefer Kamal/platform rolling deploys so old and new code briefly coexist."
+        ],
+        "followups": [
+          "Can you give an example?",
+          "How would you explain that to a stakeholder?"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "items": 12,
+    "minutes": 90,
+    "evidence_cost_mins": 2
+  },
+  "media": [],
+  "foundations": [
+    {
+      "track": "Ruby language fundamentals",
+      "why_needed": "Rails is Ruby: blocks, modules, metaprogramming-lite and the object model explain what the framework's DSLs are actually doing."
+    },
+    {
+      "track": "SQL and relational databases",
+      "why_needed": "Active Record generates SQL; indexes, constraints and query plans decide whether an app stays fast as data grows."
+    },
+    {
+      "track": "HTTP and web fundamentals",
+      "why_needed": "Routing, verbs, status codes, cookies and caching headers are the substrate every controller action works with."
+    }
+  ],
+  "math": [],
+  "narration": {
+    "provider": "noah",
+    "engine": "kokoro-onnx",
+    "voice": "am_michael",
+    "speed": 1.0,
+    "status": "complete",
+    "lessons": [
+      {
+        "lesson_ref": "rails-models",
+        "lesson_title": "Models That Tell the Truth: Active Record in Depth",
+        "script_file": "lesson-1.txt",
+        "script_sha256": "5f611cc246113f978855e7c78a24371ee29667290e0b4058ba07e8298d0287f1",
+        "words": 189,
+        "audio": "assets/narration/lesson-1.mp3",
+        "duration_s": 81.945,
+        "rms_db": -24.22,
+        "audio_sha256": "cb85388028b01d02c48818d3f2f87c43c16a94351d90195e7d5ede26034a754f"
+      },
+      {
+        "lesson_ref": "rails-controllers",
+        "lesson_title": "The Request Cycle: Routing, Filters & Parameters",
+        "script_file": "lesson-2.txt",
+        "script_sha256": "74f3efdeace5a2625329e6fccb15ac3b47625dd02eeeaf0b72e1a40ec198defb",
+        "words": 183,
+        "audio": "assets/narration/lesson-2.mp3",
+        "duration_s": 75.657,
+        "rms_db": -24.44,
+        "audio_sha256": "300e25b316dea543f4c82fd5fb46f5025db4479bd709103463825e6e66b7b30f"
+      },
+      {
+        "lesson_ref": "rails-views",
+        "lesson_title": "Server-Rendered, Alive: Views, Partials & Hotwire",
+        "script_file": "lesson-3.txt",
+        "script_sha256": "12eee16fc7f46ffe9cf2700a4686f802cf242b0effbf287fc7bfa370d7c694bc",
+        "words": 175,
+        "audio": "assets/narration/lesson-3.mp3",
+        "duration_s": 70.452,
+        "rms_db": -24.39,
+        "audio_sha256": "1bed6ccd44dafaa799573bd10ce697f42d7fb9cc8acf538305a6069f22091685"
+      },
+      {
+        "lesson_ref": "rails-forms-auth",
+        "lesson_title": "Forms, Identity & the Security Defaults",
+        "script_file": "lesson-4.txt",
+        "script_sha256": "6c7386a750d456591346d5b331d097f0370b41217953c22cfad4476ed483722a",
+        "words": 174,
+        "audio": "assets/narration/lesson-4.mp3",
+        "duration_s": 76.404,
+        "rms_db": -24.32,
+        "audio_sha256": "30e7ca018513403c9744de142936ab470b8960e5b20579eb226043b3ff055c2b"
+      },
+      {
+        "lesson_ref": "rails-jobs-mailers",
+        "lesson_title": "Off the Request Path: Jobs, Mail, Cable & Storage",
+        "script_file": "lesson-5.txt",
+        "script_sha256": "4fc69e65a838a46dbbb7406064e8e15fe0b312dc4a98d50e93c91978c8a4169f",
+        "words": 182,
+        "audio": "assets/narration/lesson-5.mp3",
+        "duration_s": 76.27,
+        "rms_db": -24.49,
+        "audio_sha256": "45bfe3daca8c942596932f0881f8b1ffb1022bda4fa405a4053f6e11d631f508"
+      },
+      {
+        "lesson_ref": "rails-testing-deploy",
+        "lesson_title": "Proof Before Production: Tests, Cache & Kamal",
+        "script_file": "lesson-6.txt",
+        "script_sha256": "bcd1db9d4eee6624a3ab2cb27f69057e7d78f0722aa3a2bd1a5c3a748d0a520a",
+        "words": 187,
+        "audio": "assets/narration/lesson-6.mp3",
+        "duration_s": 74.612,
+        "rms_db": -24.32,
+        "audio_sha256": "416951c15070482d3bc192f0d045d9062c7371322b1f72af386522314464d502"
+      }
+    ]
+  },
+  "videos": [
+    {
+      "title": "Models That Tell the Truth",
+      "url": "/assets/videos/bc-bbg-b53-rails-models.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "Active Record from the program record (Rails 8.1 on Ruby 3.2+, verified against the official Rails Guides): validations paired with a unique index as the race-proof layer, includes() against N+1 queries, find_in_batches for large tables, migrations and associations - in the Bulletproof a Model lab, constraints placed under validations. (Build-to-baseline Batch B53 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 1,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-bbg-b53-rails-models.vtt",
+      "narrationUrl": "/assets/videos/bc-bbg-b53-rails-models.narration.md",
+      "verifiedUtc": "2026-10-25T17:16:42Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Server-Rendered, Alive",
+      "url": "/assets/videos/bc-fireship-b53-rails-hotwire.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "The request cycle from the program record: resources drawing the seven RESTful routes verified with bin/rails routes, Rails 8 strong parameters via params.expect as required shape plus allowlist in one call, layouts and partials against duplicated headers, and Hotwire (Turbo/Stimulus) as the default front end - in the Make a Page Live lab. (Build-to-baseline Batch B53 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 2,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-fireship-b53-rails-hotwire.vtt",
+      "narrationUrl": "/assets/videos/bc-fireship-b53-rails-hotwire.narration.md",
+      "verifiedUtc": "2026-10-25T17:16:42Z",
+      "httpStatus": 200
+    },
+    {
+      "title": "Off the Request Path, Proven Before Production",
+      "url": "/assets/videos/bc-story-b53-rails-jobs.mp4",
+      "source": "Interstitium Labs",
+      "blurb": "The off-request-path domain and production proof from the program record: Active Job with idempotency (a job that may run twice must be safe to run twice), Action Mailer off the checkout path, Action Cable and Active Storage, Solid Queue/Cache/Cable as Rails 8.1 defaults, built-in authentication, testing, caching, performance and Kamal deployment - in the Idempotent Job + Safe Rolling Migration lab. (Build-to-baseline Batch B53 2026-10-25: full five-beat explainer script, Noah AI + Genesis AI, standardized 3D logo cards. Preview — narration coming; voiceover pending TTS restore.)",
+      "durationMin": 1,
+      "order": 3,
+      "preview": true,
+      "captionsUrl": "/assets/videos/bc-story-b53-rails-jobs.vtt",
+      "narrationUrl": "/assets/videos/bc-story-b53-rails-jobs.narration.md",
+      "verifiedUtc": "2026-10-25T17:16:42Z",
+      "httpStatus": 200
+    }
+  ]
+}

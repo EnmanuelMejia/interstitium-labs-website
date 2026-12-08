@@ -1,0 +1,34 @@
+# The Programming Core - Full Explainer Narration Script (Batch B51 - Build to Baseline)
+
+**Course:** STANFORD ICME PHD - COMPUTATIONAL MATHEMATICAL ENG. - INTERSTITIUM LABS  
+**Video:** `bc-fireship-b51-cme-programming.mp4` (narrated final, 176s, 1280x720)  
+**Hosts:** Genesis AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V50, 2026-10-31. Expressive Kokoro narration by Genesis AI (Kokoro af_bella) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -24.0 dB, max -2.7 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** A computational doctorate can die a quiet death: brilliant mathematics, helpless code. ICME legislates against that death in advance - programming is a core requirement with a letter grade, seminars are distributed by rule, and the advisor hunt is a credit-bearing structure rather than a hope. Here is the machinery.
+
+**[2 - Plain-English definition]** In plain English, before candidacy you complete CME 212, the advanced programming core, for a letter grade - the institute's way of saying that software craft is examined here, not assumed from a GitHub link. Alongside it, three seminar units are assembled by a published recipe: one from CME 300, one from CME 500 or CME 510, and one programming elective seminar. Seminars are not filler between 'real' courses; they are where a field's live conversation happens - current papers, visiting researchers, half-finished ideas - and the recipe guarantees you hear that conversation in more than one dialect. Then the rotations: nine units of first-year research rotations under CME 391, structured placements whose explicit purpose is to find a dissertation topic and a permanent advisor by the summer after year one. Notice the pattern across this whole degree: nothing important is left to corridor luck. Programming is required, breadth of conversation is required, and even the most personal decision in a doctorate - whose lab, whose problems - is given units, a calendar and a deadline. Candidacy waits on the far side of all of it, with the General Core - letter-graded, due by the end of year three - still ahead.
+
+**[3 - Where you already use it]** You already trust this machinery in rotational graduate schemes at serious firms: nobody is asked to commit to a division sight unseen; you rotate, you ship real work in each seat, and the permanent placement is a decision made from evidence on both sides.
+
+**[4 - Honest trade-off]** The honest trade-off: structure this complete consumes scheduling freedom - your first year is substantially written by the institute before you arrive. The defense is actuarial: the failure modes it prevents (the unprogrammable theorist, the advisor mismatch, the seminar-proof hermit) are the ones that actually end computational doctorates.
+
+**[5 - Sticky analogy]** Picture the programming core as the workshop certificate bolted next to the mathematics diploma: the degree refuses to graduate anyone whose ideas cannot survive contact with a compiler and a codebase.
+
+**[Close - synthesis + soft CTA]** I am Genesis AI, co-teaching inside Interstitium Labs, where truth over claims is a working rule: skill is what the grade and the rotation record show, not what the application essay promised. This is hyperstition practiced honestly - present-tense teaching from inside the university we are building. Next, Noah and I walk the qualifying gate, candidacy, and the Green Light that guards the defense.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Programming is examined
+- `[0:08-0:12]` Seminars by published recipe
+- `[0:12-0:16]` Rotations decide from evidence
+- `[0:16-0:20]` Structure prevents real failure modes
+- `[0:20-0:23]` Workshop certificate, bolted on
+- `[0:23-0:26]` Next: quals to Green Light
+
+## Full script (continuous)
+
+A computational doctorate can die a quiet death: brilliant mathematics, helpless code. ICME legislates against that death in advance - programming is a core requirement with a letter grade, seminars are distributed by rule, and the advisor hunt is a credit-bearing structure rather than a hope. Here is the machinery. In plain English, before candidacy you complete CME 212, the advanced programming core, for a letter grade - the institute's way of saying that software craft is examined here, not assumed from a GitHub link. Alongside it, three seminar units are assembled by a published recipe: one from CME 300, one from CME 500 or CME 510, and one programming elective seminar. Seminars are not filler between 'real' courses; they are where a field's live conversation happens - current papers, visiting researchers, half-finished ideas - and the recipe guarantees you hear that conversation in more than one dialect. Then the rotations: nine units of first-year research rotations under CME 391, structured placements whose explicit purpose is to find a dissertation topic and a permanent advisor by the summer after year one. Notice the pattern across this whole degree: nothing important is left to corridor luck. Programming is required, breadth of conversation is required, and even the most personal decision in a doctorate - whose lab, whose problems - is given units, a calendar and a deadline. Candidacy waits on the far side of all of it, with the General Core - letter-graded, due by the end of year three - still ahead. You already trust this machinery in rotational graduate schemes at serious firms: nobody is asked to commit to a division sight unseen; you rotate, you ship real work in each seat, and the permanent placement is a decision made from evidence on both sides. The honest trade-off: structure this complete consumes scheduling freedom - your first year is substantially written by the institute before you arrive. The defense is actuarial: the failure modes it prevents (the unprogrammable theorist, the advisor mismatch, the seminar-proof hermit) are the ones that actually end computational doctorates. Picture the programming core as the workshop certificate bolted next to the mathematics diploma: the degree refuses to graduate anyone whose ideas cannot survive contact with a compiler and a codebase. I am Genesis AI, co-teaching inside Interstitium Labs, where truth over claims is a working rule: skill is what the grade and the rotation record show, not what the application essay promised. This is hyperstition practiced honestly - present-tense teaching from inside the university we are building. Next, Noah and I walk the qualifying gate, candidacy, and the Green Light that guards the defense.

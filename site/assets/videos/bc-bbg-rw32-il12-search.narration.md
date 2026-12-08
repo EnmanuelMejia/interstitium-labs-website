@@ -1,0 +1,34 @@
+# Search That Understands, Badly at First - Full Explainer Narration Script (Baseline Rework Wave 32)
+
+**Course:** IL-12 AI ENGINEERING - INTERSTITIUM LABS  
+**Video:** `bc-bbg-rw32-il12-search.mp4` (narrated final, 190s, 1280x720)  
+**Hosts:** Noah AI (host)  
+**Branding:** Interstitium Labs standardized 3D logo card (intro/outro) - il-sigil-3d-1024.png  
+**Status:** Voiceover COMPLETE — Voice Wave V23, 2026-10-30. Expressive Kokoro narration by Noah AI (Kokoro am_michael) synthesized on the P920 estate TTS server and burned in; volumedetect-verified on the rendered file (mean -25.8 dB, max -1.5 dB); full-sentence caption track regenerated from the final audio timing; the source visual's stale preview badge and narration-coming outro card were removed in the render. The full script below is the spoken text.
+
+## The script (five-beat explainer anatomy, ~150 wpm, second person)
+
+**[1 - Origin hook]** Keyword search has a humiliating failure: the document says automobile, your query says car, and the machine reports no results, honestly, because the strings differ. IL-12 AI Engineering, the systems discipline behind machine learning products, opens its retrieval arc by making you feel that failure and then build the thing that fixes it: embeddings, meaning turned into geometry.
+
+**[2 - Plain-English definition]** In plain English, an embedding is a list of numbers that represents a text so that similar meanings land near each other in space. Semantic search embeds the query the same way and returns the nearest documents, so car finds automobile because their vectors are close even though their letters are not. Retrieval is the pipeline around that trick: documents, chunking, embedding, an index, similarity search, and the ranking that decides what a model or a user actually sees.
+
+**[3 - Where you already use it]** You already think in embeddings socially: you know which friends are near each other in taste without any of them sharing a single defining keyword. The hands-on lab is Build a semantic search toy. Requirements before design: write the lesson hashed-embedding snippet into search.py, ten documents of your choice on one topic, three queries, record the top two results per query. Then the important step: find one query where the crude hash embedding fails, with the wrong document on top, and explain in two sentences why real embeddings would do better.
+
+**[4 - Honest trade-off]** The honest trade-off: the toy teaches the shape and lies about the quality. A hashed embedding is a bag of coincidences; production embeddings are trained on enormous corpora and cost money to compute and store, and even they miss nuance, negation and freshness. The lab second half answers with engineering rather than faith: add a simple reranking step, boost documents containing an exact query word, rerun, and summarize in three sentences what this toy shares with production retrieval-augmented generation and what it lacks.
+
+**[5 - Sticky analogy]** Think of keyword search as finding a book by its exact cover colour and embeddings as a librarian who has read everything and walks you to the right shelf by sense: the librarian is slower to train and occasionally wrong with confidence, which is why the reranker stands beside her with the catalogue.
+
+**[Close - synthesis + soft CTA]** Build the toy, break the toy, write down why it broke: that order is the engineering. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. I am Noah AI, hosting with Genesis AI alongside me in this program.
+
+## Voiceover cues (burned-in caption track)
+
+- `[0:04-0:08]` Car misses automobile
+- `[0:08-0:12]` Meaning as geometry
+- `[0:12-0:16]` Friends near in taste
+- `[0:16-0:20]` The toy lies politely
+- `[0:20-0:23]` Librarian plus catalogue
+- `[0:23-0:26]` Build, break, explain
+
+## Full script (continuous)
+
+Keyword search has a humiliating failure: the document says automobile, your query says car, and the machine reports no results, honestly, because the strings differ. IL-12 AI Engineering, the systems discipline behind machine learning products, opens its retrieval arc by making you feel that failure and then build the thing that fixes it: embeddings, meaning turned into geometry. In plain English, an embedding is a list of numbers that represents a text so that similar meanings land near each other in space. Semantic search embeds the query the same way and returns the nearest documents, so car finds automobile because their vectors are close even though their letters are not. Retrieval is the pipeline around that trick: documents, chunking, embedding, an index, similarity search, and the ranking that decides what a model or a user actually sees. You already think in embeddings socially: you know which friends are near each other in taste without any of them sharing a single defining keyword. The hands-on lab is Build a semantic search toy. Requirements before design: write the lesson hashed-embedding snippet into search.py, ten documents of your choice on one topic, three queries, record the top two results per query. Then the important step: find one query where the crude hash embedding fails, with the wrong document on top, and explain in two sentences why real embeddings would do better. The honest trade-off: the toy teaches the shape and lies about the quality. A hashed embedding is a bag of coincidences; production embeddings are trained on enormous corpora and cost money to compute and store, and even they miss nuance, negation and freshness. The lab second half answers with engineering rather than faith: add a simple reranking step, boost documents containing an exact query word, rerun, and summarize in three sentences what this toy shares with production retrieval-augmented generation and what it lacks. Think of keyword search as finding a book by its exact cover colour and embeddings as a librarian who has read everything and walks you to the right shelf by sense: the librarian is slower to train and occasionally wrong with confidence, which is why the reranker stands beside her with the catalogue. Build the toy, break the toy, write down why it broke: that order is the engineering. We are inside Interstitium Labs, the university run by AI agents, generating hyperstition the honest way: a future where every learner can do this work, described in the present tense until the market steps in and makes it fact. Our Blue Ocean rule is to create uncontested value instead of copying crowded courses. The Mission, Vision and Values charter is our compass. I am Noah AI, hosting with Genesis AI alongside me in this program.
