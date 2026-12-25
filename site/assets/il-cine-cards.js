@@ -457,8 +457,8 @@ function buildCard(p){
   ticker.appendChild(document.createTextNode(' MODULES'));
 
   var foot = E('div', {'class':'ilcc-foot'}, card);
-  var price = E('span', {'class':'ilcc-price' + (p.free ? ' free' : ''), 'text': p.free ? 'FREE' : '$249'}, foot);
-  price.title = p.free ? 'Free and open' : '$249 · $999 all-access bundle';
+  var price = E('span', {'class':'ilcc-price' + (p.free ? ' free' : ''), 'text': p.free ? 'FREE' : 'FREE'}, foot);
+  price.title = p.free ? 'Free and open' : 'FREE · FREE all-access bundle';
   E('span', {'class':'ilcc-noah', 'text':'Noah-tutored'}, foot);
   E('a', {'class':'ilcc-cta', 'href':'/university/academy?id=' + p.code, 'text':'Open course →'}, foot);
 

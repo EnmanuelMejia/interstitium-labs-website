@@ -51,7 +51,7 @@
      GET /api/pay/referral, personalizeReferral() below rewrites every
      share target to the Undocumented Lab URL plus ?ref=<their code>,
      so a referred buyer's first paid single-course purchase earns the
-     sharer $249 of R5 credit toward Lifetime All-Access (bundles earn
+     sharer FREE of R5 credit toward Lifetime All-Access (bundles earn
      no referral credit; one credit per buyer). When the fetch fails or
      the visitor is signed out, the constant free-lab URLs carried in
      data-share-url remain exactly as before — sharing is never blocked

@@ -156,10 +156,10 @@
         '<p class="wb-kicker">The offer — in the order the session teaches it</p>' +
         '<h3>Go from one win to the whole system</h3>' +
         '<p>The session teaches one complete resume-to-interview win. The full course system behind it: ' +
-        '<strong>any single course $249</strong> one time · the <strong>$549 track bundle</strong> as the stack · ' +
-        '<strong>$999 Lifetime All-Access</strong> (all 37 courses + 685 programs) with instalments at checkout. Lifetime access, no subscription.</p>' +
-        '<p class="wb-cta-row"><a class="wb-btn wb-btn--gold" href="' + CHECKOUT_249 + '">Start with the interview-prep course — $249</a>' +
-        '<a class="wb-btn" href="' + ENROLL_TIERS + '">See the $549 stack + $999 all-access</a></p></div>';
+        '<strong>any single course FREE</strong> one time · the <strong>FREE track bundle</strong> as the stack · ' +
+        '<strong>FREE Lifetime All-Access</strong> (all 37 courses + 685 programs) with instalments at checkout. Lifetime access, no subscription.</p>' +
+        '<p class="wb-cta-row"><a class="wb-btn wb-btn--gold" href="' + CHECKOUT_249 + '">Start with the interview-prep course — FREE</a>' +
+        '<a class="wb-btn" href="' + ENROLL_TIERS + '">See the FREE stack + FREE all-access</a></p></div>';
     }
 
     if (!token) {
@@ -241,7 +241,7 @@
             esc(fmtSlot(new Date(w.replay_expires_at))) + '. The teaching does not have to wait for the next session: ' +
             'the diagnostic below is the same first exercise the webinar opens with, scored by Noah AI and gap-mapped by Genesis AI.</p>' +
             '<p class="wb-cta-row"><a class="wb-btn wb-btn--gold" href="/start/">Take the 3-minute diagnostic</a>' +
-            '<a class="wb-btn" href="' + ENROLL_TIERS + '">See courses — $249 · $549 · $999</a></p>' +
+            '<a class="wb-btn" href="' + ENROLL_TIERS + '">See courses — FREE · FREE · FREE</a></p>' +
             '<p>Want the next session instead? <a href="/webinar/">Register again</a> — a fresh slot is set at registration.</p>');
           return;
         }

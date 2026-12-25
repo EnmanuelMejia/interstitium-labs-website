@@ -17,72 +17,72 @@
  * coins exist nowhere in this UI. NOWPayments stays removed.
  *
  * Prices are display-only here; the Worker is the price authority.
- * Course prices shown are researched 2026-10-08 ($249/course, $999 bundle;
- * see payment-routes.js PAYWALL_CONFIG); the server decides the real amount
- * at /api/pay/create.
+ * Display prices are FREE for learners. Item ids are unchanged so checkout
+ * links and tests keep working. The Worker remains the payment authority
+ * at /api/pay/create; this file does not change payment route signatures.
  * No secrets or keys are hardcoded in this file.
  */
 (function () {
   "use strict";
 
-  /* AUDIT FIX 2026-10-21: the $149/$499/$799 tiers are retired. The ids are
+  /* AUDIT FIX 2026-10-21: the legacy prep-sprint / mastery / academy tiers are retired. The ids are
      kept only as aliases so old ?tier= links land on the current bundle offer;
      the resolution block below rewrites the item id to "all-courses" before
      any order is created, so the server never sees a legacy id from this UI. */
   var TIERS = {
-    "prep-sprint": { name: "Lifetime All-Access (IL-01\u2013IL-32)", price: "$999", blurb: "Every course and the full bootcamp library — one payment, lifetime access." },
-    "devsecops-mastery": { name: "Lifetime All-Access (IL-01\u2013IL-32)", price: "$999", blurb: "Every course and the full bootcamp library — one payment, lifetime access." },
-    "full-academy": { name: "Lifetime All-Access (IL-01\u2013IL-32)", price: "$999", blurb: "Every course and the full bootcamp library — one payment, lifetime access." },
+    "prep-sprint": { name: "Lifetime All-Access (IL-01\u2013IL-32)", price: "FREE", blurb: "Every course and the full bootcamp library — one payment, lifetime access." },
+    "devsecops-mastery": { name: "Lifetime All-Access (IL-01\u2013IL-32)", price: "FREE", blurb: "Every course and the full bootcamp library — one payment, lifetime access." },
+    "full-academy": { name: "Lifetime All-Access (IL-01\u2013IL-32)", price: "FREE", blurb: "Every course and the full bootcamp library — one payment, lifetime access." },
   };
 
-  /* Paywalled courses (display prices — researched 2026-10-08: $249/course,
-     $999 bundle; server is the price authority, see payment-routes.js).
-     Item ids match server ITEMS keys exactly (the course JSON slugs). */
+  /* Catalog items display FREE for learners. Item ids match server ITEMS
+     keys exactly (the course JSON slugs). The Worker remains the payment
+     authority; this UI does not change payment route signatures. */
   var COURSES = {
-    "il-01-esoteric-foundations": { name: "IL-01 · Esoteric Foundations", price: "$249" },
-    "il-02-mathematical-maturity-engine": { name: "IL-02 · Mathematical Maturity Engine", price: "$249" },
-    "il-03-programming-language-forge": { name: "IL-03 · Programming Language Forge", price: "$249" },
-    "il-04-systems-linux-windows-networks": { name: "IL-04 · Systems, Linux, Windows & Networks", price: "$249" },
-    "il-05-cloud-devsecops-platform-sre": { name: "IL-05 · Cloud, DevSecOps, Platform & SRE", price: "$249" },
-    "il-06-cybersecurity-secure-engineering": { name: "IL-06 · Cybersecurity & Secure Engineering", price: "$249" },
-    "il-07-data-engineering-analytics-ai": { name: "IL-07 · SQL, Data Engineering, Analytics & AI", price: "$249" },
-    "il-08-algorithms-compilers-distributed-formal": { name: "IL-08 · Algorithms, Compilers, Distributed & Formal", price: "$249" },
-    "il-09-adaptive-certification-command": { name: "IL-09 · Adaptive Certification Command", price: "$249" },
-    "il-10-portfolio-career-professional-practice": { name: "IL-10 · Portfolio, Career & Professional Practice", price: "$249" },
-    "il-11-zero-trust-endpoint-defense": { name: "IL-11 · Zero Trust & Endpoint Defense", price: "$249" },
-    "il-12-ai-engineering": { name: "IL-12 · AI Engineering", price: "$249" },
-    "il-13-software-engineering-interview-prep": { name: "IL-13 · Software Engineering Interview Prep", price: "$249" },
-    "il-14-sre-devops-cloud-security-interview-prep": { name: "IL-14 · SRE, DevOps, Cloud & Security Interview Prep", price: "$249" },
-    "il-15-data-engineering-analytics-interview-prep": { name: "IL-15 · Data Engineering & Analytics Interview Prep", price: "$249" },
-    "il-16-machine-learning-ai-engineering": { name: "IL-16 · Machine Learning & AI Engineering", price: "$249" },
-    "il-17-agentic-ai-engineering": { name: "IL-17 · Agentic AI Engineering", price: "$249" },
-    "il-18-technical-leadership-interview-prep": { name: "IL-18 · Technical Leadership Interview Prep", price: "$249" },
-    "il-19-multicloud-devops-ai-bootcamp": { name: "IL-19 · MultiCloud, DevOps & AI Bootcamp", price: "$249" },
-    "il-20-mathematics": { name: "IL-20 · Mathematics for Engineers & Scientists", price: "$249" },
-    "il-21-humanities": { name: "IL-21 · Humanities for Technologists", price: "$249" },
-    "il-22-esoteric-secret-knowledge": { name: "IL-22 · The Deep Library — Esoteric & Secret Knowledge", price: "$249" },
-    "il-23-frontier-knowledge": { name: "IL-23 · The Frontier — Cutting-Edge Research Distilled", price: "$249" },
-    "il-24-zero-trust-assessment-prep-cbt": { name: "IL-24 · Zero-Trust Assessment Prep CBT", price: "$249" },
-    "il-25-cybersecurity-professional-certificate": { name: "IL-25 · Professional Certificate in Cybersecurity", price: "$249" },
-    "il-26-data-analyst-certification-senior-mastery": { name: "IL-26 · Data Analyst Certification & Senior Mastery Bootcamp", price: "$249" },
-    "il-27-it-infrastructure-specialist-zero-trust-mastery": { name: "IL-27 · IT Infrastructure Specialist — Zero Trust Infrastructure Mastery", price: "$249" },
-    "il-28-devsecops-cloud-infrastructure-mastery": { name: "IL-28 · DevSecOps & Cloud Infrastructure — Production Mastery Bootcamp", price: "$249" },
-    "il-29-zero-trust-ai-cybersecurity-mastery": { name: "IL-29 · Zero-Trust CBT with AI — Cybersecurity Mastery Bootcamp", price: "$249" },
-    "il-30-post-quantum-cryptography-quantum-safe": { name: "IL-30 · Post-Quantum Cryptography & Quantum-Safe Engineering", price: "$249" },
-    "il-31-ai-red-teaming-safety-evals": { name: "IL-31 · AI Red-Teaming & Safety Evals Engineering", price: "$249" },
-    "il-32-ai-workflows-responsible-adoption": { name: "IL-32 · AI-Powered Workflows & Responsible Adoption", price: "$249" },
-    "il-48-memetic-warfare-hyperstition": { name: "IL-48 · Memetic Warfare & Hyperstition: How Fictions Become Real", price: "$249" },
-    "il-49-digital-sorcery-culture-engineering": { name: "IL-49 · Digital Sorcery: Psyops, Mind Control, and the Engineering of Culture", price: "$249" },
-    "il-50-schizos-journey-digital-initiation": { name: "IL-50 · The Schizo's Journey: Initiation and Awakening in the Digital Age", price: "$249" },
-    "il-51-sacred-secretion-sexual-transmutation": { name: "IL-51 · The Sacred Secretion: Sexual Transmutation and the Inner Alchemy of the Body", price: "$249" },
-    "il-52-chaos-magick-language-virus": { name: "IL-52 · Chaos Magick and the Language Virus: From Burroughs to the Sigil Age", price: "$249" },
+    "il-01-esoteric-foundations": { name: "IL-01 · Esoteric Foundations", price: "FREE" },
+    "il-02-mathematical-maturity-engine": { name: "IL-02 · Mathematical Maturity Engine", price: "FREE" },
+    "il-03-programming-language-forge": { name: "IL-03 · Programming Language Forge", price: "FREE" },
+    "il-04-systems-linux-windows-networks": { name: "IL-04 · Systems, Linux, Windows & Networks", price: "FREE" },
+    "il-05-cloud-devsecops-platform-sre": { name: "IL-05 · Cloud, DevSecOps, Platform & SRE", price: "FREE" },
+    "il-06-cybersecurity-secure-engineering": { name: "IL-06 · Cybersecurity & Secure Engineering", price: "FREE" },
+    "il-07-data-engineering-analytics-ai": { name: "IL-07 · SQL, Data Engineering, Analytics & AI", price: "FREE" },
+    "il-08-algorithms-compilers-distributed-formal": { name: "IL-08 · Algorithms, Compilers, Distributed & Formal", price: "FREE" },
+    "il-09-adaptive-certification-command": { name: "IL-09 · Adaptive Certification Command", price: "FREE" },
+    "il-10-portfolio-career-professional-practice": { name: "IL-10 · Portfolio, Career & Professional Practice", price: "FREE" },
+    "il-11-zero-trust-endpoint-defense": { name: "IL-11 · Zero Trust & Endpoint Defense", price: "FREE" },
+    "il-12-ai-engineering": { name: "IL-12 · AI Engineering", price: "FREE" },
+    "il-13-software-engineering-interview-prep": { name: "IL-13 · Software Engineering Interview Prep", price: "FREE" },
+    "il-14-sre-devops-cloud-security-interview-prep": { name: "IL-14 · SRE, DevOps, Cloud & Security Interview Prep", price: "FREE" },
+    "il-15-data-engineering-analytics-interview-prep": { name: "IL-15 · Data Engineering & Analytics Interview Prep", price: "FREE" },
+    "il-16-machine-learning-ai-engineering": { name: "IL-16 · Machine Learning & AI Engineering", price: "FREE" },
+    "il-17-agentic-ai-engineering": { name: "IL-17 · Agentic AI Engineering", price: "FREE" },
+    "il-18-technical-leadership-interview-prep": { name: "IL-18 · Technical Leadership Interview Prep", price: "FREE" },
+    "il-19-multicloud-devops-ai-bootcamp": { name: "IL-19 · MultiCloud, DevOps & AI Bootcamp", price: "FREE" },
+    "il-20-mathematics": { name: "IL-20 · Mathematics for Engineers & Scientists", price: "FREE" },
+    "il-21-humanities": { name: "IL-21 · Humanities for Technologists", price: "FREE" },
+    "il-22-esoteric-secret-knowledge": { name: "IL-22 · The Deep Library — Esoteric & Secret Knowledge", price: "FREE" },
+    "il-23-frontier-knowledge": { name: "IL-23 · The Frontier — Cutting-Edge Research Distilled", price: "FREE" },
+    "il-24-zero-trust-assessment-prep-cbt": { name: "IL-24 · Zero-Trust Assessment Prep CBT", price: "FREE" },
+    "il-25-cybersecurity-professional-certificate": { name: "IL-25 · Professional Certificate in Cybersecurity", price: "FREE" },
+    "il-26-data-analyst-certification-senior-mastery": { name: "IL-26 · Data Analyst Certification & Senior Mastery Bootcamp", price: "FREE" },
+    "il-27-it-infrastructure-specialist-zero-trust-mastery": { name: "IL-27 · IT Infrastructure Specialist — Zero Trust Infrastructure Mastery", price: "FREE" },
+    "il-28-devsecops-cloud-infrastructure-mastery": { name: "IL-28 · DevSecOps & Cloud Infrastructure — Production Mastery Bootcamp", price: "FREE" },
+    "il-29-zero-trust-ai-cybersecurity-mastery": { name: "IL-29 · Zero-Trust CBT with AI — Cybersecurity Mastery Bootcamp", price: "FREE" },
+    "il-30-post-quantum-cryptography-quantum-safe": { name: "IL-30 · Post-Quantum Cryptography & Quantum-Safe Engineering", price: "FREE" },
+    "il-31-ai-red-teaming-safety-evals": { name: "IL-31 · AI Red-Teaming & Safety Evals Engineering", price: "FREE" },
+    "il-32-ai-workflows-responsible-adoption": { name: "IL-32 · AI-Powered Workflows & Responsible Adoption", price: "FREE" },
+    "il-48-memetic-warfare-hyperstition": { name: "IL-48 · Memetic Warfare & Hyperstition: How Fictions Become Real", price: "FREE" },
+    "il-49-digital-sorcery-culture-engineering": { name: "IL-49 · Digital Sorcery: Psyops, Mind Control, and the Engineering of Culture", price: "FREE" },
+    "il-50-schizos-journey-digital-initiation": { name: "IL-50 · The Schizo's Journey: Initiation and Awakening in the Digital Age", price: "FREE" },
+    "il-51-sacred-secretion-sexual-transmutation": { name: "IL-51 · The Sacred Secretion: Sexual Transmutation and the Inner Alchemy of the Body", price: "FREE" },
+    "il-52-chaos-magick-language-virus": { name: "IL-52 · Chaos Magick and the Language Virus: From Burroughs to the Sigil Age", price: "FREE" },
     "security-plus-gap-sprint": { name: "Security+ Gap Sprint (14-day)", price: "$39" },
-    "all-courses": { name: "All Courses Bundle (IL-01–IL-32)", price: "$999" },
-    "bundle-security": { name: "Cybersecurity Track Bundle (5 courses)", price: "$549" },
-    "bundle-programming": { name: "Programming & Languages Track Bundle (6 courses)", price: "$549" },
-    "bundle-interview-prep": { name: "Interview Prep Track Bundle (4 courses)", price: "$549" },
-    "bundle-cloud-devsecops": { name: "Cloud & DevSecOps Track Bundle (3 courses)", price: "$549" },
-    "bundle-foundations-esoteric": { name: "Esoteric Foundations Track Bundle (3 courses)", price: "$549" },
+    "all-courses": { name: "All Courses Bundle (IL-01–IL-32)", price: "FREE" },
+    "bundle-security": { name: "Cybersecurity Track Bundle (5 courses)", price: "FREE" },
+    "bundle-programming": { name: "Programming & Languages Track Bundle (6 courses)", price: "FREE" },
+    "bundle-interview-prep": { name: "Interview Prep Track Bundle (4 courses)", price: "FREE" },
+    "bundle-cloud-devsecops": { name: "Cloud & DevSecOps Track Bundle (3 courses)", price: "FREE" },
+    "bundle-foundations-esoteric": { name: "Esoteric Foundations Track Bundle (3 courses)", price: "FREE" },
   };
 
   var PROVIDERS = [
@@ -143,13 +143,13 @@
      write onto every object on the page (prototype pollution). The
      copy also keeps display edits off the shared catalog objects. */
   /* D-FUNNEL-20261122-0030 (2026-11-22): the Undocumented Lab is part of
-     the paid catalog (owner total-paywall, 2026-11-04) — its paywall
+     the free catalog (owner total-paywall, 2026-11-04) — its paywall
      checkout link (?course=undocumented-lab-hyperv-pfsense) must buy the
-     $249 bootcamp item, never silently fall back to Lifetime $999. The
+     FREE bootcamp item, never silently fall back to Lifetime FREE. The
      server resolves "bootcamp:<slug>" against assets/bootcamp-slugs.json,
      which now carries this slug. */
   if (itemId === "undocumented-lab-hyperv-pfsense") {
-    tier = { name: "The Undocumented Lab — Windows 10 + pfSense on Hyper-V", price: "$249", blurb: "The Undocumented Lab: the complete hands-on Hyper-V + pfSense lab program — one payment, lifetime access." };
+    tier = { name: "The Undocumented Lab — Windows 10 + pfSense on Hyper-V", price: "FREE", blurb: "The Undocumented Lab: the complete hands-on Hyper-V + pfSense lab program — one payment, lifetime access." };
     itemId = "bootcamp:undocumented-lab-hyperv-pfsense";
   } else if (Object.prototype.hasOwnProperty.call(COURSES, itemId)) {
     tier = Object.assign({}, COURSES[itemId]);
@@ -164,7 +164,7 @@
     /* ASF-18 / GAP-13 (2026-11-26): an explicitly requested item that
        matches nothing (e.g. ?course=il-37 — a gated slug the server
        itself rejects item_invalid) must show an honest error state.
-       Silently substituting the $999 bundle would order/charge the
+       Silently substituting the FREE bundle would order/charge the
        buyer for a product they never clicked. No order can be created
        from this state: the initial render below routes here instead
        of renderForm(). */
@@ -184,8 +184,8 @@
      the server pairs in payment-routes.js — the checkbox renders only
      for a base item with a legal bump; the SERVER re-validates the
      pair and prices the swap (display prices here are never charged).
-       course in a track -> that track's $549 bundle ("bundle-upgrade")
-       track bundle      -> $999 Lifetime All-Access ("lifetime-upgrade")
+       course in a track -> that track's FREE bundle ("bundle-upgrade")
+       track bundle      -> FREE Lifetime All-Access ("lifetime-upgrade")
      The bump price shown is the higher tier's full price — the honest
      "upgrade" framing: one payment at the higher tier instead of the
      lower tier's price, i.e. only the difference more than the base. */
@@ -215,21 +215,21 @@
   function bumpOffer() {
     /* TRIPWIRE BUMP (conversion research item #7, 2026-11-08): the
        $39 Security+ Gap Sprint bumps to its source program's full
-       $249 course ("course-upgrade" — the server validates this pair
+       FREE course ("course-upgrade" — the server validates this pair
        in payment-routes.js and resolves the bootcamp item against the
        slug registry; display values here are never charged). The diff
-       is the honest $249 − $39 = $210 more than the Sprint alone, in
+       is the honest FREE − $39 = $210 more than the Sprint alone, in
        the same one-payment-at-the-higher-tier shape as the bumps
        below; no $39 credit is applied or promised (OD1). */
     if (itemId === "security-plus-gap-sprint") {
-      return { id: "course-upgrade", target: "bootcamp:comptia-security-plus", name: "CompTIA Security+ (full program)", price: "$249", diff: "$210" };
+      return { id: "course-upgrade", target: "bootcamp:comptia-security-plus", name: "CompTIA Security+ (full program)", price: "FREE", diff: "FREE" };
     }
     if (Object.prototype.hasOwnProperty.call(BUMP_FOR_COURSE, itemId)) {
       var b = COURSES[BUMP_FOR_COURSE[itemId]];
-      return { id: "bundle-upgrade", target: BUMP_FOR_COURSE[itemId], name: b.name, price: b.price, diff: "$300" };
+      return { id: "bundle-upgrade", target: BUMP_FOR_COURSE[itemId], name: b.name, price: b.price, diff: "FREE" };
     }
     if (itemId.indexOf("bundle-") === 0 && Object.prototype.hasOwnProperty.call(COURSES, itemId)) {
-      return { id: "lifetime-upgrade", target: "all-courses", name: COURSES["all-courses"].name, price: "$999", diff: "$450" };
+      return { id: "lifetime-upgrade", target: "all-courses", name: COURSES["all-courses"].name, price: "FREE", diff: "FREE" };
     }
     return null;
   }
@@ -370,7 +370,7 @@
       /* Instalment framing slot (conversion plays, 2026-11-08): filled
          ONLY by the capability probe in enroll/checkout.html when the
          Stripe account reports a BNPL method enabled AND this order's
-         total is $549 or $999. Empty = no instalment claim is made. */
+         total is FREE or FREE. Empty = no instalment claim is made. */
       '<p class="il-hint" id="il-installments" hidden></p>' +
       '<form id="il-form" novalidate>' +
       /* TWO-STEP CHECKOUT (conversion plays, 2026-11-08; research §8):
