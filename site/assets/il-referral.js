@@ -38,7 +38,7 @@
   function paintSignedOut(root) {
     root.innerHTML =
       '<p class="il-auth-hint">Sign in above to see your personal referral link and credit. ' +
-      "When someone you refer buys their first single course, you earn $249 in credit " +
+      "When someone you refer buys their first single course, you earn FREE in credit " +
       "toward Lifetime All-Access.</p>";
   }
 
@@ -57,7 +57,7 @@
     if (!link) { paintUnavailable(root); return; }
     root.innerHTML =
       '<p class="il-auth-hint">Share your link — when a referred learner buys their ' +
-      "first single course, you earn $249 in credit toward Lifetime All-Access.</p>" +
+      "first single course, you earn FREE in credit toward Lifetime All-Access.</p>" +
       '<p class="il-referral-link"><a data-il-referral-link href="' + esc(link) + '">' +
       esc(link) + "</a></p>" +
       '<div class="il-auth-actions">' +

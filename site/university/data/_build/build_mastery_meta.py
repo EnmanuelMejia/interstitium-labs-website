@@ -4,7 +4,7 @@
 WHY (2026-11-03, owner order — "Mastery data unavailable is unacceptable"):
 academy.html's Mastery section fetched data/courses/<slug>.json, which the
 worker paywall answers 402 to every non-entitled visitor, so the section
-rendered "Mastery data unavailable." on all 32 courses. The full course JSON
+rendered "Mastery data unavailable." on all 37 courses. The full course JSON
 (lessons, labs, scenarios — ~2.4 MB) must stay gated. This generator emits a
 metadata-only derivative per the estate's syllabus/metadata split doctrine:
 

@@ -61,7 +61,7 @@
       if (grid) {
         grid.innerHTML =
           '<div class="il-card"><p class="il-kicker">Enroll</p>' +
-          '<h3 class="font-semibold">Lifetime All-Access — $999</h3>' +
+          '<h3 class="font-semibold">Lifetime All-Access — FREE</h3>' +
           '<p class="il-muted">Every flagship course, unlocked on this browser the moment checkout completes.</p>' +
           '<p class="mt-2"><a class="il-btn" href="/enroll/">See enrollment options</a></p></div>';
       }

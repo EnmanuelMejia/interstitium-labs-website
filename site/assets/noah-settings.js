@@ -796,8 +796,8 @@
   function renderPayments() {
     var el = slot('payments');
     el.innerHTML =
-      '<p class="ils-note">Courses are $249 each or $999 for the full bundle (every flagship course is $249, IL-24 included; the Undocumented Lab bootcamp is the one free item). ' +
-      'Card and wallet payments run through Stripe at checkout — your card details are never stored here.</p>' +
+      '<p class="ils-note">The flagship catalog is FREE for learners: 37 courses, 685 programs, 722 total offerings, including IL-24 and the Undocumented Lab. ' +
+      'No learner payment is required for catalog access.</p>' +
       '<p><a class="ils-btn" href="/enroll/">See plans &amp; enroll</a> ' +
       (state.me ? '<button type="button" class="ils-btn ghost" data-ils-export="1">My orders (in data export)</button>' : '') + '</p>';
     /* Wallet surface (parity-plus): read-only orders + entitlements. */

@@ -127,7 +127,7 @@ FOOTER = """<footer class="il-footer-canonical">
         <p style="margin:0;font-size:.72rem;line-height:1.5;opacity:.7">Your verdict and gap map by email, plus the 5-email teaching sequence. No spam, no data selling, unsubscribe anytime.</p>
       </form>
       <p class="il-lead-done" hidden style="margin:0;font-size:.88rem;line-height:1.55">Done &#8212; your verdict and full gap map are on their way. Check your inbox; Noah and Genesis signed it.</p>
-      <p style="margin:14px 0 0;font-size:.8rem"><a href="/start/">Start &#8212; the timed diagnostic</a> &#183; <a href="/enroll/">Enroll &#8212; $249 single &#183; $549 bundle &#183; $999 lifetime</a></p>
+      <p style="margin:14px 0 0;font-size:.8rem"><a href="/start/">Start &#8212; the timed diagnostic</a> &#183; <a href="/enroll/">Enroll &#8212; FREE for learners</a></p>
     </div>
     <nav class="il-fc-nav" aria-label="Footer">
       <a href="/about/">About</a>
@@ -190,7 +190,7 @@ def course_block(role):
     return f"""<aside class="iq-course" aria-label="Matching program">
   <p style="font-family:'JetBrains Mono',monospace;font-size:.62rem;text-transform:uppercase;letter-spacing:.22em;color:#5eead4">The full program · ${c['price']}</p>
   <h2 style="margin-top:.5rem;font-size:1.45rem;line-height:1.25">{esc(c['name'])} — ${c['price']}</h2>
-  <p style="margin-top:.6rem;font-size:.9rem;line-height:1.65;color:#c7d2e4">Reading questions is the first 10%. The {esc(c['name'])} is the structured program behind this page: the full question bank with model answers, hands-on labs and drills in this role's exact domain, and scored mock panels that grade you the way a hiring panel does. One course is ${c['price']} — or take a whole track as a $549 bundle, or everything for $999 lifetime.</p>
+  <p style="margin-top:.6rem;font-size:.9rem;line-height:1.65;color:#c7d2e4">Reading questions is the first 10%. The {esc(c['name'])} is the structured program behind this page: the full question bank with model answers, hands-on labs and drills in this role's exact domain, and scored mock panels that grade you the way a hiring panel does. One course is ${c['price']} — or take a whole track as a FREE bundle, or everything for FREE lifetime.</p>
   <p style="margin-top:1rem;display:flex;flex-wrap:wrap;gap:.6rem">
     <a href="{esc(c['url'])}" style="display:inline-flex;height:44px;align-items:center;padding:0 22px;border-radius:8px;background:#c9a227;color:#111;font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.14em;text-decoration:none">Open the program &rarr;</a>
     <a href="/enroll/" style="display:inline-flex;height:44px;align-items:center;padding:0 22px;border-radius:8px;border:1px solid rgba(94,234,212,.45);color:#5eead4;font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.14em;text-decoration:none">Enroll — checkout</a>

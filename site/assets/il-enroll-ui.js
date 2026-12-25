@@ -28,8 +28,8 @@
       /* ASF-18 / GAP-13 root-cause fix (2026-11-26, rendered-verification
          pass): a SHORT course id (il-26) failed the full-slug pattern
          below and was rewritten to all-courses HERE, before checkout.js
-         could resolve it — so every short-id buyer was shown the $999
-         bundle instead of the named $249 course, and an unknown short
+         could resolve it — so every short-id buyer was shown the FREE
+         bundle instead of the named FREE course, and an unknown short
          id (il-37) got the bundle instead of checkout.js's honest
          error. Short ids now pass through unchanged; checkout.js
          (ASF-18 fix, live) resolves short -> full slug and renders the
@@ -234,7 +234,7 @@
 
   /* ASF-20 / GAP-15 fix (2026-11-26): do NOT clobber #enroll-status.
      The static HTML inside #enroll-status carries the live-checkout
-     notice ("Registration open — Checkout is live") AND the only
+     notice ("Registration open — The catalog is FREE for learners") AND the only
      not-ready-visitor email-capture path on the page, #waitlist-form.
      The previous status.innerHTML assignment destroyed that form in
      the rendered DOM (served HTML present, rendered DOM absent).

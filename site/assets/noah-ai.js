@@ -336,7 +336,7 @@
     }
     var reply = '**The university catalog** — ' + courses.length + ' interactive bootcamps:\n\n**Free right now:**\n';
     for (i = 0; i < free.length; i++) reply += '- [' + free[i].t + '](' + free[i].u + ')\n';
-    reply += '\n**Full catalog** (26 more, from $249):\n';
+    reply += '\n**Full catalog** (26 more, FREE):\n';
     var shown = 0;
     for (i = 0; i < paid.length && shown < 8; i++, shown++) reply += '- [' + paid[i].t + '](' + paid[i].u + ')\n';
     if (paid.length > shown) reply += '- …and ' + (paid.length - shown) + ' more in the [full catalog](/university/).\n';

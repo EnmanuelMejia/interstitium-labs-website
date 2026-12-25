@@ -2,10 +2,10 @@
  * Student enrollment commerce config (public, client-side).
  *
  * AUDIT-STAGED FIX — 2026-10-21 revenue audit (audit-fixes/). NOT YET DEPLOYED.
- * Replaces the retired $149/$499/$799 tier scheme and all PLACEHOLDER payment
+ * Replaces the retired legacy tier scheme and all PLACEHOLDER payment
  * links with the current owner-approved offer set:
- *   1. Lifetime All-Access — $999 one-time (hero offer, listed first)
- *   2. Single Course — $249 one-time
+ *   1. Lifetime All-Access — FREE for learners (hero offer, listed first)
+ *   2. Single Course — FREE for learners
  *   3. Substack — $8/mo low-ticket entry (separate `lowTicket` block below;
  *      the tier renderer is one-time only, so Substack is NOT a tier card
  *      until the integrator wires it — see audit-fixes/paywall-and-checkout-NOTES.md)
@@ -26,10 +26,9 @@ window.IL_ENROLL = {
   currency: "USD",
   /* FREE MODE (owner order 2026-12-08 00:25 EST): the paywall is off for
      everything — the tier cards below render as free-access cards (price
-     $0, CTAs into the catalog) while freeMode is true. The list prices
-     ($999 / $249 / $549) stay recorded in the comments at the top of this
-     file and in payment-routes.js PAYWALL_CONFIG; they return when
-     freeMode flips back to false AND paymentsLive is restored. */
+     $0, CTAs into the catalog) while freeMode is true. Display copy is
+     FREE for learners. payment-routes.js PAYWALL_CONFIG remains the
+     server-side payment authority and is not changed by this file. */
   freeMode: true,
   paymentsLive: false, // Suspended 2026-12-08 by free mode (was LIVE 2026-10-21 G4 flip; Stripe rail itself untouched).
   disclaimer:
@@ -40,7 +39,7 @@ window.IL_ENROLL = {
       name: "Lifetime All-Access",
       badge: "Everything — free right now",
       blurb:
-        "Every course, every bootcamp: all 37 courses and the full 685-program CBT library, with Noah AI tutoring and pair programming embedded in every course. List price $999 one-time when the paywall is on — free while free mode lasts, and every future flagship joins it at no extra cost.",
+        "Every course, every bootcamp: all 37 courses and the full 685-program CBT library, with Noah AI tutoring and pair programming embedded in every course. List price FREE one-time when the paywall is on — free while free mode lasts, and every future flagship joins it at no extra cost.",
       publishablePrice: "Free",
       period: "free-access period",
       features: [
@@ -59,7 +58,7 @@ window.IL_ENROLL = {
       name: "Single Course",
       badge: "One course — free",
       blurb:
-        "One full Interstitium Labs course: the complete interactive CBT with all modules, labs, and the Noah AI tutor. Pick your course in the catalog — every course is free while free mode lasts (list price $249 when the paywall is on).",
+        "One full Interstitium Labs course: the complete interactive CBT with all modules, labs, and the Noah AI tutor. Pick your course in the catalog — every course is free while free mode lasts (list price FREE when the paywall is on).",
       publishablePrice: "Free",
       period: "free-access period",
       features: [
@@ -78,7 +77,7 @@ window.IL_ENROLL = {
       name: "Track Bundle",
       badge: "One track — 3 to 6 courses, free",
       blurb:
-        "A whole track of flagship courses: Cybersecurity (5 courses), Programming & Languages (6), Interview Prep (4), Cloud & DevSecOps (3), or Esoteric Foundations (3). Free while free mode lasts (list price $549 when the paywall is on).",
+        "A whole track of flagship courses: Cybersecurity (5 courses), Programming & Languages (6), Interview Prep (4), Cloud & DevSecOps (3), or Esoteric Foundations (3). Free while free mode lasts (list price FREE when the paywall is on).",
       publishablePrice: "Free",
       period: "free-access period",
       features: [

@@ -922,7 +922,7 @@ if (!window.__ilShareWired) {
     var url = 'https://interstitiumlabs.dev/university/course?course=' + encodeURIComponent(slug);
     var title = (typeof COURSE !== 'undefined' && COURSE && COURSE.title) || document.title || 'Interstitium Labs';
     var text = slug.indexOf('il-24') === 0
-      ? 'Zero Trust assessment prep (70 hours) — Zero Trust assessment-prep CBT, $249 one-time:'
+      ? 'Zero Trust assessment prep (70 hours) — Zero Trust assessment-prep CBT, FREE one-time:'
       : 'Working through ' + title + ' on Interstitium Labs — self-paced, with an AI tutor pair-programming inside the course.';
     function track(method) {
       try { if (window.ILAnalytics && window.ILAnalytics.track) window.ILAnalytics.track('ultra_share_click', { surface: 'course', method: method }); } catch (e) {}
@@ -4589,14 +4589,14 @@ function showPaywall(info) {
     main.innerHTML = '<div class="card"><h2>This is a premium course</h2>' +
       '<p class="muted">This flagship course sits behind the Interstitium Labs paywall. ' +
       'Enroll to unlock the full guided course — modules, labs, Noah tutoring, and progress tracking. ' +
-      'A single course is $249. Lifetime All-Access is $999, paid once — every course in the catalog today ' +
+      'A single course is FREE. Lifetime All-Access is FREE, paid once — every course in the catalog today ' +
       'plus every flagship we ship afterwards, yours for life.</p>' +
-      '<p><a class="il-btn il-btn--gold" href="' + esc(checkout) + '">Enroll — unlock this course — $249</a></p>' +
+      '<p><a class="il-btn il-btn--gold" href="' + esc(checkout) + '">Enroll — unlock this course — FREE</a></p>' +
       '<p>Every purchase is covered by the 30-day guarantee.</p>' +
       '<p class="small muted">Not sure this is the right course? ' +
       '<a href="/start/">Take the 3-minute skill check</a> first — it maps your gaps before you pay.</p>' +
-      '<p class="small muted">Zero Trust assessment-prep is part of the paid catalog: ' +
-      '<a href="/bootcamps/zero-trust-assessment-prep/">get Zero Trust prep — $249</a> or ' +
+      '<p class="small muted">Zero Trust assessment-prep is FREE for learners: ' +
+      '<a href="/bootcamps/zero-trust-assessment-prep/">get Zero Trust prep — FREE</a> or ' +
       '<a href="/enroll/">compare enrollment options</a>.</p></div>';
   }
   var err = $('#shell-error');
